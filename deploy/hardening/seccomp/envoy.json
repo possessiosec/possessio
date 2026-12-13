@@ -1,0 +1,68 @@
+{
+  "comment": "BK-EX30: seccomp do Envoy de borda (distroless, glibc, tcmalloc). Recusa padrão (EPERM); allowlist = default do Docker/containerd menos o que o Envoy não usa (AIO, IPC SysV, xattr de escrita, chown, mknod, setns, NUMA, memfd, fork/vfork). socket só AF_UNIX (SDS do SPIRE), AF_INET e AF_INET6, e só SOCK_STREAM ou SOCK_DGRAM com protocolo 0, TCP ou UDP (sem SCTP, ST-742; AF_ALG cai na recusa padrão): sem netlink, getifaddrs falha e o Envoy usa o loopback como endereço local (só metadado). clone só sem flags de namespace; clone3 devolve ENOSYS e a libc cai no clone. execve/execveat ficam permitidos: o runtime aplica o filtro antes do execve do próprio Envoy e não há como negar o exec seguinte sem quebrar o start (o AppArmor nega exec de outro binário, BK-EX31). Rode com --disable-hot-restart (sem memória compartilhada nem socket abstrato). Não provado em kernel Linux aqui.",
+  "defaultAction": "SCMP_ACT_ERRNO",
+  "defaultErrnoRet": 1,
+  "architectures": ["SCMP_ARCH_X86_64", "SCMP_ARCH_AARCH64"],
+  "syscalls": [
+    {
+      "names": [
+        "accept", "accept4", "access", "arch_prctl", "bind", "brk", "capget", "capset", "chdir", "clock_getres",
+        "clock_gettime", "clock_nanosleep", "close", "close_range", "connect", "dup", "dup2", "dup3",
+        "epoll_create", "epoll_create1", "epoll_ctl", "epoll_pwait", "epoll_pwait2", "epoll_wait", "eventfd",
+        "eventfd2", "execve", "execveat", "exit", "exit_group", "faccessat", "faccessat2", "fadvise64", "fchdir",
+        "fcntl", "fdatasync", "fgetxattr", "flock", "fstat", "fstatfs", "fsync", "ftruncate", "futex", "futex_waitv",
+        "getcpu", "getcwd", "getdents", "getdents64", "getegid", "geteuid", "getgid", "getgroups", "getitimer",
+        "getpeername", "getpgid", "getpgrp", "getpid", "getppid", "getpriority", "getrandom", "getresgid",
+        "getresuid", "getrlimit", "get_robust_list", "getrusage", "getsid", "getsockname", "getsockopt", "gettid",
+        "gettimeofday", "getuid", "getxattr", "inotify_add_watch", "inotify_init", "inotify_init1",
+        "inotify_rm_watch", "ioctl", "kill", "lgetxattr", "listen", "lseek", "lstat", "madvise", "membarrier",
+        "mincore", "mmap", "mprotect", "mremap", "msync", "munmap", "nanosleep", "newfstatat", "open", "openat",
+        "openat2", "pause", "pipe", "pipe2", "poll", "ppoll", "prctl", "pread64", "preadv", "preadv2", "prlimit64",
+        "pselect6", "pwrite64", "pwritev", "pwritev2", "read", "readahead", "readlink", "readlinkat", "readv",
+        "recvfrom", "recvmmsg", "recvmsg", "rename", "renameat", "renameat2", "restart_syscall", "rseq",
+        "rt_sigaction", "rt_sigpending", "rt_sigprocmask", "rt_sigqueueinfo", "rt_sigreturn", "rt_sigsuspend",
+        "rt_sigtimedwait", "rt_tgsigqueueinfo", "sched_getaffinity", "sched_getparam", "sched_get_priority_max",
+        "sched_get_priority_min", "sched_getscheduler", "sched_yield", "select", "sendfile", "sendmmsg", "sendmsg",
+        "sendto", "setgid", "setgroups", "setitimer", "setresgid", "setresuid", "setrlimit", "set_robust_list",
+        "setsid", "setsockopt", "set_tid_address", "setuid", "shutdown", "sigaltstack", "signalfd", "signalfd4",
+        "socketpair", "splice", "stat", "statfs", "statx", "sysinfo", "tgkill", "time", "timer_create",
+        "timer_delete", "timer_getoverrun", "timer_gettime", "timer_settime", "timerfd_create", "timerfd_gettime",
+        "timerfd_settime", "times", "tkill", "umask", "uname", "unlink", "unlinkat", "wait4", "waitid", "write",
+        "writev"
+      ],
+      "action": "SCMP_ACT_ALLOW"
+    },
+    {
+      "names": ["clone"],
+      "action": "SCMP_ACT_ALLOW",
+      "args": [{ "index": 0, "value": 2114060288, "valueTwo": 0, "op": "SCMP_CMP_MASKED_EQ" }]
+    },
+    { "names": ["clone3"], "action": "SCMP_ACT_ERRNO", "errnoRet": 38 },
+    { "names": ["socket"], "action": "SCMP_ACT_ALLOW", "args": [{ "index": 0, "value": 1, "op": "SCMP_CMP_EQ" }, { "index": 1, "value": 15, "valueTwo": 1, "op": "SCMP_CMP_MASKED_EQ" }, { "index": 2, "value": 0, "op": "SCMP_CMP_EQ" }] },
+    { "names": ["socket"], "action": "SCMP_ACT_ALLOW", "args": [{ "index": 0, "value": 1, "op": "SCMP_CMP_EQ" }, { "index": 1, "value": 15, "valueTwo": 2, "op": "SCMP_CMP_MASKED_EQ" }, { "index": 2, "value": 0, "op": "SCMP_CMP_EQ" }] },
+    { "names": ["socket"], "action": "SCMP_ACT_ALLOW", "args": [{ "index": 0, "value": 2, "op": "SCMP_CMP_EQ" }, { "index": 1, "value": 15, "valueTwo": 1, "op": "SCMP_CMP_MASKED_EQ" }, { "index": 2, "value": 0, "op": "SCMP_CMP_EQ" }] },
+    { "names": ["socket"], "action": "SCMP_ACT_ALLOW", "args": [{ "index": 0, "value": 2, "op": "SCMP_CMP_EQ" }, { "index": 1, "value": 15, "valueTwo": 1, "op": "SCMP_CMP_MASKED_EQ" }, { "index": 2, "value": 6, "op": "SCMP_CMP_EQ" }] },
+    { "names": ["socket"], "action": "SCMP_ACT_ALLOW", "args": [{ "index": 0, "value": 2, "op": "SCMP_CMP_EQ" }, { "index": 1, "value": 15, "valueTwo": 2, "op": "SCMP_CMP_MASKED_EQ" }, { "index": 2, "value": 0, "op": "SCMP_CMP_EQ" }] },
+    { "names": ["socket"], "action": "SCMP_ACT_ALLOW", "args": [{ "index": 0, "value": 2, "op": "SCMP_CMP_EQ" }, { "index": 1, "value": 15, "valueTwo": 2, "op": "SCMP_CMP_MASKED_EQ" }, { "index": 2, "value": 17, "op": "SCMP_CMP_EQ" }] },
+    { "names": ["socket"], "action": "SCMP_ACT_ALLOW", "args": [{ "index": 0, "value": 10, "op": "SCMP_CMP_EQ" }, { "index": 1, "value": 15, "valueTwo": 1, "op": "SCMP_CMP_MASKED_EQ" }, { "index": 2, "value": 0, "op": "SCMP_CMP_EQ" }] },
+    { "names": ["socket"], "action": "SCMP_ACT_ALLOW", "args": [{ "index": 0, "value": 10, "op": "SCMP_CMP_EQ" }, { "index": 1, "value": 15, "valueTwo": 1, "op": "SCMP_CMP_MASKED_EQ" }, { "index": 2, "value": 6, "op": "SCMP_CMP_EQ" }] },
+    { "names": ["socket"], "action": "SCMP_ACT_ALLOW", "args": [{ "index": 0, "value": 10, "op": "SCMP_CMP_EQ" }, { "index": 1, "value": 15, "valueTwo": 2, "op": "SCMP_CMP_MASKED_EQ" }, { "index": 2, "value": 0, "op": "SCMP_CMP_EQ" }] },
+    { "names": ["socket"], "action": "SCMP_ACT_ALLOW", "args": [{ "index": 0, "value": 10, "op": "SCMP_CMP_EQ" }, { "index": 1, "value": 15, "valueTwo": 2, "op": "SCMP_CMP_MASKED_EQ" }, { "index": 2, "value": 17, "op": "SCMP_CMP_EQ" }] },
+    { "names": ["personality"], "action": "SCMP_ACT_ALLOW", "args": [{ "index": 0, "value": 0, "op": "SCMP_CMP_EQ" }] },
+    { "names": ["personality"], "action": "SCMP_ACT_ALLOW", "args": [{ "index": 0, "value": 4294967295, "op": "SCMP_CMP_EQ" }] },
+    {
+      "names": [
+        "ptrace", "mount", "umount", "umount2", "pivot_root", "chroot", "unshare", "setns", "keyctl", "add_key",
+        "request_key", "bpf", "perf_event_open", "userfaultfd", "io_uring_setup", "io_uring_enter",
+        "io_uring_register", "kexec_load", "kexec_file_load", "init_module", "finit_module", "delete_module",
+        "process_vm_readv", "process_vm_writev", "kcmp", "open_by_handle_at", "name_to_handle_at", "fsopen",
+        "fsconfig", "fsmount", "fspick", "move_mount", "open_tree", "mount_setattr", "pidfd_getfd", "swapon",
+        "swapoff", "reboot", "syslog", "acct", "quotactl", "iopl", "ioperm", "settimeofday", "clock_settime",
+        "adjtimex", "clock_adjtime", "sethostname", "setdomainname", "lookup_dcookie", "uselib", "fanotify_init",
+        "vmsplice", "memfd_create", "memfd_secret"
+      ],
+      "action": "SCMP_ACT_ERRNO",
+      "errnoRet": 1
+    }
+  ]
+}

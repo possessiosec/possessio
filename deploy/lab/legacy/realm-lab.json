@@ -1,0 +1,37 @@
+{
+  "realm": "lab",
+  "enabled": true,
+  "sslRequired": "none",
+  "accessTokenLifespan": 900,
+  "clients": [
+    {
+      "clientId": "mobile-app",
+      "name": "Aplicativo do laboratório",
+      "enabled": true,
+      "publicClient": true,
+      "standardFlowEnabled": false,
+      "directAccessGrantsEnabled": true,
+      "attributes": { "dpop.bound.access.tokens": "false" },
+      "protocolMappers": [
+        {
+          "name": "audience-possessio-lab",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "config": { "included.custom.audience": "possessio-lab", "access.token.claim": "true", "id.token.claim": "false" }
+        }
+      ]
+    }
+  ],
+  "users": [
+    {
+      "username": "alice", "enabled": true, "emailVerified": true,
+      "email": "alice@lab.example.com", "firstName": "Alice", "lastName": "Lab",
+      "credentials": [ { "type": "password", "value": "lab-alice", "temporary": false } ]
+    },
+    {
+      "username": "bob", "enabled": true, "emailVerified": true,
+      "email": "bob@lab.example.com", "firstName": "Bob", "lastName": "Lab",
+      "credentials": [ { "type": "password", "value": "lab-bob", "temporary": false } ]
+    }
+  ]
+}

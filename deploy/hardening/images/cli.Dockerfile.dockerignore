@@ -1,0 +1,14 @@
+**/build/
+**/.gradle/
+**/node_modules/
+**/target/
+**/.build/
+.git
+formal/
+_reversa_sdd/
+web/
+swift/
+rust/
+bindings/
+go/
+docs/

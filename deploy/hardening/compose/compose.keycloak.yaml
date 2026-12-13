@@ -1,0 +1,56 @@
+# Copyright 2026 Under Protection
+# SPDX-License-Identifier: AGPL-3.0-only
+#
+# Keycloak opcional (S-0018 variante 1B, spec/suite/idp.md). Não faz parte do padrão: o start.sh só soma este
+# arquivo ao compose.production.yaml quando POSSESSIO_IDP=keycloak (install.sh apply --idp keycloak). Use quando o
+# cliente quiser um IdP próprio da suíte ou precisar intermediar um IdP que não prende o token ao aparelho.
+#
+#   POSSESSIO_KEYCLOAK_IMAGE=registry.example.com/possessio/keycloak@sha256:... (assinada, como as outras)
+
+x-hardening: &hardening
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true", "${POSSESSIO_SECOPT_DEFAULT:-apparmor=possessio-default}"]
+  restart: unless-stopped
+  logging: { driver: json-file, options: { max-size: "10m", max-file: "5" } }
+
+services:
+  # O banco do Keycloak fica no mesmo PostgreSQL, alcançado só pela rede identity. O endurecimento se repete aqui
+  # porque o check-runtime julga cada arquivo Compose sozinho (o Compose une as listas, sem afrouxar nada).
+  postgres:
+    <<: *hardening
+    user: "70:70"
+    networks: [identity]
+
+  keycloak:
+    <<: *hardening
+    image: ${POSSESSIO_KEYCLOAK_IMAGE:?referência registry/possessio/keycloak@sha256:... assinada}
+    user: "65532:65532"
+    labels: { possessio.component: keycloak }
+    networks: [public, identity]
+    environment:
+      KC_DB_URL: jdbc:postgresql://postgres:5432/keycloak?sslmode=verify-full&sslrootcert=/etc/possessio/tls/ca.crt&sslcert=/etc/possessio/tls/keycloak.crt&sslkey=/run/secrets/keycloak-tls-key-pk8
+      KC_DB_USERNAME: keycloak
+      KC_HOSTNAME: https://login.example.com
+      KC_HTTPS_CERTIFICATE_FILE: /etc/possessio/tls/keycloak.crt
+      KC_HTTPS_CERTIFICATE_KEY_FILE: /run/secrets/keycloak-tls-key
+      KC_HTTP_ENABLED: "false"
+      # Senha do banco em arquivo: o Keycloak lê keystores e propriedades de arquivo, não de variável.
+      KC_CONFIG_KEYSTORE: /run/secrets/keycloak-config.p12
+      KC_CONFIG_KEYSTORE_PASSWORD_FILE: /run/secrets/keycloak-config-password
+    secrets: [keycloak-tls-key, keycloak-tls-key-pk8, keycloak-config.p12, keycloak-config-password]
+    volumes:
+      - ${POSSESSIO_PKI_DIR:-/etc/possessio/pki}/keycloak:/etc/possessio/tls:ro
+    tmpfs: ["/opt/keycloak/data:size=256m,uid=65532,gid=65532", "/tmp:size=128m,uid=65532,gid=65532"]
+    deploy: { resources: { limits: { cpus: "2", memory: 2G, pids: 256 } } }
+    depends_on:
+      postgres: { condition: service_healthy }
+
+networks:
+  identity: { internal: true }
+
+secrets:
+  keycloak-tls-key: { file: "${POSSESSIO_SECRETS_DIR:-/run/possessio-secrets}/keycloak-tls.key" }
+  keycloak-tls-key-pk8: { file: "${POSSESSIO_SECRETS_DIR:-/run/possessio-secrets}/keycloak-tls.pk8" }
+  keycloak-config.p12: { file: "${POSSESSIO_SECRETS_DIR:-/run/possessio-secrets}/keycloak-config.p12" }
+  keycloak-config-password: { file: "${POSSESSIO_SECRETS_DIR:-/run/possessio-secrets}/keycloak-config-password" }

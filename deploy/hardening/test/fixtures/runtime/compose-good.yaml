@@ -1,0 +1,24 @@
+# Copyright 2026 Under Protection
+# SPDX-License-Identifier: AGPL-3.0-only
+x-hardening: &hardening
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true", "apparmor=possessio-default"]
+
+services:
+  gate:
+    <<: *hardening
+    image: example@sha256:1
+    user: "65532:65532"
+  envoy:
+    image: example@sha256:2
+    user: "101:101"
+    read_only: true
+    cap_drop:
+      - ALL
+    cap_add:
+      - NET_BIND_SERVICE
+    security_opt:
+      - no-new-privileges:true
+      - seccomp=/etc/possessio/seccomp/envoy.json
+      - apparmor=possessio-envoy

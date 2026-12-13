@@ -1,0 +1,322 @@
+# Copyright 2026 Under Protection
+# SPDX-License-Identifier: AGPL-3.0-only
+#
+# Envoy de borda do perfil de produção em Compose (BK-H50): TLS para o cliente e ext_authz para o gate por gRPC em
+# mTLS, com o certificado do Envoy (SAN spiffe://example.org/possessio/envoy) e o gate verificado pelo SAN dele.
+# Em Kubernetes troque os arquivos por SDS do SPIRE agent (deploy/hardening/spire/envoy-sds.yaml).
+# Sem admin exposto: a interface de administração escuta só no loopback.
+# Borda (BK-EX20..EX23, deploy/hardening/check-edge-tls.sh): certificado do aparelho validado só pela CA de aparelhos
+# (/etc/possessio/tls/device-ca.crt, profundidade 2), TLS 1.2..1.3 com suítes, curvas e assinaturas fechadas, limites
+# de cabeçalho e de streams HTTP/2; possessio-waf por ext_proc antes do ext_authz.
+admin:
+  address: { socket_address: { address: 127.0.0.1, port_value: 9901 } }
+static_resources:
+  listeners:
+    - name: edge
+      address: { socket_address: { address: 0.0.0.0, port_value: 8443 } }
+      filter_chains:
+        # IP real do cliente (S-0052, BK-BAN14): com proxy na frente (Cloudflare ou outros), só as faixas dele abrem
+        # conexão aqui; apps.sh troca a linha abaixo pela lista. Vazio = clientes chegam direto.
+        - filter_chain_match: {}  # possessio:clientip-match
+          transport_socket:
+            name: envoy.transport_sockets.tls
+            typed_config:
+              "@type": type.googleapis.com/envoy.extensions.transport_sockets.tls.v3.DownstreamTlsContext
+              # Certificado do aparelho pedido e validado aqui, opcional no handshake: o gate decide por rota.
+              # Atrás da Cloudflare com prova de origem (S-0052, BK-BAN19), apps.sh troca a CA abaixo pela da prova
+              # e, no modo require, liga a exigência: quem não tem o certificado da nossa zona não passa do TLS.
+              require_client_certificate: false  # possessio:origin-require
+              common_tls_context:
+                # BK-EX21 (conferido por check-edge-tls.sh, BK-EX23): TLS 1.2 e 1.3; cipher_suites só vale para 1.2
+                # (1.3 usa as suítes fixas do BoringSSL); só ECDHE com AEAD; curvas e assinaturas fechadas, sem SHA-1.
+                # Não há opção no Envoy para limitar o tamanho do certificado recebido: o teto antes do BoringSSL é
+                # o max_cert_list padrão dele (100 KiB); a folha <= 4 KiB DER é exigida pelo gate (BK-EX10).
+                tls_params:
+                  tls_minimum_protocol_version: TLSv1_2
+                  tls_maximum_protocol_version: TLSv1_3
+                  cipher_suites: [ECDHE-ECDSA-AES128-GCM-SHA256, ECDHE-RSA-AES128-GCM-SHA256, ECDHE-ECDSA-AES256-GCM-SHA384, ECDHE-RSA-AES256-GCM-SHA384, ECDHE-ECDSA-CHACHA20-POLY1305, ECDHE-RSA-CHACHA20-POLY1305]
+                  ecdh_curves: [X25519, P-256]
+                  signature_algorithms: [ecdsa_secp256r1_sha256, ecdsa_secp384r1_sha384, rsa_pss_rsae_sha256, rsa_pss_rsae_sha384, rsa_pkcs1_sha256, rsa_pkcs1_sha384]
+                alpn_protocols: ["h2", "http/1.1"]
+                tls_certificates:
+                  - certificate_chain: { filename: /etc/possessio/tls/envoy.crt }
+                    private_key: { filename: /etc/possessio/tls/envoy.key }
+                # BK-EX20: só a CA de aparelhos (arquivo próprio, nunca o bundle do sistema nem a CA interna ca.crt);
+                # max_verify_depth: 2 = raiz -> intermediária -> folha.
+                validation_context:
+                  trusted_ca: { filename: /etc/possessio/tls/device-ca.crt }  # possessio:client-ca
+                  max_verify_depth: 2
+          filters:
+            - name: envoy.filters.network.http_connection_manager
+              typed_config:
+                "@type": type.googleapis.com/envoy.extensions.filters.network.http_connection_manager.v3.HttpConnectionManager
+                stat_prefix: edge
+                use_remote_address: true
+                # S-0052: com proxy confiável na frente, o cliente é a entrada do X-Forwarded-For que o último proxy
+                # escreveu (a Cloudflare acrescenta o endereço de quem conectou nela); 0 = o par da conexão.
+                xff_num_trusted_hops: 0  # possessio:clientip-hops
+                # BK-EX22 e S-0029: limites, prazos e HTTP/2 iguais aos da referência (deploy/envoy/envoy.yaml), conferidos
+                # por go/l7 (TestProductionEdgeCarriesTheReferenceBlocks); edite o perfil e rode possessio-l7 render -write
+                # na referência, e copie o bloco reindentado para cá.
+                # possessio-l7:begin hcm
+                # S-0029: cheap refusals before any filter: header size and count, slow clients, HTTP/2 abuse.
+                # Header size, header count and HTTP/2 streams also satisfy BK-EX22 (S-0028, deploy/hardening/check-edge-tls.sh).
+                max_request_headers_kb: 32
+                request_headers_timeout: 5s
+                request_timeout: 30s
+                stream_idle_timeout: 15s
+                delayed_close_timeout: 1s
+                drain_timeout: 5s
+                common_http_protocol_options:
+                  idle_timeout: 60s
+                  max_headers_count: 100
+                  max_requests_per_connection: 1000
+                  # a_b and a-b reach some backends as the same name; drop the underscore form instead of passing an alias
+                  headers_with_underscores_action: DROP_HEADER
+                http2_protocol_options:
+                  max_concurrent_streams: 100
+                  initial_stream_window_size: 65536
+                  initial_connection_window_size: 1048576
+                  max_outbound_frames: 10000
+                  max_outbound_control_frames: 1000
+                  max_consecutive_inbound_frames_with_empty_payload: 1
+                  max_inbound_priority_frames_per_stream: 100
+                  max_inbound_window_update_frames_per_data_frame_sent: 10
+                # 429 from a token bucket and 503 from the breakers, the overload manager or a failing WAF/gate call always carry
+                # Retry-After. ADD_IF_ABSENT keeps the gate's own Retry-After and body on its 503 (BK-X21).
+                local_reply_config:
+                  mappers:
+                  - filter: { status_code_filter: { comparison: { op: EQ, value: { default_value: 429, runtime_key: possessio.l7.status_429 } } } }
+                    headers_to_add:
+                    - header: { key: retry-after, value: "1" }
+                      append_action: ADD_IF_ABSENT
+                    body: { inline_string: '{"error":"rate_limited"}' }
+                    body_format_override: { text_format: "%LOCAL_REPLY_BODY%", content_type: application/json }
+                  - filter: { response_flag_filter: { flags: [ UO, OM ] } }
+                    status_code: 503
+                    headers_to_add:
+                    - header: { key: retry-after, value: "5" }
+                      append_action: ADD_IF_ABSENT
+                    body: { inline_string: '{"error":"temporarily_unavailable","reason":"unavailable.OVERLOAD"}' }
+                    body_format_override: { text_format: "%LOCAL_REPLY_BODY%", content_type: application/json }
+                  - filter: { status_code_filter: { comparison: { op: EQ, value: { default_value: 503, runtime_key: possessio.l7.status_503 } } } }
+                    headers_to_add:
+                    - header: { key: retry-after, value: "5" }
+                      append_action: ADD_IF_ABSENT
+                  # a WAF or gate call that timed out (ext_proc message_timeout) is 504: same advice to come back later
+                  - filter: { status_code_filter: { comparison: { op: EQ, value: { default_value: 504, runtime_key: possessio.l7.status_504 } } } }
+                    headers_to_add:
+                    - header: { key: retry-after, value: "5" }
+                      append_action: ADD_IF_ABSENT
+                # possessio-l7:end hcm
+                # Caminho normalizado antes do WAF e do gate, como na referência; // fica para o gate recusar (ST-08).
+                normalize_path: true
+                merge_slashes: false
+                path_with_escaped_slashes_action: KEEP_UNCHANGED
+                # XFCC de fora descartado e não reescrito: o gate recebe o certificado pelo ext_authz
+                # (include_peer_certificate). Se passar a SANITIZE_SET, só cert e uri, nunca chain (BK-EX22).
+                forward_client_cert_details: SANITIZE
+                generate_request_id: true
+                preserve_external_request_id: false
+                # Recusas da borda (S-0052, BK-BAN12): uma linha por 403/413, com o endereço que o Envoy decidiu, o par
+                # da conexão e quem recusou (possessio_waf, ext_authz_denied...). Sem caminho, consulta nem cabeçalho do
+                # pedido. O fail2ban lê este arquivo no host (/var/log/possessio/edge/refused.log).
+                access_log:
+                  - name: envoy.access_loggers.file
+                    filter:
+                      or_filter:
+                        filters:
+                          - status_code_filter: { comparison: { op: EQ, value: { default_value: 403, runtime_key: possessio.edge_log.status_403 } } }
+                          - status_code_filter: { comparison: { op: EQ, value: { default_value: 413, runtime_key: possessio.edge_log.status_413 } } }
+                    typed_config:
+                      "@type": type.googleapis.com/envoy.extensions.access_loggers.file.v3.FileAccessLog
+                      path: /var/log/possessio/refused.log
+                      log_format:
+                        text_format_source:
+                          inline_string: "%START_TIME(%Y-%m-%dT%H:%M:%SZ)% possessio-edge refused ip=%DOWNSTREAM_REMOTE_ADDRESS_WITHOUT_PORT% peer=%DOWNSTREAM_DIRECT_REMOTE_ADDRESS_WITHOUT_PORT% code=%RESPONSE_CODE% by=%RESPONSE_CODE_DETAILS% rid=%REQ(X-REQUEST-ID)%\n"
+                  # Prova de origem em modo log (S-0052, BK-BAN19): uma linha por pedido que chegou sem o certificado
+                  # da nossa zona, para ver antes de exigir. apps.sh troca a expressão; "false" = nunca registra.
+                  - name: envoy.access_loggers.file
+                    filter:
+                      extension_filter:
+                        name: envoy.access_loggers.extension_filters.cel
+                        typed_config:
+                          "@type": type.googleapis.com/envoy.extensions.access_loggers.filters.cel.v3.ExpressionFilter
+                          expression: "false"  # possessio:origin-log
+                    typed_config:
+                      "@type": type.googleapis.com/envoy.extensions.access_loggers.file.v3.FileAccessLog
+                      path: /var/log/possessio/refused.log
+                      log_format:
+                        text_format_source:
+                          inline_string: "%START_TIME(%Y-%m-%dT%H:%M:%SZ)% possessio-edge unproven peer=%DOWNSTREAM_DIRECT_REMOTE_ADDRESS_WITHOUT_PORT% code=%RESPONSE_CODE%\n"
+                route_config:
+                  # possessio:routes-begin (deploy/container/wizard.sh troca este bloco pelas aplicações respondidas)
+                  virtual_hosts:
+                    - name: api
+                      # Nome real da aplicação: o apps.sh troca este bloco; nunca "*" (Host fora da lista = 404 na borda).
+                      domains: ["api.example.com", "api.example.com:8443"]
+                      routes:
+                        # possessio-l7:begin early-routes
+                        # S-0029: refused before the deceive lookup, the WAF and the gate; nothing reaches the backend.
+                        # BK-L7-65: a control byte in :path (raw, %XX, %25 chains, %u00XX) is 400 in every WAF mode, the filter removed too.
+                        - match: { prefix: "/", headers: [ { name: ":path", string_match: { safe_regex: { regex: "(?s)^(?:[^?]*(?:[\\x00-\\x1f\\x7f]|%(?:25)*(?:[01][0-9A-Fa-f]|7[Ff]|[Uu]00(?:[01][0-9A-Fa-f]|7[Ff])))|[^?]*\\?.*(?:[\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f\\x7f]|%(?:25)*(?:0[0-8BbCcEeFf]|1[0-9A-Fa-f]|7[Ff]|[Uu]00(?:0[0-8BbCcEeFf]|1[0-9A-Fa-f]|7[Ff])))).*$" } } } ] }
+                          direct_response: { status: 400 }
+                          typed_per_filter_config:
+                            envoy.filters.http.ext_proc:
+                              "@type": type.googleapis.com/envoy.extensions.filters.http.ext_proc.v3.ExtProcPerRoute
+                              disabled: true
+                            envoy.filters.http.ext_authz:
+                              "@type": type.googleapis.com/envoy.extensions.filters.http.ext_authz.v3.ExtAuthzPerRoute
+                              disabled: true
+                        - match: { prefix: "/", headers: [ { name: ":method", string_match: { safe_regex: { regex: "^(GET|HEAD|POST|PUT|PATCH|DELETE|OPTIONS)$" } }, invert_match: true } ] }
+                          direct_response: { status: 405 }
+                          typed_per_filter_config:
+                            envoy.filters.http.ext_proc:
+                              "@type": type.googleapis.com/envoy.extensions.filters.http.ext_proc.v3.ExtProcPerRoute
+                              disabled: true
+                            envoy.filters.http.ext_authz:
+                              "@type": type.googleapis.com/envoy.extensions.filters.http.ext_authz.v3.ExtAuthzPerRoute
+                              disabled: true
+                        - match: { prefix: "/", headers: [ { name: content-length, range_match: { start: 65537, end: 9223372036854775807 } } ] }
+                          direct_response: { status: 413 }
+                          typed_per_filter_config:
+                            envoy.filters.http.ext_proc:
+                              "@type": type.googleapis.com/envoy.extensions.filters.http.ext_proc.v3.ExtProcPerRoute
+                              disabled: true
+                            envoy.filters.http.ext_authz:
+                              "@type": type.googleapis.com/envoy.extensions.filters.http.ext_authz.v3.ExtAuthzPerRoute
+                              disabled: true
+                        # possessio-l7:end early-routes
+                        - match: { prefix: "/" }
+                          # BK-WAF50: o Host que a aplicação recebe é fixo; o do cliente nunca chega a ela.
+                          route: { cluster: backend, host_rewrite_literal: "api.example.com" }
+                  # possessio:routes-end
+                http_filters:
+                  # possessio-waf (S-0021, BK-WAF12) antes do ext_authz, como em deploy/envoy/envoy.yaml: fora do ar =
+                  # recusa. Na rede interna `edge` do Compose (BK-EX34); o possessio-waf ainda não serve TLS, então
+                  # este salto é h2 em claro dentro da rede interna, sem mTLS (pendência registrada no README).
+                  - name: envoy.filters.http.ext_proc
+                    typed_config:
+                      "@type": type.googleapis.com/envoy.extensions.filters.http.ext_proc.v3.ExternalProcessor
+                      grpc_service:
+                        envoy_grpc: { cluster_name: possessio_waf }
+                        timeout: 0.25s
+                      failure_mode_allow: false
+                      message_timeout: 0.2s
+                      allow_mode_override: false
+                      mutation_rules: { disallow_all: true }
+                      processing_mode:
+                        request_header_mode: SEND
+                        request_body_mode: BUFFERED
+                        request_trailer_mode: SKIP
+                        response_header_mode: SKIP
+                        response_body_mode: NONE
+                        response_trailer_mode: SKIP
+                  - name: envoy.filters.http.ext_authz
+                    typed_config:
+                      "@type": type.googleapis.com/envoy.extensions.filters.http.ext_authz.v3.ExtAuthz
+                      transport_api_version: V3
+                      failure_mode_allow: false
+                      # Com a Cloudflare na frente o certificado da conexão é o da prova de origem, nunca o de um
+                      # aparelho: apps.sh desliga este envio (S-0052, BK-BAN19).
+                      include_peer_certificate: true  # possessio:peer-cert
+                      # O gate vê o corpo (até o limite do WAF) para as rotas que o inspecionam, como na referência.
+                      with_request_body: { max_request_bytes: 65536, allow_partial_message: true, pack_as_bytes: true }
+                      grpc_service:
+                        envoy_grpc: { cluster_name: possessio_gate }
+                        timeout: 0.5s
+                  - name: envoy.filters.http.router
+                    typed_config:
+                      "@type": type.googleapis.com/envoy.extensions.filters.http.router.v3.Router
+  clusters:
+    - name: possessio_gate
+      type: STRICT_DNS
+      connect_timeout: 0.5s
+      typed_extension_protocol_options:
+        envoy.extensions.upstreams.http.v3.HttpProtocolOptions:
+          "@type": type.googleapis.com/envoy.extensions.upstreams.http.v3.HttpProtocolOptions
+          explicit_http_config: { http2_protocol_options: {} }
+      load_assignment:
+        cluster_name: possessio_gate
+        endpoints:
+          - lb_endpoints:
+              - endpoint: { address: { socket_address: { address: gate, port_value: 9191 } } }
+      transport_socket:
+        name: envoy.transport_sockets.tls
+        typed_config:
+          "@type": type.googleapis.com/envoy.extensions.transport_sockets.tls.v3.UpstreamTlsContext
+          sni: gate
+          common_tls_context:
+            alpn_protocols: [h2]
+            # S-0057 (BK-PQ01, BK-PQ04): o gate e o WAF exigem TLS 1.3 com troca de chaves híbrida
+            tls_params: { tls_minimum_protocol_version: TLSv1_3, tls_maximum_protocol_version: TLSv1_3, ecdh_curves: [X25519MLKEM768] }
+            tls_certificates:
+              - certificate_chain: { filename: /etc/possessio/tls/envoy.crt }
+                private_key: { filename: /etc/possessio/tls/envoy.key }
+            validation_context:
+              trusted_ca: { filename: /etc/possessio/tls/ca.crt }
+              match_typed_subject_alt_names:
+                - san_type: URI
+                  matcher: { exact: "spiffe://example.org/possessio/gate" }
+    - name: possessio_waf
+      type: STRICT_DNS
+      connect_timeout: 0.25s
+      typed_extension_protocol_options:
+        envoy.extensions.upstreams.http.v3.HttpProtocolOptions:
+          "@type": type.googleapis.com/envoy.extensions.upstreams.http.v3.HttpProtocolOptions
+          explicit_http_config: { http2_protocol_options: {} }
+      # Envoy → WAF em mTLS (BK-H50, S-0028): o Envoy apresenta o próprio SVID e só aceita o SPIFFE ID do WAF.
+      transport_socket:
+        name: envoy.transport_sockets.tls
+        typed_config:
+          "@type": type.googleapis.com/envoy.extensions.transport_sockets.tls.v3.UpstreamTlsContext
+          sni: waf
+          common_tls_context:
+            alpn_protocols: [h2]
+            # S-0057 (BK-PQ01, BK-PQ04): o gate e o WAF exigem TLS 1.3 com troca de chaves híbrida
+            tls_params: { tls_minimum_protocol_version: TLSv1_3, tls_maximum_protocol_version: TLSv1_3, ecdh_curves: [X25519MLKEM768] }
+            tls_certificates:
+              - certificate_chain: { filename: /etc/possessio/tls/envoy.crt }
+                private_key: { filename: /etc/possessio/tls/envoy.key }
+            validation_context:
+              trusted_ca: { filename: /etc/possessio/tls/ca.crt }
+              match_typed_subject_alt_names:
+                - san_type: URI
+                  matcher: { exact: "spiffe://example.org/possessio/waf" }
+      # A sonda /readyz (9004) é HTTP simples e só diz "ok <modo>": a verificação de saúde usa um socket sem TLS.
+      transport_socket_matches:
+        - name: readyz-plaintext
+          match: { readyz: plaintext }
+          transport_socket:
+            name: envoy.transport_sockets.raw_buffer
+            typed_config: { "@type": type.googleapis.com/envoy.extensions.transport_sockets.raw_buffer.v3.RawBuffer }
+      load_assignment:
+        cluster_name: possessio_waf
+        endpoints:
+          - lb_endpoints:
+              - endpoint:
+                  address: { socket_address: { address: waf, port_value: 9192 } }
+                  health_check_config: { port_value: 9004 }
+      health_checks:
+        - timeout: 1s
+          interval: 5s
+          unhealthy_threshold: 2
+          healthy_threshold: 1
+          http_health_check: { path: /readyz }
+          transport_socket_match_criteria: { readyz: plaintext }
+    # Destinos das aplicações: só HTTP/1.1, sem HTTP/2, HTTP/3 nem negociação por ALPN (BK-WAF42).
+    # possessio:backends-begin (deploy/container/wizard.sh troca este bloco pelos destinos das aplicações)
+    - name: backend
+      type: STRICT_DNS
+      connect_timeout: 1s
+      load_assignment:
+        cluster_name: backend
+        endpoints:
+          - lb_endpoints:
+              - endpoint: { address: { socket_address: { address: legacy.example.com, port_value: 443 } } }
+      transport_socket:
+        name: envoy.transport_sockets.tls
+        typed_config:
+          "@type": type.googleapis.com/envoy.extensions.transport_sockets.tls.v3.UpstreamTlsContext
+          sni: legacy.example.com
+    # possessio:backends-end

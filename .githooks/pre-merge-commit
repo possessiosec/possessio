@@ -1,0 +1,13 @@
+#!/usr/bin/env bash
+# Copyright 2026 Under Protection
+# SPDX-License-Identifier: AGPL-3.0-only
+# Hook do git (S-0020). Roda a CI instantânea da main, guardada por "tools/ci/ci.sh hooks install"
+# em .git/possessio-ci/current: a branch em checkout não troca as regras que a julgam.
+ci="$(cd "$(dirname "$0")/.." && pwd)/tools/ci/ci.sh"
+[ -x "$ci" ] || ci="$(git rev-parse --show-toplevel)/tools/ci/ci.sh"
+if [ ! -x "$ci" ]; then
+  [ pre-merge-commit = reference-transaction ] && cat >/dev/null
+  echo "possessio-ci: hooks ligados mas sem tools/ci; rode tools/ci/ci.sh hooks install" >&2
+  exit 0
+fi
+exec "$ci" hook pre-merge-commit "$@"

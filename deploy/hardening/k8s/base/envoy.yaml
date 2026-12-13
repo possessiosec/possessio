@@ -1,0 +1,83 @@
+# Copyright 2026 Under Protection
+# SPDX-License-Identifier: AGPL-3.0-only
+# Envoy de borda (adaptador) em imagem distroless por digest (BK-H23); ext_authz para o gate por mTLS (BK-H50).
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: possessio-envoy
+  labels: { possessio.component: envoy }
+automountServiceAccountToken: false
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: possessio-envoy
+  labels: { app.kubernetes.io/name: possessio-envoy, app.kubernetes.io/part-of: possessio, possessio.component: envoy }
+spec:
+  replicas: 2
+  revisionHistoryLimit: 3
+  selector:
+    matchLabels: { possessio.component: envoy }
+  template:
+    metadata:
+      labels: { app.kubernetes.io/name: possessio-envoy, app.kubernetes.io/part-of: possessio, possessio.component: envoy }
+    spec:
+      serviceAccountName: possessio-envoy
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      # BK-H32: nós separados da carga legada quando a plataforma permitir.
+      nodeSelector: { possessio/pool: tier0 }
+      tolerations: [{ key: possessio/pool, operator: Equal, value: tier0, effect: NoSchedule }]
+      topologySpreadConstraints:
+        - { maxSkew: 1, topologyKey: kubernetes.io/hostname, whenUnsatisfiable: ScheduleAnyway, labelSelector: { matchLabels: { possessio.component: envoy } } }
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        fsGroup: 65532
+        # BK-EX30..EX32: perfis próprios da borda, instalados nos nós (seccomp em /var/lib/kubelet/seccomp/possessio/,
+        # AppArmor carregado por apparmor_parser); a política possessio-edge-sandbox do Kyverno recusa outro.
+        seccompProfile:
+          type: Localhost
+          localhostProfile: possessio/envoy.json
+        appArmorProfile:
+          type: Localhost
+          localhostProfile: possessio-envoy
+      containers:
+        - name: envoy
+          image: envoyproxy/envoy:distroless-v1.36.13@sha256:bf82460da76ebdbcec9671ea3d4751d442edcc0632488e9087a1df9dfe0c324e
+          args: ["-c", "/etc/envoy/envoy.yaml", "--log-level", "warn", "--disable-hot-restart"]
+          securityContext:
+            readOnlyRootFilesystem: true
+            allowPrivilegeEscalation: false
+            privileged: false
+            capabilities:
+              drop: ["ALL"]
+          ports:
+            - { name: https, containerPort: 8443 }
+          readinessProbe: { httpGet: { path: /ready, port: 9901, host: 127.0.0.1 }, periodSeconds: 5 }
+          resources:
+            requests: { cpu: 250m, memory: 128Mi }
+            limits: { cpu: "2", memory: 512Mi }
+          volumeMounts:
+            - { name: config, mountPath: /etc/envoy, readOnly: true }
+            - { name: spire-agent-socket, mountPath: /run/spire/agent-sockets, readOnly: true }
+            - { name: edge-tls, mountPath: /etc/possessio/tls, readOnly: true }
+            - { name: tmp, mountPath: /tmp }
+      volumes:
+        - { name: config, configMap: { name: possessio-envoy-config } }
+        - { name: spire-agent-socket, csi: { driver: csi.spiffe.io, readOnly: true } }
+        - { name: edge-tls, secret: { secretName: possessio-edge-tls, defaultMode: 0400 } }
+        - { name: tmp, emptyDir: { medium: Memory, sizeLimit: 16Mi } }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: possessio-envoy
+  labels: { possessio.component: envoy }
+spec:
+  type: LoadBalancer
+  selector: { possessio.component: envoy }
+  ports:
+    - { name: https, port: 443, targetPort: 8443 }

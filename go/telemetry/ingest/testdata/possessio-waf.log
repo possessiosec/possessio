@@ -1,0 +1,11 @@
+2026/11/29 00:40:00 possessio-waf: mode=monitor rule_set=coreruleset-v4.20.0
+2026/11/29 00:40:01 possessio-waf rule=920350 severity=warning disruptive=false tx="5f1c-req" path="/v1/accounts"
+2026/11/29 00:40:01 possessio-waf rule=942100 severity=critical disruptive=false tx="5f1c-req" path="/v1/login"
+2026/11/29 00:40:01 possessio-waf rule=949110 severity=emergency disruptive=true tx="5f1c-req" path="/v1/login"
+2026/11/29 00:40:02 possessio-waf: mode change monitor -> enforce
+[2026-11-29 00:44:02.594][19][critical][wasm] [source/extensions/common/wasm/context.cc:1158] possessio-waf rule=949110 severity=emergency disruptive=true tx="7a2b-req" path="/v1/transfers"
+2026/11/29 00:44:03 possessio-waf rule=100001 severity=critical disruptive=true tx="7a2c-req" path="/v1/admin"
+2026/11/29 00:44:10 possessio-waf: ALARM mode file unreadable, keeping mode=enforce: open /etc/possessio/possessio-waf.json: no such file or directory
+2026/11/29 00:44:20 possessio-waf: ALARM cannot compile mode=monitor, keeping mode=enforce: bad rule
+2026/11/29 00:44:21 possessio-waf: health listen tcp 127.0.0.1:9004: bind: address already in use
+2026/11/29 00:44:30 possessio-waf: ALARM positive key mismatch: model 0123456789abcdef key=none in use key=fedcba9876543210, observing

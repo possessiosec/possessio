@@ -1,0 +1,25 @@
+{
+  "fence_id": "web-01-fence",
+  "host": "web-01",
+  "state_dir": "/var/lib/possessio-fence",
+  "key_file": "/etc/possessio-fence/fence.key",
+  "ports": [80, 443],
+  "operators": {},
+  "required_apply": 1,
+  "backend": "auto",
+  "collector": {
+    "url": "https://collector.example.invalid:8443/v1/envelopes",
+    "commands_url": "https://collector.example.invalid:8443/v1/fence/commands",
+    "pin_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+    "client_cert": "/etc/possessio-fence/client.crt",
+    "client_key": "/etc/possessio-fence/client.key"
+  },
+  "egress": {
+    "enabled": false,
+    "resolvers": ["192.0.2.53"],
+    "time_servers": [],
+    "always_allow": [],
+    "allow_metadata": false,
+    "required_loosen": 2
+  }
+}

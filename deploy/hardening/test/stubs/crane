@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+# Copyright 2026 Under Protection
+# SPDX-License-Identifier: AGPL-3.0-only
+# Stub de crane: `crane digest REF` responde a partir de $STUB_CRANE_DIGESTS (linhas "ref digest").
+echo "crane $*" >>"${STUB_LOG:-/dev/null}"
+[ "$1" = digest ] || exit 1
+d=$(awk -v r="$2" '$1 == r { print $2 }' "${STUB_CRANE_DIGESTS:-/dev/null}")
+[ -n "$d" ] || { echo "Error: MANIFEST_UNKNOWN $2" >&2; exit 1; }
+echo "$d"

@@ -1,0 +1,396 @@
+{
+  "$comment": "Gerado por tools/vectors/passkey.ts (WebCrypto do Bun). Formatos de spec/passkey-and-dbsc.md §2.1. Não edite à mão.",
+  "pkce": [
+    {
+      "verifier": "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk",
+      "challenge": "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM"
+    },
+    {
+      "verifier": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+      "challenge": "DwBzhbb51LfusnSGBa_hqYSgo7-j8BTQnip4TOnlzRo"
+    },
+    {
+      "verifier": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "challenge": "ZtNPunH49FD35FWYhT5Tv8I7vRKQJ8uxMaL0_9eHjNA"
+    },
+    {
+      "verifier": "A-._~A-._~A-._~A-._~A-._~A-._~A-._~A-._~A-._~A-._~A-._~A-._~A-._~A-._~A-._~A-._~A-._~A-._~A-._~A-._~A-._~A-._~A-._~A-._~A-._~xyz",
+      "challenge": "itidKurYCuy-ijKZYTYpzp5fc23XJXormuu5ZpORw5I"
+    }
+  ],
+  "pkceInvalid": [
+    "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa+",
+    "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa ",
+    "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa=",
+    "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaé"
+  ],
+  "authorization": [
+    {
+      "endpoint": "https://id.example.com/realms/app/protocol/openid-connect/auth",
+      "clientId": "mobile-app",
+      "redirectUri": "com.example.app:/oauth2redirect",
+      "scope": "openid accounts:read",
+      "state": "af0ifjsldkj-STATE_1",
+      "verifier": "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk",
+      "dpopJkt": "0ZcOCORZNYy-DWpqq30jZyJGHTN0d2HglBV3uiguA4I",
+      "url": "https://id.example.com/realms/app/protocol/openid-connect/auth?response_type=code&client_id=mobile-app&redirect_uri=com.example.app%3A%2Foauth2redirect&scope=openid%20accounts%3Aread&state=af0ifjsldkj-STATE_1&code_challenge=E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM&code_challenge_method=S256&dpop_jkt=0ZcOCORZNYy-DWpqq30jZyJGHTN0d2HglBV3uiguA4I"
+    },
+    {
+      "endpoint": "https://id.example.com/authorize?tenant=a%20b",
+      "clientId": "app ação/1",
+      "redirectUri": "https://app.example.com/cb?x=1",
+      "scope": "",
+      "state": "s~t.a_t-e",
+      "verifier": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "dpopJkt": "0ZcOCORZNYy-DWpqq30jZyJGHTN0d2HglBV3uiguA4I",
+      "url": "https://id.example.com/authorize?tenant=a%20b&response_type=code&client_id=app%20a%C3%A7%C3%A3o%2F1&redirect_uri=https%3A%2F%2Fapp.example.com%2Fcb%3Fx%3D1&state=s~t.a_t-e&code_challenge=ZtNPunH49FD35FWYhT5Tv8I7vRKQJ8uxMaL0_9eHjNA&code_challenge_method=S256&dpop_jkt=0ZcOCORZNYy-DWpqq30jZyJGHTN0d2HglBV3uiguA4I"
+    }
+  ],
+  "authorizationInvalid": [
+    {
+      "reason": "not-https",
+      "endpoint": "http://id.example.com/auth"
+    },
+    {
+      "reason": "fragment",
+      "endpoint": "https://id.example.com/auth#x"
+    },
+    {
+      "reason": "relative",
+      "endpoint": "/auth"
+    },
+    {
+      "reason": "reserved-param",
+      "endpoint": "https://id.example.com/auth?dpop_jkt=x"
+    },
+    {
+      "reason": "reserved-param",
+      "endpoint": "https://id.example.com/auth?a=1&code_challenge_method=plain"
+    }
+  ],
+  "badJkt": [
+    "",
+    "short",
+    "0ZcOCORZNYy-DWpqq30jZyJGHTN0d2HglBV3uiguA4IA",
+    "0ZcOCORZNYy-DWpqq30jZyJGHTN0d2HglBV3uiguA4+"
+  ],
+  "callbacks": [
+    {
+      "redirectUri": "com.example.app:/oauth2redirect",
+      "state": "st1",
+      "issuer": null,
+      "url": "com.example.app:/oauth2redirect?code=SplxlOBeZQQYbYS6WxSbIA&state=st1",
+      "outcome": "code:SplxlOBeZQQYbYS6WxSbIA"
+    },
+    {
+      "redirectUri": "com.example.app:/oauth2redirect",
+      "state": "st1",
+      "issuer": null,
+      "url": "com.example.app:/oauth2redirect?state=st1&code=a%2Fb%20c",
+      "outcome": "code:a/b c"
+    },
+    {
+      "redirectUri": "com.example.app:/oauth2redirect",
+      "state": "st1",
+      "issuer": null,
+      "url": "com.example.app:/oauth2redirect?code=c&state=other",
+      "outcome": "refused"
+    },
+    {
+      "redirectUri": "com.example.app:/oauth2redirect",
+      "state": "st1",
+      "issuer": null,
+      "url": "com.example.app:/oauth2redirect?code=c",
+      "outcome": "refused"
+    },
+    {
+      "redirectUri": "com.example.app:/oauth2redirect",
+      "state": "st1",
+      "issuer": null,
+      "url": "com.example.app:/oauth2redirect?code=c&state=st1&state=st1",
+      "outcome": "refused"
+    },
+    {
+      "redirectUri": "com.example.app:/oauth2redirect",
+      "state": "st1",
+      "issuer": null,
+      "url": "com.example.app:/oauth2redirect?code=c&code=d&state=st1",
+      "outcome": "refused"
+    },
+    {
+      "redirectUri": "com.example.app:/oauth2redirect",
+      "state": "st1",
+      "issuer": null,
+      "url": "com.example.app:/oauth2redirect?state=st1",
+      "outcome": "refused"
+    },
+    {
+      "redirectUri": "com.example.app:/oauth2redirect",
+      "state": "st1",
+      "issuer": null,
+      "url": "com.example.app:/oauth2redirect?code=&state=st1",
+      "outcome": "refused"
+    },
+    {
+      "redirectUri": "com.example.app:/oauth2redirect",
+      "state": "st1",
+      "issuer": null,
+      "url": "com.example.app:/oauth2redirect?error=access_denied&error_description=no&state=st1",
+      "outcome": "error:access_denied"
+    },
+    {
+      "redirectUri": "com.example.app:/oauth2redirect",
+      "state": "st1",
+      "issuer": null,
+      "url": "com.example.app:/oauth2redirect?error=access_denied&state=bad",
+      "outcome": "refused"
+    },
+    {
+      "redirectUri": "com.example.app:/oauth2redirect",
+      "state": "st1",
+      "issuer": null,
+      "url": "com.example.evil:/oauth2redirect?code=c&state=st1",
+      "outcome": "refused"
+    },
+    {
+      "redirectUri": "com.example.app:/oauth2redirect",
+      "state": "st1",
+      "issuer": null,
+      "url": "com.example.app:/oauth2redirect/x?code=c&state=st1",
+      "outcome": "refused"
+    },
+    {
+      "redirectUri": "https://app.example.com/cb",
+      "state": "st1",
+      "issuer": null,
+      "url": "https://app.example.com:8443/cb?code=c&state=st1",
+      "outcome": "refused"
+    },
+    {
+      "redirectUri": "https://app.example.com/cb",
+      "state": "st1",
+      "issuer": null,
+      "url": "https://evil.example.com/cb?code=c&state=st1",
+      "outcome": "refused"
+    },
+    {
+      "redirectUri": "https://app.example.com/cb",
+      "state": "st1",
+      "issuer": null,
+      "url": "https://APP.example.com/cb?code=c&state=st1",
+      "outcome": "code:c"
+    },
+    {
+      "redirectUri": "https://app.example.com/cb",
+      "state": "st1",
+      "issuer": "https://id.example.com",
+      "url": "https://app.example.com/cb?code=c&state=st1&iss=https%3A%2F%2Fid.example.com",
+      "outcome": "code:c"
+    },
+    {
+      "redirectUri": "https://app.example.com/cb",
+      "state": "st1",
+      "issuer": "https://id.example.com",
+      "url": "https://app.example.com/cb?code=c&state=st1&iss=https%3A%2F%2Fevil.example.com",
+      "outcome": "refused"
+    },
+    {
+      "redirectUri": "https://app.example.com/cb",
+      "state": "st1",
+      "issuer": "https://id.example.com",
+      "url": "https://app.example.com/cb?code=c&state=st1",
+      "outcome": "refused"
+    },
+    {
+      "redirectUri": "https://app.example.com/cb",
+      "state": "st1",
+      "issuer": "https://id.example.com",
+      "url": "https://app.example.com/cb?error=login_required&state=st1&iss=https%3A%2F%2Fid.example.com",
+      "outcome": "error:login_required"
+    }
+  ],
+  "tokenRequest": [
+    {
+      "code": "SplxlOBeZQQYbYS6WxSbIA",
+      "redirectUri": "com.example.app:/oauth2redirect",
+      "clientId": "mobile-app",
+      "verifier": "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk",
+      "body": "grant_type=authorization_code&code=SplxlOBeZQQYbYS6WxSbIA&redirect_uri=com.example.app%3A%2Foauth2redirect&client_id=mobile-app&code_verifier=dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk"
+    },
+    {
+      "code": "a/b c+d",
+      "redirectUri": "https://app.example.com/cb?x=1",
+      "clientId": "app ação/1",
+      "verifier": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "body": "grant_type=authorization_code&code=a%2Fb%20c%2Bd&redirect_uri=https%3A%2F%2Fapp.example.com%2Fcb%3Fx%3D1&client_id=app%20a%C3%A7%C3%A3o%2F1&code_verifier=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    }
+  ],
+  "operation": [
+    {
+      "method": "POST",
+      "path": "/v1/transfers",
+      "fields": [
+        [
+          "to",
+          "BR1234"
+        ],
+        [
+          "amount",
+          "100.00"
+        ],
+        [
+          "currency",
+          "BRL"
+        ]
+      ],
+      "input": "cG9zc2Vzc2lvLW9wLzE0OlBPU1QxMzovdjEvdHJhbnNmZXJzNjphbW91bnQ2OjEwMC4wMDg6Y3VycmVuY3kzOkJSTDI6dG82OkJSMTIzNA",
+      "op": "iBDKLvst7L7po8RGyJbGwzWCoL4r2xrnw8wBoFpKTH4"
+    },
+    {
+      "method": "POST",
+      "path": "/v1/transfers",
+      "fields": [
+        [
+          "amount",
+          "100.00"
+        ],
+        [
+          "currency",
+          "BRL"
+        ],
+        [
+          "to",
+          "BR1234"
+        ]
+      ],
+      "input": "cG9zc2Vzc2lvLW9wLzE0OlBPU1QxMzovdjEvdHJhbnNmZXJzNjphbW91bnQ2OjEwMC4wMDg6Y3VycmVuY3kzOkJSTDI6dG82OkJSMTIzNA",
+      "op": "iBDKLvst7L7po8RGyJbGwzWCoL4r2xrnw8wBoFpKTH4"
+    },
+    {
+      "method": "POST",
+      "path": "/v1/transfers",
+      "fields": [
+        [
+          "amount",
+          "1000.00"
+        ],
+        [
+          "currency",
+          "BRL"
+        ],
+        [
+          "to",
+          "BR1234"
+        ]
+      ],
+      "input": "cG9zc2Vzc2lvLW9wLzE0OlBPU1QxMzovdjEvdHJhbnNmZXJzNjphbW91bnQ3OjEwMDAuMDA4OmN1cnJlbmN5MzpCUkwyOnRvNjpCUjEyMzQ",
+      "op": "uLAObjSzD-mnrlCK-fDcWejCAQ8zHQu_RcyvqMuEkEg"
+    },
+    {
+      "method": "DELETE",
+      "path": "/v1/devices/d1",
+      "fields": [],
+      "input": "cG9zc2Vzc2lvLW9wLzE2OkRFTEVURTE0Oi92MS9kZXZpY2VzL2Qx",
+      "op": "UQCQho75ePHcGcIH1n-C6WP9xTr6PVwU8F8M_-8lBps"
+    },
+    {
+      "method": "POST",
+      "path": "/v1/passkeys",
+      "fields": [
+        [
+          "nome",
+          "São Paulo"
+        ],
+        [
+          "Z",
+          ""
+        ],
+        [
+          "a",
+          "1:2"
+        ]
+      ],
+      "input": "cG9zc2Vzc2lvLW9wLzE0OlBPU1QxMjovdjEvcGFzc2tleXMxOlowOjE6YTM6MToyNDpub21lMTA6U8OjbyBQYXVsbw",
+      "op": "EznTeXEThCE2VMO7ozy2csGrC4L1j8H4aZfsDCdj10c"
+    },
+    {
+      "method": "POST",
+      "path": "/x",
+      "fields": [
+        [
+          "ab",
+          "c"
+        ]
+      ],
+      "input": "cG9zc2Vzc2lvLW9wLzE0OlBPU1QyOi94MjphYjE6Yw",
+      "op": "PAmsPyJMLlS5l2zdLnEc2z7bqOILS3F6JtqfVL5vKiI"
+    },
+    {
+      "method": "POST",
+      "path": "/x",
+      "fields": [
+        [
+          "a",
+          "bc"
+        ]
+      ],
+      "input": "cG9zc2Vzc2lvLW9wLzE0OlBPU1QyOi94MTphMjpiYw",
+      "op": "pHgJ__H0WhVXnPbN8CiVCtYAo0wuZ7Gk0GF6jjzExQ4"
+    }
+  ],
+  "operationInvalid": [
+    {
+      "reason": "method",
+      "method": "post",
+      "path": "/x",
+      "fields": []
+    },
+    {
+      "reason": "method",
+      "method": "",
+      "path": "/x",
+      "fields": []
+    },
+    {
+      "reason": "method",
+      "method": "PO ST",
+      "path": "/x",
+      "fields": []
+    },
+    {
+      "reason": "path",
+      "method": "POST",
+      "path": "x",
+      "fields": []
+    },
+    {
+      "reason": "path",
+      "method": "POST",
+      "path": "/x?a=1",
+      "fields": []
+    },
+    {
+      "reason": "path",
+      "method": "POST",
+      "path": "/x#a",
+      "fields": []
+    },
+    {
+      "reason": "duplicate",
+      "method": "POST",
+      "path": "/x",
+      "fields": [
+        [
+          "a",
+          "1"
+        ],
+        [
+          "a",
+          "2"
+        ]
+      ]
+    }
+  ]
+}

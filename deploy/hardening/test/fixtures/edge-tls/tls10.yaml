@@ -1,0 +1,51 @@
+# Copyright 2026 Under Protection
+# SPDX-License-Identifier: AGPL-3.0-only
+# Fixture ruim: versão mínima TLS 1.0 (BK-EX21)
+static_resources:
+  listeners:
+    - name: edge
+      address: { socket_address: { address: 0.0.0.0, port_value: 8443 } }
+      filter_chains:
+        - transport_socket:
+            name: envoy.transport_sockets.tls
+            typed_config:
+              "@type": type.googleapis.com/envoy.extensions.transport_sockets.tls.v3.DownstreamTlsContext
+              require_client_certificate: false
+              common_tls_context:
+                tls_params:
+                  tls_minimum_protocol_version: TLSv1_0
+                  tls_maximum_protocol_version: TLSv1_3
+                  cipher_suites:
+                    - ECDHE-ECDSA-AES128-GCM-SHA256
+                    - ECDHE-RSA-AES128-GCM-SHA256
+                    - ECDHE-ECDSA-AES256-GCM-SHA384
+                    - ECDHE-RSA-AES256-GCM-SHA384
+                    - ECDHE-ECDSA-CHACHA20-POLY1305
+                    - ECDHE-RSA-CHACHA20-POLY1305
+                  ecdh_curves:
+                    - X25519
+                    - P-256
+                  signature_algorithms:
+                    - ecdsa_secp256r1_sha256
+                    - rsa_pss_rsae_sha256
+                    - rsa_pkcs1_sha256
+                tls_certificates:
+                  - certificate_chain: { filename: /etc/possessio/tls/envoy.crt }
+                    private_key: { filename: /etc/possessio/tls/envoy.key }
+                validation_context:
+                  trusted_ca: { filename: /etc/possessio/tls/device-ca.crt }
+                  max_verify_depth: 2
+          filters:
+            - name: envoy.filters.network.http_connection_manager
+              typed_config:
+                "@type": type.googleapis.com/envoy.extensions.filters.network.http_connection_manager.v3.HttpConnectionManager
+                stat_prefix: edge
+                max_request_headers_kb: 32
+                common_http_protocol_options:
+                  max_headers_count: 100
+                http2_protocol_options:
+                  max_concurrent_streams: 100
+                forward_client_cert_details: SANITIZE_SET
+                set_current_client_cert_details:
+                  cert: true
+                  uri: true

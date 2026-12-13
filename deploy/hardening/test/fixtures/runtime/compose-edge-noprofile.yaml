@@ -1,0 +1,23 @@
+# Copyright 2026 Under Protection
+# SPDX-License-Identifier: AGPL-3.0-only
+# Fixture ruim: envoy só com o perfil genérico da âncora (BK-EX32)
+x-hardening: &hardening
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true", "apparmor=possessio-default"]
+
+services:
+  envoy:
+    <<: *hardening
+    image: example@sha256:1
+    user: "65532:65532"
+    labels: { possessio.component: envoy }
+  waf:
+    <<: *hardening
+    image: example@sha256:2
+    user: "65532:65532"
+    labels: { possessio.component: waf }
+    security_opt:
+      - no-new-privileges:true
+      - seccomp=/etc/possessio/seccomp/possessio-waf.json
+      - apparmor=possessio-waf

@@ -1,0 +1,89 @@
+# Copyright 2026 Under Protection
+# SPDX-License-Identifier: AGPL-3.0-only
+#
+# gitleaks: regras padrão + exceções de caminho só para material de teste público por definição.
+# Qualquer outra exceção vai para tools/ci/baseline.json, com motivo e prazo (S-0020 §3).
+title = "possessio"
+
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "vetores e casos de contrato publicados: chaves e JWT de teste gerados por tools/vectors e tools/contract; corpora de fuzz do Go (go/**/testdata/fuzz/), entradas que o próprio fuzzer gera"
+paths = [
+  '''(^|/)spec/vectors/.*\.json$''',
+  '''(^|/)spec/contract/.*\.json$''',
+  # Corpora de fuzz contêm tokens sintéticos de teste; exceção aprovada pelo mantenedor em 29/11/2026.
+  '''(^|/)go/(.+/)?testdata/fuzz/''',
+  '''(^|/)\.ci/''',
+  '''(^|/)(build|\.build|\.gradle|node_modules|target|dist|\.dart_tool)/''',
+]
+
+# Exceções pontuais: cada uma casa um commit exato, um arquivo exato e um valor exato; nunca um diretório.
+# Autorização escrita do Hesron (thread do projeto, 2026-11-29 15:19 UTC): "pode gravar as 4 exceções do gitleaks nos dois
+# commits antigos". Vetores de referência gravados em ad87629 e 186a186, antes de
+# os casos serem renomeados: cada valor é um CSR PKCS#10 de teste (sujeito vazio, chave pública P-256) ou um certificado de
+# teste "Example Device CA 1", material público sem chave privada. Presas a commit + arquivo + valor exato; o histórico não
+# é reescrito.
+
+[[allowlists]]
+description = "ad87629 go/enroll/testdata/java-oracle.json: vetor de teste de referência (decisão do Hesron, 29/11)"
+condition = "AND"
+commits = ["ad87629bf2f8db46458a61ec655a81ce6ace7095"]
+paths = ['''^go/enroll/testdata/java-oracle\.json$''']
+regexes = ['''^MIG7MGICAQAwADBZMBMGByqGSM49AgEGCCqGSM49AwEHA0IABDDqyoVi7sU8gld7gGIulENKb\/UwII7o2sIxCz2sMriwNQ334TxgBdKNXFtbxFPxHevT4XVnWqUiJE6sKkTSxUWgADAKBggqhkjOPQQDAgNJADBGAiEAn1Tuirg27Te\/\+lgNV83NeSehYnS7FTPzE47UCk2l4xkCIQDPmWNGljfZw9vBnslglW3XSUMVpfeNAwPTvZsho5y9Og==$''']
+
+[[allowlists]]
+description = "ad87629 go/pki/testdata/java-oracle.json: vetor de teste de referência (decisão do Hesron, 29/11)"
+condition = "AND"
+commits = ["ad87629bf2f8db46458a61ec655a81ce6ace7095"]
+paths = ['''^go/pki/testdata/java-oracle\.json$''']
+regexes = ['''^MIIB2jCCAYCgAwIBAgIKECZPaJuPx\/NrBTAKBggqhkjOPQQDAjAeMRwwGgYDVQQDDBNFeGFtcGxlIERldmljZSBDQSAxMB4XDTI2MTEyODEyMDAwMFoXDTI2MTIyODEyMDAwMFowGzEZMBcGA1UEAwwQZDdIcTJrTG1OOXBRclM0dDBZMBMGByqGSM49AgEGCCqGSM49AwEHA0IABLHYF\+\+smXwuJAXawaDZuR7u\+XDqKA\+La4kWm\+9zdPWGrOOQyoMLshvTHWlLYWMXaZjZKbAdptExUqd087utZsSjgagwgaUwDAYDVR0TAQH\/BAIwADAOBgNVHQ8BAf8EBAMCB4AwEwYDVR0lBAwwCgYIKwYBBQUHAwIwMAYDVR0RBCkwJ4YldXJuOnBvc3Nlc3NpbzpkZXZpY2U6ZDdIcTJrTG1OOXBRclM0dDAdBgNVHQ4EFgQUMS\+Wiqz7VWuM7V2KqWCnHjL3AsowHwYDVR0jBBgwFoAUeAby3EphMDHtL7XsK7jQ4ejaPvIwCgYIKoZIzj0EAwIDSAAwRQIhAI\/A7vA6j5XyRHXQcC\/qdNZ0SEV9Vv8kexydcBThB\+zLAiBL0h1VO5HEPsM9feggS9\+1AGnB0oHpJApIcZpo0zPgfA==$''']
+
+[[allowlists]]
+description = "186a186 go/enroll/testdata/java-oracle.json: vetor de teste de referência (decisão do Hesron, 29/11)"
+condition = "AND"
+commits = ["186a186c4d7298e4eda81778e49a5b9e2c4dd234"]
+paths = ['''^go/enroll/testdata/java-oracle\.json$''']
+regexes = ['''^MIG6MGICAQAwADBZMBMGByqGSM49AgEGCCqGSM49AwEHA0IABA7qcqmv5wuBBNAeXQ9XNfBJmjsD5d7ilsisjm9r6o2fWpEWjMDcYBBXKRScr8m4wGETikKP8Xg9uqq\+4iPChdqgADAKBggqhkjOPQQDAgNIADBFAiEA3WpvQUeYTJm1l5ytT0bY2Ol9iVFj5\+i3EBi\+kTHg4KMCIEtaxnYn\+LWFcNQAq6TYzUZr\/Z6OZDmMouHkTBYfgzAp$''']
+
+[[allowlists]]
+description = "186a186 go/pki/testdata/java-oracle.json: vetor de teste de referência (decisão do Hesron, 29/11)"
+condition = "AND"
+commits = ["186a186c4d7298e4eda81778e49a5b9e2c4dd234"]
+paths = ['''^go/pki/testdata/java-oracle\.json$''']
+regexes = ['''^MIIB2jCCAYCgAwIBAgIKEFsOy7PNaqTb5jAKBggqhkjOPQQDAjAeMRwwGgYDVQQDDBNFeGFtcGxlIERldmljZSBDQSAxMB4XDTI2MTEyODEyMDAwMFoXDTI2MTIyODEyMDAwMFowGzEZMBcGA1UEAwwQZDdIcTJrTG1OOXBRclM0dDBZMBMGByqGSM49AgEGCCqGSM49AwEHA0IABEacXjzsAosklYYrdaHN5pkW\/xus\+XWu5Xz5NbVwYwHmX1e4oPozBCLwznPvyjw2sKyVkfO\+A1XVHAXF5aGQtDmjgagwgaUwDAYDVR0TAQH\/BAIwADAOBgNVHQ8BAf8EBAMCB4AwEwYDVR0lBAwwCgYIKwYBBQUHAwIwMAYDVR0RBCkwJ4YldXJuOnBvc3Nlc3NpbzpkZXZpY2U6ZDdIcTJrTG1OOXBRclM0dDAdBgNVHQ4EFgQUDBHp8mC3rVbByec\+7zG8JnwiPe0wHwYDVR0jBBgwFoAU8G26fCnYpVok\+WlDkziqsc55c1QwCgYIKoZIzj0EAwIDSAAwRQIgSA9MoLLTCu0aDEXp3JxSq7WRe\/t1vF7wZAbt7x5rOX8CIQDWN8CBX26wfOMWWfhl\/EZS41FRghxoXVeALh9FjI00tg==$''']
+
+# Autorização escrita do Hesron (thread do projeto, 2026-11-29 19:52 UTC): "pode gravar as outras 4 exceções do gitleaks, dos
+# textos falsos de teste". Literais de teste só no histórico dos commits abaixo (canários de vazamento, JWS e DPoP de teste
+# com assinatura falsa); a árvore já os monta em tempo de execução. Cada entrada casa commit E arquivo E valor exato.
+
+# Histórico da branch (commits já gravados, que não se reescrevem): JWS e cabeçalhos curl de teste que hoje são
+# montados em tempo de execução na árvore. Cada entrada casa o commit E o arquivo; a árvore continua varrida.
+[[allowlists]]
+description = "b8714b6 (bateria): canário 'Authorization: Bearer' do Tetragon e cabeçalho JWT {\"alg\":\"HS256\"} do BAT-SEN-04, montados em tempo de execução desde então"
+condition = "AND"
+commits = ["b8714b6ab25c61d8d716b2923c55d4cb08b5f157"]
+paths = ['''(^|/)go/battery/telemetry_test\.go$''', '''(^|/)go/sensor/battery/sensor_test\.go$''']
+regexes = ['''^CANARYarg$''', '''^eyJhbGciOiJIUzI1NiJ9$''']
+
+[[allowlists]]
+description = "9fbf50f (telemetria): 'Authorization: Bearer eyJabc.def' na linha de comando de teste do Tetragon (TT-18), separado em constante desde então"
+condition = "AND"
+commits = ["9fbf50fc97af6884f346c9f9c7ece5b571d55263"]
+paths = ['''(^|/)go/telemetry/ingest/ingest_test\.go$''']
+regexes = ['''^eyJabc\.def$''']
+
+[[allowlists]]
+description = "1655b3b (WAF): DPoP proof de teste com assinatura 'signature' no smoke e no teste do inspetor, montado por base64url desde então"
+condition = "AND"
+commits = ["1655b3b4c7f7ea2149d753d2b6b32935ddb16eb8"]
+paths = ['''(^|/)deploy/waf/smoke\.sh$''', '''(^|/)go/waf/inspect_test\.go$''']
+regexes = ['''^eyJ0eXAiOiJkcG9wK2p3dCIsImFsZyI6IkVTMjU2IiwiandrIjp7Imt0eSI6IkVDIn19\.eyJodG0iOiJHRVQiLCJodHUiOiJodHRwczovL2EvYiJ9\.c2lnbmF0dXJlLS0tLS0tLQ$''', '''^eyJ0eXAiOiJkcG9wK2p3dCIsImFsZyI6IkVTMjU2In0\.eyJodG0iOiJHRVQiLCJodHUiOiJodHRwczovL2EvYiJ9\.c2lnbmF0dXJl$''']
+
+[[allowlists]]
+description = "9578370 (cpsync): JWS de teste {\"alg\":\"ES256\"}/{\"sub\":\"user-42\"} do critério BK-R16, montado por base64url desde então"
+condition = "AND"
+commits = ["9578370178df8092e4c45ef1972318eed229f939"]
+paths = ['''(^|/)go/cpsync/telemetry_test\.go$''']
+regexes = ['''^eyJhbGciOiJFUzI1NiJ9\.eyJzdWIiOiJ1c2VyLTQyIn0\.c2ln$''']

@@ -1,0 +1,163 @@
+# Copyright 2026 Under Protection
+# SPDX-License-Identifier: AGPL-3.0-only
+#
+# Laboratório de aplicações legadas: um IdP de verdade (Keycloak), o possessio-enroll, o possessio-gate atrás do
+# Envoy e duas aplicações sem alteração de código (DVWA e Gitea). Senhas fixas e CA local: só na máquina de quem
+# testa, portas presas a 127.0.0.1. As aplicações não têm porta publicada: o único caminho até elas é a borda.
+# Rode por deploy/lab/legacy/run.sh.
+x-hardening: &hardening
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+
+services:
+  envoy:
+    <<: *hardening
+    read_only: true
+    image: ${POSSESSIO_LAB_ENVOY_IMAGE:-envoyproxy/envoy:v1.36.13@sha256:93e25ef06d87a908a1114e8dff9a2b3a3046fbbfda7e644d448d752332633de6}
+    user: "101:101"
+    command: ["envoy", "-c", "/etc/envoy/envoy.yaml", "--log-level", "warn"]
+    volumes:
+      - ./envoy-legacy.yaml:/etc/envoy/envoy.yaml:ro
+      - ./state/pki:/etc/lab/pki:ro
+    tmpfs: [/tmp]
+    # 8444: listener direto, sem o gate, que a matriz de migração usa como linha de base
+    ports: ["127.0.0.1:8443:8443", "127.0.0.1:8444:8444"]
+    networks: [edge, apps]
+
+  gate:
+    <<: *hardening
+    read_only: true
+    build: { context: ../../.., dockerfile: deploy/gate-go/Dockerfile }
+    user: "65532:65532"
+    network_mode: "service:envoy"
+    tmpfs: [/tmp]
+    volumes:
+      - ./state/possessio-gate.json:/etc/possessio/possessio-gate.json:ro
+      - ./state/pki:/etc/lab/pki:ro
+    environment:
+      POSSESSIO_GATE_LAB: "true"
+      POSSESSIO_GATE_CONFIG: /etc/possessio/possessio-gate.json
+      POSSESSIO_GATE_ASSERTION_KEY: generate
+      POSSESSIO_GATE_LOOPBACK_CALLER: edge-envoy
+      POSSESSIO_GATE_DEVICE_CA_FILE: /etc/lab/pki/device-ca.pem
+      POSSESSIO_REDIS_URL: redis://:lab-redis@redis:6379
+      POSSESSIO_REGISTRY_JDBC_URL: jdbc:postgresql://postgres:5432/possessio?user=possessio_gate&password=lab-gate&sslmode=disable
+    depends_on:
+      envoy: { condition: service_started }
+      redis: { condition: service_started }
+      postgres: { condition: service_healthy }
+      keycloak: { condition: service_started }
+
+  enroll:
+    <<: *hardening
+    read_only: true
+    build: { context: ../../.., dockerfile: deploy/enroll/Dockerfile }
+    user: "65532:65532"
+    volumes: ["./state/pki:/etc/lab/pki:ro"]
+    environment:
+      POSSESSIO_ENROLL_LAB: "true"
+      POSSESSIO_ENROLL_PUBLIC_ORIGIN: https://localhost:9443
+      POSSESSIO_ENROLL_LISTEN: 0.0.0.0:9443
+      POSSESSIO_ENROLL_OPERATOR_LISTEN: 127.0.0.1:9444
+      POSSESSIO_ENROLL_TLS_CERT_FILE: /etc/lab/pki/tls.crt
+      POSSESSIO_ENROLL_TLS_KEY_FILE: /etc/lab/pki/tls.key
+      POSSESSIO_ENROLL_JWKS_URI: http://keycloak:8080/realms/lab/protocol/openid-connect/certs
+      POSSESSIO_ENROLL_TOKEN_ISSUER: http://localhost:8180/realms/lab
+      POSSESSIO_ENROLL_TOKEN_AUDIENCE: possessio-lab
+      POSSESSIO_ENROLL_CA: lab
+      POSSESSIO_ENROLL_LAB_CA_CERT_FILE: /etc/lab/pki/device-ca.pem
+      POSSESSIO_ENROLL_LAB_CA_KEY_FILE: /etc/lab/pki/device-ca.key
+      # O laboratório não tem aparelho físico: matrícula sem atestação, e a primeira sem o passo a mais.
+      POSSESSIO_ENROLL_ALLOW_UNATTESTED: "true"
+      POSSESSIO_ENROLL_FIRST_DEVICE_STEP_UP: "false"
+      POSSESSIO_REGISTRY_URL: postgres://possessio_enroll:lab-enroll@postgres:5432/possessio?sslmode=disable
+    # 9444 na máquina é a porta do sidecar operator-door, não a do listener do operador (que fica no loopback do contêiner)
+    ports: ["127.0.0.1:9443:9443", "127.0.0.1:9444:9445"]
+    networks: [edge]
+    depends_on:
+      postgres: { condition: service_healthy }
+      keycloak: { condition: service_started }
+
+  # O caminho do operador até o listener em loopback do possessio-enroll (a imagem do serviço não tem shell).
+  operator-door:
+    <<: *hardening
+    read_only: true
+    image: ${POSSESSIO_LAB_ENVOY_IMAGE:-envoyproxy/envoy:v1.36.13@sha256:93e25ef06d87a908a1114e8dff9a2b3a3046fbbfda7e644d448d752332633de6}
+    user: "101:101"
+    command: ["envoy", "-c", "/etc/envoy/envoy.yaml", "--log-level", "warn"]
+    volumes: ["./envoy-operator-door.yaml:/etc/envoy/envoy.yaml:ro"]
+    tmpfs: [/tmp]
+    network_mode: "service:enroll"
+    depends_on:
+      enroll: { condition: service_started }
+
+  redis:
+    <<: *hardening
+    read_only: true
+    image: ${POSSESSIO_LAB_REDIS_IMAGE:-cgr.dev/chainguard/redis:latest@sha256:f9ce934733ccaf963938af2cd835dc7046939ca00e07d03cd656b1eab3fc1369}
+    entrypoint: ["redis-server", "--requirepass", "lab-redis", "--save", "", "--appendonly", "no"]
+    networks: [edge]
+
+  postgres:
+    image: ${POSSESSIO_LAB_POSTGRES_IMAGE:-cgr.dev/chainguard/postgres:latest@sha256:2925585236f328b696d7bb0e12d70e82c0b7a0143fb6af0b268ba71bf42ccd79}
+    cap_drop: [ALL]
+    cap_add: [CHOWN, SETUID, SETGID, FOWNER, DAC_OVERRIDE]
+    security_opt: ["no-new-privileges:true"]
+    environment: { POSTGRES_DB: possessio, POSTGRES_PASSWORD: lab-postgres }
+    volumes:
+      # a Chainguard lê /var/lib/postgres/initdb; a oficial, /docker-entrypoint-initdb.d
+      - ../../sql/enroll-write-side.sql:/var/lib/postgres/initdb/01-enroll-write-side.sql:ro
+      - ../../sql/enroll-write-side.sql:/docker-entrypoint-initdb.d/01-enroll-write-side.sql:ro
+      - ../../sql/gate-read-side.sql:/var/lib/postgres/initdb/02-gate-read-side.sql:ro
+      - ../../sql/gate-read-side.sql:/docker-entrypoint-initdb.d/02-gate-read-side.sql:ro
+      - ../10-lab-gate-password.sql:/var/lib/postgres/initdb/10-lab-gate-password.sql:ro
+      - ../10-lab-gate-password.sql:/docker-entrypoint-initdb.d/10-lab-gate-password.sql:ro
+      - ./20-lab-enroll-password.sql:/var/lib/postgres/initdb/20-lab-enroll-password.sql:ro
+      - ./20-lab-enroll-password.sql:/docker-entrypoint-initdb.d/20-lab-enroll-password.sql:ro
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "postgres", "-d", "possessio"]
+      interval: 2s
+      retries: 30
+    networks: [edge]
+
+  # IdP de verdade. start-dev e senha fixa: só laboratório.
+  keycloak:
+    <<: *hardening
+    image: ${POSSESSIO_LAB_KEYCLOAK_IMAGE:-quay.io/keycloak/keycloak:26.4@sha256:9409c59bdfb65dbffa20b11e6f18b8abb9281d480c7ca402f51ed3d5977e6007}
+    command: ["start-dev", "--import-realm", "--http-port=8080", "--hostname=http://localhost:8180", "--hostname-backchannel-dynamic=true", "--features=dpop"]
+    environment: { KC_BOOTSTRAP_ADMIN_USERNAME: admin, KC_BOOTSTRAP_ADMIN_PASSWORD: lab-admin }
+    volumes: ["./realm-lab.json:/opt/keycloak/data/import/realm-lab.json:ro"]
+    ports: ["127.0.0.1:8180:8080"]
+    networks: [edge]
+
+  # Aplicação legada 1: DVWA, imagem do projeto sem alteração. Sessão por cookie e formulários com token anti-CSRF.
+  dvwa:
+    image: ${POSSESSIO_LAB_DVWA_IMAGE:-ghcr.io/digininja/dvwa:latest@sha256:61167ec23fbf861f7d96a7beb4be3612d043d48dbc6b239d4f90d7e8cdff8115}
+    environment: { DB_SERVER: dvwa-db }
+    networks: [apps]
+    depends_on: [dvwa-db]
+  dvwa-db:
+    image: ${POSSESSIO_LAB_MARIADB_IMAGE:-mariadb:10.11@sha256:aed943ea1f5904cc600bc1459fb25fe09b1a4cf76b6c1ef9a65af57a8b9f1738}
+    environment: { MYSQL_ROOT_PASSWORD: dvwa, MYSQL_DATABASE: dvwa, MYSQL_USER: dvwa, MYSQL_PASSWORD: p@ssw0rd }
+    networks: [apps]
+
+  # Aplicação legada 2: Gitea, imagem do projeto sem alteração. Só configuração: confia no cabeçalho de usuário
+  # que a borda escreve (autenticação por proxy reverso), como tantas aplicações internas.
+  gitea:
+    image: ${POSSESSIO_LAB_GITEA_IMAGE:-gitea/gitea:1.24-rootless@sha256:a664a64d7740ef0db74f090f567040d0e5b34592473aad08ed5e296ccbe00eab}
+    environment:
+      GITEA__security__INSTALL_LOCK: "true"
+      GITEA__security__REVERSE_PROXY_AUTHENTICATION_USER: X-Possessio-User
+      GITEA__security__REVERSE_PROXY_TRUSTED_PROXIES: "*"
+      GITEA__service__ENABLE_REVERSE_PROXY_AUTHENTICATION: "true"
+      GITEA__service__ENABLE_REVERSE_PROXY_AUTHENTICATION_API: "true"
+      GITEA__service__ENABLE_REVERSE_PROXY_AUTO_REGISTRATION: "true"
+      GITEA__service__DISABLE_REGISTRATION: "true"
+      GITEA__server__ROOT_URL: https://localhost:8443/gitea/
+      GITEA__database__DB_TYPE: sqlite3
+    networks: [apps]
+
+networks:
+  edge: {}
+  # as aplicações ficam numa rede interna, sem saída para a internet e sem porta publicada
+  apps: { internal: true }

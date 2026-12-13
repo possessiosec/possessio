@@ -1,0 +1,135 @@
+# Copyright 2026 Under Protection
+# SPDX-License-Identifier: AGPL-3.0-only
+#
+# BK-H51: tudo negado por padrão; cada serviço recebe só dos seus chamadores e fala só com os pares de que precisa
+# (architecture §6: TB2..TB7). Os CIDRs de KMS, backend legado e índice de releases são de exemplo (RFC 5737/1918):
+# troque no overlay. guard e deceive rodam dentro do gate (bibliotecas) e herdam a política dele.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: possessio-default-deny
+spec:
+  podSelector: {}
+  policyTypes: [Ingress, Egress]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: possessio-allow-dns
+spec:
+  podSelector: {}
+  policyTypes: [Egress]
+  egress:
+    - to: [{ namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: kube-system } }, podSelector: { matchLabels: { k8s-app: kube-dns } } }]
+      ports: [{ protocol: UDP, port: 53 }, { protocol: TCP, port: 53 }]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: possessio-envoy
+  labels: { possessio.component: envoy }
+spec:
+  podSelector: { matchLabels: { possessio.component: envoy } }
+  policyTypes: [Ingress, Egress]
+  ingress:
+    # TB1: clientes da internet pelo balanceador
+    - ports: [{ protocol: TCP, port: 8443 }]
+  # BK-EX35 (check-edge-isolation.sh): só gate, possessio-waf, a rota pública de enrollment (e a de login do Keycloak, só com components/keycloak), o backend e o
+  # DNS (possessio-allow-dns). Nunca CA, Vault/KMS, PostgreSQL ou Redis.
+  egress:
+    - to: [{ podSelector: { matchLabels: { possessio.component: gate } } }]
+      ports: [{ protocol: TCP, port: 9191 }]
+    - to: [{ podSelector: { matchLabels: { possessio.component: waf } } }]
+      ports: [{ protocol: TCP, port: 9192 }, { protocol: TCP, port: 9004 }]
+    - to: [{ podSelector: { matchLabels: { possessio.component: enroll } } }]
+      ports: [{ protocol: TCP, port: 8443 }]
+    # TB5: backend legado (zona legada)
+    - to: [{ ipBlock: { cidr: 10.20.0.0/16 } }]
+      ports: [{ protocol: TCP, port: 443 }]
+---
+# BK-EX35: o possessio-waf só recebe do Envoy (ext_proc e saúde) e não tem egress além do DNS do default.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: possessio-waf
+  labels: { possessio.component: waf }
+spec:
+  podSelector: { matchLabels: { possessio.component: waf } }
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from: [{ podSelector: { matchLabels: { possessio.component: envoy } } }]
+      ports: [{ protocol: TCP, port: 9192 }, { protocol: TCP, port: 9004 }]
+  egress: []
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: possessio-gate
+  labels: { possessio.component: gate }
+spec:
+  podSelector: { matchLabels: { possessio.component: gate } }
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from: [{ podSelector: { matchLabels: { possessio.component: envoy } } }]
+      ports: [{ protocol: TCP, port: 9191 }]
+  egress:
+    - to: [{ namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: possessio-data } }, podSelector: { matchLabels: { possessio.component: redis } } }]
+      ports: [{ protocol: TCP, port: 6379 }]
+    - to: [{ namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: possessio-data } }, podSelector: { matchLabels: { possessio.component: postgres } } }]
+      ports: [{ protocol: TCP, port: 5432 }]
+    # KMS da chave da asserção (Vault Transit ou endpoint privado do AWS KMS)
+    - to: [{ ipBlock: { cidr: 10.30.0.10/32 } }]
+      ports: [{ protocol: TCP, port: 8200 }]
+    # KMS, endpoint HTTPS
+    - to: [{ ipBlock: { cidr: 10.30.0.11/32 } }]
+      ports: [{ protocol: TCP, port: 443 }]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: possessio-enroll
+  labels: { possessio.component: enroll }
+spec:
+  podSelector: { matchLabels: { possessio.component: enroll } }
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from: [{ podSelector: { matchLabels: { possessio.component: envoy } } }]
+      ports: [{ protocol: TCP, port: 8443 }]
+  egress:
+    - to: [{ podSelector: { matchLabels: { possessio.component: pki } } }]
+      ports: [{ protocol: TCP, port: 9000 }]
+    - to: [{ namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: possessio-data } }, podSelector: { matchLabels: { possessio.component: postgres } } }]
+      ports: [{ protocol: TCP, port: 5432 }]
+    - to: [{ namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: possessio-data } }, podSelector: { matchLabels: { possessio.component: redis } } }]
+      ports: [{ protocol: TCP, port: 6379 }]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: possessio-pki
+  labels: { possessio.component: pki }
+spec:
+  podSelector: { matchLabels: { possessio.component: pki } }
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from: [{ podSelector: { matchLabels: { possessio.component: enroll } } }]
+      ports: [{ protocol: TCP, port: 9000 }]
+  egress:
+    # KMS/HSM das chaves da CA (BK-H40)
+    - to: [{ ipBlock: { cidr: 10.30.0.12/32 } }]
+      ports: [{ protocol: TCP, port: 443 }]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: possessio-updater
+  labels: { possessio.component: updater }
+spec:
+  podSelector: { matchLabels: { possessio.component: updater } }
+  policyTypes: [Ingress, Egress]
+  ingress:
+    []
+  egress:
+    # índice de releases e registro de imagens (via proxy de saída)
+    - to: [{ ipBlock: { cidr: 10.40.0.0/24 } }]
+      ports: [{ protocol: TCP, port: 443 }]

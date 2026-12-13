@@ -1,0 +1,32 @@
+# Gerado por deploy/hardening/tetragon/generate.sh; não edite à mão.
+# Copyright 2026 Under Protection
+# SPDX-License-Identifier: AGPL-3.0-only
+apiVersion: cilium.io/v1alpha1
+kind: TracingPolicy
+metadata:
+  name: possessio-envoy-egress-enforce
+  labels:
+    possessio.component: envoy
+    possessio.reason: egress
+    possessio.mode: enforce
+    possessio.scope: standalone
+spec:
+  kprobes:
+    - call: tcp_connect
+      syscall: false
+      args:
+        - index: 0
+          type: sock
+      selectors:
+        - matchBinaries:
+            - operator: In
+              values:
+                - "/usr/local/bin/envoy"
+          matchArgs:
+            - index: 0
+              operator: NotDAddr
+              values:
+                - "POSSESSIO_EGRESS_ALLOW"
+          matchActions:
+            - action: Post
+            - action: Sigkill

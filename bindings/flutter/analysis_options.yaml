@@ -1,0 +1,10 @@
+# Copyright 2026 Under Protection
+# SPDX-License-Identifier: Apache-2.0
+analyzer:
+  exclude:
+    - build/**
+    - android/**
+    - ios/**
+  language:
+    strict-casts: true
+    strict-raw-types: true

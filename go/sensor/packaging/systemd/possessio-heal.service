@@ -1,0 +1,24 @@
+# Copyright 2026 Under Protection
+# SPDX-License-Identifier: AGPL-3.0-only
+# Optional and privileged (spec/suite/host-containment.md, S-0037). Install
+# only when the customer wants "freeze now" for the web root. It renames,
+# writes and sets owners only inside the declared web roots and its
+# quarantine; it needs the file capabilities for that and nothing else.
+[Unit]
+Description=Possessio heal (web root that heals while frozen)
+After=network-online.target
+
+[Service]
+User=root
+ExecStart=/usr/sbin/possessio-heal run --config /etc/possessio-heal/heal.json
+Restart=on-failure
+RestartSec=30
+NoNewPrivileges=yes
+ProtectSystem=full
+PrivateTmp=yes
+CapabilityBoundingSet=CAP_CHOWN CAP_FOWNER CAP_DAC_OVERRIDE CAP_DAC_READ_SEARCH
+AmbientCapabilities=
+MemoryMax=256M
+
+[Install]
+WantedBy=multi-user.target

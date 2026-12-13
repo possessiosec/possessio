@@ -1,0 +1,58 @@
+{
+  "format": "possessio-guard/1",
+  "application": "orders",
+  "release": "2026.11.1",
+  "contract_set": "complete",
+  "mode": "enforce",
+  "routes": [
+    {
+      "method": "POST",
+      "path": "/orders",
+      "content_type": "application/json",
+      "max_body_bytes": 4096,
+      "latency_budget_ms": 5,
+      "body": {
+        "type": "object",
+        "required": ["sku", "quantity"],
+        "properties": {
+          "sku": {"type": "string", "pattern": "[A-Z]{3}-[0-9]{4}", "max_length": 8},
+          "quantity": {"type": "integer", "minimum": 1, "maximum": 100},
+          "note": {"type": "string", "max_length": 140, "nullable": true},
+          "buyer_cpf": {"type": "string", "format": "cpf"},
+          "delivery": {"type": "string", "format": "date"},
+          "tags": {"type": "array", "max_items": 3, "items": {"type": "string", "enum": ["gift", "urgent"]}}
+        }
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/orders/{id}",
+      "path_params": {"id": {"type": "string", "format": "uuid"}},
+      "query": {
+        "fields": {"type": "string", "enum": ["summary", "full"]},
+        "expand": {"type": "array", "max_items": 4, "items": {"type": "string", "max_length": 16}}
+      }
+    },
+    {
+      "method": "PUT",
+      "path": "/uploads/{name}",
+      "content_type": "application/octet-stream",
+      "body": "opaque",
+      "max_body_bytes": 10485760,
+      "path_params": {"name": {"type": "string", "pattern": "[a-z0-9-]{1,32}"}}
+    },
+    {
+      "method": "POST",
+      "path": "/login",
+      "content_type": "application/x-www-form-urlencoded",
+      "body": {
+        "type": "object",
+        "required": ["user"],
+        "properties": {
+          "user": {"type": "string", "max_length": 64},
+          "remember": {"type": "string", "enum": ["on"]}
+        }
+      }
+    }
+  ]
+}

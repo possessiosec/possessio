@@ -1,0 +1,15 @@
+{
+  "acronym": "POSSESSIO",
+  "expansion": "Possessio Obstructs Stolen Sessions, Enforcing Sender Signatures In Operation",
+  "lead": {
+    "en": "POSSESSIO is a recursive acronym:",
+    "pt-BR": "POSSESSIO é uma sigla recursiva:",
+    "es": "POSSESSIO es un acrónimo recursivo:",
+    "zh-Hans": "POSSESSIO 是一个递归缩写："
+  },
+  "gloss": {
+    "pt-BR": "o Possessio barra sessões roubadas, exigindo assinaturas do remetente em operação",
+    "es": "Possessio bloquea las sesiones robadas, exigiendo firmas del remitente en operación",
+    "zh-Hans": "Possessio 阻断被盗会话，在运行中强制要求发送方签名"
+  }
+}

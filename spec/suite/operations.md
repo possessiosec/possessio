@@ -1,0 +1,177 @@
+# Protection host operations: capacity, disk quotas, alerts and update with automatic rollback
+
+**English** · [Português (Brasil)](operations.pt-BR.md)
+
+> Decision: [S-0047](adr/S-0047-operations.md). Code: `go/ops` (`capacity`, `quota`, `alert`, `rollout`), `go/cmd/possessio-ops`, `deploy/hardening/capacity.conf`, `deploy/container/install.sh` (`detect_capacity`) and the console's Start, Storage and Updates screens. Complements [continuous-update.md](continuous-update.md) (S-0012) on the server side.
+
+## 1. Why
+
+A protection that hangs because the disk filled up, that does not fit on the machine when the new version has to run next to the current one, or that updates and takes the protected application down without anyone noticing, becomes the incident it was meant to prevent. This document covers four answers:
+
+1. the installer and the operations agent compute, with the same arithmetic, whether the host can hold the stack, the data quotas and a whole-stack canary at once; if not, they refuse and say how much is missing;
+2. each kind of stored data (trail, transactions, WAF, logs, pcap, history, deception vault, collector) has its own disk quota and rotates its oldest files; the console shows the date of the oldest record still present and warns when space or recording time runs short;
+3. alarms and reports go out by e-mail (SMTP with STARTTLS, SMTPS or an internal relay);
+4. the server-side update brings up a canary, watches real health (protected application, gate, edge, errors, latency) and rolls back on its own when it degrades; a version that had to be rolled back is marked bad and never installed again.
+
+## 2. The `possessio-ops` agent
+
+Its own process on the protection host. Every round (default 1 minute) it:
+
+1. measures CPU, memory, load and disk;
+2. enforces the per-kind disk quotas (§4);
+3. runs the health probes: protected applications through the real path (gate and edge), the gate and the edge, on each side (version in service and canary);
+4. drives the update guard (§5);
+5. computes alarms and e-mails what changed (§6);
+6. writes `ops-status.json` (mode 0600), which the console reads (§7).
+
+It never reads request bodies nor record content: only sizes, dates, counts, response times and versions. From the first record of a JSONL file it decodes only the time field (`ts`, `time` or `timestamp`). Every file removal, update decision and e-mail goes to the agent's own audit trail (`go/audit`, chained, checkpoints signed with a key of its own).
+
+Commands:
+
+| Command | Purpose |
+|---|---|
+| `possessio-ops capacity -conf capacity.conf -compose base.yaml[,extra.yaml] -data-dir DIR [-mode install\|canary] [-services gate,waf] [-json]` | the installer's check, or the canary's |
+| `possessio-ops run -config ops.json` | the service |
+| `possessio-ops once -config ops.json` | a single round (diagnosis) |
+| `possessio-ops mail-test -config ops.json` | sends a test e-mail |
+| `possessio-ops report -config ops.json` | sends the report now |
+| `possessio-ops resume -config ops.json -version V -digest sha256:…` | releases a held update after a manual fix |
+
+Example configuration: [`deploy/hardening/ops/ops.example.json`](../../deploy/hardening/ops/ops.example.json). Unknown fields are an error; paths must be absolute and clean; the SMTP password comes from a file, never from the configuration.
+
+## 3. Capacity
+
+The profile is [`deploy/hardening/capacity.conf`](../../deploy/hardening/capacity.conf). Memory and CPU per service come from the compose limits; the profile states only what compose does not: the system reserve, minimum cores and the extra during the canary, the shared-state services (Redis and Postgres, which the canary uses without copying, BK-U20), the size of one image version and how many stay on disk (N, N-1, N-2 and the canary), the final disk reserve and the per-kind quotas.
+
+Installation arithmetic with the default profile:
+
+| Resource | Needs | Made of |
+|---|---|---|
+| Memory | 7 GiB (11 GiB with Keycloak) | limits of the running version 3.75 GiB + canary limits without shared state 1.25 GiB + system reserve 2 GiB |
+| CPU | 3 cores | stack minimum 2 + 1 during the canary |
+| Free disk | 73 GiB | images of 4 versions 6 GiB + data quotas 63 GiB + final reserve 4 GiB |
+
+With active deception, which is on by default when it fits (BK-OP06), the arithmetic goes up to 4 cores, 8 GiB of memory (deception asks for 512 MiB, counted twice because of the canary) and 75 GiB of disk (its 2 GiB quota). Below the minimum in the table above, installation is refused. Between the minimum and the arithmetic with deception, the stack installs without it and the installer says what is missing to turn it on. The deception service (`possessio-deceive`) does not ship in the stack yet: until it does, `POSSESSIO_DECEIVE` only records the decision, turns nothing on, and the installer and `possessio-ops capacity` say so.
+
+Before each canary the arithmetic changes: memory available now against the limits of only the services the release changes, plus the reserve; free disk against one image version, plus what each quota may still grow, plus the final reserve.
+
+| ID | Rule |
+|---|---|
+| BK-OP01 | The installer (`install.sh check/apply`, `detect_capacity`) and `possessio-ops` read the same `capacity.conf` and the same compose limits and compute the same way, with the same messages. The installer test and the `go/ops/capacity` test check the same numbers. |
+| BK-OP02 | When CPU, memory or disk is short for the stack, the quotas and a whole-stack canary, the installer refuses (blocking, no override) and says, per resource, how much there is, how much is needed, how much is missing and which terms make up the need. |
+| BK-OP03 | Before starting a canary, the update guard recomputes for the services the release changes. When short, it defers the release, states the exact shortfall, audits and e-mails; nothing running changes. |
+| BK-OP04 | Every round the agent recomputes a whole-stack canary and the console shows whether it fits; when it does not, a warning goes out before an update needs it. |
+| BK-OP05 | The profile is parsed strictly: an unknown key, a repeated key, a number out of range, a minimum retention without a quota, or a kind with minimum retention in the give order is an error. |
+| BK-OP06 | Active deception (`possessio-deceive`) is on by default when the host, beyond the stack and its canary, has its cores (`deceive_cpu_cores`), its memory (`deceive_mem_mib`, doubled because of the canary) and the disk for its quotas (`deceive_quotas`). The result goes to `host.env` as `POSSESSIO_DECEIVE=on` or `off` and to `--json` as `"deceive"`. |
+| BK-OP07 | The installation minimum is the stack without deception. Below it, installation is refused (BK-OP02). Between the minimum and the arithmetic with deception, installation goes on with deception off, and the installer says, per resource, what is missing to turn it on. |
+| BK-OP08 | `--deceive on` requires deception: without room, installation is refused with what is missing. `--deceive off` turns it off without the arithmetic. The default is `auto`. `possessio-ops capacity` answers the same way. |
+
+## 4. Per-kind disk quotas
+
+Kinds in the default profile: `trail` (audit and telemetry trail, minimum retention 400 days), `transactions` (gate decisions), `waf`, `logs`, `pcap`, `history` (device history, including the 24-hour window), `deceive` (deception vault), `collector`, `postgres` and `redis`. Each kind points to a directory in the agent configuration; a kind without a directory on this host (for example an external Postgres) is not rotated.
+
+Rules, in the order they apply:
+
+| ID | Rule |
+|---|---|
+| BK-OP10 | Each kind removes its oldest whole files until it fits its own quota. The newest file of a kind is never removed, since the component may be writing to it. |
+| BK-OP11 | Quotas and minimum retentions live in `capacity.conf`; directories and name patterns in `ops.json`. A configured kind without a quota is an error at start. |
+| BK-OP12 | For each kind the status carries usage and quota, file count, the oldest record still present (read from the first record, or the file date, marked as approximate), the daily write rate and how many days the quota holds at that rate. Below the kind's minimum (its minimum retention, or 7 days by default, adjustable per kind) the short-recording alarm fires. |
+| BK-OP13 | The final disk reserve is never used by quotas. When free space drops below it, the disposable kinds give up their oldest files, in the profile order (`give_order`: pcap, logs, waf, collector, transactions, deceive, history), even below their own quota, until the reserve is back. |
+| BK-OP14 | A kind with a minimum retention (the trail, 400 days) never loses a file younger than that, neither for its quota nor for the reserve. Over its quota it grows into the other kinds' unused share, with an alarm. After 400 days it rotates like the others. |
+| BK-OP15 | If free space is still below the reserve after giving way, the agent creates the packet-capture pause file (the pcap writer stops while it exists) and raises critical alarms for retention at risk and reserve threatened. Capture resumes when free space exceeds the reserve by 10%, so it does not flap. |
+| BK-OP16 | Only regular files directly inside the kind's directory count. Symbolic links and subdirectories are skipped; removal goes through an `os.Root` of the directory and re-checks that the name is still a regular file. |
+| BK-OP17 | Every removal (by quota or by giving way), pause and resume goes to the agent's audit trail with kind, file and size. |
+| BK-OP18 | Status and e-mails carry only sizes, dates, counts and kind names: nothing of record content. |
+
+## 5. Update with health guard and automatic rollback
+
+The path to the host is S-0012's: images signed with cosign by the CI identity, a release manifest signed per channel, the server only pulls and checks signature, identity and digest before downloading. The component that fetches and verifies hands the approved release to the guard by writing `offer.json` (version, digest and changed services) in the guard's directory. The guard decides the rest:
+
+```mermaid
+flowchart LR
+    O["offer.json<br/>verified release"] --> A{"newer than current?<br/>not marked bad?<br/>none in progress?"}
+    A -- no --> R["refused<br/>(audited, e-mailed)"]
+    A -- yes --> C{"does the canary fit?<br/>(BK-OP03)"}
+    C -- no --> D["deferred with the exact shortfall"]
+    C -- yes --> S["canary 1 → 5 → 25 → 50 → 100 %"]
+    S -- "health degraded" --> V["roll back now<br/>version marked bad"]
+    S -- ok --> P["promoted"]
+    P --> W{"48 h watch"}
+    W -- "health degraded" --> V2["back to N-1<br/>(skips bad ones, then N-2)"]
+    W -- ok --> E["stable"]
+    V2 -- "no good version<br/>or rollback failed" --> H["held: critical alarm,<br/>waits for an operator"]
+```
+
+| ID | Rule |
+|---|---|
+| BK-OP30 | The guard only takes a release already verified through the signed channel, with a valid `sha256:` digest. It refuses a release not newer than the running one (anti-downgrade), one marked bad (by version or digest), and any offer while another update is in progress or held. |
+| BK-OP31 | Traffic moves in stages (default 1, 5, 25, 50 and 100 %) with a minimum time per stage (default 30 min); at the end it promotes and watches for 48 hours before declaring stable. |
+| BK-OP32 | Rollback is immediate when, on the canary side (or, while watching, on the promoted version), the protected application, the gate or the edge fail 3 probes in a row. It also rolls back when the probe error rate exceeds the reference by more than 2 points, or when p99 exceeds 1.5 times the reference plus 50 ms, with at least 20 samples. The reference is the side in service measured in the same window; while watching, the baseline recorded before the canary. Probes are the agent's own, through the real path, not metrics published by the version under test. |
+| BK-OP33 | After promotion the rollback goes to N-1; if N-1 is marked bad, to N-2. With no good version kept, the guard is held, with a critical alarm, until an operator fixes it and releases it with `resume` (which refuses to declare a bad version as running). |
+| BK-OP34 | The version that had to be rolled back is marked bad in `bad.json` (version, digest, reason, evidence, stage) and never installed again. The mark is reported by e-mail at once and recorded as reported. |
+| BK-OP35 | The agent runs no program and does not talk to the container runtime: each switch (`canary`, `weight`, `promote`, `rollback`) becomes a request file (`request-SEQ.json`, with values already validated) in the switch directory, and the stack executor answers with `result-SEQ.json`. A refusal or no answer in time (default 10 min) is a failure. If the rollback fails, the guard is held with a critical alarm; it never tries anything else on its own. |
+| BK-OP36 | Each decision (refusal, deferral, canary, stage, promotion, stable, rollback, mark, hold, release) goes to the audit trail. Rollback, mark, hold, refusal and deferral are e-mailed at once, outside the alarm rhythm. State and the bad list are written atomically with mode 0600. |
+
+## 6. E-mail alerts and reports
+
+| ID | Rule |
+|---|---|
+| BK-OP20 | Three modes: `starttls` (STARTTLS required before any command, port 587 or a relay that offers it), `tls` (SMTPS, port 465) and `plain-relay` (no TLS, accepted only for an internal relay: the name must resolve only to loopback or private addresses, and no password is allowed). The password comes from a file; a private CA can be given. |
+| BK-OP21 | In `starttls` mode sending never falls back to clear text: without STARTTLS offered, it fails. The server certificate is checked (name and chain, TLS 1.2 or later). |
+| BK-OP22 | One message per round, only when something started, got worse or ended; while an alarm stays, a reminder every 6 hours (adjustable). The subject names the server and the severity. |
+| BK-OP23 | At most 12 messages per hour (adjustable). What the cap holds back is counted and carried, including what got resolved, in the next allowed message. |
+| BK-OP24 | Alarm text cannot inject a header or a recipient: header values lose line breaks and the body is quoted-printable. Sender and recipients are checked at start. |
+| BK-OP25 | Alarms: free disk (warning below 15 %, critical below 5 %), available memory (10 % and 5 %), load per core (0.9 and 1.5), p99 latency of protected applications (500 ms and 2 s), application, gate or edge down, probe failures, disk reserve threatened, pcap paused, minimum retention at risk, short recording time, quota exceeded by retention, update held, no room for the next canary, e-mail sending failing, and failure of any agent check. Thresholds adjustable in `ops.json`. |
+| BK-OP26 | The status is written every round, partial when a check fails, so the console never shows an old status as current. |
+| BK-OP27 | Daily report at the configured hour (UTC): health, alarms, latency, versions, bad versions, machine and, per kind, usage, quota, oldest record and days the quota holds. `report` sends it now; `mail-test` checks the path. |
+
+## 7. Console
+
+| ID | Rule |
+|---|---|
+| BK-OP40 | The console reads `ops-status.json` read-only (`-ops-status`), with a session. A missing, unreadable or more than 5 minutes old file is shown as such, never as current data. |
+| BK-OP41 | Start is the screen after sign-in: environment health, p99 and p50 latency now, probe failures, running version, canary and stage, active alarms, free disk, available memory, load per core, the probe table and the e-mail sending state. |
+| BK-OP42 | Storage: per kind, usage and quota, oldest record present, days the quota holds, rate, minimum retention and short-time or over-quota marks; final reserve and free space; paused-pcap notice. |
+| BK-OP43 | Updates: running version, versions kept for rollback, phase, room for the next canary, bad versions with reason and whether reported, and recent decisions. |
+
+## 8. Threats
+
+| ID | Threat | Mitigation | Residual risk |
+|---|---|---|---|
+| ST-510 | Disk filled by logs, pcap or transactions hangs the protection | BK-OP10, OP13, OP15, alarms OP25 | low |
+| ST-511 | Attacker generates volume to push the trail and erase evidence before 400 days | BK-OP14 (trail untouchable before its term), OP13 (disposable kinds give way), OP15 (pcap pauses, critical alarm) | accepted: with the disk really exhausted, new capture is lost, never trail within its term |
+| ST-512 | Symbolic link in a data directory makes rotation remove a file outside it | BK-OP16 | low |
+| ST-513 | A broken or malicious version is installed again after a rollback | BK-OP34, OP30 | low |
+| ST-514 | Downgrade to an old vulnerable version | BK-OP30 (anti-downgrade), OP33 (only good N-1/N-2), BK-U42 | low |
+| ST-515 | An update takes the protected application down unnoticed | BK-OP32, OP33, OP36 | low |
+| ST-516 | The version under test forges its own metrics to pass the canary | BK-OP32: the agent's probes through the real path, not workload metrics (BK-U32) | medium: a version that only fails flows the probes do not exercise passes; probes should cover the critical routes |
+| ST-517 | SMTP downgrade to clear text exposes alarms or the password | BK-OP20, OP21 | low |
+| ST-518 | Alarm text injects a header or a recipient | BK-OP24 | low |
+| ST-519 | A flood of e-mails from a flapping alarm hides what matters | BK-OP22, OP23 | low |
+| ST-520 | E-mail stopped going out and nobody knows | BK-OP25 (sending-failing alarm), OP41 (state on the console) | low |
+| ST-521 | The console shows an old or forged status as all normal | BK-OP26, OP40 (old status flagged); file 0600 of the same user | accepted: whoever writes to the agent's state directory controls what the console shows |
+| ST-522 | Status or e-mail leaks record content or personal data | BK-OP18 | low |
+| ST-523 | A small host hangs at the first canary | BK-OP02, OP03, OP04 | low |
+| ST-524 | A local process writes `offer.json` with an unverified release | BK-OP30 checks shape, anti-downgrade and the bad list; the guard's directory is 0700 of the agent user | accepted: the signature is checked by whoever fetches the release (S-0012); the guard trusts that component |
+| ST-525 | A compromised operations agent commands containers | BK-OP35: it only writes requests; the executor holds runtime access and validates each request | low |
+| ST-526 | Active deception turned on in a host without room competes for memory and CPU with the gate and takes the legacy's protection down | BK-OP06, OP07: it only turns on with room for itself and its canary; without room, the stack installs without it | low |
+
+ST-527 to ST-529 stay reserved for this work.
+
+## 9. Acceptance criteria
+
+1. On a host with 6 GiB, 2 cores and 50 GiB free, `install.sh check` refuses and says: 1 core missing, 1 GiB of memory missing, 23 GiB of disk missing, with the terms (BK-OP02). With 16 GB, 4 cores and 200 GiB it passes with active deception on (BK-OP06). With 7.5 GiB it passes without deception and says 512 MiB are missing to turn it on; with `--deceive on` it refuses (BK-OP07, OP08).
+2. A gate canary with full quotas fits; with empty quotas and little disk it is deferred with the exact shortfall (BK-OP03).
+3. A trail of 3 segments up to 399 days old, over its quota and with the disk below the reserve, stays whole; pcap and logs give way; with nothing left to give, pcap pauses and the critical alarm fires; with 10% headroom it resumes (BK-OP13..OP15).
+4. A symbolic link in a kind's directory does not get its target removed (BK-OP16).
+5. The protected application failing 3 probes on the canary causes a rollback, marks the version bad, and the same version offered again is refused, also after the agent restarts (BK-OP32, OP34).
+6. While watching, the edge not answering goes back to N-1; with N-1 bad, to N-2; with none, the guard is held until `resume` (BK-OP33).
+7. STARTTLS not offered by the server sends nothing; an untrusted certificate fails; `plain-relay` to a public address is refused (BK-OP21, OP20).
+8. The console shows Start after sign-in and flags the status as old when it is more than 5 minutes old (BK-OP40, OP41).
+
+## 10. Still to do
+
+- The switch executor for compose (reads `request-SEQ.json`, starts the canary alongside, sets Envoy weights, promotes or rolls back and writes `result-SEQ.json`) and the `possessio-ops` service in compose and in the installer belong with the container installer work.
+- The component that fetches and verifies the signed manifest and writes `offer.json`.
+- The pcap writer does not exist in the stack yet; when it does, it must honour the pause file.

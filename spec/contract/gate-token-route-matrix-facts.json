@@ -1,0 +1,2405 @@
+{
+ "$comment": "Gerado por tools/contract/generate-gate.ts. Fatos de cada caso da matriz das rotas sem aparelho; entrada de `lake exe oracle token-route`.",
+ "cases": [
+  {
+   "id": "tr-dpop-off-up-bearer-session_none-nosub",
+   "mode": "off",
+   "tokenCnf": false,
+   "subjectKnown": false,
+   "subjectHasDevice": false,
+   "registryUp": true,
+   "hasProof": false,
+   "checksOk": false
+  },
+  {
+   "id": "tr-dpop-off-up-bearer-session_none-nodev",
+   "mode": "off",
+   "tokenCnf": false,
+   "subjectKnown": true,
+   "subjectHasDevice": false,
+   "registryUp": true,
+   "hasProof": false,
+   "checksOk": false
+  },
+  {
+   "id": "tr-dpop-off-up-bearer-session_none-dev",
+   "mode": "off",
+   "tokenCnf": false,
+   "subjectKnown": true,
+   "subjectHasDevice": true,
+   "registryUp": true,
+   "hasProof": false,
+   "checksOk": false
+  },
+  {
+   "id": "tr-dpop-off-up-bearer-session_none-revdev",
+   "mode": "off",
+   "tokenCnf": false,
+   "subjectKnown": true,
+   "subjectHasDevice": true,
+   "registryUp": true,
+   "hasProof": false,
+   "checksOk": false
+  },
+  {
+   "id": "tr-dpop-off-up-dpop-nocnf-session_none-nosub",
+   "mode": "off",
+   "tokenCnf": false,
+   "subjectKnown": false,
+   "subjectHasDevice": false,
+   "registryUp": true,
+   "hasProof": true,
+   "checksOk": false
+  },
+  {
+   "id": "tr-dpop-off-up-dpop-nocnf-session_none-nodev",
+   "mode": "off",
+   "tokenCnf": false,
+   "subjectKnown": true,
+   "subjectHasDevice": false,
+   "registryUp": true,
+   "hasProof": true,
+   "checksOk": false
+  },
+  {
+   "id": "tr-dpop-off-up-dpop-nocnf-session_none-dev",
+   "mode": "off",
+   "tokenCnf": false,
+   "subjectKnown": true,
+   "subjectHasDevice": true,
+   "registryUp": true,
+   "hasProof": true,
+   "checksOk": false
+  },
+  {
+   "id": "tr-dpop-off-up-dpop-nocnf-session_none-revdev",
+   "mode": "off",
+   "tokenCnf": false,
+   "subjectKnown": true,
+   "subjectHasDevice": true,
+   "registryUp": true,
+   "hasProof": true,
+   "checksOk": false
+  },
+  {
+   "id": "tr-dpop-off-up-conforming-session_none-nosub",
+   "mode": "off",
+   "tokenCnf": true,
+   "subjectKnown": false,
+   "subjectHasDevice": false,
+   "registryUp": true,
+   "hasProof": true,
+   "checksOk": true
+  },
+  {
+   "id": "tr-dpop-off-up-conforming-session_none-nodev",
+   "mode": "off",
+   "tokenCnf": true,
+   "subjectKnown": true,
+   "subjectHasDevice": false,
+   "registryUp": true,
+   "hasProof": true,
+   "checksOk": true
+  },
+  {
+   "id": "tr-dpop-off-up-conforming-session_none-dev",
+   "mode": "off",
+   "tokenCnf": true,
+   "subjectKnown": true,
+   "subjectHasDevice": true,
+   "registryUp": true,
+   "hasProof": true,
+   "checksOk": true
+  },
+  {
+   "id": "tr-dpop-off-up-conforming-session_none-revdev",
+   "mode": "off",
+   "tokenCnf": true,
+   "subjectKnown": true,
+   "subjectHasDevice": true,
+   "registryUp": true,
+   "hasProof": true,
+   "checksOk": true
+  },
+  {
+   "id": "tr-dpop-off-down-bearer-session_none-nosub",
+   "mode": "off",
+   "tokenCnf": false,
+   "subjectKnown": false,
+   "subjectHasDevice": false,
+   "registryUp": false,
+   "hasProof": false,
+   "checksOk": false
+  },
+  {
+   "id": "tr-dpop-off-down-bearer-session_none-nodev",
+   "mode": "off",
+   "tokenCnf": false,
+   "subjectKnown": true,
+   "subjectHasDevice": false,
+   "registryUp": false,
+   "hasProof": false,
+   "checksOk": false
+  },
+  {
+   "id": "tr-dpop-off-down-bearer-session_none-dev",
+   "mode": "off",
+   "tokenCnf": false,
+   "subjectKnown": true,
+   "subjectHasDevice": true,
+   "registryUp": false,
+   "hasProof": false,
+   "checksOk": false
+  },
+  {
+   "id": "tr-dpop-off-down-bearer-session_none-revdev",
+   "mode": "off",
+   "tokenCnf": false,
+   "subjectKnown": true,
+   "subjectHasDevice": true,
+   "registryUp": false,
+   "hasProof": false,
+   "checksOk": false
+  },
+  {
+   "id": "tr-dpop-off-down-dpop-nocnf-session_none-nosub",
+   "mode": "off",
+   "tokenCnf": false,
+   "subjectKnown": false,
+   "subjectHasDevice": false,
+   "registryUp": false,
+   "hasProof": true,
+   "checksOk": false
+  },
+  {
+   "id": "tr-dpop-off-down-dpop-nocnf-session_none-nodev",
+   "mode": "off",
+   "tokenCnf": false,
+   "subjectKnown": true,
+   "subjectHasDevice": false,
+   "registryUp": false,
+   "hasProof": true,
+   "checksOk": false
+  },
+  {
+   "id": "tr-dpop-off-down-dpop-nocnf-session_none-dev",
+   "mode": "off",
+   "tokenCnf": false,
+   "subjectKnown": true,
+   "subjectHasDevice": true,
+   "registryUp": false,
+   "hasProof": true,
+   "checksOk": false
+  },
+  {
+   "id": "tr-dpop-off-down-dpop-nocnf-session_none-revdev",
+   "mode": "off",
+   "tokenCnf": false,
+   "subjectKnown": true,
+   "subjectHasDevice": true,
+   "registryUp": false,
+   "hasProof": true,
+   "checksOk": false
+  },
+  {
+   "id": "tr-dpop-off-down-conforming-session_none-nosub",
+   "mode": "off",
+   "tokenCnf": true,
+   "subjectKnown": false,
+   "subjectHasDevice": false,
+   "registryUp": false,
+   "hasProof": true,
+   "checksOk": true
+  },
+  {
+   "id": "tr-dpop-off-down-conforming-session_none-nodev",
+   "mode": "off",
+   "tokenCnf": true,
+   "subjectKnown": true,
+   "subjectHasDevice": false,
+   "registryUp": false,
+   "hasProof": true,
+   "checksOk": true
+  },
+  {
+   "id": "tr-dpop-off-down-conforming-session_none-dev",
+   "mode": "off",
+   "tokenCnf": true,
+   "subjectKnown": true,
+   "subjectHasDevice": true,
+   "registryUp": false,
+   "hasProof": true,
+   "checksOk": true
+  },
+  {
+   "id": "tr-dpop-off-down-conforming-session_none-revdev",
+   "mode": "off",
+   "tokenCnf": true,
+   "subjectKnown": true,
+   "subjectHasDevice": true,
+   "registryUp": false,
+   "hasProof": true,
+   "checksOk": true
+  },
+  {
+   "id": "tr-dpop-monitor-up-bearer-session_none-nosub",
+   "mode": "monitor",
+   "tokenCnf": false,
+   "subjectKnown": false,
+   "subjectHasDevice": false,
+   "registryUp": true,
+   "hasProof": false,
+   "checksOk": false
+  },
+  {
+   "id": "tr-dpop-monitor-up-bearer-session_none-nodev",
+   "mode": "monitor",
+   "tokenCnf": false,
+   "subjectKnown": true,
+   "subjectHasDevice": false,
+   "registryUp": true,
+   "hasProof": false,
+   "checksOk": false
+  },
+  {
+   "id": "tr-dpop-monitor-up-bearer-session_none-dev",
+   "mode": "monitor",
+   "tokenCnf": false,
+   "subjectKnown": true,
+   "subjectHasDevice": true,
+   "registryUp": true,
+   "hasProof": false,
+   "checksOk": false
+  },
+  {
+   "id": "tr-dpop-monitor-up-bearer-session_none-revdev",
+   "mode": "monitor",
+   "tokenCnf": false,
+   "subjectKnown": true,
+   "subjectHasDevice": true,
+   "registryUp": true,
+   "hasProof": false,
+   "checksOk": false
+  },
+  {
+   "id": "tr-dpop-monitor-up-dpop-nocnf-session_none-nosub",
+   "mode": "monitor",
+   "tokenCnf": false,
+   "subjectKnown": false,
+   "subjectHasDevice": false,
+   "registryUp": true,
+   "hasProof": true,
+   "checksOk": false
+  },
+  {
+   "id": "tr-dpop-monitor-up-dpop-nocnf-session_none-nodev",
+   "mode": "monitor",
+   "tokenCnf": false,
+   "subjectKnown": true,
+   "subjectHasDevice": false,
+   "registryUp": true,
+   "hasProof": true,
+   "checksOk": false
+  },
+  {
+   "id": "tr-dpop-monitor-up-dpop-nocnf-session_none-dev",
+   "mode": "monitor",
+   "tokenCnf": false,
+   "subjectKnown": true,
+   "subjectHasDevice": true,
+   "registryUp": true,
+   "hasProof": true,
+   "checksOk": false
+  },
+  {
+   "id": "tr-dpop-monitor-up-dpop-nocnf-session_none-revdev",
+   "mode": "monitor",
+   "tokenCnf": false,
+   "subjectKnown": true,
+   "subjectHasDevice": true,
+   "registryUp": true,
+   "hasProof": true,
+   "checksOk": false
+  },
+  {
+   "id": "tr-dpop-monitor-up-conforming-session_none-nosub",
+   "mode": "monitor",
+   "tokenCnf": true,
+   "subjectKnown": false,
+   "subjectHasDevice": false,
+   "registryUp": true,
+   "hasProof": true,
+   "checksOk": true
+  },
+  {
+   "id": "tr-dpop-monitor-up-conforming-session_none-nodev",
+   "mode": "monitor",
+   "tokenCnf": true,
+   "subjectKnown": true,
+   "subjectHasDevice": false,
+   "registryUp": true,
+   "hasProof": true,
+   "checksOk": true
+  },
+  {
+   "id": "tr-dpop-monitor-up-conforming-session_none-dev",
+   "mode": "monitor",
+   "tokenCnf": true,
+   "subjectKnown": true,
+   "subjectHasDevice": true,
+   "registryUp": true,
+   "hasProof": true,
+   "checksOk": true
+  },
+  {
+   "id": "tr-dpop-monitor-up-conforming-session_none-revdev",
+   "mode": "monitor",
+   "tokenCnf": true,
+   "subjectKnown": true,
+   "subjectHasDevice": true,
+   "registryUp": true,
+   "hasProof": true,
+   "checksOk": true
+  },
+  {
+   "id": "tr-dpop-monitor-down-bearer-session_none-nosub",
+   "mode": "monitor",
+   "tokenCnf": false,
+   "subjectKnown": false,
+   "subjectHasDevice": false,
+   "registryUp": false,
+   "hasProof": false,
+   "checksOk": false
+  },
+  {
+   "id": "tr-dpop-monitor-down-bearer-session_none-nodev",
+   "mode": "monitor",
+   "tokenCnf": false,
+   "subjectKnown": true,
+   "subjectHasDevice": false,
+   "registryUp": false,
+   "hasProof": false,
+   "checksOk": false
+  },
+  {
+   "id": "tr-dpop-monitor-down-bearer-session_none-dev",
+   "mode": "monitor",
+   "tokenCnf": false,
+   "subjectKnown": true,
+   "subjectHasDevice": true,
+   "registryUp": false,
+   "hasProof": false,
+   "checksOk": false
+  },
+  {
+   "id": "tr-dpop-monitor-down-bearer-session_none-revdev",
+   "mode": "monitor",
+   "tokenCnf": false,
+   "subjectKnown": true,
+   "subjectHasDevice": true,
+   "registryUp": false,
+   "hasProof": false,
+   "checksOk": false
+  },
+  {
+   "id": "tr-dpop-monitor-down-dpop-nocnf-session_none-nosub",
+   "mode": "monitor",
+   "tokenCnf": false,
+   "subjectKnown": false,
+   "subjectHasDevice": false,
+   "registryUp": false,
+   "hasProof": true,
+   "checksOk": false
+  },
+  {
+   "id": "tr-dpop-monitor-down-dpop-nocnf-session_none-nodev",
+   "mode": "monitor",
+   "tokenCnf": false,
+   "subjectKnown": true,
+   "subjectHasDevice": false,
+   "registryUp": false,
+   "hasProof": true,
+   "checksOk": false
+  },
+  {
+   "id": "tr-dpop-monitor-down-dpop-nocnf-session_none-dev",
+   "mode": "monitor",
+   "tokenCnf": false,
+   "subjectKnown": true,
+   "subjectHasDevice": true,
+   "registryUp": false,
+   "hasProof": true,
+   "checksOk": false
+  },
+  {
+   "id": "tr-dpop-monitor-down-dpop-nocnf-session_none-revdev",
+   "mode": "monitor",
+   "tokenCnf": false,
+   "subjectKnown": true,
+   "subjectHasDevice": true,
+   "registryUp": false,
+   "hasProof": true,
+   "checksOk": false
+  },
+  {
+   "id": "tr-dpop-monitor-down-conforming-session_none-nosub",
+   "mode": "monitor",
+   "tokenCnf": true,
+   "subjectKnown": false,
+   "subjectHasDevice": false,
+   "registryUp": false,
+   "hasProof": true,
+   "checksOk": true
+  },
+  {
+   "id": "tr-dpop-monitor-down-conforming-session_none-nodev",
+   "mode": "monitor",
+   "tokenCnf": true,
+   "subjectKnown": true,
+   "subjectHasDevice": false,
+   "registryUp": false,
+   "hasProof": true,
+   "checksOk": true
+  },
+  {
+   "id": "tr-dpop-monitor-down-conforming-session_none-dev",
+   "mode": "monitor",
+   "tokenCnf": true,
+   "subjectKnown": true,
+   "subjectHasDevice": true,
+   "registryUp": false,
+   "hasProof": true,
+   "checksOk": true
+  },
+  {
+   "id": "tr-dpop-monitor-down-conforming-session_none-revdev",
+   "mode": "monitor",
+   "tokenCnf": true,
+   "subjectKnown": true,
+   "subjectHasDevice": true,
+   "registryUp": false,
+   "hasProof": true,
+   "checksOk": true
+  },
+  {
+   "id": "tr-dpop-enforce-up-bearer-session_none-nosub",
+   "mode": "enforce",
+   "tokenCnf": false,
+   "subjectKnown": false,
+   "subjectHasDevice": false,
+   "registryUp": true,
+   "hasProof": false,
+   "checksOk": false
+  },
+  {
+   "id": "tr-dpop-enforce-up-bearer-session_none-nodev",
+   "mode": "enforce",
+   "tokenCnf": false,
+   "subjectKnown": true,
+   "subjectHasDevice": false,
+   "registryUp": true,
+   "hasProof": false,
+   "checksOk": false
+  },
+  {
+   "id": "tr-dpop-enforce-up-bearer-session_none-dev",
+   "mode": "enforce",
+   "tokenCnf": false,
+   "subjectKnown": true,
+   "subjectHasDevice": true,
+   "registryUp": true,
+   "hasProof": false,
+   "checksOk": false
+  },
+  {
+   "id": "tr-dpop-enforce-up-bearer-session_none-revdev",
+   "mode": "enforce",
+   "tokenCnf": false,
+   "subjectKnown": true,
+   "subjectHasDevice": true,
+   "registryUp": true,
+   "hasProof": false,
+   "checksOk": false
+  },
+  {
+   "id": "tr-dpop-enforce-up-dpop-nocnf-session_none-nosub",
+   "mode": "enforce",
+   "tokenCnf": false,
+   "subjectKnown": false,
+   "subjectHasDevice": false,
+   "registryUp": true,
+   "hasProof": true,
+   "checksOk": false
+  },
+  {
+   "id": "tr-dpop-enforce-up-dpop-nocnf-session_none-nodev",
+   "mode": "enforce",
+   "tokenCnf": false,
+   "subjectKnown": true,
+   "subjectHasDevice": false,
+   "registryUp": true,
+   "hasProof": true,
+   "checksOk": false
+  },
+  {
+   "id": "tr-dpop-enforce-up-dpop-nocnf-session_none-dev",
+   "mode": "enforce",
+   "tokenCnf": false,
+   "subjectKnown": true,
+   "subjectHasDevice": true,
+   "registryUp": true,
+   "hasProof": true,
+   "checksOk": false
+  },
+  {
+   "id": "tr-dpop-enforce-up-dpop-nocnf-session_none-revdev",
+   "mode": "enforce",
+   "tokenCnf": false,
+   "subjectKnown": true,
+   "subjectHasDevice": true,
+   "registryUp": true,
+   "hasProof": true,
+   "checksOk": false
+  },
+  {
+   "id": "tr-dpop-enforce-up-conforming-session_none-nosub",
+   "mode": "enforce",
+   "tokenCnf": true,
+   "subjectKnown": false,
+   "subjectHasDevice": false,
+   "registryUp": true,
+   "hasProof": true,
+   "checksOk": true
+  },
+  {
+   "id": "tr-dpop-enforce-up-conforming-session_none-nodev",
+   "mode": "enforce",
+   "tokenCnf": true,
+   "subjectKnown": true,
+   "subjectHasDevice": false,
+   "registryUp": true,
+   "hasProof": true,
+   "checksOk": true
+  },
+  {
+   "id": "tr-dpop-enforce-up-conforming-session_none-dev",
+   "mode": "enforce",
+   "tokenCnf": true,
+   "subjectKnown": true,
+   "subjectHasDevice": true,
+   "registryUp": true,
+   "hasProof": true,
+   "checksOk": true
+  },
+  {
+   "id": "tr-dpop-enforce-up-conforming-session_none-revdev",
+   "mode": "enforce",
+   "tokenCnf": true,
+   "subjectKnown": true,
+   "subjectHasDevice": true,
+   "registryUp": true,
+   "hasProof": true,
+   "checksOk": true
+  },
+  {
+   "id": "tr-dpop-enforce-down-bearer-session_none-nosub",
+   "mode": "enforce",
+   "tokenCnf": false,
+   "subjectKnown": false,
+   "subjectHasDevice": false,
+   "registryUp": false,
+   "hasProof": false,
+   "checksOk": false
+  },
+  {
+   "id": "tr-dpop-enforce-down-bearer-session_none-nodev",
+   "mode": "enforce",
+   "tokenCnf": false,
+   "subjectKnown": true,
+   "subjectHasDevice": false,
+   "registryUp": false,
+   "hasProof": false,
+   "checksOk": false
+  },
+  {
+   "id": "tr-dpop-enforce-down-bearer-session_none-dev",
+   "mode": "enforce",
+   "tokenCnf": false,
+   "subjectKnown": true,
+   "subjectHasDevice": true,
+   "registryUp": false,
+   "hasProof": false,
+   "checksOk": false
+  },
+  {
+   "id": "tr-dpop-enforce-down-bearer-session_none-revdev",
+   "mode": "enforce",
+   "tokenCnf": false,
+   "subjectKnown": true,
+   "subjectHasDevice": true,
+   "registryUp": false,
+   "hasProof": false,
+   "checksOk": false
+  },
+  {
+   "id": "tr-dpop-enforce-down-dpop-nocnf-session_none-nosub",
+   "mode": "enforce",
+   "tokenCnf": false,
+   "subjectKnown": false,
+   "subjectHasDevice": false,
+   "registryUp": false,
+   "hasProof": true,
+   "checksOk": false
+  },
+  {
+   "id": "tr-dpop-enforce-down-dpop-nocnf-session_none-nodev",
+   "mode": "enforce",
+   "tokenCnf": false,
+   "subjectKnown": true,
+   "subjectHasDevice": false,
+   "registryUp": false,
+   "hasProof": true,
+   "checksOk": false
+  },
+  {
+   "id": "tr-dpop-enforce-down-dpop-nocnf-session_none-dev",
+   "mode": "enforce",
+   "tokenCnf": false,
+   "subjectKnown": true,
+   "subjectHasDevice": true,
+   "registryUp": false,
+   "hasProof": true,
+   "checksOk": false
+  },
+  {
+   "id": "tr-dpop-enforce-down-dpop-nocnf-session_none-revdev",
+   "mode": "enforce",
+   "tokenCnf": false,
+   "subjectKnown": true,
+   "subjectHasDevice": true,
+   "registryUp": false,
+   "hasProof": true,
+   "checksOk": false
+  },
+  {
+   "id": "tr-dpop-enforce-down-conforming-session_none-nosub",
+   "mode": "enforce",
+   "tokenCnf": true,
+   "subjectKnown": false,
+   "subjectHasDevice": false,
+   "registryUp": false,
+   "hasProof": true,
+   "checksOk": true
+  },
+  {
+   "id": "tr-dpop-enforce-down-conforming-session_none-nodev",
+   "mode": "enforce",
+   "tokenCnf": true,
+   "subjectKnown": true,
+   "subjectHasDevice": false,
+   "registryUp": false,
+   "hasProof": true,
+   "checksOk": true
+  },
+  {
+   "id": "tr-dpop-enforce-down-conforming-session_none-dev",
+   "mode": "enforce",
+   "tokenCnf": true,
+   "subjectKnown": true,
+   "subjectHasDevice": true,
+   "registryUp": false,
+   "hasProof": true,
+   "checksOk": true
+  },
+  {
+   "id": "tr-dpop-enforce-down-conforming-session_none-revdev",
+   "mode": "enforce",
+   "tokenCnf": true,
+   "subjectKnown": true,
+   "subjectHasDevice": true,
+   "registryUp": false,
+   "hasProof": true,
+   "checksOk": true
+  },
+  {
+   "id": "tr-dbsc-off-up-none-session_none-nosub",
+   "mode": "off",
+   "tokenCnf": false,
+   "subjectKnown": false,
+   "subjectHasDevice": false,
+   "registryUp": true,
+   "hasProof": false,
+   "checksOk": false
+  },
+  {
+   "id": "tr-dbsc-off-up-none-session_passed-nosub",
+   "mode": "off",
+   "tokenCnf": false,
+   "subjectKnown": false,
+   "subjectHasDevice": false,
+   "registryUp": true,
+   "hasProof": false,
+   "checksOk": true
+  },
+  {
+   "id": "tr-dbsc-off-up-bearer-session_none-nosub",
+   "mode": "off",
+   "tokenCnf": false,
+   "subjectKnown": false,
+   "subjectHasDevice": false,
+   "registryUp": true,
+   "hasProof": false,
+   "checksOk": false
+  },
+  {
+   "id": "tr-dbsc-off-up-bearer-session_none-nodev",
+   "mode": "off",
+   "tokenCnf": false,
+   "subjectKnown": true,
+   "subjectHasDevice": false,
+   "registryUp": true,
+   "hasProof": false,
+   "checksOk": false
+  },
+  {
+   "id": "tr-dbsc-off-up-bearer-session_none-dev",
+   "mode": "off",
+   "tokenCnf": false,
+   "subjectKnown": true,
+   "subjectHasDevice": true,
+   "registryUp": true,
+   "hasProof": false,
+   "checksOk": false
+  },
+  {
+   "id": "tr-dbsc-off-up-bearer-session_none-revdev",
+   "mode": "off",
+   "tokenCnf": false,
+   "subjectKnown": true,
+   "subjectHasDevice": true,
+   "registryUp": true,
+   "hasProof": false,
+   "checksOk": false
+  },
+  {
+   "id": "tr-dbsc-off-up-bearer-session_passed-nosub",
+   "mode": "off",
+   "tokenCnf": false,
+   "subjectKnown": false,
+   "subjectHasDevice": false,
+   "registryUp": true,
+   "hasProof": false,
+   "checksOk": true
+  },
+  {
+   "id": "tr-dbsc-off-up-bearer-session_passed-nodev",
+   "mode": "off",
+   "tokenCnf": false,
+   "subjectKnown": true,
+   "subjectHasDevice": false,
+   "registryUp": true,
+   "hasProof": false,
+   "checksOk": true
+  },
+  {
+   "id": "tr-dbsc-off-up-bearer-session_passed-dev",
+   "mode": "off",
+   "tokenCnf": false,
+   "subjectKnown": true,
+   "subjectHasDevice": true,
+   "registryUp": true,
+   "hasProof": false,
+   "checksOk": true
+  },
+  {
+   "id": "tr-dbsc-off-up-bearer-session_passed-revdev",
+   "mode": "off",
+   "tokenCnf": false,
+   "subjectKnown": true,
+   "subjectHasDevice": true,
+   "registryUp": true,
+   "hasProof": false,
+   "checksOk": true
+  },
+  {
+   "id": "tr-dbsc-off-down-none-session_none-nosub",
+   "mode": "off",
+   "tokenCnf": false,
+   "subjectKnown": false,
+   "subjectHasDevice": false,
+   "registryUp": false,
+   "hasProof": false,
+   "checksOk": false
+  },
+  {
+   "id": "tr-dbsc-off-down-none-session_passed-nosub",
+   "mode": "off",
+   "tokenCnf": false,
+   "subjectKnown": false,
+   "subjectHasDevice": false,
+   "registryUp": false,
+   "hasProof": false,
+   "checksOk": true
+  },
+  {
+   "id": "tr-dbsc-off-down-bearer-session_none-nosub",
+   "mode": "off",
+   "tokenCnf": false,
+   "subjectKnown": false,
+   "subjectHasDevice": false,
+   "registryUp": false,
+   "hasProof": false,
+   "checksOk": false
+  },
+  {
+   "id": "tr-dbsc-off-down-bearer-session_none-nodev",
+   "mode": "off",
+   "tokenCnf": false,
+   "subjectKnown": true,
+   "subjectHasDevice": false,
+   "registryUp": false,
+   "hasProof": false,
+   "checksOk": false
+  },
+  {
+   "id": "tr-dbsc-off-down-bearer-session_none-dev",
+   "mode": "off",
+   "tokenCnf": false,
+   "subjectKnown": true,
+   "subjectHasDevice": true,
+   "registryUp": false,
+   "hasProof": false,
+   "checksOk": false
+  },
+  {
+   "id": "tr-dbsc-off-down-bearer-session_none-revdev",
+   "mode": "off",
+   "tokenCnf": false,
+   "subjectKnown": true,
+   "subjectHasDevice": true,
+   "registryUp": false,
+   "hasProof": false,
+   "checksOk": false
+  },
+  {
+   "id": "tr-dbsc-off-down-bearer-session_passed-nosub",
+   "mode": "off",
+   "tokenCnf": false,
+   "subjectKnown": false,
+   "subjectHasDevice": false,
+   "registryUp": false,
+   "hasProof": false,
+   "checksOk": true
+  },
+  {
+   "id": "tr-dbsc-off-down-bearer-session_passed-nodev",
+   "mode": "off",
+   "tokenCnf": false,
+   "subjectKnown": true,
+   "subjectHasDevice": false,
+   "registryUp": false,
+   "hasProof": false,
+   "checksOk": true
+  },
+  {
+   "id": "tr-dbsc-off-down-bearer-session_passed-dev",
+   "mode": "off",
+   "tokenCnf": false,
+   "subjectKnown": true,
+   "subjectHasDevice": true,
+   "registryUp": false,
+   "hasProof": false,
+   "checksOk": true
+  },
+  {
+   "id": "tr-dbsc-off-down-bearer-session_passed-revdev",
+   "mode": "off",
+   "tokenCnf": false,
+   "subjectKnown": true,
+   "subjectHasDevice": true,
+   "registryUp": false,
+   "hasProof": false,
+   "checksOk": true
+  },
+  {
+   "id": "tr-dbsc-monitor-up-none-session_none-nosub",
+   "mode": "monitor",
+   "tokenCnf": false,
+   "subjectKnown": false,
+   "subjectHasDevice": false,
+   "registryUp": true,
+   "hasProof": false,
+   "checksOk": false
+  },
+  {
+   "id": "tr-dbsc-monitor-up-none-session_passed-nosub",
+   "mode": "monitor",
+   "tokenCnf": false,
+   "subjectKnown": false,
+   "subjectHasDevice": false,
+   "registryUp": true,
+   "hasProof": false,
+   "checksOk": true
+  },
+  {
+   "id": "tr-dbsc-monitor-up-bearer-session_none-nosub",
+   "mode": "monitor",
+   "tokenCnf": false,
+   "subjectKnown": false,
+   "subjectHasDevice": false,
+   "registryUp": true,
+   "hasProof": false,
+   "checksOk": false
+  },
+  {
+   "id": "tr-dbsc-monitor-up-bearer-session_none-nodev",
+   "mode": "monitor",
+   "tokenCnf": false,
+   "subjectKnown": true,
+   "subjectHasDevice": false,
+   "registryUp": true,
+   "hasProof": false,
+   "checksOk": false
+  },
+  {
+   "id": "tr-dbsc-monitor-up-bearer-session_none-dev",
+   "mode": "monitor",
+   "tokenCnf": false,
+   "subjectKnown": true,
+   "subjectHasDevice": true,
+   "registryUp": true,
+   "hasProof": false,
+   "checksOk": false
+  },
+  {
+   "id": "tr-dbsc-monitor-up-bearer-session_none-revdev",
+   "mode": "monitor",
+   "tokenCnf": false,
+   "subjectKnown": true,
+   "subjectHasDevice": true,
+   "registryUp": true,
+   "hasProof": false,
+   "checksOk": false
+  },
+  {
+   "id": "tr-dbsc-monitor-up-bearer-session_passed-nosub",
+   "mode": "monitor",
+   "tokenCnf": false,
+   "subjectKnown": false,
+   "subjectHasDevice": false,
+   "registryUp": true,
+   "hasProof": false,
+   "checksOk": true
+  },
+  {
+   "id": "tr-dbsc-monitor-up-bearer-session_passed-nodev",
+   "mode": "monitor",
+   "tokenCnf": false,
+   "subjectKnown": true,
+   "subjectHasDevice": false,
+   "registryUp": true,
+   "hasProof": false,
+   "checksOk": true
+  },
+  {
+   "id": "tr-dbsc-monitor-up-bearer-session_passed-dev",
+   "mode": "monitor",
+   "tokenCnf": false,
+   "subjectKnown": true,
+   "subjectHasDevice": true,
+   "registryUp": true,
+   "hasProof": false,
+   "checksOk": true
+  },
+  {
+   "id": "tr-dbsc-monitor-up-bearer-session_passed-revdev",
+   "mode": "monitor",
+   "tokenCnf": false,
+   "subjectKnown": true,
+   "subjectHasDevice": true,
+   "registryUp": true,
+   "hasProof": false,
+   "checksOk": true
+  },
+  {
+   "id": "tr-dbsc-monitor-down-none-session_none-nosub",
+   "mode": "monitor",
+   "tokenCnf": false,
+   "subjectKnown": false,
+   "subjectHasDevice": false,
+   "registryUp": false,
+   "hasProof": false,
+   "checksOk": false
+  },
+  {
+   "id": "tr-dbsc-monitor-down-none-session_passed-nosub",
+   "mode": "monitor",
+   "tokenCnf": false,
+   "subjectKnown": false,
+   "subjectHasDevice": false,
+   "registryUp": false,
+   "hasProof": false,
+   "checksOk": true
+  },
+  {
+   "id": "tr-dbsc-monitor-down-bearer-session_none-nosub",
+   "mode": "monitor",
+   "tokenCnf": false,
+   "subjectKnown": false,
+   "subjectHasDevice": false,
+   "registryUp": false,
+   "hasProof": false,
+   "checksOk": false
+  },
+  {
+   "id": "tr-dbsc-monitor-down-bearer-session_none-nodev",
+   "mode": "monitor",
+   "tokenCnf": false,
+   "subjectKnown": true,
+   "subjectHasDevice": false,
+   "registryUp": false,
+   "hasProof": false,
+   "checksOk": false
+  },
+  {
+   "id": "tr-dbsc-monitor-down-bearer-session_none-dev",
+   "mode": "monitor",
+   "tokenCnf": false,
+   "subjectKnown": true,
+   "subjectHasDevice": true,
+   "registryUp": false,
+   "hasProof": false,
+   "checksOk": false
+  },
+  {
+   "id": "tr-dbsc-monitor-down-bearer-session_none-revdev",
+   "mode": "monitor",
+   "tokenCnf": false,
+   "subjectKnown": true,
+   "subjectHasDevice": true,
+   "registryUp": false,
+   "hasProof": false,
+   "checksOk": false
+  },
+  {
+   "id": "tr-dbsc-monitor-down-bearer-session_passed-nosub",
+   "mode": "monitor",
+   "tokenCnf": false,
+   "subjectKnown": false,
+   "subjectHasDevice": false,
+   "registryUp": false,
+   "hasProof": false,
+   "checksOk": true
+  },
+  {
+   "id": "tr-dbsc-monitor-down-bearer-session_passed-nodev",
+   "mode": "monitor",
+   "tokenCnf": false,
+   "subjectKnown": true,
+   "subjectHasDevice": false,
+   "registryUp": false,
+   "hasProof": false,
+   "checksOk": true
+  },
+  {
+   "id": "tr-dbsc-monitor-down-bearer-session_passed-dev",
+   "mode": "monitor",
+   "tokenCnf": false,
+   "subjectKnown": true,
+   "subjectHasDevice": true,
+   "registryUp": false,
+   "hasProof": false,
+   "checksOk": true
+  },
+  {
+   "id": "tr-dbsc-monitor-down-bearer-session_passed-revdev",
+   "mode": "monitor",
+   "tokenCnf": false,
+   "subjectKnown": true,
+   "subjectHasDevice": true,
+   "registryUp": false,
+   "hasProof": false,
+   "checksOk": true
+  },
+  {
+   "id": "tr-dbsc-enforce-up-none-session_none-nosub",
+   "mode": "enforce",
+   "tokenCnf": false,
+   "subjectKnown": false,
+   "subjectHasDevice": false,
+   "registryUp": true,
+   "hasProof": false,
+   "checksOk": false
+  },
+  {
+   "id": "tr-dbsc-enforce-up-none-session_passed-nosub",
+   "mode": "enforce",
+   "tokenCnf": false,
+   "subjectKnown": false,
+   "subjectHasDevice": false,
+   "registryUp": true,
+   "hasProof": false,
+   "checksOk": true
+  },
+  {
+   "id": "tr-dbsc-enforce-up-bearer-session_none-nosub",
+   "mode": "enforce",
+   "tokenCnf": false,
+   "subjectKnown": false,
+   "subjectHasDevice": false,
+   "registryUp": true,
+   "hasProof": false,
+   "checksOk": false
+  },
+  {
+   "id": "tr-dbsc-enforce-up-bearer-session_none-nodev",
+   "mode": "enforce",
+   "tokenCnf": false,
+   "subjectKnown": true,
+   "subjectHasDevice": false,
+   "registryUp": true,
+   "hasProof": false,
+   "checksOk": false
+  },
+  {
+   "id": "tr-dbsc-enforce-up-bearer-session_none-dev",
+   "mode": "enforce",
+   "tokenCnf": false,
+   "subjectKnown": true,
+   "subjectHasDevice": true,
+   "registryUp": true,
+   "hasProof": false,
+   "checksOk": false
+  },
+  {
+   "id": "tr-dbsc-enforce-up-bearer-session_none-revdev",
+   "mode": "enforce",
+   "tokenCnf": false,
+   "subjectKnown": true,
+   "subjectHasDevice": true,
+   "registryUp": true,
+   "hasProof": false,
+   "checksOk": false
+  },
+  {
+   "id": "tr-dbsc-enforce-up-bearer-session_passed-nosub",
+   "mode": "enforce",
+   "tokenCnf": false,
+   "subjectKnown": false,
+   "subjectHasDevice": false,
+   "registryUp": true,
+   "hasProof": false,
+   "checksOk": true
+  },
+  {
+   "id": "tr-dbsc-enforce-up-bearer-session_passed-nodev",
+   "mode": "enforce",
+   "tokenCnf": false,
+   "subjectKnown": true,
+   "subjectHasDevice": false,
+   "registryUp": true,
+   "hasProof": false,
+   "checksOk": true
+  },
+  {
+   "id": "tr-dbsc-enforce-up-bearer-session_passed-dev",
+   "mode": "enforce",
+   "tokenCnf": false,
+   "subjectKnown": true,
+   "subjectHasDevice": true,
+   "registryUp": true,
+   "hasProof": false,
+   "checksOk": true
+  },
+  {
+   "id": "tr-dbsc-enforce-up-bearer-session_passed-revdev",
+   "mode": "enforce",
+   "tokenCnf": false,
+   "subjectKnown": true,
+   "subjectHasDevice": true,
+   "registryUp": true,
+   "hasProof": false,
+   "checksOk": true
+  },
+  {
+   "id": "tr-dbsc-enforce-down-none-session_none-nosub",
+   "mode": "enforce",
+   "tokenCnf": false,
+   "subjectKnown": false,
+   "subjectHasDevice": false,
+   "registryUp": false,
+   "hasProof": false,
+   "checksOk": false
+  },
+  {
+   "id": "tr-dbsc-enforce-down-none-session_passed-nosub",
+   "mode": "enforce",
+   "tokenCnf": false,
+   "subjectKnown": false,
+   "subjectHasDevice": false,
+   "registryUp": false,
+   "hasProof": false,
+   "checksOk": true
+  },
+  {
+   "id": "tr-dbsc-enforce-down-bearer-session_none-nosub",
+   "mode": "enforce",
+   "tokenCnf": false,
+   "subjectKnown": false,
+   "subjectHasDevice": false,
+   "registryUp": false,
+   "hasProof": false,
+   "checksOk": false
+  },
+  {
+   "id": "tr-dbsc-enforce-down-bearer-session_none-nodev",
+   "mode": "enforce",
+   "tokenCnf": false,
+   "subjectKnown": true,
+   "subjectHasDevice": false,
+   "registryUp": false,
+   "hasProof": false,
+   "checksOk": false
+  },
+  {
+   "id": "tr-dbsc-enforce-down-bearer-session_none-dev",
+   "mode": "enforce",
+   "tokenCnf": false,
+   "subjectKnown": true,
+   "subjectHasDevice": true,
+   "registryUp": false,
+   "hasProof": false,
+   "checksOk": false
+  },
+  {
+   "id": "tr-dbsc-enforce-down-bearer-session_none-revdev",
+   "mode": "enforce",
+   "tokenCnf": false,
+   "subjectKnown": true,
+   "subjectHasDevice": true,
+   "registryUp": false,
+   "hasProof": false,
+   "checksOk": false
+  },
+  {
+   "id": "tr-dbsc-enforce-down-bearer-session_passed-nosub",
+   "mode": "enforce",
+   "tokenCnf": false,
+   "subjectKnown": false,
+   "subjectHasDevice": false,
+   "registryUp": false,
+   "hasProof": false,
+   "checksOk": true
+  },
+  {
+   "id": "tr-dbsc-enforce-down-bearer-session_passed-nodev",
+   "mode": "enforce",
+   "tokenCnf": false,
+   "subjectKnown": true,
+   "subjectHasDevice": false,
+   "registryUp": false,
+   "hasProof": false,
+   "checksOk": true
+  },
+  {
+   "id": "tr-dbsc-enforce-down-bearer-session_passed-dev",
+   "mode": "enforce",
+   "tokenCnf": false,
+   "subjectKnown": true,
+   "subjectHasDevice": true,
+   "registryUp": false,
+   "hasProof": false,
+   "checksOk": true
+  },
+  {
+   "id": "tr-dbsc-enforce-down-bearer-session_passed-revdev",
+   "mode": "enforce",
+   "tokenCnf": false,
+   "subjectKnown": true,
+   "subjectHasDevice": true,
+   "registryUp": false,
+   "hasProof": false,
+   "checksOk": true
+  },
+  {
+   "id": "tr-dbsc-or-dpop-off-up-none-session_none-nosub",
+   "mode": "off",
+   "tokenCnf": false,
+   "subjectKnown": false,
+   "subjectHasDevice": false,
+   "registryUp": true,
+   "hasProof": false,
+   "checksOk": false
+  },
+  {
+   "id": "tr-dbsc-or-dpop-off-up-none-session_passed-nosub",
+   "mode": "off",
+   "tokenCnf": false,
+   "subjectKnown": false,
+   "subjectHasDevice": false,
+   "registryUp": true,
+   "hasProof": false,
+   "checksOk": true
+  },
+  {
+   "id": "tr-dbsc-or-dpop-off-up-bearer-session_none-nosub",
+   "mode": "off",
+   "tokenCnf": false,
+   "subjectKnown": false,
+   "subjectHasDevice": false,
+   "registryUp": true,
+   "hasProof": false,
+   "checksOk": false
+  },
+  {
+   "id": "tr-dbsc-or-dpop-off-up-bearer-session_none-nodev",
+   "mode": "off",
+   "tokenCnf": false,
+   "subjectKnown": true,
+   "subjectHasDevice": false,
+   "registryUp": true,
+   "hasProof": false,
+   "checksOk": false
+  },
+  {
+   "id": "tr-dbsc-or-dpop-off-up-bearer-session_none-dev",
+   "mode": "off",
+   "tokenCnf": false,
+   "subjectKnown": true,
+   "subjectHasDevice": true,
+   "registryUp": true,
+   "hasProof": false,
+   "checksOk": false
+  },
+  {
+   "id": "tr-dbsc-or-dpop-off-up-bearer-session_none-revdev",
+   "mode": "off",
+   "tokenCnf": false,
+   "subjectKnown": true,
+   "subjectHasDevice": true,
+   "registryUp": true,
+   "hasProof": false,
+   "checksOk": false
+  },
+  {
+   "id": "tr-dbsc-or-dpop-off-up-bearer-session_passed-nosub",
+   "mode": "off",
+   "tokenCnf": false,
+   "subjectKnown": false,
+   "subjectHasDevice": false,
+   "registryUp": true,
+   "hasProof": false,
+   "checksOk": true
+  },
+  {
+   "id": "tr-dbsc-or-dpop-off-up-bearer-session_passed-nodev",
+   "mode": "off",
+   "tokenCnf": false,
+   "subjectKnown": true,
+   "subjectHasDevice": false,
+   "registryUp": true,
+   "hasProof": false,
+   "checksOk": true
+  },
+  {
+   "id": "tr-dbsc-or-dpop-off-up-bearer-session_passed-dev",
+   "mode": "off",
+   "tokenCnf": false,
+   "subjectKnown": true,
+   "subjectHasDevice": true,
+   "registryUp": true,
+   "hasProof": false,
+   "checksOk": true
+  },
+  {
+   "id": "tr-dbsc-or-dpop-off-up-bearer-session_passed-revdev",
+   "mode": "off",
+   "tokenCnf": false,
+   "subjectKnown": true,
+   "subjectHasDevice": true,
+   "registryUp": true,
+   "hasProof": false,
+   "checksOk": true
+  },
+  {
+   "id": "tr-dbsc-or-dpop-off-up-dpop-nocnf-session_none-nosub",
+   "mode": "off",
+   "tokenCnf": false,
+   "subjectKnown": false,
+   "subjectHasDevice": false,
+   "registryUp": true,
+   "hasProof": true,
+   "checksOk": false
+  },
+  {
+   "id": "tr-dbsc-or-dpop-off-up-dpop-nocnf-session_none-nodev",
+   "mode": "off",
+   "tokenCnf": false,
+   "subjectKnown": true,
+   "subjectHasDevice": false,
+   "registryUp": true,
+   "hasProof": true,
+   "checksOk": false
+  },
+  {
+   "id": "tr-dbsc-or-dpop-off-up-dpop-nocnf-session_none-dev",
+   "mode": "off",
+   "tokenCnf": false,
+   "subjectKnown": true,
+   "subjectHasDevice": true,
+   "registryUp": true,
+   "hasProof": true,
+   "checksOk": false
+  },
+  {
+   "id": "tr-dbsc-or-dpop-off-up-dpop-nocnf-session_none-revdev",
+   "mode": "off",
+   "tokenCnf": false,
+   "subjectKnown": true,
+   "subjectHasDevice": true,
+   "registryUp": true,
+   "hasProof": true,
+   "checksOk": false
+  },
+  {
+   "id": "tr-dbsc-or-dpop-off-up-conforming-session_none-nosub",
+   "mode": "off",
+   "tokenCnf": true,
+   "subjectKnown": false,
+   "subjectHasDevice": false,
+   "registryUp": true,
+   "hasProof": true,
+   "checksOk": true
+  },
+  {
+   "id": "tr-dbsc-or-dpop-off-up-conforming-session_none-nodev",
+   "mode": "off",
+   "tokenCnf": true,
+   "subjectKnown": true,
+   "subjectHasDevice": false,
+   "registryUp": true,
+   "hasProof": true,
+   "checksOk": true
+  },
+  {
+   "id": "tr-dbsc-or-dpop-off-up-conforming-session_none-dev",
+   "mode": "off",
+   "tokenCnf": true,
+   "subjectKnown": true,
+   "subjectHasDevice": true,
+   "registryUp": true,
+   "hasProof": true,
+   "checksOk": true
+  },
+  {
+   "id": "tr-dbsc-or-dpop-off-up-conforming-session_none-revdev",
+   "mode": "off",
+   "tokenCnf": true,
+   "subjectKnown": true,
+   "subjectHasDevice": true,
+   "registryUp": true,
+   "hasProof": true,
+   "checksOk": true
+  },
+  {
+   "id": "tr-dbsc-or-dpop-off-down-none-session_none-nosub",
+   "mode": "off",
+   "tokenCnf": false,
+   "subjectKnown": false,
+   "subjectHasDevice": false,
+   "registryUp": false,
+   "hasProof": false,
+   "checksOk": false
+  },
+  {
+   "id": "tr-dbsc-or-dpop-off-down-none-session_passed-nosub",
+   "mode": "off",
+   "tokenCnf": false,
+   "subjectKnown": false,
+   "subjectHasDevice": false,
+   "registryUp": false,
+   "hasProof": false,
+   "checksOk": true
+  },
+  {
+   "id": "tr-dbsc-or-dpop-off-down-bearer-session_none-nosub",
+   "mode": "off",
+   "tokenCnf": false,
+   "subjectKnown": false,
+   "subjectHasDevice": false,
+   "registryUp": false,
+   "hasProof": false,
+   "checksOk": false
+  },
+  {
+   "id": "tr-dbsc-or-dpop-off-down-bearer-session_none-nodev",
+   "mode": "off",
+   "tokenCnf": false,
+   "subjectKnown": true,
+   "subjectHasDevice": false,
+   "registryUp": false,
+   "hasProof": false,
+   "checksOk": false
+  },
+  {
+   "id": "tr-dbsc-or-dpop-off-down-bearer-session_none-dev",
+   "mode": "off",
+   "tokenCnf": false,
+   "subjectKnown": true,
+   "subjectHasDevice": true,
+   "registryUp": false,
+   "hasProof": false,
+   "checksOk": false
+  },
+  {
+   "id": "tr-dbsc-or-dpop-off-down-bearer-session_none-revdev",
+   "mode": "off",
+   "tokenCnf": false,
+   "subjectKnown": true,
+   "subjectHasDevice": true,
+   "registryUp": false,
+   "hasProof": false,
+   "checksOk": false
+  },
+  {
+   "id": "tr-dbsc-or-dpop-off-down-bearer-session_passed-nosub",
+   "mode": "off",
+   "tokenCnf": false,
+   "subjectKnown": false,
+   "subjectHasDevice": false,
+   "registryUp": false,
+   "hasProof": false,
+   "checksOk": true
+  },
+  {
+   "id": "tr-dbsc-or-dpop-off-down-bearer-session_passed-nodev",
+   "mode": "off",
+   "tokenCnf": false,
+   "subjectKnown": true,
+   "subjectHasDevice": false,
+   "registryUp": false,
+   "hasProof": false,
+   "checksOk": true
+  },
+  {
+   "id": "tr-dbsc-or-dpop-off-down-bearer-session_passed-dev",
+   "mode": "off",
+   "tokenCnf": false,
+   "subjectKnown": true,
+   "subjectHasDevice": true,
+   "registryUp": false,
+   "hasProof": false,
+   "checksOk": true
+  },
+  {
+   "id": "tr-dbsc-or-dpop-off-down-bearer-session_passed-revdev",
+   "mode": "off",
+   "tokenCnf": false,
+   "subjectKnown": true,
+   "subjectHasDevice": true,
+   "registryUp": false,
+   "hasProof": false,
+   "checksOk": true
+  },
+  {
+   "id": "tr-dbsc-or-dpop-off-down-dpop-nocnf-session_none-nosub",
+   "mode": "off",
+   "tokenCnf": false,
+   "subjectKnown": false,
+   "subjectHasDevice": false,
+   "registryUp": false,
+   "hasProof": true,
+   "checksOk": false
+  },
+  {
+   "id": "tr-dbsc-or-dpop-off-down-dpop-nocnf-session_none-nodev",
+   "mode": "off",
+   "tokenCnf": false,
+   "subjectKnown": true,
+   "subjectHasDevice": false,
+   "registryUp": false,
+   "hasProof": true,
+   "checksOk": false
+  },
+  {
+   "id": "tr-dbsc-or-dpop-off-down-dpop-nocnf-session_none-dev",
+   "mode": "off",
+   "tokenCnf": false,
+   "subjectKnown": true,
+   "subjectHasDevice": true,
+   "registryUp": false,
+   "hasProof": true,
+   "checksOk": false
+  },
+  {
+   "id": "tr-dbsc-or-dpop-off-down-dpop-nocnf-session_none-revdev",
+   "mode": "off",
+   "tokenCnf": false,
+   "subjectKnown": true,
+   "subjectHasDevice": true,
+   "registryUp": false,
+   "hasProof": true,
+   "checksOk": false
+  },
+  {
+   "id": "tr-dbsc-or-dpop-off-down-conforming-session_none-nosub",
+   "mode": "off",
+   "tokenCnf": true,
+   "subjectKnown": false,
+   "subjectHasDevice": false,
+   "registryUp": false,
+   "hasProof": true,
+   "checksOk": true
+  },
+  {
+   "id": "tr-dbsc-or-dpop-off-down-conforming-session_none-nodev",
+   "mode": "off",
+   "tokenCnf": true,
+   "subjectKnown": true,
+   "subjectHasDevice": false,
+   "registryUp": false,
+   "hasProof": true,
+   "checksOk": true
+  },
+  {
+   "id": "tr-dbsc-or-dpop-off-down-conforming-session_none-dev",
+   "mode": "off",
+   "tokenCnf": true,
+   "subjectKnown": true,
+   "subjectHasDevice": true,
+   "registryUp": false,
+   "hasProof": true,
+   "checksOk": true
+  },
+  {
+   "id": "tr-dbsc-or-dpop-off-down-conforming-session_none-revdev",
+   "mode": "off",
+   "tokenCnf": true,
+   "subjectKnown": true,
+   "subjectHasDevice": true,
+   "registryUp": false,
+   "hasProof": true,
+   "checksOk": true
+  },
+  {
+   "id": "tr-dbsc-or-dpop-monitor-up-none-session_none-nosub",
+   "mode": "monitor",
+   "tokenCnf": false,
+   "subjectKnown": false,
+   "subjectHasDevice": false,
+   "registryUp": true,
+   "hasProof": false,
+   "checksOk": false
+  },
+  {
+   "id": "tr-dbsc-or-dpop-monitor-up-none-session_passed-nosub",
+   "mode": "monitor",
+   "tokenCnf": false,
+   "subjectKnown": false,
+   "subjectHasDevice": false,
+   "registryUp": true,
+   "hasProof": false,
+   "checksOk": true
+  },
+  {
+   "id": "tr-dbsc-or-dpop-monitor-up-bearer-session_none-nosub",
+   "mode": "monitor",
+   "tokenCnf": false,
+   "subjectKnown": false,
+   "subjectHasDevice": false,
+   "registryUp": true,
+   "hasProof": false,
+   "checksOk": false
+  },
+  {
+   "id": "tr-dbsc-or-dpop-monitor-up-bearer-session_none-nodev",
+   "mode": "monitor",
+   "tokenCnf": false,
+   "subjectKnown": true,
+   "subjectHasDevice": false,
+   "registryUp": true,
+   "hasProof": false,
+   "checksOk": false
+  },
+  {
+   "id": "tr-dbsc-or-dpop-monitor-up-bearer-session_none-dev",
+   "mode": "monitor",
+   "tokenCnf": false,
+   "subjectKnown": true,
+   "subjectHasDevice": true,
+   "registryUp": true,
+   "hasProof": false,
+   "checksOk": false
+  },
+  {
+   "id": "tr-dbsc-or-dpop-monitor-up-bearer-session_none-revdev",
+   "mode": "monitor",
+   "tokenCnf": false,
+   "subjectKnown": true,
+   "subjectHasDevice": true,
+   "registryUp": true,
+   "hasProof": false,
+   "checksOk": false
+  },
+  {
+   "id": "tr-dbsc-or-dpop-monitor-up-bearer-session_passed-nosub",
+   "mode": "monitor",
+   "tokenCnf": false,
+   "subjectKnown": false,
+   "subjectHasDevice": false,
+   "registryUp": true,
+   "hasProof": false,
+   "checksOk": true
+  },
+  {
+   "id": "tr-dbsc-or-dpop-monitor-up-bearer-session_passed-nodev",
+   "mode": "monitor",
+   "tokenCnf": false,
+   "subjectKnown": true,
+   "subjectHasDevice": false,
+   "registryUp": true,
+   "hasProof": false,
+   "checksOk": true
+  },
+  {
+   "id": "tr-dbsc-or-dpop-monitor-up-bearer-session_passed-dev",
+   "mode": "monitor",
+   "tokenCnf": false,
+   "subjectKnown": true,
+   "subjectHasDevice": true,
+   "registryUp": true,
+   "hasProof": false,
+   "checksOk": true
+  },
+  {
+   "id": "tr-dbsc-or-dpop-monitor-up-bearer-session_passed-revdev",
+   "mode": "monitor",
+   "tokenCnf": false,
+   "subjectKnown": true,
+   "subjectHasDevice": true,
+   "registryUp": true,
+   "hasProof": false,
+   "checksOk": true
+  },
+  {
+   "id": "tr-dbsc-or-dpop-monitor-up-dpop-nocnf-session_none-nosub",
+   "mode": "monitor",
+   "tokenCnf": false,
+   "subjectKnown": false,
+   "subjectHasDevice": false,
+   "registryUp": true,
+   "hasProof": true,
+   "checksOk": false
+  },
+  {
+   "id": "tr-dbsc-or-dpop-monitor-up-dpop-nocnf-session_none-nodev",
+   "mode": "monitor",
+   "tokenCnf": false,
+   "subjectKnown": true,
+   "subjectHasDevice": false,
+   "registryUp": true,
+   "hasProof": true,
+   "checksOk": false
+  },
+  {
+   "id": "tr-dbsc-or-dpop-monitor-up-dpop-nocnf-session_none-dev",
+   "mode": "monitor",
+   "tokenCnf": false,
+   "subjectKnown": true,
+   "subjectHasDevice": true,
+   "registryUp": true,
+   "hasProof": true,
+   "checksOk": false
+  },
+  {
+   "id": "tr-dbsc-or-dpop-monitor-up-dpop-nocnf-session_none-revdev",
+   "mode": "monitor",
+   "tokenCnf": false,
+   "subjectKnown": true,
+   "subjectHasDevice": true,
+   "registryUp": true,
+   "hasProof": true,
+   "checksOk": false
+  },
+  {
+   "id": "tr-dbsc-or-dpop-monitor-up-conforming-session_none-nosub",
+   "mode": "monitor",
+   "tokenCnf": true,
+   "subjectKnown": false,
+   "subjectHasDevice": false,
+   "registryUp": true,
+   "hasProof": true,
+   "checksOk": true
+  },
+  {
+   "id": "tr-dbsc-or-dpop-monitor-up-conforming-session_none-nodev",
+   "mode": "monitor",
+   "tokenCnf": true,
+   "subjectKnown": true,
+   "subjectHasDevice": false,
+   "registryUp": true,
+   "hasProof": true,
+   "checksOk": true
+  },
+  {
+   "id": "tr-dbsc-or-dpop-monitor-up-conforming-session_none-dev",
+   "mode": "monitor",
+   "tokenCnf": true,
+   "subjectKnown": true,
+   "subjectHasDevice": true,
+   "registryUp": true,
+   "hasProof": true,
+   "checksOk": true
+  },
+  {
+   "id": "tr-dbsc-or-dpop-monitor-up-conforming-session_none-revdev",
+   "mode": "monitor",
+   "tokenCnf": true,
+   "subjectKnown": true,
+   "subjectHasDevice": true,
+   "registryUp": true,
+   "hasProof": true,
+   "checksOk": true
+  },
+  {
+   "id": "tr-dbsc-or-dpop-monitor-down-none-session_none-nosub",
+   "mode": "monitor",
+   "tokenCnf": false,
+   "subjectKnown": false,
+   "subjectHasDevice": false,
+   "registryUp": false,
+   "hasProof": false,
+   "checksOk": false
+  },
+  {
+   "id": "tr-dbsc-or-dpop-monitor-down-none-session_passed-nosub",
+   "mode": "monitor",
+   "tokenCnf": false,
+   "subjectKnown": false,
+   "subjectHasDevice": false,
+   "registryUp": false,
+   "hasProof": false,
+   "checksOk": true
+  },
+  {
+   "id": "tr-dbsc-or-dpop-monitor-down-bearer-session_none-nosub",
+   "mode": "monitor",
+   "tokenCnf": false,
+   "subjectKnown": false,
+   "subjectHasDevice": false,
+   "registryUp": false,
+   "hasProof": false,
+   "checksOk": false
+  },
+  {
+   "id": "tr-dbsc-or-dpop-monitor-down-bearer-session_none-nodev",
+   "mode": "monitor",
+   "tokenCnf": false,
+   "subjectKnown": true,
+   "subjectHasDevice": false,
+   "registryUp": false,
+   "hasProof": false,
+   "checksOk": false
+  },
+  {
+   "id": "tr-dbsc-or-dpop-monitor-down-bearer-session_none-dev",
+   "mode": "monitor",
+   "tokenCnf": false,
+   "subjectKnown": true,
+   "subjectHasDevice": true,
+   "registryUp": false,
+   "hasProof": false,
+   "checksOk": false
+  },
+  {
+   "id": "tr-dbsc-or-dpop-monitor-down-bearer-session_none-revdev",
+   "mode": "monitor",
+   "tokenCnf": false,
+   "subjectKnown": true,
+   "subjectHasDevice": true,
+   "registryUp": false,
+   "hasProof": false,
+   "checksOk": false
+  },
+  {
+   "id": "tr-dbsc-or-dpop-monitor-down-bearer-session_passed-nosub",
+   "mode": "monitor",
+   "tokenCnf": false,
+   "subjectKnown": false,
+   "subjectHasDevice": false,
+   "registryUp": false,
+   "hasProof": false,
+   "checksOk": true
+  },
+  {
+   "id": "tr-dbsc-or-dpop-monitor-down-bearer-session_passed-nodev",
+   "mode": "monitor",
+   "tokenCnf": false,
+   "subjectKnown": true,
+   "subjectHasDevice": false,
+   "registryUp": false,
+   "hasProof": false,
+   "checksOk": true
+  },
+  {
+   "id": "tr-dbsc-or-dpop-monitor-down-bearer-session_passed-dev",
+   "mode": "monitor",
+   "tokenCnf": false,
+   "subjectKnown": true,
+   "subjectHasDevice": true,
+   "registryUp": false,
+   "hasProof": false,
+   "checksOk": true
+  },
+  {
+   "id": "tr-dbsc-or-dpop-monitor-down-bearer-session_passed-revdev",
+   "mode": "monitor",
+   "tokenCnf": false,
+   "subjectKnown": true,
+   "subjectHasDevice": true,
+   "registryUp": false,
+   "hasProof": false,
+   "checksOk": true
+  },
+  {
+   "id": "tr-dbsc-or-dpop-monitor-down-dpop-nocnf-session_none-nosub",
+   "mode": "monitor",
+   "tokenCnf": false,
+   "subjectKnown": false,
+   "subjectHasDevice": false,
+   "registryUp": false,
+   "hasProof": true,
+   "checksOk": false
+  },
+  {
+   "id": "tr-dbsc-or-dpop-monitor-down-dpop-nocnf-session_none-nodev",
+   "mode": "monitor",
+   "tokenCnf": false,
+   "subjectKnown": true,
+   "subjectHasDevice": false,
+   "registryUp": false,
+   "hasProof": true,
+   "checksOk": false
+  },
+  {
+   "id": "tr-dbsc-or-dpop-monitor-down-dpop-nocnf-session_none-dev",
+   "mode": "monitor",
+   "tokenCnf": false,
+   "subjectKnown": true,
+   "subjectHasDevice": true,
+   "registryUp": false,
+   "hasProof": true,
+   "checksOk": false
+  },
+  {
+   "id": "tr-dbsc-or-dpop-monitor-down-dpop-nocnf-session_none-revdev",
+   "mode": "monitor",
+   "tokenCnf": false,
+   "subjectKnown": true,
+   "subjectHasDevice": true,
+   "registryUp": false,
+   "hasProof": true,
+   "checksOk": false
+  },
+  {
+   "id": "tr-dbsc-or-dpop-monitor-down-conforming-session_none-nosub",
+   "mode": "monitor",
+   "tokenCnf": true,
+   "subjectKnown": false,
+   "subjectHasDevice": false,
+   "registryUp": false,
+   "hasProof": true,
+   "checksOk": true
+  },
+  {
+   "id": "tr-dbsc-or-dpop-monitor-down-conforming-session_none-nodev",
+   "mode": "monitor",
+   "tokenCnf": true,
+   "subjectKnown": true,
+   "subjectHasDevice": false,
+   "registryUp": false,
+   "hasProof": true,
+   "checksOk": true
+  },
+  {
+   "id": "tr-dbsc-or-dpop-monitor-down-conforming-session_none-dev",
+   "mode": "monitor",
+   "tokenCnf": true,
+   "subjectKnown": true,
+   "subjectHasDevice": true,
+   "registryUp": false,
+   "hasProof": true,
+   "checksOk": true
+  },
+  {
+   "id": "tr-dbsc-or-dpop-monitor-down-conforming-session_none-revdev",
+   "mode": "monitor",
+   "tokenCnf": true,
+   "subjectKnown": true,
+   "subjectHasDevice": true,
+   "registryUp": false,
+   "hasProof": true,
+   "checksOk": true
+  },
+  {
+   "id": "tr-dbsc-or-dpop-enforce-up-none-session_none-nosub",
+   "mode": "enforce",
+   "tokenCnf": false,
+   "subjectKnown": false,
+   "subjectHasDevice": false,
+   "registryUp": true,
+   "hasProof": false,
+   "checksOk": false
+  },
+  {
+   "id": "tr-dbsc-or-dpop-enforce-up-none-session_passed-nosub",
+   "mode": "enforce",
+   "tokenCnf": false,
+   "subjectKnown": false,
+   "subjectHasDevice": false,
+   "registryUp": true,
+   "hasProof": false,
+   "checksOk": true
+  },
+  {
+   "id": "tr-dbsc-or-dpop-enforce-up-bearer-session_none-nosub",
+   "mode": "enforce",
+   "tokenCnf": false,
+   "subjectKnown": false,
+   "subjectHasDevice": false,
+   "registryUp": true,
+   "hasProof": false,
+   "checksOk": false
+  },
+  {
+   "id": "tr-dbsc-or-dpop-enforce-up-bearer-session_none-nodev",
+   "mode": "enforce",
+   "tokenCnf": false,
+   "subjectKnown": true,
+   "subjectHasDevice": false,
+   "registryUp": true,
+   "hasProof": false,
+   "checksOk": false
+  },
+  {
+   "id": "tr-dbsc-or-dpop-enforce-up-bearer-session_none-dev",
+   "mode": "enforce",
+   "tokenCnf": false,
+   "subjectKnown": true,
+   "subjectHasDevice": true,
+   "registryUp": true,
+   "hasProof": false,
+   "checksOk": false
+  },
+  {
+   "id": "tr-dbsc-or-dpop-enforce-up-bearer-session_none-revdev",
+   "mode": "enforce",
+   "tokenCnf": false,
+   "subjectKnown": true,
+   "subjectHasDevice": true,
+   "registryUp": true,
+   "hasProof": false,
+   "checksOk": false
+  },
+  {
+   "id": "tr-dbsc-or-dpop-enforce-up-bearer-session_passed-nosub",
+   "mode": "enforce",
+   "tokenCnf": false,
+   "subjectKnown": false,
+   "subjectHasDevice": false,
+   "registryUp": true,
+   "hasProof": false,
+   "checksOk": true
+  },
+  {
+   "id": "tr-dbsc-or-dpop-enforce-up-bearer-session_passed-nodev",
+   "mode": "enforce",
+   "tokenCnf": false,
+   "subjectKnown": true,
+   "subjectHasDevice": false,
+   "registryUp": true,
+   "hasProof": false,
+   "checksOk": true
+  },
+  {
+   "id": "tr-dbsc-or-dpop-enforce-up-bearer-session_passed-dev",
+   "mode": "enforce",
+   "tokenCnf": false,
+   "subjectKnown": true,
+   "subjectHasDevice": true,
+   "registryUp": true,
+   "hasProof": false,
+   "checksOk": true
+  },
+  {
+   "id": "tr-dbsc-or-dpop-enforce-up-bearer-session_passed-revdev",
+   "mode": "enforce",
+   "tokenCnf": false,
+   "subjectKnown": true,
+   "subjectHasDevice": true,
+   "registryUp": true,
+   "hasProof": false,
+   "checksOk": true
+  },
+  {
+   "id": "tr-dbsc-or-dpop-enforce-up-dpop-nocnf-session_none-nosub",
+   "mode": "enforce",
+   "tokenCnf": false,
+   "subjectKnown": false,
+   "subjectHasDevice": false,
+   "registryUp": true,
+   "hasProof": true,
+   "checksOk": false
+  },
+  {
+   "id": "tr-dbsc-or-dpop-enforce-up-dpop-nocnf-session_none-nodev",
+   "mode": "enforce",
+   "tokenCnf": false,
+   "subjectKnown": true,
+   "subjectHasDevice": false,
+   "registryUp": true,
+   "hasProof": true,
+   "checksOk": false
+  },
+  {
+   "id": "tr-dbsc-or-dpop-enforce-up-dpop-nocnf-session_none-dev",
+   "mode": "enforce",
+   "tokenCnf": false,
+   "subjectKnown": true,
+   "subjectHasDevice": true,
+   "registryUp": true,
+   "hasProof": true,
+   "checksOk": false
+  },
+  {
+   "id": "tr-dbsc-or-dpop-enforce-up-dpop-nocnf-session_none-revdev",
+   "mode": "enforce",
+   "tokenCnf": false,
+   "subjectKnown": true,
+   "subjectHasDevice": true,
+   "registryUp": true,
+   "hasProof": true,
+   "checksOk": false
+  },
+  {
+   "id": "tr-dbsc-or-dpop-enforce-up-conforming-session_none-nosub",
+   "mode": "enforce",
+   "tokenCnf": true,
+   "subjectKnown": false,
+   "subjectHasDevice": false,
+   "registryUp": true,
+   "hasProof": true,
+   "checksOk": true
+  },
+  {
+   "id": "tr-dbsc-or-dpop-enforce-up-conforming-session_none-nodev",
+   "mode": "enforce",
+   "tokenCnf": true,
+   "subjectKnown": true,
+   "subjectHasDevice": false,
+   "registryUp": true,
+   "hasProof": true,
+   "checksOk": true
+  },
+  {
+   "id": "tr-dbsc-or-dpop-enforce-up-conforming-session_none-dev",
+   "mode": "enforce",
+   "tokenCnf": true,
+   "subjectKnown": true,
+   "subjectHasDevice": true,
+   "registryUp": true,
+   "hasProof": true,
+   "checksOk": true
+  },
+  {
+   "id": "tr-dbsc-or-dpop-enforce-up-conforming-session_none-revdev",
+   "mode": "enforce",
+   "tokenCnf": true,
+   "subjectKnown": true,
+   "subjectHasDevice": true,
+   "registryUp": true,
+   "hasProof": true,
+   "checksOk": true
+  },
+  {
+   "id": "tr-dbsc-or-dpop-enforce-down-none-session_none-nosub",
+   "mode": "enforce",
+   "tokenCnf": false,
+   "subjectKnown": false,
+   "subjectHasDevice": false,
+   "registryUp": false,
+   "hasProof": false,
+   "checksOk": false
+  },
+  {
+   "id": "tr-dbsc-or-dpop-enforce-down-none-session_passed-nosub",
+   "mode": "enforce",
+   "tokenCnf": false,
+   "subjectKnown": false,
+   "subjectHasDevice": false,
+   "registryUp": false,
+   "hasProof": false,
+   "checksOk": true
+  },
+  {
+   "id": "tr-dbsc-or-dpop-enforce-down-bearer-session_none-nosub",
+   "mode": "enforce",
+   "tokenCnf": false,
+   "subjectKnown": false,
+   "subjectHasDevice": false,
+   "registryUp": false,
+   "hasProof": false,
+   "checksOk": false
+  },
+  {
+   "id": "tr-dbsc-or-dpop-enforce-down-bearer-session_none-nodev",
+   "mode": "enforce",
+   "tokenCnf": false,
+   "subjectKnown": true,
+   "subjectHasDevice": false,
+   "registryUp": false,
+   "hasProof": false,
+   "checksOk": false
+  },
+  {
+   "id": "tr-dbsc-or-dpop-enforce-down-bearer-session_none-dev",
+   "mode": "enforce",
+   "tokenCnf": false,
+   "subjectKnown": true,
+   "subjectHasDevice": true,
+   "registryUp": false,
+   "hasProof": false,
+   "checksOk": false
+  },
+  {
+   "id": "tr-dbsc-or-dpop-enforce-down-bearer-session_none-revdev",
+   "mode": "enforce",
+   "tokenCnf": false,
+   "subjectKnown": true,
+   "subjectHasDevice": true,
+   "registryUp": false,
+   "hasProof": false,
+   "checksOk": false
+  },
+  {
+   "id": "tr-dbsc-or-dpop-enforce-down-bearer-session_passed-nosub",
+   "mode": "enforce",
+   "tokenCnf": false,
+   "subjectKnown": false,
+   "subjectHasDevice": false,
+   "registryUp": false,
+   "hasProof": false,
+   "checksOk": true
+  },
+  {
+   "id": "tr-dbsc-or-dpop-enforce-down-bearer-session_passed-nodev",
+   "mode": "enforce",
+   "tokenCnf": false,
+   "subjectKnown": true,
+   "subjectHasDevice": false,
+   "registryUp": false,
+   "hasProof": false,
+   "checksOk": true
+  },
+  {
+   "id": "tr-dbsc-or-dpop-enforce-down-bearer-session_passed-dev",
+   "mode": "enforce",
+   "tokenCnf": false,
+   "subjectKnown": true,
+   "subjectHasDevice": true,
+   "registryUp": false,
+   "hasProof": false,
+   "checksOk": true
+  },
+  {
+   "id": "tr-dbsc-or-dpop-enforce-down-bearer-session_passed-revdev",
+   "mode": "enforce",
+   "tokenCnf": false,
+   "subjectKnown": true,
+   "subjectHasDevice": true,
+   "registryUp": false,
+   "hasProof": false,
+   "checksOk": true
+  },
+  {
+   "id": "tr-dbsc-or-dpop-enforce-down-dpop-nocnf-session_none-nosub",
+   "mode": "enforce",
+   "tokenCnf": false,
+   "subjectKnown": false,
+   "subjectHasDevice": false,
+   "registryUp": false,
+   "hasProof": true,
+   "checksOk": false
+  },
+  {
+   "id": "tr-dbsc-or-dpop-enforce-down-dpop-nocnf-session_none-nodev",
+   "mode": "enforce",
+   "tokenCnf": false,
+   "subjectKnown": true,
+   "subjectHasDevice": false,
+   "registryUp": false,
+   "hasProof": true,
+   "checksOk": false
+  },
+  {
+   "id": "tr-dbsc-or-dpop-enforce-down-dpop-nocnf-session_none-dev",
+   "mode": "enforce",
+   "tokenCnf": false,
+   "subjectKnown": true,
+   "subjectHasDevice": true,
+   "registryUp": false,
+   "hasProof": true,
+   "checksOk": false
+  },
+  {
+   "id": "tr-dbsc-or-dpop-enforce-down-dpop-nocnf-session_none-revdev",
+   "mode": "enforce",
+   "tokenCnf": false,
+   "subjectKnown": true,
+   "subjectHasDevice": true,
+   "registryUp": false,
+   "hasProof": true,
+   "checksOk": false
+  },
+  {
+   "id": "tr-dbsc-or-dpop-enforce-down-conforming-session_none-nosub",
+   "mode": "enforce",
+   "tokenCnf": true,
+   "subjectKnown": false,
+   "subjectHasDevice": false,
+   "registryUp": false,
+   "hasProof": true,
+   "checksOk": true
+  },
+  {
+   "id": "tr-dbsc-or-dpop-enforce-down-conforming-session_none-nodev",
+   "mode": "enforce",
+   "tokenCnf": true,
+   "subjectKnown": true,
+   "subjectHasDevice": false,
+   "registryUp": false,
+   "hasProof": true,
+   "checksOk": true
+  },
+  {
+   "id": "tr-dbsc-or-dpop-enforce-down-conforming-session_none-dev",
+   "mode": "enforce",
+   "tokenCnf": true,
+   "subjectKnown": true,
+   "subjectHasDevice": true,
+   "registryUp": false,
+   "hasProof": true,
+   "checksOk": true
+  },
+  {
+   "id": "tr-dbsc-or-dpop-enforce-down-conforming-session_none-revdev",
+   "mode": "enforce",
+   "tokenCnf": true,
+   "subjectKnown": true,
+   "subjectHasDevice": true,
+   "registryUp": false,
+   "hasProof": true,
+   "checksOk": true
+  }
+ ]
+}

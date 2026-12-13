@@ -1,0 +1,31 @@
+// Copyright 2026 Under Protection
+// SPDX-License-Identifier: Apache-2.0
+// Plugin Android do possessio (Flutter): só converte tipos e chama o possessio-android-bridge.
+group = "dev.possessio.flutter"
+version = "0.1.0"
+
+apply plugin: "com.android.library"
+apply plugin: "org.jetbrains.kotlin.android"
+
+repositories { google(); mavenCentral(); mavenLocal() }
+
+android {
+    namespace = "dev.possessio.flutter"
+    compileSdk = 37  // exigido pelo possessio-android-bridge (okhttp-android 5.5.1)
+    defaultConfig { minSdk = 23 }
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+}
+
+dependencies {
+    // Publicado por ./gradlew publishToMavenLocal na raiz da Possessio até haver versão no Maven Central.
+    // api: o app chama PossessioAndroid.bridge(...) na MainActivity.
+    api("dev.possessio:possessio-android-bridge:${project.findProperty("possessioVersion") ?: "0.1.0"}")
+}
+
+// O Gradle do app pode rodar num JDK mais novo; o Kotlin precisa do mesmo alvo do Java (17).
+tasks.withType(org.jetbrains.kotlin.gradle.tasks.KotlinCompile).configureEach {
+    compilerOptions { jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17 }
+}

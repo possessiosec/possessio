@@ -1,0 +1,34 @@
+# Gerado por deploy/hardening/tetragon/generate.sh; não edite à mão.
+# Copyright 2026 Under Protection
+# SPDX-License-Identifier: AGPL-3.0-only
+apiVersion: cilium.io/v1alpha1
+kind: TracingPolicy
+metadata:
+  name: possessio-keycloak-exec
+  labels:
+    possessio.component: keycloak
+    possessio.reason: exec
+    possessio.mode: monitor
+spec:
+  podSelector:
+    matchLabels:
+      possessio.component: keycloak
+  containerSelector:
+    matchExpressions:
+      - key: name
+        operator: NotIn
+        values: ["spiffe-helper", "vault-agent"]
+  kprobes:
+    - call: security_bprm_creds_for_exec
+      syscall: false
+      args:
+        - index: 0
+          type: linux_binprm
+      selectors:
+        - matchArgs:
+            - index: 0
+              operator: NotPrefix
+              values:
+                - "/usr/lib/jvm/"
+          matchActions:
+            - action: Post

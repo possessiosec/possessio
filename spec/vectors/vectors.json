@@ -1,0 +1,180 @@
+{
+  "$comment": "Gerado por tools/vectors/generate.ts (WebCrypto + OpenSSL). Chaves de TESTE, públicas. Não edite à mão.",
+  "keys": {
+    "primary": {
+      "kty": "EC",
+      "crv": "P-256",
+      "x": "SbFhiyX2vYOMIXor9JyJtYtXUbZLvVAyz9M4JjCFfLY",
+      "y": "F8VlW2yVCbMBaIpnsj8R4Z_IeN1tioduji9RPni9wBs",
+      "d": "4WKf1FTc4Jqdtp0HVDI6SZhJfDW25TXjEeLjgH3EHKo"
+    },
+    "leadingZeroX": {
+      "kty": "EC",
+      "crv": "P-256",
+      "x": "AMh766rv6bwypirgRdYYCd3RfzhQpj6x4QED5BQbRs0",
+      "y": "mdKMg4vV-_al1rn2YgvQUKvcOa6Cc9dR3f9q8T0b0eQ",
+      "d": "XQZVDFSU0tt0izyTMurgJhsMFlNkJx8kXHOc0OoZwsk"
+    },
+    "leadingZeroY": {
+      "kty": "EC",
+      "crv": "P-256",
+      "x": "6pjt8bsQehEqPv7RXbJrdHBVsjYXkFpPUuxs5X2Hmio",
+      "y": "AOD6hg4AhFD5_GWRwLHJMCyTils0T7D-WWcwlXwGHtE",
+      "d": "O4nEvHB19EUF4YgAS8wjSALbhZ5Vzh-sGteAYECR5aY"
+    }
+  },
+  "rfc7638": {
+    "jwk": {
+      "kty": "RSA",
+      "n": "0vx7agoebGcQSuuPiLJXZptN9nndrQmbXEps2aiAFbWhM78LhWx4cbbfAAtVT86zwu1RK7aPFFxuhDR1L6tSoc_BJECPebWKRXjBZCiFV4n3oknjhMstn64tZ_2W-5JsGY4Hc5n9yBXArwl93lqt7_RN5w6Cf0h4QyQ5v-65YGjQR0_FDW2QvzqY368QQMicAtaSqzs8KJZgnYb9c7d0zgdAZHzu6qMQvRL5hajrn1n91CbOpbISD08qNLyrdkt-bFTWhAI4vMQFh6WeZu0fM4lFd2NcRwr3XPksINHaQ-G_xBniIqbw0Ls1jF44-csFCur-kEgU8awapJzKnqDKgw",
+      "e": "AQAB"
+    },
+    "jkt": "NzbLsXh8uDCcd-6MNwXF4W_7noWXFZAfHkxZsRGC9Xs"
+  },
+  "thumbprints": [
+    {
+      "key": "primary",
+      "jwk": {
+        "kty": "EC",
+        "crv": "P-256",
+        "x": "SbFhiyX2vYOMIXor9JyJtYtXUbZLvVAyz9M4JjCFfLY",
+        "y": "F8VlW2yVCbMBaIpnsj8R4Z_IeN1tioduji9RPni9wBs"
+      },
+      "jkt": "G9ol8e9mtK3hkxTRXx85tzx5jag3GduPbyBk7I8g62c"
+    },
+    {
+      "key": "leadingZeroX",
+      "jwk": {
+        "kty": "EC",
+        "crv": "P-256",
+        "x": "AMh766rv6bwypirgRdYYCd3RfzhQpj6x4QED5BQbRs0",
+        "y": "mdKMg4vV-_al1rn2YgvQUKvcOa6Cc9dR3f9q8T0b0eQ"
+      },
+      "jkt": "cXfxZtpY3VlQ200x7eoWi2xrKKR7rAN5IPVVVFItZ1Y"
+    },
+    {
+      "key": "leadingZeroY",
+      "jwk": {
+        "kty": "EC",
+        "crv": "P-256",
+        "x": "6pjt8bsQehEqPv7RXbJrdHBVsjYXkFpPUuxs5X2Hmio",
+        "y": "AOD6hg4AhFD5_GWRwLHJMCyTils0T7D-WWcwlXwGHtE"
+      },
+      "jkt": "qmfY-vcZAcgdZf0Mkpk6xRsdQZ0MVaw5auJZzNgSdDQ"
+    }
+  ],
+  "ath": [
+    {
+      "accessToken": "Kz~8mXK1EBQgv-5BUyAmhRM6aOBy",
+      "ath": "TACAA5j3WZ5NpV6uRP1bB3clhtLzG3KqUouwgPr1XTo"
+    },
+    {
+      "accessToken": "eyJhbGciOiJSUzI1NiJ9.eyJzdWIiOiJ0ZXN0In0.c2ln",
+      "ath": "MNeCtbQNee9HXgfHRIQ4hQ7YV3MaqUcNvBkMeUM2Fr0"
+    },
+    {
+      "accessToken": "a",
+      "ath": "ypeBEsobvcr6wjGzmiPcTaeG7_gUfE5yuYB3ha_uSLs"
+    }
+  ],
+  "htu": [
+    {
+      "url": "https://API.Example.com/v1/accounts?x=1#frag",
+      "htu": "https://api.example.com/v1/accounts"
+    },
+    {
+      "url": "https://api.example.com:443/v1/a",
+      "htu": "https://api.example.com/v1/a"
+    },
+    {
+      "url": "https://api.example.com:8443/v1/a",
+      "htu": "https://api.example.com:8443/v1/a"
+    },
+    {
+      "url": "http://api.example.com:80/v1/a",
+      "htu": "http://api.example.com/v1/a"
+    },
+    {
+      "url": "HTTPS://api.example.com",
+      "htu": "https://api.example.com/"
+    },
+    {
+      "url": "https://api.example.com/a%2Fb/c%20d",
+      "htu": "https://api.example.com/a%2Fb/c%20d"
+    },
+    {
+      "url": "https://api.example.com//double//slash/",
+      "htu": "https://api.example.com//double//slash/"
+    }
+  ],
+  "htuInvalid": [
+    "https://api.example.com:0443/v1/a",
+    "https://api.example.com:08443/v1/a",
+    "http://api.example.com:080/v1/a",
+    "https://api.example.com:0/v1/a",
+    "https://api.example.com:65536/v1/a",
+    "https://api.example.com./v1/a"
+  ],
+  "der": [
+    {
+      "label": "typical",
+      "message": "cG9zc2Vzc2lvLWRlci10eXBpY2FsLTA",
+      "der": "MEYCIQD934AmEkv8N23AUqaQELQrOWUzDeh4yY5jAsZsFWhPJQIhAMG7XoXD90nFxWaScN7a8iu2flpgyw-4qASS7ojpMa7n",
+      "raw": "_d-AJhJL_DdtwFKmkBC0KzllMw3oeMmOYwLGbBVoTyXBu16Fw_dJxcVmknDe2vIrtn5aYMsPuKgEku6I6TGu5w"
+    },
+    {
+      "label": "r-leading-zero",
+      "message": "cG9zc2Vzc2lvLWRlci1yLWxlYWRpbmctemVyby0xOA",
+      "der": "MEQCIAChZyL2cdHQOWeDUVNAc-cbY3LfcvUiFWNvRMeohnRMAiAZfPcyVeQx9kugYd6ZCCQXfxAj51LrkgKUCv9Szt4l8g",
+      "raw": "AKFnIvZx0dA5Z4NRU0Bz5xtjct9y9SIVY29Ex6iGdEwZfPcyVeQx9kugYd6ZCCQXfxAj51LrkgKUCv9Szt4l8g"
+    },
+    {
+      "label": "s-leading-zero",
+      "message": "cG9zc2Vzc2lvLWRlci1zLWxlYWRpbmctemVyby02MjI",
+      "der": "MEUCIQCzM7Vgh70Pn4yF-UxZC265z33R5TXvvh-dMThih0Mr4wIgALRENr6LERPnT9QAoa0jJso3SKRaMXmEN9hUrh8IMJc",
+      "raw": "szO1YIe9D5-MhflMWQtuuc990eU1774fnTE4YodDK-MAtEQ2vosRE-dP1AChrSMmyjdIpFoxeYQ32FSuHwgwlw"
+    },
+    {
+      "label": "both-high-bit",
+      "message": "cG9zc2Vzc2lvLWRlci1ib3RoLWhpZ2gtYml0LTA",
+      "der": "MEYCIQCRatGGZiR_TSC2Dkf4CalQ1uHkZouQr78gWVtGqyAPZwIhANDjvf2MtnLCIRtJPJEAmjxMR_4gdXb3itW3XmHAb175",
+      "raw": "kWrRhmYkf00gtg5H-AmpUNbh5GaLkK-_IFlbRqsgD2fQ4739jLZywiEbSTyRAJo8TEf-IHV294rVt15hwG9e-Q"
+    }
+  ],
+  "certificate": {
+    "pem": "-----BEGIN CERTIFICATE-----\nMIIBoTCCAUegAwIBAgIUaM4v4B+MKzasr+LzlsW36PZHD4EwCgYIKoZIzj0EAwIw\nIDEeMBwGA1UEAwwVcG9zc2Vzc2lvIHRlc3QgZGV2aWNlMB4XDTI2MTEyNzAyNTI0\nMloXDTM2MTEyNDAyNTI0MlowIDEeMBwGA1UEAwwVcG9zc2Vzc2lvIHRlc3QgZGV2\naWNlMFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEdet/Zzj6qRFNT+9o8hTCeJmD\n3KRvx4usppP0/88//Nr/UvuXcLP601FPaPx9gOfXGlFdDZt84EFsJbQR4iFBuqNf\nMF0wHQYDVR0OBBYEFKXFnsZWaAVZyrrdqTpyIeMynCuVMA8GA1UdEwEB/wQFMAMB\nAf8wKwYDVR0RBCQwIoYgdXJuOmV4YW1wbGU6ZGV2aWNlOnRlc3QtZGV2aWNlLTEw\nCgYIKoZIzj0EAwIDSAAwRQIhAIULH2lBhTZku9/pCCAkCj8mHh9fSzRJRgqjjJOF\nGoc3AiB0yvP7g3RWL6fmwbwSQ46YK0E02O6eAVhrVORQl2114Q==\n-----END CERTIFICATE-----\n",
+    "der": "MIIBoTCCAUegAwIBAgIUaM4v4B-MKzasr-LzlsW36PZHD4EwCgYIKoZIzj0EAwIwIDEeMBwGA1UEAwwVcG9zc2Vzc2lvIHRlc3QgZGV2aWNlMB4XDTI2MTEyNzAyNTI0MloXDTM2MTEyNDAyNTI0MlowIDEeMBwGA1UEAwwVcG9zc2Vzc2lvIHRlc3QgZGV2aWNlMFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEdet_Zzj6qRFNT-9o8hTCeJmD3KRvx4usppP0_88__Nr_UvuXcLP601FPaPx9gOfXGlFdDZt84EFsJbQR4iFBuqNfMF0wHQYDVR0OBBYEFKXFnsZWaAVZyrrdqTpyIeMynCuVMA8GA1UdEwEB_wQFMAMBAf8wKwYDVR0RBCQwIoYgdXJuOmV4YW1wbGU6ZGV2aWNlOnRlc3QtZGV2aWNlLTEwCgYIKoZIzj0EAwIDSAAwRQIhAIULH2lBhTZku9_pCCAkCj8mHh9fSzRJRgqjjJOFGoc3AiB0yvP7g3RWL6fmwbwSQ46YK0E02O6eAVhrVORQl2114Q",
+    "sha256Hex": "c6c611fe868b3e17d09e927a17d73fa56b146a9de5b5bb9500effd4c521714ed",
+    "x5tS256": "xsYR_oaLPhfQnpJ6F9c_pWsUap3ltbuVAO_9TFIXFO0",
+    "sanUri": "urn:example:device:test-device-1",
+    "spkiDer": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEdet_Zzj6qRFNT-9o8hTCeJmD3KRvx4usppP0_88__Nr_UvuXcLP601FPaPx9gOfXGlFdDZt84EFsJbQR4iFBug",
+    "spkiSha256": "+D8K0jB4YU2o8U0qWbUpGZnnoMutqQ276wkQtiznMHE=",
+    "notBefore": 1795747962,
+    "notAfter": 2111107962
+  },
+  "attestBinding": [
+    {
+      "challenge": "cG9zc2Vzc2lvLWF0dGVzdC1jaGFsbGVuZ2UtMDAwMQ",
+      "jkt": "G9ol8e9mtK3hkxTRXx85tzx5jag3GduPbyBk7I8g62c",
+      "spki": "-D8K0jB4YU2o8U0qWbUpGZnnoMutqQ276wkQtiznMHE",
+      "input": "possessio-attest-v1.cG9zc2Vzc2lvLWF0dGVzdC1jaGFsbGVuZ2UtMDAwMQ.G9ol8e9mtK3hkxTRXx85tzx5jag3GduPbyBk7I8g62c.-D8K0jB4YU2o8U0qWbUpGZnnoMutqQ276wkQtiznMHE",
+      "clientDataHash": "L_XxO2UC4kwrDafLH3qtYPfHV_sy2RTOIppZzt2oAO0"
+    },
+    {
+      "challenge": "cG9zc2Vzc2lvLWF0dGVzdC1jaGFsbGVuZ2UtMDAwMg",
+      "jkt": "cXfxZtpY3VlQ200x7eoWi2xrKKR7rAN5IPVVVFItZ1Y",
+      "spki": "-",
+      "input": "possessio-attest-v1.cG9zc2Vzc2lvLWF0dGVzdC1jaGFsbGVuZ2UtMDAwMg.cXfxZtpY3VlQ200x7eoWi2xrKKR7rAN5IPVVVFItZ1Y.-",
+      "clientDataHash": "KcjtfmfANb0ADMkRX-_aQgXN4bU7oGfZYbohBI7ZhS4"
+    }
+  ],
+  "proof": {
+    "jwt": "eyJ0eXAiOiJkcG9wK2p3dCIsImFsZyI6IkVTMjU2IiwiandrIjp7Imt0eSI6IkVDIiwiY3J2IjoiUC0yNTYiLCJ4IjoiU2JGaGl5WDJ2WU9NSVhvcjlKeUp0WXRYVWJaTHZWQXl6OU00SmpDRmZMWSIsInkiOiJGOFZsVzJ5VkNiTUJhSXBuc2o4UjRaX0llTjF0aW9kdWppOVJQbmk5d0JzIn19.eyJqdGkiOiI2YzFmM2EzZS01ZjBiLTRmNDMtOGM1Ny0xZDFjMWI4ZjNhMTEiLCJodG0iOiJQT1NUIiwiaHR1IjoiaHR0cHM6Ly9hcGkuZXhhbXBsZS5jb20vdjEvdHJhbnNmZXJzIiwiaWF0IjoxODAwMDAwMDAwLCJhdGgiOiJNTmVDdGJRTmVlOUhYZ2ZIUklRNGhRN1lWM01hcVVjTnZCa01lVU0yRnIwIiwibm9uY2UiOiJ0ZXN0LW5vbmNlLTEifQ.pu-o2p1kdlN8Hv12pmEb7einhg6ujViypAts3yxPhl38i4Ffr7b1kVvK0B-SsEgM1S2fJcsglY2ycFh9haprKw",
+    "accessToken": "eyJhbGciOiJSUzI1NiJ9.eyJzdWIiOiJ0ZXN0In0.c2ln",
+    "method": "POST",
+    "url": "https://api.example.com/v1/transfers",
+    "nonce": "test-nonce-1",
+    "iat": 1800000000,
+    "jkt": "G9ol8e9mtK3hkxTRXx85tzx5jag3GduPbyBk7I8g62c"
+  }
+}

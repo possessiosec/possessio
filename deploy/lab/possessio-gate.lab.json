@@ -1,0 +1,10 @@
+{
+  "gate": { "issuer": "https://gate.lab.example.com", "assertionLifetimeSeconds": 30 },
+  "token": { "issuer": "https://idp.lab.example.com/realms/lab", "audience": "api", "jwks": { "keys": [] } },
+  "dpop": { "maxAgeSeconds": 300, "skewSeconds": 60 },
+  "callers": [ { "id": "edge-envoy", "edge": true } ],
+  "defaultOrigin": "http://127.0.0.1:8080",
+  "routes": [
+    { "id": "accounts", "match": "/v1/accounts/**", "backend": "accounts-api", "require": "dpop+device", "mode": "enforce" }
+  ]
+}

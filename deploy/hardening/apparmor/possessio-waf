@@ -1,0 +1,50 @@
+# Copyright 2026 Under Protection
+# SPDX-License-Identifier: AGPL-3.0-only
+#
+# Perfil AppArmor do possessio-waf (BK-EX31): binário Go estático em scratch. Só lê o binário e o arquivo de modo,
+# escreve só no tmpfs /tmp (se montado), nenhum exec, sem unix, raw, packet nem netlink, sem mount, ptrace,
+# capability, /proc/*/mem nem /sys.
+#   sudo apparmor_parser -r -W deploy/hardening/apparmor/possessio-waf
+# Compose: security_opt apparmor=possessio-waf. Kubernetes: appArmorProfile { type: Localhost,
+# localhostProfile: possessio-waf }. Não provado aqui: o Mac não tem AppArmor.
+
+#include <tunables/global>
+
+profile possessio-waf flags=(attach_disconnected,mediate_deleted) {
+  #include <abstractions/base>
+
+  network inet stream,
+  network inet6 stream,
+  network inet dgram,
+  network inet6 dgram,
+  deny network raw,
+  deny network packet,
+  deny network netlink,
+  deny network unix,
+
+  /possessio-waf mr,
+  /etc/possessio/** r,
+  /etc/{hosts,resolv.conf,nsswitch.conf} r,
+  /sys/fs/cgroup/** r,
+  /sys/kernel/mm/transparent_hugepage/hpage_pmd_size r,
+  owner @{PROC}/@{pid}/{stat,status,maps,cgroup,mountinfo,limits,cmdline} r,
+  owner /tmp/** rw,
+
+  deny /tmp/** mx,
+  deny /{,usr/}{,s}bin/** x,
+  deny /**/{sh,bash,dash,ash,zsh,ksh,busybox} x,
+
+  deny mount,
+  deny umount,
+  deny pivot_root,
+  deny ptrace,
+  deny capability,
+  deny @{PROC}/*/mem rwklx,
+  deny @{PROC}/kcore rwklx,
+  deny @{PROC}/sysrq-trigger rwklx,
+  deny @{PROC}/sys/** w,
+  deny /sys/** wklx,
+
+  signal (receive) peer=unconfined,
+  signal (send,receive) peer=possessio-waf,
+}

@@ -1,0 +1,115 @@
+# Layer 7 denial of service: limits in front of the legacy backend
+
+**English** · [Português (Brasil)](l7-dos.pt-BR.md)
+
+> Draft 0.1.0 · 2026-11-29 · decision [S-0029](adr/S-0029-l7-dos.md) (**accepted** 2026-11-29). Code in `go/l7` and `go/cmd/possessio-l7`; gate key in `go/gate`; reference in `deploy/envoy/envoy.yaml`; load lab in `deploy/lab/l7`.
+
+## 1. Why
+
+Every request that reaches the legacy backend paid for the WAF, the gate and often the guard, and the backend has few workers. Without limits, one client keeps the WAF busy, a few hundred slow requests hold every backend worker, and Envoy itself can run out of memory. This spec puts cheap refusals, token buckets and ceilings in Envoy, in front of everything that costs, with no cache and no shared counter store (the maintainer's decision), and a `paranoia` profile that only tightens.
+
+## 2. Who does what (`BK-L7-0x`)
+
+| Layer | Handles | Possessio's part |
+|---|---|---|
+| CDN, F5 Distributed Cloud, cloud anti-DDoS | L3/L4 floods, reflection, HTTP floods beyond one site, bot management, per-source connection limits, geography | none: it expects the items of BK-L7-02 |
+| Envoy (this spec) | Per-address, per-device and per-route buckets, cheap refusals, ceilings, overload | everything below |
+| Gate, WAF, guard | Identity, possession, signatures, contracts | the validated device key for the bucket after the gate |
+| Legacy backend | Business rules | nothing new |
+
+| ID | Rule |
+|---|---|
+| BK-L7-01 | Volumetric DDoS (L3/L4, HTTP floods of a size no single site absorbs) is handled by the edge in front: CDN, F5 Distributed Cloud, the cloud's anti-DDoS or an equivalent. Possessio does not scrub traffic and does not claim to. |
+| BK-L7-02 | What Possessio expects from that edge: (a) the client address written by the edge alone: Envoy trusts exactly the number of hops the edge adds (`xff_num_trusted_hops`) and its listener accepts connections only from the edge's ranges or over mTLS from the edge; with Envoy as the TLS edge itself, the TCP peer is the address (`use_remote_address`, the reference); (b) the device certificate only from a TLS session that ends at Envoy (TCP passthrough at the edge), or from an edge header turned into XFCC only on an authenticated hop (edge→Envoy mTLS); never from an unauthenticated hop (BK-E11); (c) per-source connection limits and slow-client protection at scale; (d) 429 and 503 with `Retry-After` passed to the client unchanged; (e) its own rate limits and bot management in front, sized above Possessio's. |
+| BK-L7-03 | Envoy has no per-source connection limit; that limit is the edge's (BK-L7-02 c). Envoy caps connections per listener and globally (BK-L7-33). |
+| BK-L7-04 | Nothing here is a cache: every counter is a token bucket inside one Envoy, gone when it restarts. A global rate limit service is optional and out of the reference (§6). |
+
+## 3. Order and cheap refusals (`BK-L7-1x`)
+
+```mermaid
+flowchart LR
+    c["Client"] --> h["HCM limits<br/>headers, timeouts, HTTP/2,<br/>overload manager"]
+    h --> r["405 method<br/>413 declared body"]
+    r --> l["Buckets: address, certificate,<br/>route class, listener floor<br/>(normal + paranoia)"]
+    l --> d["deceive lookup<br/>(S-0027)"]
+    d --> w["possessio-waf"]
+    w --> g["possessio-gate"]
+    g --> v["Bucket per validated device<br/>(normal + paranoia)"]
+    v --> b[("Legacy<br/>breakers")]
+```
+
+| ID | Rule |
+|---|---|
+| BK-L7-10 | HTTP filter order on every listener with the limits: `possessio.l7.identity`, `possessio.l7.limit`, `possessio.l7.limit_paranoia`, [the deceive lookup], `ext_proc` (WAF), `ext_authz` (gate), `possessio.l7.device_limit`, `possessio.l7.device_limit_paranoia`, router. The deceive lookup, when present, comes immediately before the WAF (S-0027, amended: the cheap filters come before the lookup). Checked by `go/l7` on every reference configuration. |
+| BK-L7-11 | The connection manager refuses before any filter: request headers above 32 KiB or 100 headers; headers not complete in 5 s (`request_headers_timeout`, slowloris); a stream idle for 15 s; a request not complete in 30 s; a connection idle for 60 s; more than 1000 requests per connection. Headers with an underscore are dropped, because some backends read `a_b` and `a-b` as the same name. |
+| BK-L7-12 | HTTP/2: at most 100 concurrent streams per connection, 64 KiB stream window, 1 MiB connection window, flood limits on outbound, control, empty, priority and window-update frames; premature resets (rapid reset) close the connection after 100 streams reset within 1 s of life (runtime `overload.premature_reset_*`). |
+| BK-L7-13 | Methods outside `GET HEAD POST PUT PATCH DELETE OPTIONS` get 405, and a declared body above 64 KiB (the WAF's body limit, BK-WAF15) gets 413, as direct responses before the deceive lookup, the WAF and the gate; nothing reaches the backend. A chunked body above 64 KiB is refused by the request buffer limit. |
+| BK-L7-14 | Unknown paths still go through the gate, because the deceive classifier counts them (S-0013); they get the tight per-address bucket of class `unknown`. Refusing them with 404 at Envoy needs the declared route list, which the gateway adapter renders (§7). |
+
+## 4. Buckets and the `paranoia` profile (`BK-L7-2x`)
+
+| ID | Rule |
+|---|---|
+| BK-L7-20 | The posture is `normal` or `paranoia`, from the signed bundle only (S-0018, BK-O10), parsed as one of the two exact words. No request, header or client field selects it. |
+| BK-L7-21 | `paranoia` only tightens: in every bucket and every breaker, its value is at most the normal one. `go/l7` refuses to render, or to write the runtime layer for, a profile that breaks this, naming the field. |
+| BK-L7-22 | Envoy always applies the normal filters (runtime key `possessio.l7.normal`, default 100 %, never written by Possessio). The posture layer (`possessio-l7 runtime`, an Envoy disk layer swapped atomically under `<root>/current`) writes only `possessio.l7.paranoia` (0 or 100) and, in `paranoia`, the lowered backend breakers (`circuit_breakers.backend.default.*`); a layer with any other key is refused. There is no admin runtime layer, so a local admin call cannot loosen a limit. The runtime folder must exist before Envoy starts: the installer creates it owned by the writer (the gate sync or `possessio-l7 runtime`), with a group shared with Envoy (default gid 1729, name `possessio-l7`) and mode 2750 (setgid), and writes the `normal` layer. Folders of the layer are 0750 and files 0640 whatever the umask, every entry takes the group of the root (or `-group`), files are written to a temporary name and renamed; Envoy, as another user, reads through the group. |
+| BK-L7-23 | Keys: client address (`remote_address`, trusted per BK-L7-02 a); certificate: SHA-256 of the certificate Envoy validated in the handshake, in the internal header `possessio-l7-cert`, which the identity filter removes from the request first and the route configuration removes before the backend; route class `sensitive` or `unknown`, per address; validated device after the gate (BK-L7-24). The unverified DPoP key is never a key (ST-293). |
+| BK-L7-24 | After the gate, the key is what the gate validated: the registered device (`device:<id>`), else the key of a verified DPoP proof (`jkt:<thumbprint>`), else a checked certificate (`x5t:<hash>`). The gate returns it as dynamic metadata `possessio-device`, only on allow and only when no check failed; dynamic metadata never reaches the backend. |
+| BK-L7-25 | Reference values per Envoy instance (fill per second / burst): see the table below. They are a starting point measured in the lab (§8); a deployment sizes them from its own traffic, keeps paranoia at or below normal, and remembers that N instances admit N times each value. |
+| BK-L7-26 | Each wildcard descriptor keeps at most 20 000 keys (LRU). An evicted key starts a fresh bucket; the listener floor still holds (ST-298). |
+| BK-L7-27 | A 429 carries `Retry-After: 1` and `{"error":"rate_limited"}`; 503 from the breakers or the overload manager carries `Retry-After: 5` and `{"error":"temporarily_unavailable","reason":"unavailable.OVERLOAD"}`; every other 503 and every 504 gets `Retry-After: 5` only if it has none (the gate's own 503 keeps its header and body, BK-X21). The WAF filter answers 503, not 500, when its call fails (`status_on_error`). |
+| BK-L7-28 | The limits are rendered by `go/l7` into the marked blocks `# possessio-l7:begin NAME` … `end NAME` of each Envoy YAML (`possessio-l7 render -write`); a test refuses a hand edit, a missing block, a wrong order, an unknown route class and an admin runtime layer. |
+| BK-L7-29 | Routes declare their class with the generated line `rate_limits: [ … descriptor_value: sensitive|unknown … ]` inside `route:`. A route without a class gets the address, certificate and device buckets only. |
+
+| Bucket (per second / burst) | `normal` | `paranoia` |
+|---|---|---|
+| Listener floor (every request) | 4000 / 8000 | 2000 / 4000 |
+| Per client address | 100 / 200 | 30 / 60 |
+| Per device certificate (before the gate) | 20 / 40 | 10 / 20 |
+| Per address, class `sensitive` (`/auth/`) | 5 / 10 | 1 / 3 |
+| Per address, class `unknown` (catch-all) | 2 / 20 | 1 / 10 |
+| Per validated device (after the gate) | 20 / 40 | 10 / 20 |
+| Legacy breakers: connections, pending, requests, retries | 1024, 256, 1024, 3 | 512, 64, 512, 0 |
+
+## 5. Ceilings and overload (`BK-L7-3x`)
+
+| ID | Rule |
+|---|---|
+| BK-L7-30 | The legacy cluster has circuit breakers (table above). Overflow is 503 with `Retry-After` at once; a request waits in the queue at most `stream_idle_timeout` (15 s), then gets 504 with `Retry-After`. |
+| BK-L7-31 | Every request waiting on the backend keeps its `ext_proc` stream to the WAF open (measured: WAF streams = backend active + pending). The WAF cluster's breaker is therefore 2 × (backend requests + pending) = 2560 requests, 256 pending, so the WAF never trips before the backend ceiling. |
+| BK-L7-32 | Overload manager per Envoy: fixed heap of 1 GiB; shrink at 90 %; idle timers scaled down to 25 % between 80 % and 95 %; reset of the streams holding most memory between 90 % and 98 %; no keep-alive at 92 %; new requests refused (503 with `Retry-After`) at 95 %; no new TCP connections at 98 %. |
+| BK-L7-33 | At most 50 000 downstream connections per Envoy (`global_downstream_max_connections`) and 20 000 on the edge listener (runtime `envoy.resource_limits.listener.edge.connection_limit`); the health listener ignores the global limit. Read buffers of 32 KiB per connection, toward clients and toward the backend. |
+| BK-L7-34 | Envoy's adaptive concurrency filter is not enabled (S-0029 variant B); it is measured in the lab before any use. |
+
+## 6. Global rate limit (`BK-L7-4x`)
+
+| ID | Rule |
+|---|---|
+| BK-L7-40 | The reference has no global rate limit service. A deployment that needs exact limits across Envoys may add one (envoyproxy/ratelimit with its counter store) in a separate ADR: it fails open by design, so the local buckets of this spec stay as the floor. |
+| BK-L7-41 | The listener floor is sized at or below what the WAF and the gate behind one Envoy can process (in the lab, one WAF CPU served about 450 small GET requests per second). Above that the WAF answers 503/504 and the floor no longer protects it. |
+
+## 7. Gateway adapters (`BK-L7-5x`)
+
+The `edge render` adapters (nginx, Kong, F5 XC, S-0023) live on `feat/gateway-adapters` and are not on this base. Until they merge, the equivalents are:
+
+| ID | Rule |
+|---|---|
+| BK-L7-50 | nginx: `limit_req_zone $binary_remote_addr` (address) and `$ssl_client_fingerprint` (certificate, only with TLS ending at nginx) with `limit_req … burst= nodelay`, `limit_req_status 429`; `limit_conn` per address; `client_header_timeout 5s`, `client_body_timeout`, `keepalive_timeout 60s`, `keepalive_requests 1000`, `large_client_header_buffers`, `client_max_body_size 64k`, `underscores_in_headers off`, `http2_max_concurrent_streams 100`; per-upstream `max_conns` and a queue need nginx Plus, so the OSS gap is documented; the device bucket after the gate needs the gate's key in an `auth_request` response header (`auth_request_set`). |
+| BK-L7-51 | Kong: `rate-limiting` with `policy: local` per IP and per header (the gate's key), `request-size-limiting` at 64 KiB; upstream `healthchecks` and no global counter store, as in §6. |
+| BK-L7-52 | F5 Distributed Cloud: rate limiter per user identifier (IP, TLS fingerprint, header), slow DDoS mitigation (request headers timeout), service policy for methods and size, and its L3/L4 protection as the edge of BK-L7-01. |
+| BK-L7-53 | When S-0023 merges, `edge render` gains the same profiles from `go/l7` and the drift check covers its outputs. |
+
+## 8. Tests (`BK-L7-6x`)
+
+| ID | Rule |
+|---|---|
+| BK-L7-60 | `go test ./l7/ ./gate/ ./cmd/possessio-l7lab/`: profiles, paranoia only tightens, posture words, runtime layer and its atomic swap, render, the drift check with its mutations, the gate's key from validated identity only. |
+| BK-L7-61 | `deploy/lab/l7/validate.sh`: `envoy --mode validate` (Envoy 1.36.13) of the reference, of the S-0027 fixture and of the lab configuration. |
+| BK-L7-62 | `deploy/lab/l7/run.sh`: a small load test in throwaway `pb-lab-l7-*` containers with CPU and memory caps (Envoy, the real `possessio-waf` in `enforce`, an ext_authz stub in the gate's place, a slow legacy backend), removed on exit. It shows 429 per address, per class and per device, 503 with `Retry-After` at the backend ceiling, that a forged certificate header does nothing, 405/413/slowloris refusals, and that `paranoia` tightens and `normal` comes back without restarting Envoy. Results in `deploy/lab/l7/results/`. |
+| BK-L7-63 | The comparison with and without Possessio (legacy direct, Possessio `normal`, Possessio `paranoia`, with legitimate traffic in parallel) is the lab's `dos` step (§9). |
+| BK-L7-64 | The production edge in Compose (`deploy/hardening/mtls/envoy-production.yaml`, the template of `apps.sh`) carries the `hcm` and `early-routes` blocks of the reference with its own indentation, `normalize_path`, `merge_slashes: false`, `path_with_escaped_slashes_action: KEEP_UNCHANGED` and the request body to the gate up to the WAF limit; `apps.sh` puts `early-routes` in front of the routes of every application; no virtual host accepts any `Host` (`go test ./l7/`, `TestProductionEdgeCarriesTheReferenceBlocks`; `deploy/container/test/installer.test.sh`) (ST-745). |
+| BK-L7-65 | The `early-routes` block starts with a 400 for a control byte in `:path` (`ControlBytePathRegex`, RE2, full match): in the path, every C0 control and DEL, raw or `%XX`, behind any chain of `%25` and as `%u00XX`; in the query, the same without TAB, LF and CR. A `direct_response` with the WAF and the gate turned off on the route, before the method and size refusals, so it holds in every WAF mode and with the WAF filter removed from the listener (BK-WAF67, ST-769). With the WAF filter removed, a control byte whose `%` and digits are themselves encoded (`%25%30%30`) passes the route; only the WAF decodes it. Every :path the route refuses, the WAF refuses too (`go test ./l7/`, `TestControlByteEdgeIsInsideTheWAF`); the reference, the production template, the lab and the S-0027 fixture carry it first (`TestEdgesRefuseControlBytesFirst`), and `apps.sh` puts it in front of every application (`installer.test.sh`). |
+
+## 9. Lab results
+
+See [deploy/lab/l7/README.md](../../deploy/lab/l7/README.md) for the numbers of the last run and how to reproduce them.

@@ -1,0 +1,10 @@
+#!/sbin/openrc-run
+# Copyright 2026 Under Protection
+# SPDX-License-Identifier: AGPL-3.0-only
+# OpenRC service for Alpine. Optional and privileged (sensor-learn.md).
+description="Possessio tracer (learning of the application's profile)"
+command=/usr/sbin/possessio-tracer
+command_args="run --config /etc/possessio-tracer/tracer.json"
+command_background=true
+pidfile=/run/possessio-tracer.pid
+depend() { need net; }

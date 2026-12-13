@@ -1,0 +1,32 @@
+# Copyright 2026 Under Protection
+# SPDX-License-Identifier: AGPL-3.0-only
+# Fixture ruim: escrita em todo o sistema de arquivos (BK-EX31)
+#include <tunables/global>
+
+profile fixture-edge flags=(attach_disconnected,mediate_deleted) {
+  #include <abstractions/base>
+
+  network inet stream,
+  network inet6 stream,
+  network inet dgram,
+  network inet6 dgram,
+  deny network raw,
+  deny network packet,
+
+  /usr/local/bin/envoy mr,
+  /etc/envoy/** r,
+  owner /tmp/** rw,
+  /** rw,
+  deny /tmp/** mx,
+  deny /{,usr/}{,s}bin/** x,
+  deny /**/{sh,bash,dash,busybox} x,
+
+  deny mount,
+  deny umount,
+  deny pivot_root,
+  deny ptrace,
+  deny capability,
+  deny @{PROC}/*/mem rwklx,
+  deny @{PROC}/sys/** w,
+  deny /sys/** wklx,
+}

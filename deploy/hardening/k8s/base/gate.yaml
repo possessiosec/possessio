@@ -1,0 +1,139 @@
+# Copyright 2026 Under Protection
+# SPDX-License-Identifier: AGPL-3.0-only
+# gate (BK-H11, BK-H40, BK-H41, BK-H50): chave da asserção no Vault Transit, segredos em arquivo (External
+# Secrets), mTLS com o Envoy, Redis e PostgreSQL. Sem shell: as sondas usam o próprio binário.
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: possessio-gate
+  labels: { possessio.component: gate }
+automountServiceAccountToken: false
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: possessio-gate
+  labels: { app.kubernetes.io/name: possessio-gate, app.kubernetes.io/part-of: possessio, possessio.component: gate }
+spec:
+  replicas: 2
+  revisionHistoryLimit: 3
+  selector:
+    matchLabels: { possessio.component: gate }
+  template:
+    metadata:
+      labels: { app.kubernetes.io/name: possessio-gate, app.kubernetes.io/part-of: possessio, possessio.component: gate }
+    spec:
+      serviceAccountName: possessio-gate
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      # BK-H32: nós separados da carga legada quando a plataforma permitir.
+      nodeSelector: { possessio/pool: tier0 }
+      tolerations: [{ key: possessio/pool, operator: Equal, value: tier0, effect: NoSchedule }]
+      topologySpreadConstraints:
+        - { maxSkew: 1, topologyKey: kubernetes.io/hostname, whenUnsatisfiable: ScheduleAnyway, labelSelector: { matchLabels: { possessio.component: gate } } }
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        fsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+        appArmorProfile:
+          type: RuntimeDefault
+      containers:
+        - name: gate
+          image: registry.example.com/possessio/gate@sha256:0000000000000000000000000000000000000000000000000000000000000000
+          env:
+            - { name: POSSESSIO_GATE_PROFILE, value: production }
+            - { name: POSSESSIO_GATE_CONFIG, value: /etc/possessio/possessio-gate.json }
+            - { name: POSSESSIO_GATE_LISTEN, value: 0.0.0.0 }
+            - { name: POSSESSIO_GATE_ASSERTION_KEY, value: "vault-transit:addr=https://vault.example.com:8200;key=possessio-gate-assertion;token-file=/run/secrets/vault/token;ca-file=/etc/possessio/tls/ca.crt" }
+            - { name: POSSESSIO_GATE_TLS_CERT_FILE, value: /run/spire/svid/svid.pem }
+            - { name: POSSESSIO_GATE_TLS_KEY_FILE, value: /run/spire/svid/svid_key.pem }
+            - { name: POSSESSIO_GATE_TLS_CLIENT_CA_FILE, value: /run/spire/svid/bundle.pem }
+            - { name: POSSESSIO_GATE_TLS_CALLERS, value: "spiffe://example.org/ns/possessio/sa/possessio-envoy=edge-envoy" }
+            # S-0057 (BK-PQ04): só TLS 1.3 com troca de chaves híbrida (spire/envoy-sds.yaml usa os mesmos tls_params)
+            - { name: POSSESSIO_GATE_TLS_PQ, value: strict }
+            - { name: POSSESSIO_REDIS_URL, value: "rediss://possessio-gate@redis.possessio-data.svc:6379" }
+            - { name: POSSESSIO_REDIS_PASSWORD_FILE, value: /run/secrets/gate/redis-password }
+            - { name: POSSESSIO_REDIS_TLS_CA_FILE, value: /run/spire/svid/bundle.pem }
+            - { name: POSSESSIO_REDIS_TLS_CERT_FILE, value: /run/spire/svid/svid.pem }
+            - { name: POSSESSIO_REDIS_TLS_KEY_FILE, value: /run/spire/svid/svid_key.pem }
+            - { name: POSSESSIO_REGISTRY_JDBC_URL, value: "jdbc:postgresql://postgres.possessio-data.svc:5432/possessio?user=possessio_gate&sslmode=verify-full&sslrootcert=/run/spire/svid/bundle.pem&sslcert=/run/spire/svid/svid.pem&sslkey=/run/spire/svid/svid_key.pem" }
+            - { name: POSSESSIO_REGISTRY_PASSWORD_FILE, value: /run/secrets/gate/postgres-password }
+          securityContext:
+            readOnlyRootFilesystem: true
+            allowPrivilegeEscalation: false
+            privileged: false
+            capabilities:
+              drop: ["ALL"]
+          ports:
+            - { name: ext-authz, containerPort: 9191 }
+          livenessProbe: { exec: { command: [/possessio-gate, healthcheck] }, periodSeconds: 10, timeoutSeconds: 2 }
+          readinessProbe: { exec: { command: [/possessio-gate, healthcheck] }, periodSeconds: 5, timeoutSeconds: 2 }
+          resources:
+            requests: { cpu: 250m, memory: 128Mi }
+            limits: { cpu: "2", memory: 512Mi }
+          volumeMounts:
+            - { name: config, mountPath: /etc/possessio, readOnly: true }
+            - { name: gate-secrets, mountPath: /run/secrets/gate, readOnly: true }
+            - { name: vault-token, mountPath: /run/secrets/vault, readOnly: true }
+            - { name: spire-svid, mountPath: /run/spire/svid, readOnly: true }
+        # SVID X.509 do SPIRE em arquivo, renovado antes de vencer (BK-H50).
+        - name: spiffe-helper
+          image: ghcr.io/spiffe/spiffe-helper:0.11.0@sha256:1c92e5998ad3621e3323f25aabe40f5a88ba730ee0edb248aa8c943ca504e8a2
+          args: ["-config", "/etc/spiffe-helper/helper.conf"]
+          securityContext:
+            readOnlyRootFilesystem: true
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+          resources:
+            limits: { cpu: 100m, memory: 64Mi }
+          volumeMounts:
+            - { name: spire-agent-socket, mountPath: /run/spire/agent-sockets, readOnly: true }
+            - { name: spire-svid, mountPath: /run/spire/svid }
+            - { name: spiffe-helper-config, mountPath: /etc/spiffe-helper, readOnly: true }
+        # Vault Agent: autentica com a conta de serviço projetada e escreve um token de vida curta em memória
+        # (BK-H41); o gate só lê o arquivo. Configuração em deploy/hardening/secrets/vault-agent.hcl.
+        - name: vault-agent
+          image: hashicorp/vault:1.21.1@sha256:f4e2687b72858a9e2160c344c9fa1ef74c07f21a89a8c00534ab64d3f187b927
+          args: ["agent", "-config=/etc/vault/agent.hcl"]
+          env:
+            - { name: SKIP_SETCAP, value: "true" }
+            - { name: SKIP_CHOWN, value: "true" }
+          securityContext:
+            readOnlyRootFilesystem: true
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+          resources:
+            limits: { cpu: 100m, memory: 64Mi }
+          volumeMounts:
+            - { name: vault-token, mountPath: /run/secrets/vault }
+            - { name: vault-agent-config, mountPath: /etc/vault, readOnly: true }
+            - { name: vault-sa-token, mountPath: /var/run/secrets/vault, readOnly: true }
+      volumes:
+        - { name: config, configMap: { name: possessio-gate-config } }
+        - { name: gate-secrets, secret: { secretName: possessio-gate, defaultMode: 0400 } }
+        - { name: vault-token, emptyDir: { medium: Memory, sizeLimit: 1Mi } }
+        - { name: spire-svid, emptyDir: { medium: Memory, sizeLimit: 1Mi } }
+        - { name: spire-agent-socket, csi: { driver: csi.spiffe.io, readOnly: true } }
+        - { name: spiffe-helper-config, configMap: { name: possessio-spiffe-helper } }
+        - { name: vault-agent-config, configMap: { name: possessio-vault-agent } }
+        - name: vault-sa-token
+          projected:
+            sources:
+              - serviceAccountToken: { path: token, audience: vault, expirationSeconds: 600 }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: possessio-gate
+  labels: { possessio.component: gate }
+spec:
+  selector: { possessio.component: gate }
+  ports:
+    - { name: ext-authz, port: 9191, targetPort: 9191, appProtocol: grpc }
+    - { name: internal, port: 9002, targetPort: 9002 }

@@ -1,0 +1,22 @@
+# Copyright 2026 Under Protection
+# SPDX-License-Identifier: AGPL-3.0-only
+#
+# Overlay de produção: digests reais das imagens da suíte (o release grava aqui com `kustomize edit set image`) e a
+# identidade do CI no Kyverno. Confira antes de aplicar:
+#   kubectl kustomize deploy/hardening/k8s/overlays/production | deploy/hardening/check-runtime.sh -
+#   kubectl kustomize deploy/hardening/k8s/overlays/production > /tmp/r.yaml && deploy/hardening/check-digests.sh --release /tmp/r.yaml
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ../../base
+# Keycloak opcional (S-0018 1B): descomente para incluir; o digest real vai em components/keycloak.
+# components:
+#   - ../../components/keycloak
+images:
+  - name: registry.example.com/possessio/gate
+    digest: sha256:0000000000000000000000000000000000000000000000000000000000000000
+  - name: registry.example.com/possessio/waf
+    digest: sha256:0000000000000000000000000000000000000000000000000000000000000000
+patches:
+  - path: kyverno-identity.patch.yaml
+    target: { kind: ClusterPolicy, name: possessio-verify-images }

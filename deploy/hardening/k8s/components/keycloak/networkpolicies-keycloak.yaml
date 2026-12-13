@@ -1,0 +1,22 @@
+# Copyright 2026 Under Protection
+# SPDX-License-Identifier: AGPL-3.0-only
+# NetworkPolicy do Keycloak opcional (components/keycloak). As regras que os outros componentes ganham para falar
+# com ele entram por patch no kustomization.yaml deste componente.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: possessio-keycloak
+  labels: { possessio.component: keycloak }
+spec:
+  podSelector: { matchLabels: { possessio.component: keycloak } }
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from: [{ podSelector: { matchLabels: { possessio.component: envoy } } }]
+      ports: [{ protocol: TCP, port: 8443 }]
+    - from: [{ podSelector: { matchLabels: { possessio.component: gate } } }]
+      ports: [{ protocol: TCP, port: 8443 }]
+  egress:
+    - to: [{ namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: possessio-data } }, podSelector: { matchLabels: { possessio.component: postgres } } }]
+      ports: [{ protocol: TCP, port: 5432 }]
+    - to: [{ podSelector: { matchLabels: { possessio.component: gate } } }]
+      ports: [{ protocol: TCP, port: 9002 }]

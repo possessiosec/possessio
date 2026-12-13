@@ -1,0 +1,24 @@
+{
+  "name": "@possessio/react-native",
+  "version": "0.1.0",
+  "description": "Possessio for React Native: DPoP, mTLS, attestation and passkeys through the native Swift and Kotlin SDKs. The key never reaches JavaScript.",
+  "license": "Apache-2.0",
+  "main": "src/index.ts",
+  "react-native": "src/index.ts",
+  "types": "src/index.ts",
+  "files": [
+    "src",
+    "ios",
+    "android/build.gradle",
+    "android/src",
+    "PossessioReactNative.podspec",
+    "README*.md"
+  ],
+  "peerDependencies": {
+    "react-native": ">=0.76"
+  },
+  "scripts": {
+    "test": "bun test",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  }
+}

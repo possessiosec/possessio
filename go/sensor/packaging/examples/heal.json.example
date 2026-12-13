@@ -1,0 +1,20 @@
+{
+  "heal_id": "web-01-heal",
+  "host": "web-01",
+  "state_dir": "/var/lib/possessio-heal",
+  "quarantine_dir": "/var/possessio-heal/quarantine",
+  "key_file": "/etc/possessio-heal/heal.key",
+  "operators": {},
+  "required_freeze": 1,
+  "required_thaw": 2,
+  "roots": [{"path": "/var/www/html", "mutable": ["uploads", "cache"]}],
+  "collector": {
+    "url": "https://collector.example.invalid:8443/v1/envelopes",
+    "commands_url": "https://collector.example.invalid:8443/v1/heal/commands",
+    "lists_url": "https://collector.example.invalid:8443/v1/heal/lists",
+    "pin_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+    "client_cert": "/etc/possessio-heal/client.crt",
+    "client_key": "/etc/possessio-heal/client.key"
+  },
+  "cycle_seconds": 10
+}

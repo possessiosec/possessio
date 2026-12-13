@@ -1,0 +1,40 @@
+normal cluster.backend.ext_authz.error: 5
+normal cluster.backend.upstream_cx_overflow: 3371
+normal cluster.backend.upstream_rq_503: 223
+normal cluster.backend.upstream_rq_pending_overflow: 223
+normal cluster.possessio_gate.upstream_rq_504: 5
+normal cluster.possessio_gate.upstream_rq_timeout: 5
+normal http.edge.downstream_rq_5xx: 1203
+normal http.edge.ext_authz.error: 5
+normal http.edge.ext_proc.message_timeouts: 38
+normal http.edge.ext_proc.stream_msgs_received: 28435
+normal http.edge.ext_proc.stream_msgs_sent: 28482
+normal http.edge.ext_proc.streams_closed: 28482
+normal http.edge.ext_proc.streams_started: 28482
+normal listener.0.0.0.0_8080.http.edge.downstream_rq_5xx: 1203
+normal overload.envoy.resource_monitors.fixed_heap.pressure: 6
+normal overload.refresh_interval_delay: P0(240,240) P25(251.875,250.09183673469389) P50(257.5,253.53061224489795) P75(268.3333333333333,256.96938775510205) P90(346,259.0326530612245) P95(431,259.7204081632653) P99(438.2,316.29999999999995) P99.5(439.1,346.575) P99.9(439.82,436.6300000000001) P100(440,440)
+paranoia cluster.backend.ext_authz.error: 18
+paranoia cluster.backend.upstream_cx_overflow: 5250
+paranoia cluster.backend.upstream_rq_503: 1591
+paranoia cluster.backend.upstream_rq_pending_overflow: 1591
+paranoia cluster.possessio_gate.upstream_rq_504: 18
+paranoia cluster.possessio_gate.upstream_rq_timeout: 18
+paranoia http.edge.downstream_rq_5xx: 3037
+paranoia http.edge.ext_authz.error: 18
+paranoia http.edge.ext_proc.message_timeouts: 88
+paranoia http.edge.ext_proc.stream_msgs_received: 44998
+paranoia http.edge.ext_proc.stream_msgs_sent: 45116
+paranoia http.edge.ext_proc.streams_closed: 45116
+paranoia http.edge.ext_proc.streams_started: 45116
+paranoia listener.0.0.0.0_8080.http.edge.downstream_rq_5xx: 3037
+paranoia overload.envoy.resource_monitors.fixed_heap.pressure: 6
+paranoia overload.refresh_interval_delay: P0(240,100) P25(248.33333333333334,250.56990881458967) P50(252.85714285714286,253.87537993920972) P75(256.42857142857144,257.1808510638298) P90(258.57142857142856,259.16413373860183) P95(259.2857142857143,259.82522796352583) P99(259.85714285714283,330.99999999999983) P99.5(259.92857142857144,348.2499999999999) P99.9(259.98571428571427,711.3) P100(260,720)
+possessio_l7_device_normal.http_local_rate_limit.ok: 29685
+possessio_l7_device_normal.http_local_rate_limit.rate_limited: 25730
+possessio_l7_device_paranoia.http_local_rate_limit.ok: 8916
+possessio_l7_device_paranoia.http_local_rate_limit.rate_limited: 115
+possessio_l7_normal.http_local_rate_limit.ok: 56814
+possessio_l7_normal.http_local_rate_limit.rate_limited: 1464527
+possessio_l7_paranoia.http_local_rate_limit.ok: 16634
+possessio_l7_paranoia.http_local_rate_limit.rate_limited: 1257

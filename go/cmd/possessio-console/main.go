@@ -1,0 +1,329 @@
+// Copyright 2026 Under Protection
+// SPDX-License-Identifier: AGPL-3.0-only
+
+// Command possessio-console is the Possessio management console (S-0041):
+// operators sign in with a passkey and see the suite. It reads the
+// possessio-collector JSON lines read-only and holds no operator signing key.
+//
+//	possessio-console -listen 127.0.0.1:9440 -origin http://localhost:9440 \
+//	  -collector-log /var/log/possessio/collector.jsonl -state /var/lib/possessio-console
+//
+// Plain HTTP is accepted only for an http://localhost origin (passkeys need a
+// secure context and a domain name, never an IP). Anything else needs -cert
+// and -key and an https origin.
+package main
+
+import (
+	"context"
+	"crypto/tls"
+	"crypto/x509"
+	"errors"
+	"flag"
+	"fmt"
+	"io"
+	"net/http"
+	"net/netip"
+	"net/url"
+	"os"
+	"os/signal"
+	"path/filepath"
+	"regexp"
+	"strings"
+	"syscall"
+	"time"
+
+	"possessiosec.com/possessio/go/console"
+	"possessiosec.com/possessio/go/console/collectorlog"
+	"possessiosec.com/possessio/go/console/traffic"
+	"possessiosec.com/possessio/go/internal/pqc"
+)
+
+type options struct {
+	listen, origin, collectorLog, state, cert, key, auditDirs    string
+	telURL, telCert, telKey, telCA, postureRoot                  string
+	gateConfig, gateSources                                      string
+	enrollDir, collectorURL, collectorPin, packagesDir           string
+	gateLog, wafLog, syncBundle, appsFile, banFile, providersDir string
+	historyDir, historyPub, historyRequests                      string
+	cspDir, cspEvents, cspState                                  string
+	keysRisk, keysDir                                            string
+	opsStatus                                                    string
+	oidcIssuer, oidcClient, oidcSecretFile, oidcACR, oidcLabel   string
+	heartbeat, poll                                              time.Duration
+	learnWindow, learnQuiet                                      int
+	tracerConfig                                                 string
+}
+
+func parse(args []string, stderr io.Writer) (options, error) {
+	var o options
+	fs := flag.NewFlagSet("possessio-console", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	fs.StringVar(&o.listen, "listen", "127.0.0.1:9440", "address to listen on")
+	fs.StringVar(&o.origin, "origin", "http://localhost:9440", "exact origin operators open in the browser")
+	fs.StringVar(&o.collectorLog, "collector-log", "/var/log/possessio/collector.jsonl", "possessio-collector -out file (read-only)")
+	fs.StringVar(&o.state, "state", "/var/lib/possessio-console", "state directory (operators and their passkeys)")
+	fs.StringVar(&o.cert, "cert", "", "TLS certificate (required unless the origin is http://localhost)")
+	fs.StringVar(&o.key, "key", "", "TLS key")
+	fs.StringVar(&o.telURL, "telemetry-url", "", "possessio-telemetry panel API (https), for the SIEM screen; empty = not configured")
+	fs.StringVar(&o.telCert, "telemetry-cert", "", "client certificate the console presents to the telemetry panel (its CN goes in panel.delegating_clients)")
+	fs.StringVar(&o.telKey, "telemetry-key", "", "key of -telemetry-cert")
+	fs.StringVar(&o.telCA, "telemetry-ca", "", "CA that issued the telemetry panel's server certificate")
+	fs.StringVar(&o.gateLog, "gate-log", "", "possessio-gate decision log file (POSSESSIO_DECISION_LOG_FILE), read-only: dashboard and routes")
+	fs.StringVar(&o.appsFile, "apps-file", "", "the installer's apps.env (read-only): protected applications screen")
+	fs.StringVar(&o.providersDir, "providers-dir", "", "the server's provider lists and status (read-only): protection in front screen")
+	fs.StringVar(&o.banFile, "ban-file", "", "the server's ban.env (read-only): attacker blocking screen (fail2ban and Cloudflare)")
+	fs.StringVar(&o.syncBundle, "sync-bundle", "", "bundle the gate applied (possessio sync -out), read-only: Protections screen")
+	fs.StringVar(&o.wafLog, "waf-log", "", "possessio-waf log file, read-only: WAF screen")
+	fs.StringVar(&o.enrollDir, "enroll-dir", "", "directory shared with possessio-collector -enroll-dir for agent enrollment (S-0042)")
+	fs.StringVar(&o.collectorURL, "collector-url", "", "collector URL the servers reach, shown in the enroll command (https://host:port)")
+	fs.StringVar(&o.collectorPin, "collector-pin", "", "SHA-256 of the collector's public key, hex, shown in the enroll command")
+	fs.StringVar(&o.packagesDir, "packages-dir", "", "folder of sensor and fence packages offered for download (read-only)")
+	fs.StringVar(&o.gateConfig, "gate-config", "", "possessio-gate.json (read-only): protected applications on the map")
+	fs.StringVar(&o.gateSources, "gate-sources", "", "the gate's addresses as CIDRs, comma separated: peers in them are drawn as the gate on the map")
+	fs.StringVar(&o.postureRoot, "posture-root", "", "possessio-l7 runtime root the gate writes the signed posture to (read-only), for the posture badge")
+	fs.StringVar(&o.oidcIssuer, "oidc-issuer", "", "company sign-in (OIDC) issuer, https; empty = passkeys only")
+	fs.StringVar(&o.oidcClient, "oidc-client-id", "", "the console's client id at the identity provider")
+	fs.StringVar(&o.oidcSecretFile, "oidc-client-secret-file", "", "file holding the client secret (0600, never on the command line)")
+	fs.StringVar(&o.oidcACR, "oidc-acr", "", "accepted acr values, comma separated; empty = not checked")
+	fs.StringVar(&o.oidcLabel, "oidc-label", "", "text of the sign-in button, e.g. the provider's name")
+	fs.StringVar(&o.cspDir, "csp-dir", "", "possessio-csp policy store, read-only: CSP screen (S-0054)")
+	fs.StringVar(&o.cspEvents, "csp-events", "", "possessio-csp event log, read-only: CSP screen (S-0054)")
+	fs.StringVar(&o.cspState, "csp-state", "", "possessio-csp auto state directory, read-only: automatic promotion on the CSP screen")
+	fs.StringVar(&o.historyDir, "history-dir", "", "possessio-history directory (read-only trail; freeze requests go to its requests/): device history screen (S-0043)")
+	fs.StringVar(&o.historyPub, "history-pub", "", "possessio-history signing public key (PEM): the trail's checkpoints are verified with it")
+	fs.StringVar(&o.historyRequests, "history-requests", "", "where freeze requests are written (default <history-dir>/requests)")
+	fs.StringVar(&o.keysRisk, "keys-risk", "", "software-key risk acceptance (possessio-keys accept-risk), read-only: banner and Keys screen (S-0045)")
+	fs.StringVar(&o.keysDir, "keys-dir", "", "folder of .softkms key files, read-only headers only (optional)")
+	fs.StringVar(&o.opsStatus, "ops-status", "", "possessio-ops ops-status.json (read-only): start page, storage and updates (S-0047)")
+	fs.StringVar(&o.auditDirs, "audit-dir", "", "other audit trail directories to show read-only, comma separated (e.g. the telemetry trail)")
+	fs.DurationVar(&o.heartbeat, "heartbeat", 60*time.Second, "sensor heartbeat interval (silence is 5 missed heartbeats)")
+	fs.DurationVar(&o.poll, "poll", time.Second, "how often the collector log is read")
+	fs.IntVar(&o.learnWindow, "learn-window-days", 35, "learned profile: days in complain before the enforce command is offered (sensor-learn.md BK-AP15)")
+	fs.IntVar(&o.learnQuiet, "learn-quiet-days", 14, "learned profile: days without a new item or an interruption (BK-AP15)")
+	fs.StringVar(&o.tracerConfig, "tracer-config", "/etc/possessio-tracer/tracer.json", "the tracer's configuration path printed in the enforce command")
+	if err := fs.Parse(args); err != nil {
+		return o, err
+	}
+	u, err := url.Parse(o.origin)
+	if err != nil {
+		return o, err
+	}
+	if u.Scheme == "https" && (o.cert == "" || o.key == "") {
+		return o, errors.New("an https origin needs -cert and -key")
+	}
+	if u.Scheme == "http" && (o.cert != "" || o.key != "") {
+		return o, errors.New("-cert and -key need an https origin")
+	}
+	if o.telURL != "" {
+		tu, err := url.Parse(o.telURL)
+		if err != nil || tu.Scheme != "https" || tu.Host == "" || o.telCert == "" || o.telKey == "" || o.telCA == "" {
+			return o, errors.New("-telemetry-url must be https and needs -telemetry-cert, -telemetry-key and -telemetry-ca (mTLS, BK-T64)")
+		}
+	}
+	for _, c := range splitList(o.gateSources) {
+		if _, err := netip.ParsePrefix(c); err != nil {
+			return o, errors.New("-gate-sources: " + c + " is not a CIDR")
+		}
+	}
+	if o.collectorPin != "" && !pinRe.MatchString(o.collectorPin) {
+		return o, errors.New("-collector-pin must be 64 hex characters")
+	}
+	if o.collectorURL != "" {
+		if cu, err := url.Parse(o.collectorURL); err != nil || cu.Scheme != "https" || cu.Host == "" || cu.Path != "" {
+			return o, errors.New("-collector-url must be https://host:port")
+		}
+	}
+	if (o.oidcIssuer == "") != (o.oidcClient == "") || (o.oidcIssuer == "") != (o.oidcSecretFile == "") {
+		return o, errors.New("-oidc-issuer, -oidc-client-id and -oidc-client-secret-file go together")
+	}
+	if o.heartbeat < time.Second || o.poll < 100*time.Millisecond {
+		return o, errors.New("-heartbeat or -poll too small")
+	}
+	return o, nil
+}
+
+func main() {
+	o, err := parse(os.Args[1:], os.Stderr)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "possessio-console:", err)
+		os.Exit(2)
+	}
+	tel, err := telemetryClient(o)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "possessio-console:", err)
+		os.Exit(1)
+	}
+	oidc, err := oidcConfig(o)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "possessio-console:", err)
+		os.Exit(1)
+	}
+	hpub, err := historyPub(o.historyDir, o.historyPub)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "possessio-console:", err)
+		os.Exit(1)
+	}
+	var tr *traffic.Stats
+	if o.gateLog != "" || o.wafLog != "" {
+		tr = traffic.New(o.gateLog != "", o.wafLog != "")
+	}
+	store := collectorlog.NewStore()
+	tail := collectorlog.NewTailer(o.collectorLog, store)
+	srv, err := console.New(console.Config{Origin: o.origin, StateDir: o.state, Store: store, Source: tail, Heartbeat: o.heartbeat, Log: os.Stderr,
+		AuditDirs: splitList(o.auditDirs), Telemetry: tel, PostureRoot: o.postureRoot,
+		SyncBundle: o.syncBundle, AppsFile: o.appsFile, BanFile: o.banFile, ProvidersDir: o.providersDir, GateConfig: o.gateConfig, GateSources: prefixes(o.gateSources),
+		Traffic: tr, EnrollDir: o.enrollDir, CollectorURL: o.collectorURL, CollectorPin: strings.ToLower(o.collectorPin), PackagesDir: o.packagesDir, OIDC: oidc,
+		HistoryDir: o.historyDir, HistoryRequests: o.historyRequests, HistoryPub: hpub, KeysRisk: o.keysRisk, KeysDir: o.keysDir, OpsStatus: o.opsStatus,
+		LearnWindowDays: o.learnWindow, LearnQuietDays: o.learnQuiet, TracerConfig: o.tracerConfig,
+		CSPDir: o.cspDir, CSPEvents: o.cspEvents, CSPState: o.cspState})
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "possessio-console:", err)
+		os.Exit(1)
+	}
+	stop := make(chan struct{})
+	go tail.Run(o.poll, stop)
+	go func() { // the learning window outlives the collector's log (sensor-learn.md BK-AP29)
+		tk := time.NewTicker(time.Minute)
+		defer tk.Stop()
+		for {
+			select {
+			case <-stop:
+				return
+			case <-tk.C:
+				if err := srv.SaveLearn(); err != nil {
+					fmt.Fprintln(os.Stderr, "possessio-console: learned profile state:", err)
+				}
+			}
+		}
+	}()
+	if tr != nil {
+		go tr.Follow(o.gateLog, o.wafLog, 2*time.Second, stop)
+	}
+	if link, until, ok := srv.EnrollmentLink(); ok {
+		fmt.Fprintf(os.Stderr, "possessio-console: no operator yet. Open this single-use link before %s UTC to enroll the first operator's passkey:\n  %s\n",
+			until.UTC().Format("15:04"), link)
+		fmt.Fprintln(os.Stderr, "possessio-console: ainda não há operador. Abra o link de uso único acima antes do horário indicado (UTC) para cadastrar a passkey do primeiro operador; depois disso, reinicie para ganhar outro link.")
+	}
+	hs := &http.Server{
+		Addr:              o.listen,
+		Handler:           srv.Handler(),
+		ReadHeaderTimeout: 5 * time.Second,
+		ReadTimeout:       15 * time.Second,
+		WriteTimeout:      30 * time.Second,
+		IdleTimeout:       60 * time.Second,
+		MaxHeaderBytes:    16 << 10,
+	}
+	go func() {
+		sig := make(chan os.Signal, 1)
+		signal.Notify(sig, syscall.SIGTERM, os.Interrupt)
+		<-sig
+		close(stop)
+		if err := srv.SaveLearn(); err != nil {
+			fmt.Fprintln(os.Stderr, "possessio-console: learned profile state:", err)
+		}
+		if err := srv.Close(); err != nil { // checkpoint pendente da trilha da console
+			fmt.Fprintln(os.Stderr, "possessio-console: audit trail:", err)
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		_ = hs.Shutdown(ctx) // saída: o que não fechou em 5 s cai junto com o processo
+	}()
+	fmt.Fprintf(os.Stderr, "possessio-console: listening on %s for %s, reading %s\n", o.listen, o.origin, o.collectorLog)
+	if o.cert != "" {
+		err = hs.ListenAndServeTLS(o.cert, o.key)
+	} else {
+		err = hs.ListenAndServe()
+	}
+	if err != nil && !errors.Is(err, http.ErrServerClosed) {
+		fmt.Fprintln(os.Stderr, "possessio-console:", err)
+		os.Exit(1)
+	}
+}
+
+func splitList(s string) []string {
+	var out []string
+	for _, p := range strings.Split(s, ",") {
+		if p = strings.TrimSpace(p); p != "" {
+			out = append(out, p)
+		}
+	}
+	return out
+}
+
+// telemetryClient is the mTLS client of the SIEM screen, or nil.
+func telemetryClient(o options) (*console.Telemetry, error) {
+	if o.telURL == "" {
+		return nil, nil
+	}
+	pair, err := tls.LoadX509KeyPair(o.telCert, o.telKey)
+	if err != nil {
+		return nil, err
+	}
+	ca, err := os.ReadFile(filepath.Clean(o.telCA))
+	if err != nil {
+		return nil, err
+	}
+	pool := x509.NewCertPool()
+	if !pool.AppendCertsFromPEM(ca) {
+		return nil, errors.New("-telemetry-ca holds no certificate")
+	}
+	tr := &http.Transport{TLSClientConfig: pqc.Strict(&tls.Config{RootCAs: pool, Certificates: []tls.Certificate{pair}}),
+		Proxy: nil, ResponseHeaderTimeout: 10 * time.Second}
+	return &console.Telemetry{BaseURL: o.telURL, Client: &http.Client{Transport: tr, Timeout: 15 * time.Second}}, nil
+}
+
+func prefixes(s string) []netip.Prefix {
+	var out []netip.Prefix
+	for _, c := range splitList(s) {
+		if p, err := netip.ParsePrefix(c); err == nil {
+			out = append(out, p.Masked())
+		}
+	}
+	return out
+}
+
+var pinRe = regexp.MustCompile(`^[0-9a-fA-F]{64}$`)
+
+// oidcConfig reads the client secret from its file, which must not be readable by group or others.
+func oidcConfig(o options) (*console.OIDC, error) {
+	if o.oidcIssuer == "" {
+		return nil, nil
+	}
+	p := filepath.Clean(o.oidcSecretFile)
+	st, err := os.Stat(p)
+	if err != nil {
+		return nil, err
+	}
+	if st.Mode().Perm()&0o077 != 0 {
+		return nil, errors.New("-oidc-client-secret-file must be 0600 or stricter")
+	}
+	b, err := os.ReadFile(p)
+	if err != nil {
+		return nil, err
+	}
+	sec := strings.TrimSpace(string(b))
+	if sec == "" {
+		return nil, errors.New("-oidc-client-secret-file is empty")
+	}
+	return &console.OIDC{Issuer: o.oidcIssuer, ClientID: o.oidcClient, ClientSecret: sec, ACR: splitList(o.oidcACR), Label: o.oidcLabel}, nil
+}
+
+// historyPub lê a chave pública da história (PEM); sem -history-dir não há tela de história.
+func historyPub(dir, path string) (pqc.Key, error) {
+	if dir == "" {
+		return nil, nil
+	}
+	if path == "" {
+		return nil, errors.New("-history-dir needs -history-pub")
+	}
+	b, err := os.ReadFile(filepath.Clean(path)) // -history-pub, do operador
+	if err != nil {
+		return nil, err
+	}
+	// composta (S-0057) ou Ed25519 da história antiga; o tipo decide o algoritmo (BK-PQ03)
+	pub, err := pqc.ParsePublicPEM(b)
+	if err != nil {
+		return nil, errors.New("-history-pub: not a composite or Ed25519 public key")
+	}
+	return pub, nil
+}

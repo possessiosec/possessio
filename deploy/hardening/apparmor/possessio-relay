@@ -1,0 +1,51 @@
+# Copyright 2026 Under Protection
+# SPDX-License-Identifier: AGPL-3.0-only
+#
+# Perfil AppArmor do possessio-relay (BK-RY40, BK-EX31): binário Go estático. Lê o binário, o JWKS do gate e a CA da
+# aplicação em /etc/possessio; escreve só o arquivo de observação em /var/lib/possessio-relay (temporário e rename);
+# nenhum exec, sem unix, raw, packet nem netlink, sem mount, ptrace, capability, /proc/*/mem nem /sys.
+#   sudo apparmor_parser -r -W deploy/hardening/apparmor/possessio-relay
+# Compose: security_opt apparmor=possessio-relay. Não provado aqui: o Mac não tem AppArmor.
+
+#include <tunables/global>
+
+profile possessio-relay flags=(attach_disconnected,mediate_deleted) {
+  #include <abstractions/base>
+
+  network inet stream,
+  network inet6 stream,
+  network inet dgram,
+  network inet6 dgram,
+  deny network raw,
+  deny network packet,
+  deny network netlink,
+  deny network unix,
+
+  /possessio-relay mr,
+  /etc/possessio/** r,
+  /etc/{hosts,resolv.conf,nsswitch.conf} r,
+  /sys/fs/cgroup/** r,
+  /sys/kernel/mm/transparent_hugepage/hpage_pmd_size r,
+  owner @{PROC}/@{pid}/{stat,status,maps,cgroup,mountinfo,limits,cmdline} r,
+  owner /tmp/** rw,
+  owner /var/lib/possessio-relay/ r,
+  owner /var/lib/possessio-relay/* rw,
+
+  deny /tmp/** mx,
+  deny /{,usr/}{,s}bin/** x,
+  deny /**/{sh,bash,dash,ash,zsh,ksh,busybox} x,
+
+  deny mount,
+  deny umount,
+  deny pivot_root,
+  deny ptrace,
+  deny capability,
+  deny @{PROC}/*/mem rwklx,
+  deny @{PROC}/kcore rwklx,
+  deny @{PROC}/sysrq-trigger rwklx,
+  deny @{PROC}/sys/** w,
+  deny /sys/** wklx,
+
+  signal (receive) peer=unconfined,
+  signal (send,receive) peer=possessio-relay,
+}

@@ -1,0 +1,27 @@
+# Copyright 2026 Under Protection
+# SPDX-License-Identifier: AGPL-3.0-only
+#
+# Lockfile das bases e imagens de terceiros (BK-H21, BK-H23). Gerado por pin-digests.sh (2026-11-29; Envoy 1.36.13 em 2026-12-09, CVE-2026-111497; golang 1.27.5, GO-2026-7037..7052);
+# atualize com `deploy/hardening/pin-digests.sh`, revise a diferença e aplique com `--rewrite`.
+# nome          imagem                                       tag                    digest
+static         cgr.dev/chainguard/static                    latest                 sha256:599c3cd7597b84aa149c4282beecc8c6d4e1cb5c95dc8d982e70cd0a2a9147a2
+jre            cgr.dev/chainguard/jre                       latest                 sha256:6f5c4b996a64b33985a75fb4c2dde91643faa29f64eef9293f37a208ac8de111
+go             cgr.dev/chainguard/go                        latest                 sha256:3d28d6f26fda66503e65065a739830000ff496b5aea93c7476a90c3be663f62f
+golang         golang                                       1.27.5                 sha256:136941523eae697a27517a6ecc060bdb3638096779dc6159a0760eb4f784a0cd
+jdk            cgr.dev/chainguard/jdk                       latest                 sha256:bef93c4c8a44c1f7f8d909cd580f4ca342a05a576094677948880cfdb5d8cd8e
+distroless-static gcr.io/distroless/static-debian12         nonroot                sha256:afa5c872c891853ca7fcf1f12c3edb23f7eeef36189728842dd51042ff57f7ab
+distroless-java gcr.io/distroless/java21-debian12           nonroot                sha256:7e37784d94dccbf5ccb195c73b295f5ad00cd266512dfbac12eb9c3c28f8077d
+keycloak       quay.io/keycloak/keycloak                    26.4.7                 sha256:9409c59bdfb65dbffa20b11e6f18b8abb9281d480c7ca402f51ed3d5977e6007
+envoy          envoyproxy/envoy                             distroless-v1.36.13    sha256:bf82460da76ebdbcec9671ea3d4751d442edcc0632488e9087a1df9dfe0c324e
+redis          cgr.dev/chainguard/redis                     latest                 sha256:f9ce934733ccaf963938af2cd835dc7046939ca00e07d03cd656b1eab3fc1369
+postgres       cgr.dev/chainguard/postgres                  latest                 sha256:2925585236f328b696d7bb0e12d70e82c0b7a0143fb6af0b268ba71bf42ccd79
+step-ca        smallstep/step-ca                            0.28.4                 sha256:0f88382ac5af5c6b7bbba0c6e8fcefef52aee6f22ea364df8e02a09ffd0d22f3
+# Só laboratório (deploy/lab): Envoy com shell para depuração e o backend de eco.
+envoy-lab      envoyproxy/envoy                             v1.36.13               sha256:93e25ef06d87a908a1114e8dff9a2b3a3046fbbfda7e644d448d752332633de6
+echo-lab       mendhak/http-https-echo                      37                     sha256:f55000d9196bd3c853d384af7315f509d21ffb85de315c26e9874033b9f83e15
+# Identidade e segredos (SPIRE, Vault Agent) nos pods da suíte.
+spiffe-helper  ghcr.io/spiffe/spiffe-helper                 0.11.0                 sha256:1c92e5998ad3621e3323f25aabe40f5a88ba730ee0edb248aa8c943ca504e8a2
+spire-server   ghcr.io/spiffe/spire-server                  1.14.0                 sha256:c0f0aefa9924c4ffdc5a295391a612d88be9270df972869abc6b9d024d507832
+spire-agent    ghcr.io/spiffe/spire-agent                   1.14.0                 sha256:77bb87d2c8bfdce4072863a904edfd5af30021a866540c8c0e891c5ba238b16e
+vault          hashicorp/vault                              1.21.1                 sha256:f4e2687b72858a9e2160c344c9fa1ef74c07f21a89a8c00534ab64d3f187b927
+jdk17-builder  eclipse-temurin                              17-jdk                 sha256:7a0b2bc7e1372bb05ee361fb79e8a9e822df47343b8716253b3bbaa75060653e

@@ -1,0 +1,4185 @@
+{
+ "$comment": "Gerado por tools/contract/generate-order.ts. Fatos de cada proof, conhecidos por construção; entrada de `lake exe oracle validator`.",
+ "cases": [
+  {
+   "id": "order-none",
+   "config": {
+    "now": 1800000000,
+    "maxAge": 300,
+    "skew": 60,
+    "requireNonce": false,
+    "nonces": [],
+    "malformedJtis": [
+     "abc"
+    ]
+   },
+   "steps": [
+    {
+     "headers": [
+      {
+       "typ": "dpop+jwt",
+       "alg": "ES256",
+       "jwkOk": true,
+       "jkt": "G9ol8e9mtK3hkxTRXx85tzx5jag3GduPbyBk7I8g62c",
+       "sigOk": true,
+       "htm": "GET",
+       "htu": "https://api.example.com/v1/accounts",
+       "iat": 1800000000,
+       "jti": "order-jti-0001"
+      }
+     ],
+     "method": "GET",
+     "htu": "https://api.example.com/v1/accounts"
+    }
+   ]
+  },
+  {
+   "id": "order-typ",
+   "config": {
+    "now": 1800000000,
+    "maxAge": 300,
+    "skew": 60,
+    "requireNonce": false,
+    "nonces": [],
+    "malformedJtis": [
+     "abc"
+    ]
+   },
+   "steps": [
+    {
+     "headers": [
+      {
+       "typ": "JWT",
+       "alg": "ES256",
+       "jwkOk": true,
+       "jkt": "G9ol8e9mtK3hkxTRXx85tzx5jag3GduPbyBk7I8g62c",
+       "sigOk": true,
+       "htm": "GET",
+       "htu": "https://api.example.com/v1/accounts",
+       "iat": 1800000000,
+       "jti": "order-jti-0002"
+      }
+     ],
+     "method": "GET",
+     "htu": "https://api.example.com/v1/accounts"
+    }
+   ]
+  },
+  {
+   "id": "order-alg",
+   "config": {
+    "now": 1800000000,
+    "maxAge": 300,
+    "skew": 60,
+    "requireNonce": false,
+    "nonces": [],
+    "malformedJtis": [
+     "abc"
+    ]
+   },
+   "steps": [
+    {
+     "headers": [
+      {
+       "typ": "dpop+jwt",
+       "alg": "HS256",
+       "jwkOk": true,
+       "jkt": "G9ol8e9mtK3hkxTRXx85tzx5jag3GduPbyBk7I8g62c",
+       "sigOk": true,
+       "htm": "GET",
+       "htu": "https://api.example.com/v1/accounts",
+       "iat": 1800000000,
+       "jti": "order-jti-0003"
+      }
+     ],
+     "method": "GET",
+     "htu": "https://api.example.com/v1/accounts"
+    }
+   ]
+  },
+  {
+   "id": "order-jwk",
+   "config": {
+    "now": 1800000000,
+    "maxAge": 300,
+    "skew": 60,
+    "requireNonce": false,
+    "nonces": [],
+    "malformedJtis": [
+     "abc"
+    ]
+   },
+   "steps": [
+    {
+     "headers": [
+      {
+       "typ": "dpop+jwt",
+       "alg": "ES256",
+       "jwkOk": false,
+       "jkt": "G9ol8e9mtK3hkxTRXx85tzx5jag3GduPbyBk7I8g62c",
+       "sigOk": true,
+       "htm": "GET",
+       "htu": "https://api.example.com/v1/accounts",
+       "iat": 1800000000,
+       "jti": "order-jti-0004"
+      }
+     ],
+     "method": "GET",
+     "htu": "https://api.example.com/v1/accounts"
+    }
+   ]
+  },
+  {
+   "id": "order-sig",
+   "config": {
+    "now": 1800000000,
+    "maxAge": 300,
+    "skew": 60,
+    "requireNonce": false,
+    "nonces": [],
+    "malformedJtis": [
+     "abc"
+    ]
+   },
+   "steps": [
+    {
+     "headers": [
+      {
+       "typ": "dpop+jwt",
+       "alg": "ES256",
+       "jwkOk": true,
+       "jkt": "G9ol8e9mtK3hkxTRXx85tzx5jag3GduPbyBk7I8g62c",
+       "sigOk": false,
+       "htm": "GET",
+       "htu": "https://api.example.com/v1/accounts",
+       "iat": 1800000000,
+       "jti": "order-jti-0005"
+      }
+     ],
+     "method": "GET",
+     "htu": "https://api.example.com/v1/accounts"
+    }
+   ]
+  },
+  {
+   "id": "order-htm",
+   "config": {
+    "now": 1800000000,
+    "maxAge": 300,
+    "skew": 60,
+    "requireNonce": false,
+    "nonces": [],
+    "malformedJtis": [
+     "abc"
+    ]
+   },
+   "steps": [
+    {
+     "headers": [
+      {
+       "typ": "dpop+jwt",
+       "alg": "ES256",
+       "jwkOk": true,
+       "jkt": "G9ol8e9mtK3hkxTRXx85tzx5jag3GduPbyBk7I8g62c",
+       "sigOk": true,
+       "htm": "GET",
+       "htu": "https://api.example.com/v1/accounts",
+       "iat": 1800000000,
+       "jti": "order-jti-0006"
+      }
+     ],
+     "method": "POST",
+     "htu": "https://api.example.com/v1/accounts"
+    }
+   ]
+  },
+  {
+   "id": "order-htu",
+   "config": {
+    "now": 1800000000,
+    "maxAge": 300,
+    "skew": 60,
+    "requireNonce": false,
+    "nonces": [],
+    "malformedJtis": [
+     "abc"
+    ]
+   },
+   "steps": [
+    {
+     "headers": [
+      {
+       "typ": "dpop+jwt",
+       "alg": "ES256",
+       "jwkOk": true,
+       "jkt": "G9ol8e9mtK3hkxTRXx85tzx5jag3GduPbyBk7I8g62c",
+       "sigOk": true,
+       "htm": "GET",
+       "htu": "https://api.example.com/v1/accounts",
+       "iat": 1800000000,
+       "jti": "order-jti-0007"
+      }
+     ],
+     "method": "GET",
+     "htu": "https://api.example.com/v1/other"
+    }
+   ]
+  },
+  {
+   "id": "order-iat-old",
+   "config": {
+    "now": 1800000000,
+    "maxAge": 300,
+    "skew": 60,
+    "requireNonce": false,
+    "nonces": [],
+    "malformedJtis": [
+     "abc"
+    ]
+   },
+   "steps": [
+    {
+     "headers": [
+      {
+       "typ": "dpop+jwt",
+       "alg": "ES256",
+       "jwkOk": true,
+       "jkt": "G9ol8e9mtK3hkxTRXx85tzx5jag3GduPbyBk7I8g62c",
+       "sigOk": true,
+       "htm": "GET",
+       "htu": "https://api.example.com/v1/accounts",
+       "iat": 1799999699,
+       "jti": "order-jti-0008"
+      }
+     ],
+     "method": "GET",
+     "htu": "https://api.example.com/v1/accounts"
+    }
+   ]
+  },
+  {
+   "id": "order-iat-future",
+   "config": {
+    "now": 1800000000,
+    "maxAge": 300,
+    "skew": 60,
+    "requireNonce": false,
+    "nonces": [],
+    "malformedJtis": [
+     "abc"
+    ]
+   },
+   "steps": [
+    {
+     "headers": [
+      {
+       "typ": "dpop+jwt",
+       "alg": "ES256",
+       "jwkOk": true,
+       "jkt": "G9ol8e9mtK3hkxTRXx85tzx5jag3GduPbyBk7I8g62c",
+       "sigOk": true,
+       "htm": "GET",
+       "htu": "https://api.example.com/v1/accounts",
+       "iat": 1800000061,
+       "jti": "order-jti-0009"
+      }
+     ],
+     "method": "GET",
+     "htu": "https://api.example.com/v1/accounts"
+    }
+   ]
+  },
+  {
+   "id": "order-nonce-missing",
+   "config": {
+    "now": 1800000000,
+    "maxAge": 300,
+    "skew": 60,
+    "requireNonce": true,
+    "nonces": [
+     "n-1"
+    ],
+    "malformedJtis": [
+     "abc"
+    ]
+   },
+   "steps": [
+    {
+     "headers": [
+      {
+       "typ": "dpop+jwt",
+       "alg": "ES256",
+       "jwkOk": true,
+       "jkt": "G9ol8e9mtK3hkxTRXx85tzx5jag3GduPbyBk7I8g62c",
+       "sigOk": true,
+       "htm": "GET",
+       "htu": "https://api.example.com/v1/accounts",
+       "iat": 1800000000,
+       "jti": "order-jti-0010"
+      }
+     ],
+     "method": "GET",
+     "htu": "https://api.example.com/v1/accounts"
+    }
+   ]
+  },
+  {
+   "id": "order-nonce-wrong",
+   "config": {
+    "now": 1800000000,
+    "maxAge": 300,
+    "skew": 60,
+    "requireNonce": true,
+    "nonces": [
+     "n-1"
+    ],
+    "malformedJtis": [
+     "abc"
+    ]
+   },
+   "steps": [
+    {
+     "headers": [
+      {
+       "typ": "dpop+jwt",
+       "alg": "ES256",
+       "jwkOk": true,
+       "jkt": "G9ol8e9mtK3hkxTRXx85tzx5jag3GduPbyBk7I8g62c",
+       "sigOk": true,
+       "htm": "GET",
+       "htu": "https://api.example.com/v1/accounts",
+       "iat": 1800000000,
+       "nonce": "n-x",
+       "jti": "order-jti-0011"
+      }
+     ],
+     "method": "GET",
+     "htu": "https://api.example.com/v1/accounts"
+    }
+   ]
+  },
+  {
+   "id": "order-jti-short",
+   "config": {
+    "now": 1800000000,
+    "maxAge": 300,
+    "skew": 60,
+    "requireNonce": false,
+    "nonces": [],
+    "malformedJtis": [
+     "abc"
+    ]
+   },
+   "steps": [
+    {
+     "headers": [
+      {
+       "typ": "dpop+jwt",
+       "alg": "ES256",
+       "jwkOk": true,
+       "jkt": "G9ol8e9mtK3hkxTRXx85tzx5jag3GduPbyBk7I8g62c",
+       "sigOk": true,
+       "htm": "GET",
+       "htu": "https://api.example.com/v1/accounts",
+       "iat": 1800000000,
+       "jti": "abc"
+      }
+     ],
+     "method": "GET",
+     "htu": "https://api.example.com/v1/accounts"
+    }
+   ]
+  },
+  {
+   "id": "order-ath-wrong",
+   "config": {
+    "now": 1800000000,
+    "maxAge": 300,
+    "skew": 60,
+    "requireNonce": false,
+    "nonces": [],
+    "malformedJtis": [
+     "abc"
+    ]
+   },
+   "steps": [
+    {
+     "headers": [
+      {
+       "typ": "dpop+jwt",
+       "alg": "ES256",
+       "jwkOk": true,
+       "jkt": "G9ol8e9mtK3hkxTRXx85tzx5jag3GduPbyBk7I8g62c",
+       "sigOk": true,
+       "htm": "GET",
+       "htu": "https://api.example.com/v1/accounts",
+       "iat": 1800000000,
+       "jti": "order-jti-0012",
+       "ath": "iI9ulnqCnckXzZmPF6H73UUtwbwmLNopF4PTesU_vKY"
+      }
+     ],
+     "method": "GET",
+     "htu": "https://api.example.com/v1/accounts",
+     "accessToken": "access-token-example",
+     "tokenHash": "Dt8NXI5x6SvCnJPSBzY2iKFDwLqyx1oVNW8AaMX4R2s"
+    }
+   ]
+  },
+  {
+   "id": "order-ath-missing",
+   "config": {
+    "now": 1800000000,
+    "maxAge": 300,
+    "skew": 60,
+    "requireNonce": false,
+    "nonces": [],
+    "malformedJtis": [
+     "abc"
+    ]
+   },
+   "steps": [
+    {
+     "headers": [
+      {
+       "typ": "dpop+jwt",
+       "alg": "ES256",
+       "jwkOk": true,
+       "jkt": "G9ol8e9mtK3hkxTRXx85tzx5jag3GduPbyBk7I8g62c",
+       "sigOk": true,
+       "htm": "GET",
+       "htu": "https://api.example.com/v1/accounts",
+       "iat": 1800000000,
+       "jti": "order-jti-0013"
+      }
+     ],
+     "method": "GET",
+     "htu": "https://api.example.com/v1/accounts",
+     "accessToken": "access-token-example",
+     "tokenHash": "Dt8NXI5x6SvCnJPSBzY2iKFDwLqyx1oVNW8AaMX4R2s"
+    }
+   ]
+  },
+  {
+   "id": "order-jkt-other",
+   "config": {
+    "now": 1800000000,
+    "maxAge": 300,
+    "skew": 60,
+    "requireNonce": false,
+    "nonces": [],
+    "malformedJtis": [
+     "abc"
+    ]
+   },
+   "steps": [
+    {
+     "headers": [
+      {
+       "typ": "dpop+jwt",
+       "alg": "ES256",
+       "jwkOk": true,
+       "jkt": "G9ol8e9mtK3hkxTRXx85tzx5jag3GduPbyBk7I8g62c",
+       "sigOk": true,
+       "htm": "GET",
+       "htu": "https://api.example.com/v1/accounts",
+       "iat": 1800000000,
+       "jti": "order-jti-0014"
+      }
+     ],
+     "method": "GET",
+     "htu": "https://api.example.com/v1/accounts",
+     "expectedJkt": "cXfxZtpY3VlQ200x7eoWi2xrKKR7rAN5IPVVVFItZ1Y"
+    }
+   ]
+  },
+  {
+   "id": "order-replay",
+   "config": {
+    "now": 1800000000,
+    "maxAge": 300,
+    "skew": 60,
+    "requireNonce": false,
+    "nonces": [],
+    "malformedJtis": [
+     "abc"
+    ]
+   },
+   "steps": [
+    {
+     "headers": [
+      {
+       "typ": "dpop+jwt",
+       "alg": "ES256",
+       "jwkOk": true,
+       "jkt": "G9ol8e9mtK3hkxTRXx85tzx5jag3GduPbyBk7I8g62c",
+       "sigOk": true,
+       "htm": "GET",
+       "htu": "https://api.example.com/v1/accounts",
+       "iat": 1800000000,
+       "jti": "order-jti-0015"
+      }
+     ],
+     "method": "GET",
+     "htu": "https://api.example.com/v1/accounts"
+    },
+    {
+     "headers": [
+      {
+       "typ": "dpop+jwt",
+       "alg": "ES256",
+       "jwkOk": true,
+       "jkt": "G9ol8e9mtK3hkxTRXx85tzx5jag3GduPbyBk7I8g62c",
+       "sigOk": true,
+       "htm": "GET",
+       "htu": "https://api.example.com/v1/accounts",
+       "iat": 1800000000,
+       "jti": "order-jti-0015"
+      }
+     ],
+     "method": "GET",
+     "htu": "https://api.example.com/v1/accounts"
+    }
+   ]
+  },
+  {
+   "id": "order-typ+alg",
+   "config": {
+    "now": 1800000000,
+    "maxAge": 300,
+    "skew": 60,
+    "requireNonce": false,
+    "nonces": [],
+    "malformedJtis": [
+     "abc"
+    ]
+   },
+   "steps": [
+    {
+     "headers": [
+      {
+       "typ": "JWT",
+       "alg": "HS256",
+       "jwkOk": true,
+       "jkt": "G9ol8e9mtK3hkxTRXx85tzx5jag3GduPbyBk7I8g62c",
+       "sigOk": true,
+       "htm": "GET",
+       "htu": "https://api.example.com/v1/accounts",
+       "iat": 1800000000,
+       "jti": "order-jti-0016"
+      }
+     ],
+     "method": "GET",
+     "htu": "https://api.example.com/v1/accounts"
+    }
+   ]
+  },
+  {
+   "id": "order-typ+jwk",
+   "config": {
+    "now": 1800000000,
+    "maxAge": 300,
+    "skew": 60,
+    "requireNonce": false,
+    "nonces": [],
+    "malformedJtis": [
+     "abc"
+    ]
+   },
+   "steps": [
+    {
+     "headers": [
+      {
+       "typ": "JWT",
+       "alg": "ES256",
+       "jwkOk": false,
+       "jkt": "G9ol8e9mtK3hkxTRXx85tzx5jag3GduPbyBk7I8g62c",
+       "sigOk": true,
+       "htm": "GET",
+       "htu": "https://api.example.com/v1/accounts",
+       "iat": 1800000000,
+       "jti": "order-jti-0017"
+      }
+     ],
+     "method": "GET",
+     "htu": "https://api.example.com/v1/accounts"
+    }
+   ]
+  },
+  {
+   "id": "order-typ+sig",
+   "config": {
+    "now": 1800000000,
+    "maxAge": 300,
+    "skew": 60,
+    "requireNonce": false,
+    "nonces": [],
+    "malformedJtis": [
+     "abc"
+    ]
+   },
+   "steps": [
+    {
+     "headers": [
+      {
+       "typ": "JWT",
+       "alg": "ES256",
+       "jwkOk": true,
+       "jkt": "G9ol8e9mtK3hkxTRXx85tzx5jag3GduPbyBk7I8g62c",
+       "sigOk": false,
+       "htm": "GET",
+       "htu": "https://api.example.com/v1/accounts",
+       "iat": 1800000000,
+       "jti": "order-jti-0018"
+      }
+     ],
+     "method": "GET",
+     "htu": "https://api.example.com/v1/accounts"
+    }
+   ]
+  },
+  {
+   "id": "order-typ+htm",
+   "config": {
+    "now": 1800000000,
+    "maxAge": 300,
+    "skew": 60,
+    "requireNonce": false,
+    "nonces": [],
+    "malformedJtis": [
+     "abc"
+    ]
+   },
+   "steps": [
+    {
+     "headers": [
+      {
+       "typ": "JWT",
+       "alg": "ES256",
+       "jwkOk": true,
+       "jkt": "G9ol8e9mtK3hkxTRXx85tzx5jag3GduPbyBk7I8g62c",
+       "sigOk": true,
+       "htm": "GET",
+       "htu": "https://api.example.com/v1/accounts",
+       "iat": 1800000000,
+       "jti": "order-jti-0019"
+      }
+     ],
+     "method": "POST",
+     "htu": "https://api.example.com/v1/accounts"
+    }
+   ]
+  },
+  {
+   "id": "order-typ+htu",
+   "config": {
+    "now": 1800000000,
+    "maxAge": 300,
+    "skew": 60,
+    "requireNonce": false,
+    "nonces": [],
+    "malformedJtis": [
+     "abc"
+    ]
+   },
+   "steps": [
+    {
+     "headers": [
+      {
+       "typ": "JWT",
+       "alg": "ES256",
+       "jwkOk": true,
+       "jkt": "G9ol8e9mtK3hkxTRXx85tzx5jag3GduPbyBk7I8g62c",
+       "sigOk": true,
+       "htm": "GET",
+       "htu": "https://api.example.com/v1/accounts",
+       "iat": 1800000000,
+       "jti": "order-jti-0020"
+      }
+     ],
+     "method": "GET",
+     "htu": "https://api.example.com/v1/other"
+    }
+   ]
+  },
+  {
+   "id": "order-typ+iat-old",
+   "config": {
+    "now": 1800000000,
+    "maxAge": 300,
+    "skew": 60,
+    "requireNonce": false,
+    "nonces": [],
+    "malformedJtis": [
+     "abc"
+    ]
+   },
+   "steps": [
+    {
+     "headers": [
+      {
+       "typ": "JWT",
+       "alg": "ES256",
+       "jwkOk": true,
+       "jkt": "G9ol8e9mtK3hkxTRXx85tzx5jag3GduPbyBk7I8g62c",
+       "sigOk": true,
+       "htm": "GET",
+       "htu": "https://api.example.com/v1/accounts",
+       "iat": 1799999699,
+       "jti": "order-jti-0021"
+      }
+     ],
+     "method": "GET",
+     "htu": "https://api.example.com/v1/accounts"
+    }
+   ]
+  },
+  {
+   "id": "order-typ+iat-future",
+   "config": {
+    "now": 1800000000,
+    "maxAge": 300,
+    "skew": 60,
+    "requireNonce": false,
+    "nonces": [],
+    "malformedJtis": [
+     "abc"
+    ]
+   },
+   "steps": [
+    {
+     "headers": [
+      {
+       "typ": "JWT",
+       "alg": "ES256",
+       "jwkOk": true,
+       "jkt": "G9ol8e9mtK3hkxTRXx85tzx5jag3GduPbyBk7I8g62c",
+       "sigOk": true,
+       "htm": "GET",
+       "htu": "https://api.example.com/v1/accounts",
+       "iat": 1800000061,
+       "jti": "order-jti-0022"
+      }
+     ],
+     "method": "GET",
+     "htu": "https://api.example.com/v1/accounts"
+    }
+   ]
+  },
+  {
+   "id": "order-typ+nonce-missing",
+   "config": {
+    "now": 1800000000,
+    "maxAge": 300,
+    "skew": 60,
+    "requireNonce": true,
+    "nonces": [
+     "n-1"
+    ],
+    "malformedJtis": [
+     "abc"
+    ]
+   },
+   "steps": [
+    {
+     "headers": [
+      {
+       "typ": "JWT",
+       "alg": "ES256",
+       "jwkOk": true,
+       "jkt": "G9ol8e9mtK3hkxTRXx85tzx5jag3GduPbyBk7I8g62c",
+       "sigOk": true,
+       "htm": "GET",
+       "htu": "https://api.example.com/v1/accounts",
+       "iat": 1800000000,
+       "jti": "order-jti-0023"
+      }
+     ],
+     "method": "GET",
+     "htu": "https://api.example.com/v1/accounts"
+    }
+   ]
+  },
+  {
+   "id": "order-typ+nonce-wrong",
+   "config": {
+    "now": 1800000000,
+    "maxAge": 300,
+    "skew": 60,
+    "requireNonce": true,
+    "nonces": [
+     "n-1"
+    ],
+    "malformedJtis": [
+     "abc"
+    ]
+   },
+   "steps": [
+    {
+     "headers": [
+      {
+       "typ": "JWT",
+       "alg": "ES256",
+       "jwkOk": true,
+       "jkt": "G9ol8e9mtK3hkxTRXx85tzx5jag3GduPbyBk7I8g62c",
+       "sigOk": true,
+       "htm": "GET",
+       "htu": "https://api.example.com/v1/accounts",
+       "iat": 1800000000,
+       "nonce": "n-x",
+       "jti": "order-jti-0024"
+      }
+     ],
+     "method": "GET",
+     "htu": "https://api.example.com/v1/accounts"
+    }
+   ]
+  },
+  {
+   "id": "order-typ+jti-short",
+   "config": {
+    "now": 1800000000,
+    "maxAge": 300,
+    "skew": 60,
+    "requireNonce": false,
+    "nonces": [],
+    "malformedJtis": [
+     "abc"
+    ]
+   },
+   "steps": [
+    {
+     "headers": [
+      {
+       "typ": "JWT",
+       "alg": "ES256",
+       "jwkOk": true,
+       "jkt": "G9ol8e9mtK3hkxTRXx85tzx5jag3GduPbyBk7I8g62c",
+       "sigOk": true,
+       "htm": "GET",
+       "htu": "https://api.example.com/v1/accounts",
+       "iat": 1800000000,
+       "jti": "abc"
+      }
+     ],
+     "method": "GET",
+     "htu": "https://api.example.com/v1/accounts"
+    }
+   ]
+  },
+  {
+   "id": "order-typ+ath-wrong",
+   "config": {
+    "now": 1800000000,
+    "maxAge": 300,
+    "skew": 60,
+    "requireNonce": false,
+    "nonces": [],
+    "malformedJtis": [
+     "abc"
+    ]
+   },
+   "steps": [
+    {
+     "headers": [
+      {
+       "typ": "JWT",
+       "alg": "ES256",
+       "jwkOk": true,
+       "jkt": "G9ol8e9mtK3hkxTRXx85tzx5jag3GduPbyBk7I8g62c",
+       "sigOk": true,
+       "htm": "GET",
+       "htu": "https://api.example.com/v1/accounts",
+       "iat": 1800000000,
+       "jti": "order-jti-0025",
+       "ath": "iI9ulnqCnckXzZmPF6H73UUtwbwmLNopF4PTesU_vKY"
+      }
+     ],
+     "method": "GET",
+     "htu": "https://api.example.com/v1/accounts",
+     "accessToken": "access-token-example",
+     "tokenHash": "Dt8NXI5x6SvCnJPSBzY2iKFDwLqyx1oVNW8AaMX4R2s"
+    }
+   ]
+  },
+  {
+   "id": "order-typ+ath-missing",
+   "config": {
+    "now": 1800000000,
+    "maxAge": 300,
+    "skew": 60,
+    "requireNonce": false,
+    "nonces": [],
+    "malformedJtis": [
+     "abc"
+    ]
+   },
+   "steps": [
+    {
+     "headers": [
+      {
+       "typ": "JWT",
+       "alg": "ES256",
+       "jwkOk": true,
+       "jkt": "G9ol8e9mtK3hkxTRXx85tzx5jag3GduPbyBk7I8g62c",
+       "sigOk": true,
+       "htm": "GET",
+       "htu": "https://api.example.com/v1/accounts",
+       "iat": 1800000000,
+       "jti": "order-jti-0026"
+      }
+     ],
+     "method": "GET",
+     "htu": "https://api.example.com/v1/accounts",
+     "accessToken": "access-token-example",
+     "tokenHash": "Dt8NXI5x6SvCnJPSBzY2iKFDwLqyx1oVNW8AaMX4R2s"
+    }
+   ]
+  },
+  {
+   "id": "order-typ+jkt-other",
+   "config": {
+    "now": 1800000000,
+    "maxAge": 300,
+    "skew": 60,
+    "requireNonce": false,
+    "nonces": [],
+    "malformedJtis": [
+     "abc"
+    ]
+   },
+   "steps": [
+    {
+     "headers": [
+      {
+       "typ": "JWT",
+       "alg": "ES256",
+       "jwkOk": true,
+       "jkt": "G9ol8e9mtK3hkxTRXx85tzx5jag3GduPbyBk7I8g62c",
+       "sigOk": true,
+       "htm": "GET",
+       "htu": "https://api.example.com/v1/accounts",
+       "iat": 1800000000,
+       "jti": "order-jti-0027"
+      }
+     ],
+     "method": "GET",
+     "htu": "https://api.example.com/v1/accounts",
+     "expectedJkt": "cXfxZtpY3VlQ200x7eoWi2xrKKR7rAN5IPVVVFItZ1Y"
+    }
+   ]
+  },
+  {
+   "id": "order-typ+replay",
+   "config": {
+    "now": 1800000000,
+    "maxAge": 300,
+    "skew": 60,
+    "requireNonce": false,
+    "nonces": [],
+    "malformedJtis": [
+     "abc"
+    ]
+   },
+   "steps": [
+    {
+     "headers": [
+      {
+       "typ": "dpop+jwt",
+       "alg": "ES256",
+       "jwkOk": true,
+       "jkt": "G9ol8e9mtK3hkxTRXx85tzx5jag3GduPbyBk7I8g62c",
+       "sigOk": true,
+       "htm": "GET",
+       "htu": "https://api.example.com/v1/accounts",
+       "iat": 1800000000,
+       "jti": "order-jti-0028"
+      }
+     ],
+     "method": "GET",
+     "htu": "https://api.example.com/v1/accounts"
+    },
+    {
+     "headers": [
+      {
+       "typ": "JWT",
+       "alg": "ES256",
+       "jwkOk": true,
+       "jkt": "G9ol8e9mtK3hkxTRXx85tzx5jag3GduPbyBk7I8g62c",
+       "sigOk": true,
+       "htm": "GET",
+       "htu": "https://api.example.com/v1/accounts",
+       "iat": 1800000000,
+       "jti": "order-jti-0028"
+      }
+     ],
+     "method": "GET",
+     "htu": "https://api.example.com/v1/accounts"
+    }
+   ]
+  },
+  {
+   "id": "order-alg+jwk",
+   "config": {
+    "now": 1800000000,
+    "maxAge": 300,
+    "skew": 60,
+    "requireNonce": false,
+    "nonces": [],
+    "malformedJtis": [
+     "abc"
+    ]
+   },
+   "steps": [
+    {
+     "headers": [
+      {
+       "typ": "dpop+jwt",
+       "alg": "HS256",
+       "jwkOk": false,
+       "jkt": "G9ol8e9mtK3hkxTRXx85tzx5jag3GduPbyBk7I8g62c",
+       "sigOk": true,
+       "htm": "GET",
+       "htu": "https://api.example.com/v1/accounts",
+       "iat": 1800000000,
+       "jti": "order-jti-0029"
+      }
+     ],
+     "method": "GET",
+     "htu": "https://api.example.com/v1/accounts"
+    }
+   ]
+  },
+  {
+   "id": "order-alg+sig",
+   "config": {
+    "now": 1800000000,
+    "maxAge": 300,
+    "skew": 60,
+    "requireNonce": false,
+    "nonces": [],
+    "malformedJtis": [
+     "abc"
+    ]
+   },
+   "steps": [
+    {
+     "headers": [
+      {
+       "typ": "dpop+jwt",
+       "alg": "HS256",
+       "jwkOk": true,
+       "jkt": "G9ol8e9mtK3hkxTRXx85tzx5jag3GduPbyBk7I8g62c",
+       "sigOk": false,
+       "htm": "GET",
+       "htu": "https://api.example.com/v1/accounts",
+       "iat": 1800000000,
+       "jti": "order-jti-0030"
+      }
+     ],
+     "method": "GET",
+     "htu": "https://api.example.com/v1/accounts"
+    }
+   ]
+  },
+  {
+   "id": "order-alg+htm",
+   "config": {
+    "now": 1800000000,
+    "maxAge": 300,
+    "skew": 60,
+    "requireNonce": false,
+    "nonces": [],
+    "malformedJtis": [
+     "abc"
+    ]
+   },
+   "steps": [
+    {
+     "headers": [
+      {
+       "typ": "dpop+jwt",
+       "alg": "HS256",
+       "jwkOk": true,
+       "jkt": "G9ol8e9mtK3hkxTRXx85tzx5jag3GduPbyBk7I8g62c",
+       "sigOk": true,
+       "htm": "GET",
+       "htu": "https://api.example.com/v1/accounts",
+       "iat": 1800000000,
+       "jti": "order-jti-0031"
+      }
+     ],
+     "method": "POST",
+     "htu": "https://api.example.com/v1/accounts"
+    }
+   ]
+  },
+  {
+   "id": "order-alg+htu",
+   "config": {
+    "now": 1800000000,
+    "maxAge": 300,
+    "skew": 60,
+    "requireNonce": false,
+    "nonces": [],
+    "malformedJtis": [
+     "abc"
+    ]
+   },
+   "steps": [
+    {
+     "headers": [
+      {
+       "typ": "dpop+jwt",
+       "alg": "HS256",
+       "jwkOk": true,
+       "jkt": "G9ol8e9mtK3hkxTRXx85tzx5jag3GduPbyBk7I8g62c",
+       "sigOk": true,
+       "htm": "GET",
+       "htu": "https://api.example.com/v1/accounts",
+       "iat": 1800000000,
+       "jti": "order-jti-0032"
+      }
+     ],
+     "method": "GET",
+     "htu": "https://api.example.com/v1/other"
+    }
+   ]
+  },
+  {
+   "id": "order-alg+iat-old",
+   "config": {
+    "now": 1800000000,
+    "maxAge": 300,
+    "skew": 60,
+    "requireNonce": false,
+    "nonces": [],
+    "malformedJtis": [
+     "abc"
+    ]
+   },
+   "steps": [
+    {
+     "headers": [
+      {
+       "typ": "dpop+jwt",
+       "alg": "HS256",
+       "jwkOk": true,
+       "jkt": "G9ol8e9mtK3hkxTRXx85tzx5jag3GduPbyBk7I8g62c",
+       "sigOk": true,
+       "htm": "GET",
+       "htu": "https://api.example.com/v1/accounts",
+       "iat": 1799999699,
+       "jti": "order-jti-0033"
+      }
+     ],
+     "method": "GET",
+     "htu": "https://api.example.com/v1/accounts"
+    }
+   ]
+  },
+  {
+   "id": "order-alg+iat-future",
+   "config": {
+    "now": 1800000000,
+    "maxAge": 300,
+    "skew": 60,
+    "requireNonce": false,
+    "nonces": [],
+    "malformedJtis": [
+     "abc"
+    ]
+   },
+   "steps": [
+    {
+     "headers": [
+      {
+       "typ": "dpop+jwt",
+       "alg": "HS256",
+       "jwkOk": true,
+       "jkt": "G9ol8e9mtK3hkxTRXx85tzx5jag3GduPbyBk7I8g62c",
+       "sigOk": true,
+       "htm": "GET",
+       "htu": "https://api.example.com/v1/accounts",
+       "iat": 1800000061,
+       "jti": "order-jti-0034"
+      }
+     ],
+     "method": "GET",
+     "htu": "https://api.example.com/v1/accounts"
+    }
+   ]
+  },
+  {
+   "id": "order-alg+nonce-missing",
+   "config": {
+    "now": 1800000000,
+    "maxAge": 300,
+    "skew": 60,
+    "requireNonce": true,
+    "nonces": [
+     "n-1"
+    ],
+    "malformedJtis": [
+     "abc"
+    ]
+   },
+   "steps": [
+    {
+     "headers": [
+      {
+       "typ": "dpop+jwt",
+       "alg": "HS256",
+       "jwkOk": true,
+       "jkt": "G9ol8e9mtK3hkxTRXx85tzx5jag3GduPbyBk7I8g62c",
+       "sigOk": true,
+       "htm": "GET",
+       "htu": "https://api.example.com/v1/accounts",
+       "iat": 1800000000,
+       "jti": "order-jti-0035"
+      }
+     ],
+     "method": "GET",
+     "htu": "https://api.example.com/v1/accounts"
+    }
+   ]
+  },
+  {
+   "id": "order-alg+nonce-wrong",
+   "config": {
+    "now": 1800000000,
+    "maxAge": 300,
+    "skew": 60,
+    "requireNonce": true,
+    "nonces": [
+     "n-1"
+    ],
+    "malformedJtis": [
+     "abc"
+    ]
+   },
+   "steps": [
+    {
+     "headers": [
+      {
+       "typ": "dpop+jwt",
+       "alg": "HS256",
+       "jwkOk": true,
+       "jkt": "G9ol8e9mtK3hkxTRXx85tzx5jag3GduPbyBk7I8g62c",
+       "sigOk": true,
+       "htm": "GET",
+       "htu": "https://api.example.com/v1/accounts",
+       "iat": 1800000000,
+       "nonce": "n-x",
+       "jti": "order-jti-0036"
+      }
+     ],
+     "method": "GET",
+     "htu": "https://api.example.com/v1/accounts"
+    }
+   ]
+  },
+  {
+   "id": "order-alg+jti-short",
+   "config": {
+    "now": 1800000000,
+    "maxAge": 300,
+    "skew": 60,
+    "requireNonce": false,
+    "nonces": [],
+    "malformedJtis": [
+     "abc"
+    ]
+   },
+   "steps": [
+    {
+     "headers": [
+      {
+       "typ": "dpop+jwt",
+       "alg": "HS256",
+       "jwkOk": true,
+       "jkt": "G9ol8e9mtK3hkxTRXx85tzx5jag3GduPbyBk7I8g62c",
+       "sigOk": true,
+       "htm": "GET",
+       "htu": "https://api.example.com/v1/accounts",
+       "iat": 1800000000,
+       "jti": "abc"
+      }
+     ],
+     "method": "GET",
+     "htu": "https://api.example.com/v1/accounts"
+    }
+   ]
+  },
+  {
+   "id": "order-alg+ath-wrong",
+   "config": {
+    "now": 1800000000,
+    "maxAge": 300,
+    "skew": 60,
+    "requireNonce": false,
+    "nonces": [],
+    "malformedJtis": [
+     "abc"
+    ]
+   },
+   "steps": [
+    {
+     "headers": [
+      {
+       "typ": "dpop+jwt",
+       "alg": "HS256",
+       "jwkOk": true,
+       "jkt": "G9ol8e9mtK3hkxTRXx85tzx5jag3GduPbyBk7I8g62c",
+       "sigOk": true,
+       "htm": "GET",
+       "htu": "https://api.example.com/v1/accounts",
+       "iat": 1800000000,
+       "jti": "order-jti-0037",
+       "ath": "iI9ulnqCnckXzZmPF6H73UUtwbwmLNopF4PTesU_vKY"
+      }
+     ],
+     "method": "GET",
+     "htu": "https://api.example.com/v1/accounts",
+     "accessToken": "access-token-example",
+     "tokenHash": "Dt8NXI5x6SvCnJPSBzY2iKFDwLqyx1oVNW8AaMX4R2s"
+    }
+   ]
+  },
+  {
+   "id": "order-alg+ath-missing",
+   "config": {
+    "now": 1800000000,
+    "maxAge": 300,
+    "skew": 60,
+    "requireNonce": false,
+    "nonces": [],
+    "malformedJtis": [
+     "abc"
+    ]
+   },
+   "steps": [
+    {
+     "headers": [
+      {
+       "typ": "dpop+jwt",
+       "alg": "HS256",
+       "jwkOk": true,
+       "jkt": "G9ol8e9mtK3hkxTRXx85tzx5jag3GduPbyBk7I8g62c",
+       "sigOk": true,
+       "htm": "GET",
+       "htu": "https://api.example.com/v1/accounts",
+       "iat": 1800000000,
+       "jti": "order-jti-0038"
+      }
+     ],
+     "method": "GET",
+     "htu": "https://api.example.com/v1/accounts",
+     "accessToken": "access-token-example",
+     "tokenHash": "Dt8NXI5x6SvCnJPSBzY2iKFDwLqyx1oVNW8AaMX4R2s"
+    }
+   ]
+  },
+  {
+   "id": "order-alg+jkt-other",
+   "config": {
+    "now": 1800000000,
+    "maxAge": 300,
+    "skew": 60,
+    "requireNonce": false,
+    "nonces": [],
+    "malformedJtis": [
+     "abc"
+    ]
+   },
+   "steps": [
+    {
+     "headers": [
+      {
+       "typ": "dpop+jwt",
+       "alg": "HS256",
+       "jwkOk": true,
+       "jkt": "G9ol8e9mtK3hkxTRXx85tzx5jag3GduPbyBk7I8g62c",
+       "sigOk": true,
+       "htm": "GET",
+       "htu": "https://api.example.com/v1/accounts",
+       "iat": 1800000000,
+       "jti": "order-jti-0039"
+      }
+     ],
+     "method": "GET",
+     "htu": "https://api.example.com/v1/accounts",
+     "expectedJkt": "cXfxZtpY3VlQ200x7eoWi2xrKKR7rAN5IPVVVFItZ1Y"
+    }
+   ]
+  },
+  {
+   "id": "order-alg+replay",
+   "config": {
+    "now": 1800000000,
+    "maxAge": 300,
+    "skew": 60,
+    "requireNonce": false,
+    "nonces": [],
+    "malformedJtis": [
+     "abc"
+    ]
+   },
+   "steps": [
+    {
+     "headers": [
+      {
+       "typ": "dpop+jwt",
+       "alg": "ES256",
+       "jwkOk": true,
+       "jkt": "G9ol8e9mtK3hkxTRXx85tzx5jag3GduPbyBk7I8g62c",
+       "sigOk": true,
+       "htm": "GET",
+       "htu": "https://api.example.com/v1/accounts",
+       "iat": 1800000000,
+       "jti": "order-jti-0040"
+      }
+     ],
+     "method": "GET",
+     "htu": "https://api.example.com/v1/accounts"
+    },
+    {
+     "headers": [
+      {
+       "typ": "dpop+jwt",
+       "alg": "HS256",
+       "jwkOk": true,
+       "jkt": "G9ol8e9mtK3hkxTRXx85tzx5jag3GduPbyBk7I8g62c",
+       "sigOk": true,
+       "htm": "GET",
+       "htu": "https://api.example.com/v1/accounts",
+       "iat": 1800000000,
+       "jti": "order-jti-0040"
+      }
+     ],
+     "method": "GET",
+     "htu": "https://api.example.com/v1/accounts"
+    }
+   ]
+  },
+  {
+   "id": "order-jwk+sig",
+   "config": {
+    "now": 1800000000,
+    "maxAge": 300,
+    "skew": 60,
+    "requireNonce": false,
+    "nonces": [],
+    "malformedJtis": [
+     "abc"
+    ]
+   },
+   "steps": [
+    {
+     "headers": [
+      {
+       "typ": "dpop+jwt",
+       "alg": "ES256",
+       "jwkOk": false,
+       "jkt": "G9ol8e9mtK3hkxTRXx85tzx5jag3GduPbyBk7I8g62c",
+       "sigOk": false,
+       "htm": "GET",
+       "htu": "https://api.example.com/v1/accounts",
+       "iat": 1800000000,
+       "jti": "order-jti-0041"
+      }
+     ],
+     "method": "GET",
+     "htu": "https://api.example.com/v1/accounts"
+    }
+   ]
+  },
+  {
+   "id": "order-jwk+htm",
+   "config": {
+    "now": 1800000000,
+    "maxAge": 300,
+    "skew": 60,
+    "requireNonce": false,
+    "nonces": [],
+    "malformedJtis": [
+     "abc"
+    ]
+   },
+   "steps": [
+    {
+     "headers": [
+      {
+       "typ": "dpop+jwt",
+       "alg": "ES256",
+       "jwkOk": false,
+       "jkt": "G9ol8e9mtK3hkxTRXx85tzx5jag3GduPbyBk7I8g62c",
+       "sigOk": true,
+       "htm": "GET",
+       "htu": "https://api.example.com/v1/accounts",
+       "iat": 1800000000,
+       "jti": "order-jti-0042"
+      }
+     ],
+     "method": "POST",
+     "htu": "https://api.example.com/v1/accounts"
+    }
+   ]
+  },
+  {
+   "id": "order-jwk+htu",
+   "config": {
+    "now": 1800000000,
+    "maxAge": 300,
+    "skew": 60,
+    "requireNonce": false,
+    "nonces": [],
+    "malformedJtis": [
+     "abc"
+    ]
+   },
+   "steps": [
+    {
+     "headers": [
+      {
+       "typ": "dpop+jwt",
+       "alg": "ES256",
+       "jwkOk": false,
+       "jkt": "G9ol8e9mtK3hkxTRXx85tzx5jag3GduPbyBk7I8g62c",
+       "sigOk": true,
+       "htm": "GET",
+       "htu": "https://api.example.com/v1/accounts",
+       "iat": 1800000000,
+       "jti": "order-jti-0043"
+      }
+     ],
+     "method": "GET",
+     "htu": "https://api.example.com/v1/other"
+    }
+   ]
+  },
+  {
+   "id": "order-jwk+iat-old",
+   "config": {
+    "now": 1800000000,
+    "maxAge": 300,
+    "skew": 60,
+    "requireNonce": false,
+    "nonces": [],
+    "malformedJtis": [
+     "abc"
+    ]
+   },
+   "steps": [
+    {
+     "headers": [
+      {
+       "typ": "dpop+jwt",
+       "alg": "ES256",
+       "jwkOk": false,
+       "jkt": "G9ol8e9mtK3hkxTRXx85tzx5jag3GduPbyBk7I8g62c",
+       "sigOk": true,
+       "htm": "GET",
+       "htu": "https://api.example.com/v1/accounts",
+       "iat": 1799999699,
+       "jti": "order-jti-0044"
+      }
+     ],
+     "method": "GET",
+     "htu": "https://api.example.com/v1/accounts"
+    }
+   ]
+  },
+  {
+   "id": "order-jwk+iat-future",
+   "config": {
+    "now": 1800000000,
+    "maxAge": 300,
+    "skew": 60,
+    "requireNonce": false,
+    "nonces": [],
+    "malformedJtis": [
+     "abc"
+    ]
+   },
+   "steps": [
+    {
+     "headers": [
+      {
+       "typ": "dpop+jwt",
+       "alg": "ES256",
+       "jwkOk": false,
+       "jkt": "G9ol8e9mtK3hkxTRXx85tzx5jag3GduPbyBk7I8g62c",
+       "sigOk": true,
+       "htm": "GET",
+       "htu": "https://api.example.com/v1/accounts",
+       "iat": 1800000061,
+       "jti": "order-jti-0045"
+      }
+     ],
+     "method": "GET",
+     "htu": "https://api.example.com/v1/accounts"
+    }
+   ]
+  },
+  {
+   "id": "order-jwk+nonce-missing",
+   "config": {
+    "now": 1800000000,
+    "maxAge": 300,
+    "skew": 60,
+    "requireNonce": true,
+    "nonces": [
+     "n-1"
+    ],
+    "malformedJtis": [
+     "abc"
+    ]
+   },
+   "steps": [
+    {
+     "headers": [
+      {
+       "typ": "dpop+jwt",
+       "alg": "ES256",
+       "jwkOk": false,
+       "jkt": "G9ol8e9mtK3hkxTRXx85tzx5jag3GduPbyBk7I8g62c",
+       "sigOk": true,
+       "htm": "GET",
+       "htu": "https://api.example.com/v1/accounts",
+       "iat": 1800000000,
+       "jti": "order-jti-0046"
+      }
+     ],
+     "method": "GET",
+     "htu": "https://api.example.com/v1/accounts"
+    }
+   ]
+  },
+  {
+   "id": "order-jwk+nonce-wrong",
+   "config": {
+    "now": 1800000000,
+    "maxAge": 300,
+    "skew": 60,
+    "requireNonce": true,
+    "nonces": [
+     "n-1"
+    ],
+    "malformedJtis": [
+     "abc"
+    ]
+   },
+   "steps": [
+    {
+     "headers": [
+      {
+       "typ": "dpop+jwt",
+       "alg": "ES256",
+       "jwkOk": false,
+       "jkt": "G9ol8e9mtK3hkxTRXx85tzx5jag3GduPbyBk7I8g62c",
+       "sigOk": true,
+       "htm": "GET",
+       "htu": "https://api.example.com/v1/accounts",
+       "iat": 1800000000,
+       "nonce": "n-x",
+       "jti": "order-jti-0047"
+      }
+     ],
+     "method": "GET",
+     "htu": "https://api.example.com/v1/accounts"
+    }
+   ]
+  },
+  {
+   "id": "order-jwk+jti-short",
+   "config": {
+    "now": 1800000000,
+    "maxAge": 300,
+    "skew": 60,
+    "requireNonce": false,
+    "nonces": [],
+    "malformedJtis": [
+     "abc"
+    ]
+   },
+   "steps": [
+    {
+     "headers": [
+      {
+       "typ": "dpop+jwt",
+       "alg": "ES256",
+       "jwkOk": false,
+       "jkt": "G9ol8e9mtK3hkxTRXx85tzx5jag3GduPbyBk7I8g62c",
+       "sigOk": true,
+       "htm": "GET",
+       "htu": "https://api.example.com/v1/accounts",
+       "iat": 1800000000,
+       "jti": "abc"
+      }
+     ],
+     "method": "GET",
+     "htu": "https://api.example.com/v1/accounts"
+    }
+   ]
+  },
+  {
+   "id": "order-jwk+ath-wrong",
+   "config": {
+    "now": 1800000000,
+    "maxAge": 300,
+    "skew": 60,
+    "requireNonce": false,
+    "nonces": [],
+    "malformedJtis": [
+     "abc"
+    ]
+   },
+   "steps": [
+    {
+     "headers": [
+      {
+       "typ": "dpop+jwt",
+       "alg": "ES256",
+       "jwkOk": false,
+       "jkt": "G9ol8e9mtK3hkxTRXx85tzx5jag3GduPbyBk7I8g62c",
+       "sigOk": true,
+       "htm": "GET",
+       "htu": "https://api.example.com/v1/accounts",
+       "iat": 1800000000,
+       "jti": "order-jti-0048",
+       "ath": "iI9ulnqCnckXzZmPF6H73UUtwbwmLNopF4PTesU_vKY"
+      }
+     ],
+     "method": "GET",
+     "htu": "https://api.example.com/v1/accounts",
+     "accessToken": "access-token-example",
+     "tokenHash": "Dt8NXI5x6SvCnJPSBzY2iKFDwLqyx1oVNW8AaMX4R2s"
+    }
+   ]
+  },
+  {
+   "id": "order-jwk+ath-missing",
+   "config": {
+    "now": 1800000000,
+    "maxAge": 300,
+    "skew": 60,
+    "requireNonce": false,
+    "nonces": [],
+    "malformedJtis": [
+     "abc"
+    ]
+   },
+   "steps": [
+    {
+     "headers": [
+      {
+       "typ": "dpop+jwt",
+       "alg": "ES256",
+       "jwkOk": false,
+       "jkt": "G9ol8e9mtK3hkxTRXx85tzx5jag3GduPbyBk7I8g62c",
+       "sigOk": true,
+       "htm": "GET",
+       "htu": "https://api.example.com/v1/accounts",
+       "iat": 1800000000,
+       "jti": "order-jti-0049"
+      }
+     ],
+     "method": "GET",
+     "htu": "https://api.example.com/v1/accounts",
+     "accessToken": "access-token-example",
+     "tokenHash": "Dt8NXI5x6SvCnJPSBzY2iKFDwLqyx1oVNW8AaMX4R2s"
+    }
+   ]
+  },
+  {
+   "id": "order-jwk+jkt-other",
+   "config": {
+    "now": 1800000000,
+    "maxAge": 300,
+    "skew": 60,
+    "requireNonce": false,
+    "nonces": [],
+    "malformedJtis": [
+     "abc"
+    ]
+   },
+   "steps": [
+    {
+     "headers": [
+      {
+       "typ": "dpop+jwt",
+       "alg": "ES256",
+       "jwkOk": false,
+       "jkt": "G9ol8e9mtK3hkxTRXx85tzx5jag3GduPbyBk7I8g62c",
+       "sigOk": true,
+       "htm": "GET",
+       "htu": "https://api.example.com/v1/accounts",
+       "iat": 1800000000,
+       "jti": "order-jti-0050"
+      }
+     ],
+     "method": "GET",
+     "htu": "https://api.example.com/v1/accounts",
+     "expectedJkt": "cXfxZtpY3VlQ200x7eoWi2xrKKR7rAN5IPVVVFItZ1Y"
+    }
+   ]
+  },
+  {
+   "id": "order-jwk+replay",
+   "config": {
+    "now": 1800000000,
+    "maxAge": 300,
+    "skew": 60,
+    "requireNonce": false,
+    "nonces": [],
+    "malformedJtis": [
+     "abc"
+    ]
+   },
+   "steps": [
+    {
+     "headers": [
+      {
+       "typ": "dpop+jwt",
+       "alg": "ES256",
+       "jwkOk": true,
+       "jkt": "G9ol8e9mtK3hkxTRXx85tzx5jag3GduPbyBk7I8g62c",
+       "sigOk": true,
+       "htm": "GET",
+       "htu": "https://api.example.com/v1/accounts",
+       "iat": 1800000000,
+       "jti": "order-jti-0051"
+      }
+     ],
+     "method": "GET",
+     "htu": "https://api.example.com/v1/accounts"
+    },
+    {
+     "headers": [
+      {
+       "typ": "dpop+jwt",
+       "alg": "ES256",
+       "jwkOk": false,
+       "jkt": "G9ol8e9mtK3hkxTRXx85tzx5jag3GduPbyBk7I8g62c",
+       "sigOk": true,
+       "htm": "GET",
+       "htu": "https://api.example.com/v1/accounts",
+       "iat": 1800000000,
+       "jti": "order-jti-0051"
+      }
+     ],
+     "method": "GET",
+     "htu": "https://api.example.com/v1/accounts"
+    }
+   ]
+  },
+  {
+   "id": "order-sig+htm",
+   "config": {
+    "now": 1800000000,
+    "maxAge": 300,
+    "skew": 60,
+    "requireNonce": false,
+    "nonces": [],
+    "malformedJtis": [
+     "abc"
+    ]
+   },
+   "steps": [
+    {
+     "headers": [
+      {
+       "typ": "dpop+jwt",
+       "alg": "ES256",
+       "jwkOk": true,
+       "jkt": "G9ol8e9mtK3hkxTRXx85tzx5jag3GduPbyBk7I8g62c",
+       "sigOk": false,
+       "htm": "GET",
+       "htu": "https://api.example.com/v1/accounts",
+       "iat": 1800000000,
+       "jti": "order-jti-0052"
+      }
+     ],
+     "method": "POST",
+     "htu": "https://api.example.com/v1/accounts"
+    }
+   ]
+  },
+  {
+   "id": "order-sig+htu",
+   "config": {
+    "now": 1800000000,
+    "maxAge": 300,
+    "skew": 60,
+    "requireNonce": false,
+    "nonces": [],
+    "malformedJtis": [
+     "abc"
+    ]
+   },
+   "steps": [
+    {
+     "headers": [
+      {
+       "typ": "dpop+jwt",
+       "alg": "ES256",
+       "jwkOk": true,
+       "jkt": "G9ol8e9mtK3hkxTRXx85tzx5jag3GduPbyBk7I8g62c",
+       "sigOk": false,
+       "htm": "GET",
+       "htu": "https://api.example.com/v1/accounts",
+       "iat": 1800000000,
+       "jti": "order-jti-0053"
+      }
+     ],
+     "method": "GET",
+     "htu": "https://api.example.com/v1/other"
+    }
+   ]
+  },
+  {
+   "id": "order-sig+iat-old",
+   "config": {
+    "now": 1800000000,
+    "maxAge": 300,
+    "skew": 60,
+    "requireNonce": false,
+    "nonces": [],
+    "malformedJtis": [
+     "abc"
+    ]
+   },
+   "steps": [
+    {
+     "headers": [
+      {
+       "typ": "dpop+jwt",
+       "alg": "ES256",
+       "jwkOk": true,
+       "jkt": "G9ol8e9mtK3hkxTRXx85tzx5jag3GduPbyBk7I8g62c",
+       "sigOk": false,
+       "htm": "GET",
+       "htu": "https://api.example.com/v1/accounts",
+       "iat": 1799999699,
+       "jti": "order-jti-0054"
+      }
+     ],
+     "method": "GET",
+     "htu": "https://api.example.com/v1/accounts"
+    }
+   ]
+  },
+  {
+   "id": "order-sig+iat-future",
+   "config": {
+    "now": 1800000000,
+    "maxAge": 300,
+    "skew": 60,
+    "requireNonce": false,
+    "nonces": [],
+    "malformedJtis": [
+     "abc"
+    ]
+   },
+   "steps": [
+    {
+     "headers": [
+      {
+       "typ": "dpop+jwt",
+       "alg": "ES256",
+       "jwkOk": true,
+       "jkt": "G9ol8e9mtK3hkxTRXx85tzx5jag3GduPbyBk7I8g62c",
+       "sigOk": false,
+       "htm": "GET",
+       "htu": "https://api.example.com/v1/accounts",
+       "iat": 1800000061,
+       "jti": "order-jti-0055"
+      }
+     ],
+     "method": "GET",
+     "htu": "https://api.example.com/v1/accounts"
+    }
+   ]
+  },
+  {
+   "id": "order-sig+nonce-missing",
+   "config": {
+    "now": 1800000000,
+    "maxAge": 300,
+    "skew": 60,
+    "requireNonce": true,
+    "nonces": [
+     "n-1"
+    ],
+    "malformedJtis": [
+     "abc"
+    ]
+   },
+   "steps": [
+    {
+     "headers": [
+      {
+       "typ": "dpop+jwt",
+       "alg": "ES256",
+       "jwkOk": true,
+       "jkt": "G9ol8e9mtK3hkxTRXx85tzx5jag3GduPbyBk7I8g62c",
+       "sigOk": false,
+       "htm": "GET",
+       "htu": "https://api.example.com/v1/accounts",
+       "iat": 1800000000,
+       "jti": "order-jti-0056"
+      }
+     ],
+     "method": "GET",
+     "htu": "https://api.example.com/v1/accounts"
+    }
+   ]
+  },
+  {
+   "id": "order-sig+nonce-wrong",
+   "config": {
+    "now": 1800000000,
+    "maxAge": 300,
+    "skew": 60,
+    "requireNonce": true,
+    "nonces": [
+     "n-1"
+    ],
+    "malformedJtis": [
+     "abc"
+    ]
+   },
+   "steps": [
+    {
+     "headers": [
+      {
+       "typ": "dpop+jwt",
+       "alg": "ES256",
+       "jwkOk": true,
+       "jkt": "G9ol8e9mtK3hkxTRXx85tzx5jag3GduPbyBk7I8g62c",
+       "sigOk": false,
+       "htm": "GET",
+       "htu": "https://api.example.com/v1/accounts",
+       "iat": 1800000000,
+       "nonce": "n-x",
+       "jti": "order-jti-0057"
+      }
+     ],
+     "method": "GET",
+     "htu": "https://api.example.com/v1/accounts"
+    }
+   ]
+  },
+  {
+   "id": "order-sig+jti-short",
+   "config": {
+    "now": 1800000000,
+    "maxAge": 300,
+    "skew": 60,
+    "requireNonce": false,
+    "nonces": [],
+    "malformedJtis": [
+     "abc"
+    ]
+   },
+   "steps": [
+    {
+     "headers": [
+      {
+       "typ": "dpop+jwt",
+       "alg": "ES256",
+       "jwkOk": true,
+       "jkt": "G9ol8e9mtK3hkxTRXx85tzx5jag3GduPbyBk7I8g62c",
+       "sigOk": false,
+       "htm": "GET",
+       "htu": "https://api.example.com/v1/accounts",
+       "iat": 1800000000,
+       "jti": "abc"
+      }
+     ],
+     "method": "GET",
+     "htu": "https://api.example.com/v1/accounts"
+    }
+   ]
+  },
+  {
+   "id": "order-sig+ath-wrong",
+   "config": {
+    "now": 1800000000,
+    "maxAge": 300,
+    "skew": 60,
+    "requireNonce": false,
+    "nonces": [],
+    "malformedJtis": [
+     "abc"
+    ]
+   },
+   "steps": [
+    {
+     "headers": [
+      {
+       "typ": "dpop+jwt",
+       "alg": "ES256",
+       "jwkOk": true,
+       "jkt": "G9ol8e9mtK3hkxTRXx85tzx5jag3GduPbyBk7I8g62c",
+       "sigOk": false,
+       "htm": "GET",
+       "htu": "https://api.example.com/v1/accounts",
+       "iat": 1800000000,
+       "jti": "order-jti-0058",
+       "ath": "iI9ulnqCnckXzZmPF6H73UUtwbwmLNopF4PTesU_vKY"
+      }
+     ],
+     "method": "GET",
+     "htu": "https://api.example.com/v1/accounts",
+     "accessToken": "access-token-example",
+     "tokenHash": "Dt8NXI5x6SvCnJPSBzY2iKFDwLqyx1oVNW8AaMX4R2s"
+    }
+   ]
+  },
+  {
+   "id": "order-sig+ath-missing",
+   "config": {
+    "now": 1800000000,
+    "maxAge": 300,
+    "skew": 60,
+    "requireNonce": false,
+    "nonces": [],
+    "malformedJtis": [
+     "abc"
+    ]
+   },
+   "steps": [
+    {
+     "headers": [
+      {
+       "typ": "dpop+jwt",
+       "alg": "ES256",
+       "jwkOk": true,
+       "jkt": "G9ol8e9mtK3hkxTRXx85tzx5jag3GduPbyBk7I8g62c",
+       "sigOk": false,
+       "htm": "GET",
+       "htu": "https://api.example.com/v1/accounts",
+       "iat": 1800000000,
+       "jti": "order-jti-0059"
+      }
+     ],
+     "method": "GET",
+     "htu": "https://api.example.com/v1/accounts",
+     "accessToken": "access-token-example",
+     "tokenHash": "Dt8NXI5x6SvCnJPSBzY2iKFDwLqyx1oVNW8AaMX4R2s"
+    }
+   ]
+  },
+  {
+   "id": "order-sig+jkt-other",
+   "config": {
+    "now": 1800000000,
+    "maxAge": 300,
+    "skew": 60,
+    "requireNonce": false,
+    "nonces": [],
+    "malformedJtis": [
+     "abc"
+    ]
+   },
+   "steps": [
+    {
+     "headers": [
+      {
+       "typ": "dpop+jwt",
+       "alg": "ES256",
+       "jwkOk": true,
+       "jkt": "G9ol8e9mtK3hkxTRXx85tzx5jag3GduPbyBk7I8g62c",
+       "sigOk": false,
+       "htm": "GET",
+       "htu": "https://api.example.com/v1/accounts",
+       "iat": 1800000000,
+       "jti": "order-jti-0060"
+      }
+     ],
+     "method": "GET",
+     "htu": "https://api.example.com/v1/accounts",
+     "expectedJkt": "cXfxZtpY3VlQ200x7eoWi2xrKKR7rAN5IPVVVFItZ1Y"
+    }
+   ]
+  },
+  {
+   "id": "order-sig+replay",
+   "config": {
+    "now": 1800000000,
+    "maxAge": 300,
+    "skew": 60,
+    "requireNonce": false,
+    "nonces": [],
+    "malformedJtis": [
+     "abc"
+    ]
+   },
+   "steps": [
+    {
+     "headers": [
+      {
+       "typ": "dpop+jwt",
+       "alg": "ES256",
+       "jwkOk": true,
+       "jkt": "G9ol8e9mtK3hkxTRXx85tzx5jag3GduPbyBk7I8g62c",
+       "sigOk": true,
+       "htm": "GET",
+       "htu": "https://api.example.com/v1/accounts",
+       "iat": 1800000000,
+       "jti": "order-jti-0061"
+      }
+     ],
+     "method": "GET",
+     "htu": "https://api.example.com/v1/accounts"
+    },
+    {
+     "headers": [
+      {
+       "typ": "dpop+jwt",
+       "alg": "ES256",
+       "jwkOk": true,
+       "jkt": "G9ol8e9mtK3hkxTRXx85tzx5jag3GduPbyBk7I8g62c",
+       "sigOk": false,
+       "htm": "GET",
+       "htu": "https://api.example.com/v1/accounts",
+       "iat": 1800000000,
+       "jti": "order-jti-0061"
+      }
+     ],
+     "method": "GET",
+     "htu": "https://api.example.com/v1/accounts"
+    }
+   ]
+  },
+  {
+   "id": "order-htm+htu",
+   "config": {
+    "now": 1800000000,
+    "maxAge": 300,
+    "skew": 60,
+    "requireNonce": false,
+    "nonces": [],
+    "malformedJtis": [
+     "abc"
+    ]
+   },
+   "steps": [
+    {
+     "headers": [
+      {
+       "typ": "dpop+jwt",
+       "alg": "ES256",
+       "jwkOk": true,
+       "jkt": "G9ol8e9mtK3hkxTRXx85tzx5jag3GduPbyBk7I8g62c",
+       "sigOk": true,
+       "htm": "GET",
+       "htu": "https://api.example.com/v1/accounts",
+       "iat": 1800000000,
+       "jti": "order-jti-0062"
+      }
+     ],
+     "method": "POST",
+     "htu": "https://api.example.com/v1/other"
+    }
+   ]
+  },
+  {
+   "id": "order-htm+iat-old",
+   "config": {
+    "now": 1800000000,
+    "maxAge": 300,
+    "skew": 60,
+    "requireNonce": false,
+    "nonces": [],
+    "malformedJtis": [
+     "abc"
+    ]
+   },
+   "steps": [
+    {
+     "headers": [
+      {
+       "typ": "dpop+jwt",
+       "alg": "ES256",
+       "jwkOk": true,
+       "jkt": "G9ol8e9mtK3hkxTRXx85tzx5jag3GduPbyBk7I8g62c",
+       "sigOk": true,
+       "htm": "GET",
+       "htu": "https://api.example.com/v1/accounts",
+       "iat": 1799999699,
+       "jti": "order-jti-0063"
+      }
+     ],
+     "method": "POST",
+     "htu": "https://api.example.com/v1/accounts"
+    }
+   ]
+  },
+  {
+   "id": "order-htm+iat-future",
+   "config": {
+    "now": 1800000000,
+    "maxAge": 300,
+    "skew": 60,
+    "requireNonce": false,
+    "nonces": [],
+    "malformedJtis": [
+     "abc"
+    ]
+   },
+   "steps": [
+    {
+     "headers": [
+      {
+       "typ": "dpop+jwt",
+       "alg": "ES256",
+       "jwkOk": true,
+       "jkt": "G9ol8e9mtK3hkxTRXx85tzx5jag3GduPbyBk7I8g62c",
+       "sigOk": true,
+       "htm": "GET",
+       "htu": "https://api.example.com/v1/accounts",
+       "iat": 1800000061,
+       "jti": "order-jti-0064"
+      }
+     ],
+     "method": "POST",
+     "htu": "https://api.example.com/v1/accounts"
+    }
+   ]
+  },
+  {
+   "id": "order-htm+nonce-missing",
+   "config": {
+    "now": 1800000000,
+    "maxAge": 300,
+    "skew": 60,
+    "requireNonce": true,
+    "nonces": [
+     "n-1"
+    ],
+    "malformedJtis": [
+     "abc"
+    ]
+   },
+   "steps": [
+    {
+     "headers": [
+      {
+       "typ": "dpop+jwt",
+       "alg": "ES256",
+       "jwkOk": true,
+       "jkt": "G9ol8e9mtK3hkxTRXx85tzx5jag3GduPbyBk7I8g62c",
+       "sigOk": true,
+       "htm": "GET",
+       "htu": "https://api.example.com/v1/accounts",
+       "iat": 1800000000,
+       "jti": "order-jti-0065"
+      }
+     ],
+     "method": "POST",
+     "htu": "https://api.example.com/v1/accounts"
+    }
+   ]
+  },
+  {
+   "id": "order-htm+nonce-wrong",
+   "config": {
+    "now": 1800000000,
+    "maxAge": 300,
+    "skew": 60,
+    "requireNonce": true,
+    "nonces": [
+     "n-1"
+    ],
+    "malformedJtis": [
+     "abc"
+    ]
+   },
+   "steps": [
+    {
+     "headers": [
+      {
+       "typ": "dpop+jwt",
+       "alg": "ES256",
+       "jwkOk": true,
+       "jkt": "G9ol8e9mtK3hkxTRXx85tzx5jag3GduPbyBk7I8g62c",
+       "sigOk": true,
+       "htm": "GET",
+       "htu": "https://api.example.com/v1/accounts",
+       "iat": 1800000000,
+       "nonce": "n-x",
+       "jti": "order-jti-0066"
+      }
+     ],
+     "method": "POST",
+     "htu": "https://api.example.com/v1/accounts"
+    }
+   ]
+  },
+  {
+   "id": "order-htm+jti-short",
+   "config": {
+    "now": 1800000000,
+    "maxAge": 300,
+    "skew": 60,
+    "requireNonce": false,
+    "nonces": [],
+    "malformedJtis": [
+     "abc"
+    ]
+   },
+   "steps": [
+    {
+     "headers": [
+      {
+       "typ": "dpop+jwt",
+       "alg": "ES256",
+       "jwkOk": true,
+       "jkt": "G9ol8e9mtK3hkxTRXx85tzx5jag3GduPbyBk7I8g62c",
+       "sigOk": true,
+       "htm": "GET",
+       "htu": "https://api.example.com/v1/accounts",
+       "iat": 1800000000,
+       "jti": "abc"
+      }
+     ],
+     "method": "POST",
+     "htu": "https://api.example.com/v1/accounts"
+    }
+   ]
+  },
+  {
+   "id": "order-htm+ath-wrong",
+   "config": {
+    "now": 1800000000,
+    "maxAge": 300,
+    "skew": 60,
+    "requireNonce": false,
+    "nonces": [],
+    "malformedJtis": [
+     "abc"
+    ]
+   },
+   "steps": [
+    {
+     "headers": [
+      {
+       "typ": "dpop+jwt",
+       "alg": "ES256",
+       "jwkOk": true,
+       "jkt": "G9ol8e9mtK3hkxTRXx85tzx5jag3GduPbyBk7I8g62c",
+       "sigOk": true,
+       "htm": "GET",
+       "htu": "https://api.example.com/v1/accounts",
+       "iat": 1800000000,
+       "jti": "order-jti-0067",
+       "ath": "iI9ulnqCnckXzZmPF6H73UUtwbwmLNopF4PTesU_vKY"
+      }
+     ],
+     "method": "POST",
+     "htu": "https://api.example.com/v1/accounts",
+     "accessToken": "access-token-example",
+     "tokenHash": "Dt8NXI5x6SvCnJPSBzY2iKFDwLqyx1oVNW8AaMX4R2s"
+    }
+   ]
+  },
+  {
+   "id": "order-htm+ath-missing",
+   "config": {
+    "now": 1800000000,
+    "maxAge": 300,
+    "skew": 60,
+    "requireNonce": false,
+    "nonces": [],
+    "malformedJtis": [
+     "abc"
+    ]
+   },
+   "steps": [
+    {
+     "headers": [
+      {
+       "typ": "dpop+jwt",
+       "alg": "ES256",
+       "jwkOk": true,
+       "jkt": "G9ol8e9mtK3hkxTRXx85tzx5jag3GduPbyBk7I8g62c",
+       "sigOk": true,
+       "htm": "GET",
+       "htu": "https://api.example.com/v1/accounts",
+       "iat": 1800000000,
+       "jti": "order-jti-0068"
+      }
+     ],
+     "method": "POST",
+     "htu": "https://api.example.com/v1/accounts",
+     "accessToken": "access-token-example",
+     "tokenHash": "Dt8NXI5x6SvCnJPSBzY2iKFDwLqyx1oVNW8AaMX4R2s"
+    }
+   ]
+  },
+  {
+   "id": "order-htm+jkt-other",
+   "config": {
+    "now": 1800000000,
+    "maxAge": 300,
+    "skew": 60,
+    "requireNonce": false,
+    "nonces": [],
+    "malformedJtis": [
+     "abc"
+    ]
+   },
+   "steps": [
+    {
+     "headers": [
+      {
+       "typ": "dpop+jwt",
+       "alg": "ES256",
+       "jwkOk": true,
+       "jkt": "G9ol8e9mtK3hkxTRXx85tzx5jag3GduPbyBk7I8g62c",
+       "sigOk": true,
+       "htm": "GET",
+       "htu": "https://api.example.com/v1/accounts",
+       "iat": 1800000000,
+       "jti": "order-jti-0069"
+      }
+     ],
+     "method": "POST",
+     "htu": "https://api.example.com/v1/accounts",
+     "expectedJkt": "cXfxZtpY3VlQ200x7eoWi2xrKKR7rAN5IPVVVFItZ1Y"
+    }
+   ]
+  },
+  {
+   "id": "order-htm+replay",
+   "config": {
+    "now": 1800000000,
+    "maxAge": 300,
+    "skew": 60,
+    "requireNonce": false,
+    "nonces": [],
+    "malformedJtis": [
+     "abc"
+    ]
+   },
+   "steps": [
+    {
+     "headers": [
+      {
+       "typ": "dpop+jwt",
+       "alg": "ES256",
+       "jwkOk": true,
+       "jkt": "G9ol8e9mtK3hkxTRXx85tzx5jag3GduPbyBk7I8g62c",
+       "sigOk": true,
+       "htm": "GET",
+       "htu": "https://api.example.com/v1/accounts",
+       "iat": 1800000000,
+       "jti": "order-jti-0070"
+      }
+     ],
+     "method": "GET",
+     "htu": "https://api.example.com/v1/accounts"
+    },
+    {
+     "headers": [
+      {
+       "typ": "dpop+jwt",
+       "alg": "ES256",
+       "jwkOk": true,
+       "jkt": "G9ol8e9mtK3hkxTRXx85tzx5jag3GduPbyBk7I8g62c",
+       "sigOk": true,
+       "htm": "GET",
+       "htu": "https://api.example.com/v1/accounts",
+       "iat": 1800000000,
+       "jti": "order-jti-0070"
+      }
+     ],
+     "method": "POST",
+     "htu": "https://api.example.com/v1/accounts"
+    }
+   ]
+  },
+  {
+   "id": "order-htu+iat-old",
+   "config": {
+    "now": 1800000000,
+    "maxAge": 300,
+    "skew": 60,
+    "requireNonce": false,
+    "nonces": [],
+    "malformedJtis": [
+     "abc"
+    ]
+   },
+   "steps": [
+    {
+     "headers": [
+      {
+       "typ": "dpop+jwt",
+       "alg": "ES256",
+       "jwkOk": true,
+       "jkt": "G9ol8e9mtK3hkxTRXx85tzx5jag3GduPbyBk7I8g62c",
+       "sigOk": true,
+       "htm": "GET",
+       "htu": "https://api.example.com/v1/accounts",
+       "iat": 1799999699,
+       "jti": "order-jti-0071"
+      }
+     ],
+     "method": "GET",
+     "htu": "https://api.example.com/v1/other"
+    }
+   ]
+  },
+  {
+   "id": "order-htu+iat-future",
+   "config": {
+    "now": 1800000000,
+    "maxAge": 300,
+    "skew": 60,
+    "requireNonce": false,
+    "nonces": [],
+    "malformedJtis": [
+     "abc"
+    ]
+   },
+   "steps": [
+    {
+     "headers": [
+      {
+       "typ": "dpop+jwt",
+       "alg": "ES256",
+       "jwkOk": true,
+       "jkt": "G9ol8e9mtK3hkxTRXx85tzx5jag3GduPbyBk7I8g62c",
+       "sigOk": true,
+       "htm": "GET",
+       "htu": "https://api.example.com/v1/accounts",
+       "iat": 1800000061,
+       "jti": "order-jti-0072"
+      }
+     ],
+     "method": "GET",
+     "htu": "https://api.example.com/v1/other"
+    }
+   ]
+  },
+  {
+   "id": "order-htu+nonce-missing",
+   "config": {
+    "now": 1800000000,
+    "maxAge": 300,
+    "skew": 60,
+    "requireNonce": true,
+    "nonces": [
+     "n-1"
+    ],
+    "malformedJtis": [
+     "abc"
+    ]
+   },
+   "steps": [
+    {
+     "headers": [
+      {
+       "typ": "dpop+jwt",
+       "alg": "ES256",
+       "jwkOk": true,
+       "jkt": "G9ol8e9mtK3hkxTRXx85tzx5jag3GduPbyBk7I8g62c",
+       "sigOk": true,
+       "htm": "GET",
+       "htu": "https://api.example.com/v1/accounts",
+       "iat": 1800000000,
+       "jti": "order-jti-0073"
+      }
+     ],
+     "method": "GET",
+     "htu": "https://api.example.com/v1/other"
+    }
+   ]
+  },
+  {
+   "id": "order-htu+nonce-wrong",
+   "config": {
+    "now": 1800000000,
+    "maxAge": 300,
+    "skew": 60,
+    "requireNonce": true,
+    "nonces": [
+     "n-1"
+    ],
+    "malformedJtis": [
+     "abc"
+    ]
+   },
+   "steps": [
+    {
+     "headers": [
+      {
+       "typ": "dpop+jwt",
+       "alg": "ES256",
+       "jwkOk": true,
+       "jkt": "G9ol8e9mtK3hkxTRXx85tzx5jag3GduPbyBk7I8g62c",
+       "sigOk": true,
+       "htm": "GET",
+       "htu": "https://api.example.com/v1/accounts",
+       "iat": 1800000000,
+       "nonce": "n-x",
+       "jti": "order-jti-0074"
+      }
+     ],
+     "method": "GET",
+     "htu": "https://api.example.com/v1/other"
+    }
+   ]
+  },
+  {
+   "id": "order-htu+jti-short",
+   "config": {
+    "now": 1800000000,
+    "maxAge": 300,
+    "skew": 60,
+    "requireNonce": false,
+    "nonces": [],
+    "malformedJtis": [
+     "abc"
+    ]
+   },
+   "steps": [
+    {
+     "headers": [
+      {
+       "typ": "dpop+jwt",
+       "alg": "ES256",
+       "jwkOk": true,
+       "jkt": "G9ol8e9mtK3hkxTRXx85tzx5jag3GduPbyBk7I8g62c",
+       "sigOk": true,
+       "htm": "GET",
+       "htu": "https://api.example.com/v1/accounts",
+       "iat": 1800000000,
+       "jti": "abc"
+      }
+     ],
+     "method": "GET",
+     "htu": "https://api.example.com/v1/other"
+    }
+   ]
+  },
+  {
+   "id": "order-htu+ath-wrong",
+   "config": {
+    "now": 1800000000,
+    "maxAge": 300,
+    "skew": 60,
+    "requireNonce": false,
+    "nonces": [],
+    "malformedJtis": [
+     "abc"
+    ]
+   },
+   "steps": [
+    {
+     "headers": [
+      {
+       "typ": "dpop+jwt",
+       "alg": "ES256",
+       "jwkOk": true,
+       "jkt": "G9ol8e9mtK3hkxTRXx85tzx5jag3GduPbyBk7I8g62c",
+       "sigOk": true,
+       "htm": "GET",
+       "htu": "https://api.example.com/v1/accounts",
+       "iat": 1800000000,
+       "jti": "order-jti-0075",
+       "ath": "iI9ulnqCnckXzZmPF6H73UUtwbwmLNopF4PTesU_vKY"
+      }
+     ],
+     "method": "GET",
+     "htu": "https://api.example.com/v1/other",
+     "accessToken": "access-token-example",
+     "tokenHash": "Dt8NXI5x6SvCnJPSBzY2iKFDwLqyx1oVNW8AaMX4R2s"
+    }
+   ]
+  },
+  {
+   "id": "order-htu+ath-missing",
+   "config": {
+    "now": 1800000000,
+    "maxAge": 300,
+    "skew": 60,
+    "requireNonce": false,
+    "nonces": [],
+    "malformedJtis": [
+     "abc"
+    ]
+   },
+   "steps": [
+    {
+     "headers": [
+      {
+       "typ": "dpop+jwt",
+       "alg": "ES256",
+       "jwkOk": true,
+       "jkt": "G9ol8e9mtK3hkxTRXx85tzx5jag3GduPbyBk7I8g62c",
+       "sigOk": true,
+       "htm": "GET",
+       "htu": "https://api.example.com/v1/accounts",
+       "iat": 1800000000,
+       "jti": "order-jti-0076"
+      }
+     ],
+     "method": "GET",
+     "htu": "https://api.example.com/v1/other",
+     "accessToken": "access-token-example",
+     "tokenHash": "Dt8NXI5x6SvCnJPSBzY2iKFDwLqyx1oVNW8AaMX4R2s"
+    }
+   ]
+  },
+  {
+   "id": "order-htu+jkt-other",
+   "config": {
+    "now": 1800000000,
+    "maxAge": 300,
+    "skew": 60,
+    "requireNonce": false,
+    "nonces": [],
+    "malformedJtis": [
+     "abc"
+    ]
+   },
+   "steps": [
+    {
+     "headers": [
+      {
+       "typ": "dpop+jwt",
+       "alg": "ES256",
+       "jwkOk": true,
+       "jkt": "G9ol8e9mtK3hkxTRXx85tzx5jag3GduPbyBk7I8g62c",
+       "sigOk": true,
+       "htm": "GET",
+       "htu": "https://api.example.com/v1/accounts",
+       "iat": 1800000000,
+       "jti": "order-jti-0077"
+      }
+     ],
+     "method": "GET",
+     "htu": "https://api.example.com/v1/other",
+     "expectedJkt": "cXfxZtpY3VlQ200x7eoWi2xrKKR7rAN5IPVVVFItZ1Y"
+    }
+   ]
+  },
+  {
+   "id": "order-htu+replay",
+   "config": {
+    "now": 1800000000,
+    "maxAge": 300,
+    "skew": 60,
+    "requireNonce": false,
+    "nonces": [],
+    "malformedJtis": [
+     "abc"
+    ]
+   },
+   "steps": [
+    {
+     "headers": [
+      {
+       "typ": "dpop+jwt",
+       "alg": "ES256",
+       "jwkOk": true,
+       "jkt": "G9ol8e9mtK3hkxTRXx85tzx5jag3GduPbyBk7I8g62c",
+       "sigOk": true,
+       "htm": "GET",
+       "htu": "https://api.example.com/v1/accounts",
+       "iat": 1800000000,
+       "jti": "order-jti-0078"
+      }
+     ],
+     "method": "GET",
+     "htu": "https://api.example.com/v1/accounts"
+    },
+    {
+     "headers": [
+      {
+       "typ": "dpop+jwt",
+       "alg": "ES256",
+       "jwkOk": true,
+       "jkt": "G9ol8e9mtK3hkxTRXx85tzx5jag3GduPbyBk7I8g62c",
+       "sigOk": true,
+       "htm": "GET",
+       "htu": "https://api.example.com/v1/accounts",
+       "iat": 1800000000,
+       "jti": "order-jti-0078"
+      }
+     ],
+     "method": "GET",
+     "htu": "https://api.example.com/v1/other"
+    }
+   ]
+  },
+  {
+   "id": "order-iat-old+nonce-missing",
+   "config": {
+    "now": 1800000000,
+    "maxAge": 300,
+    "skew": 60,
+    "requireNonce": true,
+    "nonces": [
+     "n-1"
+    ],
+    "malformedJtis": [
+     "abc"
+    ]
+   },
+   "steps": [
+    {
+     "headers": [
+      {
+       "typ": "dpop+jwt",
+       "alg": "ES256",
+       "jwkOk": true,
+       "jkt": "G9ol8e9mtK3hkxTRXx85tzx5jag3GduPbyBk7I8g62c",
+       "sigOk": true,
+       "htm": "GET",
+       "htu": "https://api.example.com/v1/accounts",
+       "iat": 1799999699,
+       "jti": "order-jti-0079"
+      }
+     ],
+     "method": "GET",
+     "htu": "https://api.example.com/v1/accounts"
+    }
+   ]
+  },
+  {
+   "id": "order-iat-old+nonce-wrong",
+   "config": {
+    "now": 1800000000,
+    "maxAge": 300,
+    "skew": 60,
+    "requireNonce": true,
+    "nonces": [
+     "n-1"
+    ],
+    "malformedJtis": [
+     "abc"
+    ]
+   },
+   "steps": [
+    {
+     "headers": [
+      {
+       "typ": "dpop+jwt",
+       "alg": "ES256",
+       "jwkOk": true,
+       "jkt": "G9ol8e9mtK3hkxTRXx85tzx5jag3GduPbyBk7I8g62c",
+       "sigOk": true,
+       "htm": "GET",
+       "htu": "https://api.example.com/v1/accounts",
+       "iat": 1799999699,
+       "nonce": "n-x",
+       "jti": "order-jti-0080"
+      }
+     ],
+     "method": "GET",
+     "htu": "https://api.example.com/v1/accounts"
+    }
+   ]
+  },
+  {
+   "id": "order-iat-old+jti-short",
+   "config": {
+    "now": 1800000000,
+    "maxAge": 300,
+    "skew": 60,
+    "requireNonce": false,
+    "nonces": [],
+    "malformedJtis": [
+     "abc"
+    ]
+   },
+   "steps": [
+    {
+     "headers": [
+      {
+       "typ": "dpop+jwt",
+       "alg": "ES256",
+       "jwkOk": true,
+       "jkt": "G9ol8e9mtK3hkxTRXx85tzx5jag3GduPbyBk7I8g62c",
+       "sigOk": true,
+       "htm": "GET",
+       "htu": "https://api.example.com/v1/accounts",
+       "iat": 1799999699,
+       "jti": "abc"
+      }
+     ],
+     "method": "GET",
+     "htu": "https://api.example.com/v1/accounts"
+    }
+   ]
+  },
+  {
+   "id": "order-iat-old+ath-wrong",
+   "config": {
+    "now": 1800000000,
+    "maxAge": 300,
+    "skew": 60,
+    "requireNonce": false,
+    "nonces": [],
+    "malformedJtis": [
+     "abc"
+    ]
+   },
+   "steps": [
+    {
+     "headers": [
+      {
+       "typ": "dpop+jwt",
+       "alg": "ES256",
+       "jwkOk": true,
+       "jkt": "G9ol8e9mtK3hkxTRXx85tzx5jag3GduPbyBk7I8g62c",
+       "sigOk": true,
+       "htm": "GET",
+       "htu": "https://api.example.com/v1/accounts",
+       "iat": 1799999699,
+       "jti": "order-jti-0081",
+       "ath": "iI9ulnqCnckXzZmPF6H73UUtwbwmLNopF4PTesU_vKY"
+      }
+     ],
+     "method": "GET",
+     "htu": "https://api.example.com/v1/accounts",
+     "accessToken": "access-token-example",
+     "tokenHash": "Dt8NXI5x6SvCnJPSBzY2iKFDwLqyx1oVNW8AaMX4R2s"
+    }
+   ]
+  },
+  {
+   "id": "order-iat-old+ath-missing",
+   "config": {
+    "now": 1800000000,
+    "maxAge": 300,
+    "skew": 60,
+    "requireNonce": false,
+    "nonces": [],
+    "malformedJtis": [
+     "abc"
+    ]
+   },
+   "steps": [
+    {
+     "headers": [
+      {
+       "typ": "dpop+jwt",
+       "alg": "ES256",
+       "jwkOk": true,
+       "jkt": "G9ol8e9mtK3hkxTRXx85tzx5jag3GduPbyBk7I8g62c",
+       "sigOk": true,
+       "htm": "GET",
+       "htu": "https://api.example.com/v1/accounts",
+       "iat": 1799999699,
+       "jti": "order-jti-0082"
+      }
+     ],
+     "method": "GET",
+     "htu": "https://api.example.com/v1/accounts",
+     "accessToken": "access-token-example",
+     "tokenHash": "Dt8NXI5x6SvCnJPSBzY2iKFDwLqyx1oVNW8AaMX4R2s"
+    }
+   ]
+  },
+  {
+   "id": "order-iat-old+jkt-other",
+   "config": {
+    "now": 1800000000,
+    "maxAge": 300,
+    "skew": 60,
+    "requireNonce": false,
+    "nonces": [],
+    "malformedJtis": [
+     "abc"
+    ]
+   },
+   "steps": [
+    {
+     "headers": [
+      {
+       "typ": "dpop+jwt",
+       "alg": "ES256",
+       "jwkOk": true,
+       "jkt": "G9ol8e9mtK3hkxTRXx85tzx5jag3GduPbyBk7I8g62c",
+       "sigOk": true,
+       "htm": "GET",
+       "htu": "https://api.example.com/v1/accounts",
+       "iat": 1799999699,
+       "jti": "order-jti-0083"
+      }
+     ],
+     "method": "GET",
+     "htu": "https://api.example.com/v1/accounts",
+     "expectedJkt": "cXfxZtpY3VlQ200x7eoWi2xrKKR7rAN5IPVVVFItZ1Y"
+    }
+   ]
+  },
+  {
+   "id": "order-iat-old+replay",
+   "config": {
+    "now": 1800000000,
+    "maxAge": 300,
+    "skew": 60,
+    "requireNonce": false,
+    "nonces": [],
+    "malformedJtis": [
+     "abc"
+    ]
+   },
+   "steps": [
+    {
+     "headers": [
+      {
+       "typ": "dpop+jwt",
+       "alg": "ES256",
+       "jwkOk": true,
+       "jkt": "G9ol8e9mtK3hkxTRXx85tzx5jag3GduPbyBk7I8g62c",
+       "sigOk": true,
+       "htm": "GET",
+       "htu": "https://api.example.com/v1/accounts",
+       "iat": 1800000000,
+       "jti": "order-jti-0084"
+      }
+     ],
+     "method": "GET",
+     "htu": "https://api.example.com/v1/accounts"
+    },
+    {
+     "headers": [
+      {
+       "typ": "dpop+jwt",
+       "alg": "ES256",
+       "jwkOk": true,
+       "jkt": "G9ol8e9mtK3hkxTRXx85tzx5jag3GduPbyBk7I8g62c",
+       "sigOk": true,
+       "htm": "GET",
+       "htu": "https://api.example.com/v1/accounts",
+       "iat": 1799999699,
+       "jti": "order-jti-0084"
+      }
+     ],
+     "method": "GET",
+     "htu": "https://api.example.com/v1/accounts"
+    }
+   ]
+  },
+  {
+   "id": "order-iat-future+nonce-missing",
+   "config": {
+    "now": 1800000000,
+    "maxAge": 300,
+    "skew": 60,
+    "requireNonce": true,
+    "nonces": [
+     "n-1"
+    ],
+    "malformedJtis": [
+     "abc"
+    ]
+   },
+   "steps": [
+    {
+     "headers": [
+      {
+       "typ": "dpop+jwt",
+       "alg": "ES256",
+       "jwkOk": true,
+       "jkt": "G9ol8e9mtK3hkxTRXx85tzx5jag3GduPbyBk7I8g62c",
+       "sigOk": true,
+       "htm": "GET",
+       "htu": "https://api.example.com/v1/accounts",
+       "iat": 1800000061,
+       "jti": "order-jti-0085"
+      }
+     ],
+     "method": "GET",
+     "htu": "https://api.example.com/v1/accounts"
+    }
+   ]
+  },
+  {
+   "id": "order-iat-future+nonce-wrong",
+   "config": {
+    "now": 1800000000,
+    "maxAge": 300,
+    "skew": 60,
+    "requireNonce": true,
+    "nonces": [
+     "n-1"
+    ],
+    "malformedJtis": [
+     "abc"
+    ]
+   },
+   "steps": [
+    {
+     "headers": [
+      {
+       "typ": "dpop+jwt",
+       "alg": "ES256",
+       "jwkOk": true,
+       "jkt": "G9ol8e9mtK3hkxTRXx85tzx5jag3GduPbyBk7I8g62c",
+       "sigOk": true,
+       "htm": "GET",
+       "htu": "https://api.example.com/v1/accounts",
+       "iat": 1800000061,
+       "nonce": "n-x",
+       "jti": "order-jti-0086"
+      }
+     ],
+     "method": "GET",
+     "htu": "https://api.example.com/v1/accounts"
+    }
+   ]
+  },
+  {
+   "id": "order-iat-future+jti-short",
+   "config": {
+    "now": 1800000000,
+    "maxAge": 300,
+    "skew": 60,
+    "requireNonce": false,
+    "nonces": [],
+    "malformedJtis": [
+     "abc"
+    ]
+   },
+   "steps": [
+    {
+     "headers": [
+      {
+       "typ": "dpop+jwt",
+       "alg": "ES256",
+       "jwkOk": true,
+       "jkt": "G9ol8e9mtK3hkxTRXx85tzx5jag3GduPbyBk7I8g62c",
+       "sigOk": true,
+       "htm": "GET",
+       "htu": "https://api.example.com/v1/accounts",
+       "iat": 1800000061,
+       "jti": "abc"
+      }
+     ],
+     "method": "GET",
+     "htu": "https://api.example.com/v1/accounts"
+    }
+   ]
+  },
+  {
+   "id": "order-iat-future+ath-wrong",
+   "config": {
+    "now": 1800000000,
+    "maxAge": 300,
+    "skew": 60,
+    "requireNonce": false,
+    "nonces": [],
+    "malformedJtis": [
+     "abc"
+    ]
+   },
+   "steps": [
+    {
+     "headers": [
+      {
+       "typ": "dpop+jwt",
+       "alg": "ES256",
+       "jwkOk": true,
+       "jkt": "G9ol8e9mtK3hkxTRXx85tzx5jag3GduPbyBk7I8g62c",
+       "sigOk": true,
+       "htm": "GET",
+       "htu": "https://api.example.com/v1/accounts",
+       "iat": 1800000061,
+       "jti": "order-jti-0087",
+       "ath": "iI9ulnqCnckXzZmPF6H73UUtwbwmLNopF4PTesU_vKY"
+      }
+     ],
+     "method": "GET",
+     "htu": "https://api.example.com/v1/accounts",
+     "accessToken": "access-token-example",
+     "tokenHash": "Dt8NXI5x6SvCnJPSBzY2iKFDwLqyx1oVNW8AaMX4R2s"
+    }
+   ]
+  },
+  {
+   "id": "order-iat-future+ath-missing",
+   "config": {
+    "now": 1800000000,
+    "maxAge": 300,
+    "skew": 60,
+    "requireNonce": false,
+    "nonces": [],
+    "malformedJtis": [
+     "abc"
+    ]
+   },
+   "steps": [
+    {
+     "headers": [
+      {
+       "typ": "dpop+jwt",
+       "alg": "ES256",
+       "jwkOk": true,
+       "jkt": "G9ol8e9mtK3hkxTRXx85tzx5jag3GduPbyBk7I8g62c",
+       "sigOk": true,
+       "htm": "GET",
+       "htu": "https://api.example.com/v1/accounts",
+       "iat": 1800000061,
+       "jti": "order-jti-0088"
+      }
+     ],
+     "method": "GET",
+     "htu": "https://api.example.com/v1/accounts",
+     "accessToken": "access-token-example",
+     "tokenHash": "Dt8NXI5x6SvCnJPSBzY2iKFDwLqyx1oVNW8AaMX4R2s"
+    }
+   ]
+  },
+  {
+   "id": "order-iat-future+jkt-other",
+   "config": {
+    "now": 1800000000,
+    "maxAge": 300,
+    "skew": 60,
+    "requireNonce": false,
+    "nonces": [],
+    "malformedJtis": [
+     "abc"
+    ]
+   },
+   "steps": [
+    {
+     "headers": [
+      {
+       "typ": "dpop+jwt",
+       "alg": "ES256",
+       "jwkOk": true,
+       "jkt": "G9ol8e9mtK3hkxTRXx85tzx5jag3GduPbyBk7I8g62c",
+       "sigOk": true,
+       "htm": "GET",
+       "htu": "https://api.example.com/v1/accounts",
+       "iat": 1800000061,
+       "jti": "order-jti-0089"
+      }
+     ],
+     "method": "GET",
+     "htu": "https://api.example.com/v1/accounts",
+     "expectedJkt": "cXfxZtpY3VlQ200x7eoWi2xrKKR7rAN5IPVVVFItZ1Y"
+    }
+   ]
+  },
+  {
+   "id": "order-iat-future+replay",
+   "config": {
+    "now": 1800000000,
+    "maxAge": 300,
+    "skew": 60,
+    "requireNonce": false,
+    "nonces": [],
+    "malformedJtis": [
+     "abc"
+    ]
+   },
+   "steps": [
+    {
+     "headers": [
+      {
+       "typ": "dpop+jwt",
+       "alg": "ES256",
+       "jwkOk": true,
+       "jkt": "G9ol8e9mtK3hkxTRXx85tzx5jag3GduPbyBk7I8g62c",
+       "sigOk": true,
+       "htm": "GET",
+       "htu": "https://api.example.com/v1/accounts",
+       "iat": 1800000000,
+       "jti": "order-jti-0090"
+      }
+     ],
+     "method": "GET",
+     "htu": "https://api.example.com/v1/accounts"
+    },
+    {
+     "headers": [
+      {
+       "typ": "dpop+jwt",
+       "alg": "ES256",
+       "jwkOk": true,
+       "jkt": "G9ol8e9mtK3hkxTRXx85tzx5jag3GduPbyBk7I8g62c",
+       "sigOk": true,
+       "htm": "GET",
+       "htu": "https://api.example.com/v1/accounts",
+       "iat": 1800000061,
+       "jti": "order-jti-0090"
+      }
+     ],
+     "method": "GET",
+     "htu": "https://api.example.com/v1/accounts"
+    }
+   ]
+  },
+  {
+   "id": "order-nonce-missing+jti-short",
+   "config": {
+    "now": 1800000000,
+    "maxAge": 300,
+    "skew": 60,
+    "requireNonce": true,
+    "nonces": [
+     "n-1"
+    ],
+    "malformedJtis": [
+     "abc"
+    ]
+   },
+   "steps": [
+    {
+     "headers": [
+      {
+       "typ": "dpop+jwt",
+       "alg": "ES256",
+       "jwkOk": true,
+       "jkt": "G9ol8e9mtK3hkxTRXx85tzx5jag3GduPbyBk7I8g62c",
+       "sigOk": true,
+       "htm": "GET",
+       "htu": "https://api.example.com/v1/accounts",
+       "iat": 1800000000,
+       "jti": "abc"
+      }
+     ],
+     "method": "GET",
+     "htu": "https://api.example.com/v1/accounts"
+    }
+   ]
+  },
+  {
+   "id": "order-nonce-missing+ath-wrong",
+   "config": {
+    "now": 1800000000,
+    "maxAge": 300,
+    "skew": 60,
+    "requireNonce": true,
+    "nonces": [
+     "n-1"
+    ],
+    "malformedJtis": [
+     "abc"
+    ]
+   },
+   "steps": [
+    {
+     "headers": [
+      {
+       "typ": "dpop+jwt",
+       "alg": "ES256",
+       "jwkOk": true,
+       "jkt": "G9ol8e9mtK3hkxTRXx85tzx5jag3GduPbyBk7I8g62c",
+       "sigOk": true,
+       "htm": "GET",
+       "htu": "https://api.example.com/v1/accounts",
+       "iat": 1800000000,
+       "jti": "order-jti-0091",
+       "ath": "iI9ulnqCnckXzZmPF6H73UUtwbwmLNopF4PTesU_vKY"
+      }
+     ],
+     "method": "GET",
+     "htu": "https://api.example.com/v1/accounts",
+     "accessToken": "access-token-example",
+     "tokenHash": "Dt8NXI5x6SvCnJPSBzY2iKFDwLqyx1oVNW8AaMX4R2s"
+    }
+   ]
+  },
+  {
+   "id": "order-nonce-missing+ath-missing",
+   "config": {
+    "now": 1800000000,
+    "maxAge": 300,
+    "skew": 60,
+    "requireNonce": true,
+    "nonces": [
+     "n-1"
+    ],
+    "malformedJtis": [
+     "abc"
+    ]
+   },
+   "steps": [
+    {
+     "headers": [
+      {
+       "typ": "dpop+jwt",
+       "alg": "ES256",
+       "jwkOk": true,
+       "jkt": "G9ol8e9mtK3hkxTRXx85tzx5jag3GduPbyBk7I8g62c",
+       "sigOk": true,
+       "htm": "GET",
+       "htu": "https://api.example.com/v1/accounts",
+       "iat": 1800000000,
+       "jti": "order-jti-0092"
+      }
+     ],
+     "method": "GET",
+     "htu": "https://api.example.com/v1/accounts",
+     "accessToken": "access-token-example",
+     "tokenHash": "Dt8NXI5x6SvCnJPSBzY2iKFDwLqyx1oVNW8AaMX4R2s"
+    }
+   ]
+  },
+  {
+   "id": "order-nonce-missing+jkt-other",
+   "config": {
+    "now": 1800000000,
+    "maxAge": 300,
+    "skew": 60,
+    "requireNonce": true,
+    "nonces": [
+     "n-1"
+    ],
+    "malformedJtis": [
+     "abc"
+    ]
+   },
+   "steps": [
+    {
+     "headers": [
+      {
+       "typ": "dpop+jwt",
+       "alg": "ES256",
+       "jwkOk": true,
+       "jkt": "G9ol8e9mtK3hkxTRXx85tzx5jag3GduPbyBk7I8g62c",
+       "sigOk": true,
+       "htm": "GET",
+       "htu": "https://api.example.com/v1/accounts",
+       "iat": 1800000000,
+       "jti": "order-jti-0093"
+      }
+     ],
+     "method": "GET",
+     "htu": "https://api.example.com/v1/accounts",
+     "expectedJkt": "cXfxZtpY3VlQ200x7eoWi2xrKKR7rAN5IPVVVFItZ1Y"
+    }
+   ]
+  },
+  {
+   "id": "order-nonce-missing+replay",
+   "config": {
+    "now": 1800000000,
+    "maxAge": 300,
+    "skew": 60,
+    "requireNonce": true,
+    "nonces": [
+     "n-1"
+    ],
+    "malformedJtis": [
+     "abc"
+    ]
+   },
+   "steps": [
+    {
+     "headers": [
+      {
+       "typ": "dpop+jwt",
+       "alg": "ES256",
+       "jwkOk": true,
+       "jkt": "G9ol8e9mtK3hkxTRXx85tzx5jag3GduPbyBk7I8g62c",
+       "sigOk": true,
+       "htm": "GET",
+       "htu": "https://api.example.com/v1/accounts",
+       "iat": 1800000000,
+       "nonce": "n-1",
+       "jti": "order-jti-0094"
+      }
+     ],
+     "method": "GET",
+     "htu": "https://api.example.com/v1/accounts"
+    },
+    {
+     "headers": [
+      {
+       "typ": "dpop+jwt",
+       "alg": "ES256",
+       "jwkOk": true,
+       "jkt": "G9ol8e9mtK3hkxTRXx85tzx5jag3GduPbyBk7I8g62c",
+       "sigOk": true,
+       "htm": "GET",
+       "htu": "https://api.example.com/v1/accounts",
+       "iat": 1800000000,
+       "jti": "order-jti-0094"
+      }
+     ],
+     "method": "GET",
+     "htu": "https://api.example.com/v1/accounts"
+    }
+   ]
+  },
+  {
+   "id": "order-nonce-wrong+jti-short",
+   "config": {
+    "now": 1800000000,
+    "maxAge": 300,
+    "skew": 60,
+    "requireNonce": true,
+    "nonces": [
+     "n-1"
+    ],
+    "malformedJtis": [
+     "abc"
+    ]
+   },
+   "steps": [
+    {
+     "headers": [
+      {
+       "typ": "dpop+jwt",
+       "alg": "ES256",
+       "jwkOk": true,
+       "jkt": "G9ol8e9mtK3hkxTRXx85tzx5jag3GduPbyBk7I8g62c",
+       "sigOk": true,
+       "htm": "GET",
+       "htu": "https://api.example.com/v1/accounts",
+       "iat": 1800000000,
+       "nonce": "n-x",
+       "jti": "abc"
+      }
+     ],
+     "method": "GET",
+     "htu": "https://api.example.com/v1/accounts"
+    }
+   ]
+  },
+  {
+   "id": "order-nonce-wrong+ath-wrong",
+   "config": {
+    "now": 1800000000,
+    "maxAge": 300,
+    "skew": 60,
+    "requireNonce": true,
+    "nonces": [
+     "n-1"
+    ],
+    "malformedJtis": [
+     "abc"
+    ]
+   },
+   "steps": [
+    {
+     "headers": [
+      {
+       "typ": "dpop+jwt",
+       "alg": "ES256",
+       "jwkOk": true,
+       "jkt": "G9ol8e9mtK3hkxTRXx85tzx5jag3GduPbyBk7I8g62c",
+       "sigOk": true,
+       "htm": "GET",
+       "htu": "https://api.example.com/v1/accounts",
+       "iat": 1800000000,
+       "nonce": "n-x",
+       "jti": "order-jti-0095",
+       "ath": "iI9ulnqCnckXzZmPF6H73UUtwbwmLNopF4PTesU_vKY"
+      }
+     ],
+     "method": "GET",
+     "htu": "https://api.example.com/v1/accounts",
+     "accessToken": "access-token-example",
+     "tokenHash": "Dt8NXI5x6SvCnJPSBzY2iKFDwLqyx1oVNW8AaMX4R2s"
+    }
+   ]
+  },
+  {
+   "id": "order-nonce-wrong+ath-missing",
+   "config": {
+    "now": 1800000000,
+    "maxAge": 300,
+    "skew": 60,
+    "requireNonce": true,
+    "nonces": [
+     "n-1"
+    ],
+    "malformedJtis": [
+     "abc"
+    ]
+   },
+   "steps": [
+    {
+     "headers": [
+      {
+       "typ": "dpop+jwt",
+       "alg": "ES256",
+       "jwkOk": true,
+       "jkt": "G9ol8e9mtK3hkxTRXx85tzx5jag3GduPbyBk7I8g62c",
+       "sigOk": true,
+       "htm": "GET",
+       "htu": "https://api.example.com/v1/accounts",
+       "iat": 1800000000,
+       "nonce": "n-x",
+       "jti": "order-jti-0096"
+      }
+     ],
+     "method": "GET",
+     "htu": "https://api.example.com/v1/accounts",
+     "accessToken": "access-token-example",
+     "tokenHash": "Dt8NXI5x6SvCnJPSBzY2iKFDwLqyx1oVNW8AaMX4R2s"
+    }
+   ]
+  },
+  {
+   "id": "order-nonce-wrong+jkt-other",
+   "config": {
+    "now": 1800000000,
+    "maxAge": 300,
+    "skew": 60,
+    "requireNonce": true,
+    "nonces": [
+     "n-1"
+    ],
+    "malformedJtis": [
+     "abc"
+    ]
+   },
+   "steps": [
+    {
+     "headers": [
+      {
+       "typ": "dpop+jwt",
+       "alg": "ES256",
+       "jwkOk": true,
+       "jkt": "G9ol8e9mtK3hkxTRXx85tzx5jag3GduPbyBk7I8g62c",
+       "sigOk": true,
+       "htm": "GET",
+       "htu": "https://api.example.com/v1/accounts",
+       "iat": 1800000000,
+       "nonce": "n-x",
+       "jti": "order-jti-0097"
+      }
+     ],
+     "method": "GET",
+     "htu": "https://api.example.com/v1/accounts",
+     "expectedJkt": "cXfxZtpY3VlQ200x7eoWi2xrKKR7rAN5IPVVVFItZ1Y"
+    }
+   ]
+  },
+  {
+   "id": "order-nonce-wrong+replay",
+   "config": {
+    "now": 1800000000,
+    "maxAge": 300,
+    "skew": 60,
+    "requireNonce": true,
+    "nonces": [
+     "n-1"
+    ],
+    "malformedJtis": [
+     "abc"
+    ]
+   },
+   "steps": [
+    {
+     "headers": [
+      {
+       "typ": "dpop+jwt",
+       "alg": "ES256",
+       "jwkOk": true,
+       "jkt": "G9ol8e9mtK3hkxTRXx85tzx5jag3GduPbyBk7I8g62c",
+       "sigOk": true,
+       "htm": "GET",
+       "htu": "https://api.example.com/v1/accounts",
+       "iat": 1800000000,
+       "nonce": "n-1",
+       "jti": "order-jti-0098"
+      }
+     ],
+     "method": "GET",
+     "htu": "https://api.example.com/v1/accounts"
+    },
+    {
+     "headers": [
+      {
+       "typ": "dpop+jwt",
+       "alg": "ES256",
+       "jwkOk": true,
+       "jkt": "G9ol8e9mtK3hkxTRXx85tzx5jag3GduPbyBk7I8g62c",
+       "sigOk": true,
+       "htm": "GET",
+       "htu": "https://api.example.com/v1/accounts",
+       "iat": 1800000000,
+       "nonce": "n-x",
+       "jti": "order-jti-0098"
+      }
+     ],
+     "method": "GET",
+     "htu": "https://api.example.com/v1/accounts"
+    }
+   ]
+  },
+  {
+   "id": "order-jti-short+ath-wrong",
+   "config": {
+    "now": 1800000000,
+    "maxAge": 300,
+    "skew": 60,
+    "requireNonce": false,
+    "nonces": [],
+    "malformedJtis": [
+     "abc"
+    ]
+   },
+   "steps": [
+    {
+     "headers": [
+      {
+       "typ": "dpop+jwt",
+       "alg": "ES256",
+       "jwkOk": true,
+       "jkt": "G9ol8e9mtK3hkxTRXx85tzx5jag3GduPbyBk7I8g62c",
+       "sigOk": true,
+       "htm": "GET",
+       "htu": "https://api.example.com/v1/accounts",
+       "iat": 1800000000,
+       "jti": "abc",
+       "ath": "iI9ulnqCnckXzZmPF6H73UUtwbwmLNopF4PTesU_vKY"
+      }
+     ],
+     "method": "GET",
+     "htu": "https://api.example.com/v1/accounts",
+     "accessToken": "access-token-example",
+     "tokenHash": "Dt8NXI5x6SvCnJPSBzY2iKFDwLqyx1oVNW8AaMX4R2s"
+    }
+   ]
+  },
+  {
+   "id": "order-jti-short+ath-missing",
+   "config": {
+    "now": 1800000000,
+    "maxAge": 300,
+    "skew": 60,
+    "requireNonce": false,
+    "nonces": [],
+    "malformedJtis": [
+     "abc"
+    ]
+   },
+   "steps": [
+    {
+     "headers": [
+      {
+       "typ": "dpop+jwt",
+       "alg": "ES256",
+       "jwkOk": true,
+       "jkt": "G9ol8e9mtK3hkxTRXx85tzx5jag3GduPbyBk7I8g62c",
+       "sigOk": true,
+       "htm": "GET",
+       "htu": "https://api.example.com/v1/accounts",
+       "iat": 1800000000,
+       "jti": "abc"
+      }
+     ],
+     "method": "GET",
+     "htu": "https://api.example.com/v1/accounts",
+     "accessToken": "access-token-example",
+     "tokenHash": "Dt8NXI5x6SvCnJPSBzY2iKFDwLqyx1oVNW8AaMX4R2s"
+    }
+   ]
+  },
+  {
+   "id": "order-jti-short+jkt-other",
+   "config": {
+    "now": 1800000000,
+    "maxAge": 300,
+    "skew": 60,
+    "requireNonce": false,
+    "nonces": [],
+    "malformedJtis": [
+     "abc"
+    ]
+   },
+   "steps": [
+    {
+     "headers": [
+      {
+       "typ": "dpop+jwt",
+       "alg": "ES256",
+       "jwkOk": true,
+       "jkt": "G9ol8e9mtK3hkxTRXx85tzx5jag3GduPbyBk7I8g62c",
+       "sigOk": true,
+       "htm": "GET",
+       "htu": "https://api.example.com/v1/accounts",
+       "iat": 1800000000,
+       "jti": "abc"
+      }
+     ],
+     "method": "GET",
+     "htu": "https://api.example.com/v1/accounts",
+     "expectedJkt": "cXfxZtpY3VlQ200x7eoWi2xrKKR7rAN5IPVVVFItZ1Y"
+    }
+   ]
+  },
+  {
+   "id": "order-ath-wrong+jkt-other",
+   "config": {
+    "now": 1800000000,
+    "maxAge": 300,
+    "skew": 60,
+    "requireNonce": false,
+    "nonces": [],
+    "malformedJtis": [
+     "abc"
+    ]
+   },
+   "steps": [
+    {
+     "headers": [
+      {
+       "typ": "dpop+jwt",
+       "alg": "ES256",
+       "jwkOk": true,
+       "jkt": "G9ol8e9mtK3hkxTRXx85tzx5jag3GduPbyBk7I8g62c",
+       "sigOk": true,
+       "htm": "GET",
+       "htu": "https://api.example.com/v1/accounts",
+       "iat": 1800000000,
+       "jti": "order-jti-0099",
+       "ath": "iI9ulnqCnckXzZmPF6H73UUtwbwmLNopF4PTesU_vKY"
+      }
+     ],
+     "method": "GET",
+     "htu": "https://api.example.com/v1/accounts",
+     "accessToken": "access-token-example",
+     "expectedJkt": "cXfxZtpY3VlQ200x7eoWi2xrKKR7rAN5IPVVVFItZ1Y",
+     "tokenHash": "Dt8NXI5x6SvCnJPSBzY2iKFDwLqyx1oVNW8AaMX4R2s"
+    }
+   ]
+  },
+  {
+   "id": "order-ath-wrong+replay",
+   "config": {
+    "now": 1800000000,
+    "maxAge": 300,
+    "skew": 60,
+    "requireNonce": false,
+    "nonces": [],
+    "malformedJtis": [
+     "abc"
+    ]
+   },
+   "steps": [
+    {
+     "headers": [
+      {
+       "typ": "dpop+jwt",
+       "alg": "ES256",
+       "jwkOk": true,
+       "jkt": "G9ol8e9mtK3hkxTRXx85tzx5jag3GduPbyBk7I8g62c",
+       "sigOk": true,
+       "htm": "GET",
+       "htu": "https://api.example.com/v1/accounts",
+       "iat": 1800000000,
+       "jti": "order-jti-0100",
+       "ath": "Dt8NXI5x6SvCnJPSBzY2iKFDwLqyx1oVNW8AaMX4R2s"
+      }
+     ],
+     "method": "GET",
+     "htu": "https://api.example.com/v1/accounts",
+     "accessToken": "access-token-example",
+     "tokenHash": "Dt8NXI5x6SvCnJPSBzY2iKFDwLqyx1oVNW8AaMX4R2s"
+    },
+    {
+     "headers": [
+      {
+       "typ": "dpop+jwt",
+       "alg": "ES256",
+       "jwkOk": true,
+       "jkt": "G9ol8e9mtK3hkxTRXx85tzx5jag3GduPbyBk7I8g62c",
+       "sigOk": true,
+       "htm": "GET",
+       "htu": "https://api.example.com/v1/accounts",
+       "iat": 1800000000,
+       "jti": "order-jti-0100",
+       "ath": "iI9ulnqCnckXzZmPF6H73UUtwbwmLNopF4PTesU_vKY"
+      }
+     ],
+     "method": "GET",
+     "htu": "https://api.example.com/v1/accounts",
+     "accessToken": "access-token-example",
+     "tokenHash": "Dt8NXI5x6SvCnJPSBzY2iKFDwLqyx1oVNW8AaMX4R2s"
+    }
+   ]
+  },
+  {
+   "id": "order-ath-missing+jkt-other",
+   "config": {
+    "now": 1800000000,
+    "maxAge": 300,
+    "skew": 60,
+    "requireNonce": false,
+    "nonces": [],
+    "malformedJtis": [
+     "abc"
+    ]
+   },
+   "steps": [
+    {
+     "headers": [
+      {
+       "typ": "dpop+jwt",
+       "alg": "ES256",
+       "jwkOk": true,
+       "jkt": "G9ol8e9mtK3hkxTRXx85tzx5jag3GduPbyBk7I8g62c",
+       "sigOk": true,
+       "htm": "GET",
+       "htu": "https://api.example.com/v1/accounts",
+       "iat": 1800000000,
+       "jti": "order-jti-0101"
+      }
+     ],
+     "method": "GET",
+     "htu": "https://api.example.com/v1/accounts",
+     "accessToken": "access-token-example",
+     "expectedJkt": "cXfxZtpY3VlQ200x7eoWi2xrKKR7rAN5IPVVVFItZ1Y",
+     "tokenHash": "Dt8NXI5x6SvCnJPSBzY2iKFDwLqyx1oVNW8AaMX4R2s"
+    }
+   ]
+  },
+  {
+   "id": "order-ath-missing+replay",
+   "config": {
+    "now": 1800000000,
+    "maxAge": 300,
+    "skew": 60,
+    "requireNonce": false,
+    "nonces": [],
+    "malformedJtis": [
+     "abc"
+    ]
+   },
+   "steps": [
+    {
+     "headers": [
+      {
+       "typ": "dpop+jwt",
+       "alg": "ES256",
+       "jwkOk": true,
+       "jkt": "G9ol8e9mtK3hkxTRXx85tzx5jag3GduPbyBk7I8g62c",
+       "sigOk": true,
+       "htm": "GET",
+       "htu": "https://api.example.com/v1/accounts",
+       "iat": 1800000000,
+       "jti": "order-jti-0102",
+       "ath": "Dt8NXI5x6SvCnJPSBzY2iKFDwLqyx1oVNW8AaMX4R2s"
+      }
+     ],
+     "method": "GET",
+     "htu": "https://api.example.com/v1/accounts",
+     "accessToken": "access-token-example",
+     "tokenHash": "Dt8NXI5x6SvCnJPSBzY2iKFDwLqyx1oVNW8AaMX4R2s"
+    },
+    {
+     "headers": [
+      {
+       "typ": "dpop+jwt",
+       "alg": "ES256",
+       "jwkOk": true,
+       "jkt": "G9ol8e9mtK3hkxTRXx85tzx5jag3GduPbyBk7I8g62c",
+       "sigOk": true,
+       "htm": "GET",
+       "htu": "https://api.example.com/v1/accounts",
+       "iat": 1800000000,
+       "jti": "order-jti-0102"
+      }
+     ],
+     "method": "GET",
+     "htu": "https://api.example.com/v1/accounts",
+     "accessToken": "access-token-example",
+     "tokenHash": "Dt8NXI5x6SvCnJPSBzY2iKFDwLqyx1oVNW8AaMX4R2s"
+    }
+   ]
+  },
+  {
+   "id": "order-jkt-other+replay",
+   "config": {
+    "now": 1800000000,
+    "maxAge": 300,
+    "skew": 60,
+    "requireNonce": false,
+    "nonces": [],
+    "malformedJtis": [
+     "abc"
+    ]
+   },
+   "steps": [
+    {
+     "headers": [
+      {
+       "typ": "dpop+jwt",
+       "alg": "ES256",
+       "jwkOk": true,
+       "jkt": "G9ol8e9mtK3hkxTRXx85tzx5jag3GduPbyBk7I8g62c",
+       "sigOk": true,
+       "htm": "GET",
+       "htu": "https://api.example.com/v1/accounts",
+       "iat": 1800000000,
+       "jti": "order-jti-0103"
+      }
+     ],
+     "method": "GET",
+     "htu": "https://api.example.com/v1/accounts"
+    },
+    {
+     "headers": [
+      {
+       "typ": "dpop+jwt",
+       "alg": "ES256",
+       "jwkOk": true,
+       "jkt": "G9ol8e9mtK3hkxTRXx85tzx5jag3GduPbyBk7I8g62c",
+       "sigOk": true,
+       "htm": "GET",
+       "htu": "https://api.example.com/v1/accounts",
+       "iat": 1800000000,
+       "jti": "order-jti-0103"
+      }
+     ],
+     "method": "GET",
+     "htu": "https://api.example.com/v1/accounts",
+     "expectedJkt": "cXfxZtpY3VlQ200x7eoWi2xrKKR7rAN5IPVVVFItZ1Y"
+    }
+   ]
+  },
+  {
+   "id": "order-nonce-wrong-not-required",
+   "config": {
+    "now": 1800000000,
+    "maxAge": 300,
+    "skew": 60,
+    "requireNonce": false,
+    "nonces": [
+     "n-1"
+    ],
+    "malformedJtis": [
+     "abc"
+    ]
+   },
+   "steps": [
+    {
+     "headers": [
+      {
+       "typ": "dpop+jwt",
+       "alg": "ES256",
+       "jwkOk": true,
+       "jkt": "G9ol8e9mtK3hkxTRXx85tzx5jag3GduPbyBk7I8g62c",
+       "sigOk": true,
+       "htm": "GET",
+       "htu": "https://api.example.com/v1/accounts",
+       "iat": 1800000000,
+       "nonce": "n-x",
+       "jti": "order-jti-0104"
+      }
+     ],
+     "method": "GET",
+     "htu": "https://api.example.com/v1/accounts"
+    }
+   ]
+  }
+ ]
+}

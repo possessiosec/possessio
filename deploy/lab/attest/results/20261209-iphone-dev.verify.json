@@ -1,0 +1,17 @@
+{
+ "accepted": true,
+ "allowDevelopment": true,
+ "environment": "development",
+ "format": "apple-appattest",
+ "keyIdSha256": "e9cbf0be9ada3e38c64ee4599eb5331a7eaa12b35f56e751efc5f45be41c4990",
+ "model": "iPhone",
+ "objectBytes": 5915,
+ "objectSha256": "d2bc711226756efa13f9354356006a0b65f64bd3bea0b8b8c1f7e1cb0da79ca1",
+ "otherBundle": "recusado: rpId",
+ "otherChallenge": "recusado: nonce",
+ "receiptBytes": 3987,
+ "rootSha256": "1cb9823ba28ba6ad2d33a006941de2ae4f513ef1d4e831b9f7e0fa7b6242c932",
+ "rootSubject": "CN=Apple App Attestation Root CA,O=Apple Inc.,ST=California",
+ "system": "iOS 27.2.1",
+ "verifiedAt": "2026-12-09T10:53:07Z"
+}

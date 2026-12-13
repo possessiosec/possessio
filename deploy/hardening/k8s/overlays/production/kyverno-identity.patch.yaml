@@ -1,0 +1,12 @@
+# Copyright 2026 Under Protection
+# SPDX-License-Identifier: AGPL-3.0-only
+# Identidade do CI que assina as imagens da suíte (troque pela do seu forge).
+- op: replace
+  path: /spec/rules/0/verifyImages/0/attestors/0/entries/0/keyless/subjectRegExp
+  value: '^https://git\.example\.com/possessio/possessio/\.forgejo/workflows/release\.yml@refs/tags/v.*$'
+- op: replace
+  path: /spec/rules/0/verifyImages/0/attestations/0/attestors/0/entries/0/keyless/subjectRegExp
+  value: '^https://git\.example\.com/possessio/possessio/\.forgejo/workflows/release\.yml@refs/tags/v.*$'
+- op: replace
+  path: /spec/rules/0/verifyImages/0/attestations/1/attestors/0/entries/0/keyless/subjectRegExp
+  value: '^https://git\.example\.com/possessio/possessio/\.forgejo/workflows/release\.yml@refs/tags/v.*$'

@@ -1,0 +1,336 @@
+# Copyright 2026 Under Protection
+# SPDX-License-Identifier: AGPL-3.0-only
+#
+# Medição do gate: o envoy-lab.yaml do perfil A com um listener a mais, 8082, igual ao 8080 mas sem ext_authz. A
+# diferença entre os dois é a latência que o gate acrescenta. S-0021: 8083 é o 8080 com o possessio-waf (ext_proc)
+# antes do gate e 8084 é o 8082 só com o possessio-waf; a diferença mede o WAF. 8085 é uma cópia exata do 8082: o teste
+# A contra A mede o piso de ruído entre dois caminhos iguais.
+# 8086 é o null-authz e 8087 o envoy-jwt do estudo de latência (possessio-bench study). Só laboratório.
+admin:
+  address: { socket_address: { address: 127.0.0.1, port_value: 9901 } }
+
+static_resources:
+  listeners:
+  - name: edge
+    address: { socket_address: { address: 0.0.0.0, port_value: 8080 } }
+    filter_chains:
+    - filters:
+      - name: envoy.filters.network.http_connection_manager
+        typed_config:
+          "@type": type.googleapis.com/envoy.extensions.filters.network.http_connection_manager.v3.HttpConnectionManager
+          stat_prefix: edge
+          normalize_path: true
+          merge_slashes: false
+          path_with_escaped_slashes_action: KEEP_UNCHANGED
+          forward_client_cert_details: SANITIZE_SET
+          route_config:
+            name: edge
+            virtual_hosts:
+            - name: api
+              domains: ["*"]
+              routes:
+              - match: { prefix: "/" }
+                route: { cluster: backend, timeout: 10s }
+          http_filters:
+          - name: envoy.filters.http.ext_authz
+            typed_config:
+              "@type": type.googleapis.com/envoy.extensions.filters.http.ext_authz.v3.ExtAuthz
+              transport_api_version: V3
+              failure_mode_allow: false
+              status_on_error: { code: ServiceUnavailable }
+              grpc_service:
+                envoy_grpc: { cluster_name: possessio_gate }
+                timeout: 0.5s
+          - name: envoy.filters.http.router
+            typed_config:
+              "@type": type.googleapis.com/envoy.extensions.filters.http.router.v3.Router
+
+  # Braço null-authz do estudo de latência: o mesmo ext_authz, para um serviço que permite tudo sem olhar nada.
+  - name: null-authz
+    address: { socket_address: { address: 0.0.0.0, port_value: 8086 } }
+    filter_chains:
+    - filters:
+      - name: envoy.filters.network.http_connection_manager
+        typed_config:
+          "@type": type.googleapis.com/envoy.extensions.filters.network.http_connection_manager.v3.HttpConnectionManager
+          stat_prefix: null_authz
+          normalize_path: true
+          merge_slashes: false
+          path_with_escaped_slashes_action: KEEP_UNCHANGED
+          forward_client_cert_details: SANITIZE_SET
+          route_config:
+            name: edge
+            virtual_hosts:
+            - name: api
+              domains: ["*"]
+              routes:
+              - match: { prefix: "/" }
+                route: { cluster: backend, timeout: 10s }
+          http_filters:
+          - name: envoy.filters.http.ext_authz
+            typed_config:
+              "@type": type.googleapis.com/envoy.extensions.filters.http.ext_authz.v3.ExtAuthz
+              transport_api_version: V3
+              failure_mode_allow: false
+              status_on_error: { code: ServiceUnavailable }
+              grpc_service:
+                envoy_grpc: { cluster_name: null_authz }
+                timeout: 0.5s
+          - name: envoy.filters.http.router
+            typed_config:
+              "@type": type.googleapis.com/envoy.extensions.filters.http.router.v3.Router
+
+  - name: baseline
+    address: { socket_address: { address: 0.0.0.0, port_value: 8082 } }
+    filter_chains:
+    - filters:
+      - name: envoy.filters.network.http_connection_manager
+        typed_config:
+          "@type": type.googleapis.com/envoy.extensions.filters.network.http_connection_manager.v3.HttpConnectionManager
+          stat_prefix: baseline
+          normalize_path: true
+          merge_slashes: false
+          path_with_escaped_slashes_action: KEEP_UNCHANGED
+          forward_client_cert_details: SANITIZE_SET
+          route_config:
+            name: edge
+            virtual_hosts:
+            - name: api
+              domains: ["*"]
+              routes:
+              - match: { prefix: "/" }
+                route: { cluster: backend, timeout: 10s }
+          http_filters:
+          - name: envoy.filters.http.router
+            typed_config:
+              "@type": type.googleapis.com/envoy.extensions.filters.http.router.v3.Router
+
+  - name: baseline-aa
+    address: { socket_address: { address: 0.0.0.0, port_value: 8085 } }
+    filter_chains:
+    - filters:
+      - name: envoy.filters.network.http_connection_manager
+        typed_config:
+          "@type": type.googleapis.com/envoy.extensions.filters.network.http_connection_manager.v3.HttpConnectionManager
+          stat_prefix: baseline_aa
+          normalize_path: true
+          merge_slashes: false
+          path_with_escaped_slashes_action: KEEP_UNCHANGED
+          forward_client_cert_details: SANITIZE_SET
+          route_config:
+            name: edge
+            virtual_hosts:
+            - name: api
+              domains: ["*"]
+              routes:
+              - match: { prefix: "/" }
+                route: { cluster: backend, timeout: 10s }
+          http_filters:
+
+  # Braço de comparação do estudo (possessio-bench study), em 8087: o 8082 com o filtro jwt_authn do próprio Envoy, que
+  # confere a assinatura, o emissor, a audiência e a validade do access token e nada mais (nem prova, nem aparelho,
+  # nem replay). É o que um operador tem sem o gate quando valida token na borda.
+  - name: envoy-jwt
+    address: { socket_address: { address: 0.0.0.0, port_value: 8087 } }
+    filter_chains:
+    - filters:
+      - name: envoy.filters.network.http_connection_manager
+        typed_config:
+          "@type": type.googleapis.com/envoy.extensions.filters.network.http_connection_manager.v3.HttpConnectionManager
+          stat_prefix: envoy_jwt
+          normalize_path: true
+          merge_slashes: false
+          path_with_escaped_slashes_action: KEEP_UNCHANGED
+          forward_client_cert_details: SANITIZE_SET
+          route_config:
+            name: edge
+            virtual_hosts:
+            - name: api
+              domains: ["*"]
+              routes:
+              - match: { prefix: "/" }
+                route: { cluster: backend, timeout: 10s }
+          http_filters:
+          - name: envoy.filters.http.jwt_authn
+            typed_config:
+              "@type": type.googleapis.com/envoy.extensions.filters.http.jwt_authn.v3.JwtAuthentication
+              providers:
+                lab_idp:
+                  issuer: https://idp.lab.example.com/realms/lab
+                  audiences: [api]
+                  from_headers: [{ name: authorization, value_prefix: "DPoP " }]
+                  local_jwks: { filename: /etc/bench/jwks.json }
+              rules:
+              - match: { prefix: "/" }
+                requires: { provider_name: lab_idp }
+          - name: envoy.filters.http.router
+            typed_config:
+              "@type": type.googleapis.com/envoy.extensions.filters.http.router.v3.Router
+
+  - name: waf-edge
+    address: { socket_address: { address: 0.0.0.0, port_value: 8083 } }
+    filter_chains:
+    - filters:
+      - name: envoy.filters.network.http_connection_manager
+        typed_config:
+          "@type": type.googleapis.com/envoy.extensions.filters.network.http_connection_manager.v3.HttpConnectionManager
+          stat_prefix: waf_edge
+          generate_request_id: true
+          preserve_external_request_id: false
+          normalize_path: true
+          merge_slashes: false
+          path_with_escaped_slashes_action: KEEP_UNCHANGED
+          forward_client_cert_details: SANITIZE_SET
+          route_config:
+            name: edge
+            virtual_hosts:
+            - name: api
+              domains: ["*"]
+              routes:
+              - match: { prefix: "/" }
+                route: { cluster: backend, timeout: 10s }
+          http_filters:
+          - name: envoy.filters.http.ext_proc
+            typed_config:
+              "@type": type.googleapis.com/envoy.extensions.filters.http.ext_proc.v3.ExternalProcessor
+              grpc_service:
+                envoy_grpc: { cluster_name: possessio_waf }
+                timeout: 0.25s
+              failure_mode_allow: false
+              message_timeout: 0.2s
+              allow_mode_override: false
+              mutation_rules: { disallow_all: true }
+              processing_mode:
+                request_header_mode: SEND
+                request_body_mode: BUFFERED
+                request_trailer_mode: SKIP
+                response_header_mode: SKIP
+                response_body_mode: NONE
+                response_trailer_mode: SKIP
+          - name: envoy.filters.http.ext_authz
+            typed_config:
+              "@type": type.googleapis.com/envoy.extensions.filters.http.ext_authz.v3.ExtAuthz
+              transport_api_version: V3
+              failure_mode_allow: false
+              status_on_error: { code: ServiceUnavailable }
+              grpc_service:
+                envoy_grpc: { cluster_name: possessio_gate }
+                timeout: 0.5s
+          - name: envoy.filters.http.router
+            typed_config:
+              "@type": type.googleapis.com/envoy.extensions.filters.http.router.v3.Router
+
+  - name: waf-baseline
+    address: { socket_address: { address: 0.0.0.0, port_value: 8084 } }
+    filter_chains:
+    - filters:
+      - name: envoy.filters.network.http_connection_manager
+        typed_config:
+          "@type": type.googleapis.com/envoy.extensions.filters.network.http_connection_manager.v3.HttpConnectionManager
+          stat_prefix: waf_baseline
+          generate_request_id: true
+          preserve_external_request_id: false
+          normalize_path: true
+          merge_slashes: false
+          path_with_escaped_slashes_action: KEEP_UNCHANGED
+          forward_client_cert_details: SANITIZE_SET
+          route_config:
+            name: edge
+            virtual_hosts:
+            - name: api
+              domains: ["*"]
+              routes:
+              - match: { prefix: "/" }
+                route: { cluster: backend, timeout: 10s }
+          http_filters:
+          - name: envoy.filters.http.ext_proc
+            typed_config:
+              "@type": type.googleapis.com/envoy.extensions.filters.http.ext_proc.v3.ExternalProcessor
+              grpc_service:
+                envoy_grpc: { cluster_name: possessio_waf }
+                timeout: 0.25s
+              failure_mode_allow: false
+              message_timeout: 0.2s
+              allow_mode_override: false
+              mutation_rules: { disallow_all: true }
+              processing_mode:
+                request_header_mode: SEND
+                request_body_mode: BUFFERED
+                request_trailer_mode: SKIP
+                response_header_mode: SKIP
+                response_body_mode: NONE
+                response_trailer_mode: SKIP
+          - name: envoy.filters.http.router
+            typed_config:
+              "@type": type.googleapis.com/envoy.extensions.filters.http.router.v3.Router
+
+  - name: health
+    address: { socket_address: { address: 0.0.0.0, port_value: 8081 } }
+    filter_chains:
+    - filters:
+      - name: envoy.filters.network.http_connection_manager
+        typed_config:
+          "@type": type.googleapis.com/envoy.extensions.filters.network.http_connection_manager.v3.HttpConnectionManager
+          stat_prefix: health
+          route_config:
+            virtual_hosts:
+            - name: health
+              domains: ["*"]
+              routes:
+              - match: { path: "/healthz" }
+                direct_response: { status: 200, body: { inline_string: "ok" } }
+              - match: { prefix: "/" }
+                direct_response: { status: 404 }
+          http_filters:
+          - name: envoy.filters.http.router
+            typed_config:
+              "@type": type.googleapis.com/envoy.extensions.filters.http.router.v3.Router
+
+  clusters:
+  - name: possessio_gate
+    type: STATIC
+    connect_timeout: 0.25s
+    typed_extension_protocol_options:
+      envoy.extensions.upstreams.http.v3.HttpProtocolOptions:
+        "@type": type.googleapis.com/envoy.extensions.upstreams.http.v3.HttpProtocolOptions
+        explicit_http_config: { http2_protocol_options: {} }
+    load_assignment:
+      cluster_name: possessio_gate
+      endpoints:
+      - lb_endpoints:
+        - endpoint: { address: { socket_address: { address: 127.0.0.1, port_value: 9191 } } }
+
+  - name: null_authz
+    type: STATIC
+    connect_timeout: 0.25s
+    typed_extension_protocol_options:
+      envoy.extensions.upstreams.http.v3.HttpProtocolOptions:
+        "@type": type.googleapis.com/envoy.extensions.upstreams.http.v3.HttpProtocolOptions
+        explicit_http_config: { http2_protocol_options: {} }
+    load_assignment:
+      cluster_name: null_authz
+      endpoints:
+      - lb_endpoints:
+        - endpoint: { address: { socket_address: { address: 127.0.0.1, port_value: 9193 } } }
+
+  - name: possessio_waf
+    type: STATIC
+    connect_timeout: 0.25s
+    typed_extension_protocol_options:
+      envoy.extensions.upstreams.http.v3.HttpProtocolOptions:
+        "@type": type.googleapis.com/envoy.extensions.upstreams.http.v3.HttpProtocolOptions
+        explicit_http_config: { http2_protocol_options: {} }
+    load_assignment:
+      cluster_name: possessio_waf
+      endpoints:
+      - lb_endpoints:
+        - endpoint: { address: { socket_address: { address: 127.0.0.1, port_value: 9192 } } }
+
+  - name: backend
+    type: STRICT_DNS
+    connect_timeout: 1s
+    load_assignment:
+      cluster_name: backend
+      endpoints:
+      - lb_endpoints:
+        - endpoint: { address: { socket_address: { address: backend, port_value: 8000 } } }

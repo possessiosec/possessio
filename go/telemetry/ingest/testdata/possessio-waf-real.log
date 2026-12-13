@@ -1,0 +1,19 @@
+2026/11/29 02:38:25 possessio-waf: mode=monitor rule_set=coraza-3.8.1+crs-4.25.0+possessio-1
+2026/11/29 02:38:09 possessio-waf rule=920100 severity=warning disruptive=false tx="req-1" path="/v1/login"
+2026/11/29 02:38:09 possessio-waf rule=942100 severity=critical disruptive=false tx="req-1" path="/v1/login"
+2026/11/29 02:38:09 possessio-waf rule=949110 severity=unknown disruptive=false tx="req-1" path="/v1/login"
+2026/11/29 02:38:09 possessio-waf rule=941100 severity=critical disruptive=false tx="req-1" path="/v1/transfers"
+2026/11/29 02:38:09 possessio-waf rule=941110 severity=critical disruptive=false tx="req-1" path="/v1/transfers"
+2026/11/29 02:38:09 possessio-waf rule=941160 severity=critical disruptive=false tx="req-1" path="/v1/transfers"
+2026/11/29 02:38:09 possessio-waf rule=941390 severity=critical disruptive=false tx="req-1" path="/v1/transfers"
+2026/11/29 02:38:09 possessio-waf rule=949110 severity=unknown disruptive=false tx="req-1" path="/v1/transfers"
+2026/11/29 02:38:35 possessio-waf: mode change monitor -> enforce
+2026/11/29 02:38:09 possessio-waf rule=920100 severity=warning disruptive=true tx="req-1" path="/v1/login"
+2026/11/29 02:38:09 possessio-waf rule=942100 severity=critical disruptive=true tx="req-1" path="/v1/login"
+2026/11/29 02:38:09 possessio-waf rule=949110 severity=unknown disruptive=true tx="req-1" path="/v1/login"
+2026/11/29 02:38:09 possessio-waf rule=941100 severity=critical disruptive=true tx="req-1" path="/v1/transfers"
+2026/11/29 02:38:09 possessio-waf rule=941110 severity=critical disruptive=true tx="req-1" path="/v1/transfers"
+2026/11/29 02:38:09 possessio-waf rule=941160 severity=critical disruptive=true tx="req-1" path="/v1/transfers"
+2026/11/29 02:38:09 possessio-waf rule=941390 severity=critical disruptive=true tx="req-1" path="/v1/transfers"
+2026/11/29 02:38:09 possessio-waf rule=949110 severity=unknown disruptive=true tx="req-1" path="/v1/transfers"
+2026/11/29 02:38:45 possessio-waf: ALARM mode file unreadable, keeping mode=enforce: open /etc/possessio/possessio-waf.json: no such file or directory

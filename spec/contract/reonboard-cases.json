@@ -1,0 +1,2072 @@
+{
+  "$comment": "Gerado por tools/contract/generate-reonboard.ts. Contrato do re-onboarding com passkey (spec/suite/reonboard.md §8). Não edite à mão. OT-18 (relay sem TLS) depende do transporte e fica nos testes de unidade de cada implementação.",
+  "version": 1,
+  "config": {
+    "appName": "Example App",
+    "officialAddress": "app.example.com",
+    "rpId": "app.example.com",
+    "origins": [
+      "https://app.example.com"
+    ],
+    "loginPath": "/login",
+    "logoutPath": "/logout",
+    "sessionCookie": "app_session",
+    "loginField": {
+      "name": "username",
+      "fold": true,
+      "trim": true
+    },
+    "publicPaths": [
+      "/static/**",
+      "/health"
+    ],
+    "minDelayMs": 1000
+  },
+  "fixture": {
+    "now": 1800000000,
+    "source": "203.0.113.7",
+    "accounts": [
+      {
+        "login": "alicemartins",
+        "password": "alicemartins-pw",
+        "email": "alicemartins@example.com"
+      },
+      {
+        "login": "brunocosta",
+        "password": "brunocosta-pw",
+        "email": "brunocosta@example.com"
+      },
+      {
+        "login": "noaddress",
+        "password": "noaddress-pw",
+        "email": ""
+      },
+      {
+        "login": "vipaccount",
+        "password": "vipaccount-pw",
+        "email": "vipaccount@example.com",
+        "highValue": true
+      },
+      {
+        "login": "movedaccount",
+        "password": "movedaccount-pw",
+        "email": "movedaccount@example.com",
+        "previousEmail": "previous-moved@example.org",
+        "changedAt": 1799827200
+      }
+    ],
+    "browsers": {
+      "b1": "jkt-b1",
+      "b2": "jkt-b2",
+      "b3": "jkt-b3",
+      "b4": "jkt-b4",
+      "legacy": null
+    },
+    "authenticators": {
+      "A": {
+        "kty": "EC",
+        "crv": "P-256",
+        "x": "SbFhiyX2vYOMIXor9JyJtYtXUbZLvVAyz9M4JjCFfLY",
+        "y": "F8VlW2yVCbMBaIpnsj8R4Z_IeN1tioduji9RPni9wBs",
+        "d": "4WKf1FTc4Jqdtp0HVDI6SZhJfDW25TXjEeLjgH3EHKo"
+      },
+      "A2": {
+        "kty": "EC",
+        "crv": "P-256",
+        "x": "AMh766rv6bwypirgRdYYCd3RfzhQpj6x4QED5BQbRs0",
+        "y": "mdKMg4vV-_al1rn2YgvQUKvcOa6Cc9dR3f9q8T0b0eQ",
+        "d": "XQZVDFSU0tt0izyTMurgJhsMFlNkJx8kXHOc0OoZwsk"
+      },
+      "B": {
+        "kty": "EC",
+        "crv": "P-256",
+        "x": "AMh766rv6bwypirgRdYYCd3RfzhQpj6x4QED5BQbRs0",
+        "y": "mdKMg4vV-_al1rn2YgvQUKvcOa6Cc9dR3f9q8T0b0eQ",
+        "d": "XQZVDFSU0tt0izyTMurgJhsMFlNkJx8kXHOc0OoZwsk"
+      },
+      "C": {
+        "kty": "EC",
+        "crv": "P-256",
+        "x": "SbFhiyX2vYOMIXor9JyJtYtXUbZLvVAyz9M4JjCFfLY",
+        "y": "F8VlW2yVCbMBaIpnsj8R4Z_IeN1tioduji9RPni9wBs",
+        "d": "4WKf1FTc4Jqdtp0HVDI6SZhJfDW25TXjEeLjgH3EHKo"
+      }
+    }
+  },
+  "cases": [
+    {
+      "id": "OT-01",
+      "rules": [
+        "BK-O10"
+      ],
+      "description": "Bundle sem postura fica em normal",
+      "steps": [
+        {
+          "op": "bundle",
+          "signers": [
+            {
+              "role": "control",
+              "kid": "kid-control"
+            }
+          ],
+          "expect": {
+            "ok": true,
+            "posture": "normal"
+          }
+        }
+      ]
+    },
+    {
+      "id": "OT-02",
+      "rules": [
+        "BK-O10"
+      ],
+      "description": "Cabeçalho ou campo pedindo paranoia é ignorado",
+      "steps": [
+        {
+          "op": "request",
+          "browser": "b1",
+          "method": "GET",
+          "path": "/account",
+          "expect": {
+            "status": 200,
+            "forwarded": true
+          },
+          "headers": {
+            "Possessio-Posture": "paranoia"
+          },
+          "query": "posture=paranoia"
+        },
+        {
+          "op": "posture",
+          "expect": {
+            "posture": "normal"
+          }
+        }
+      ]
+    },
+    {
+      "id": "OT-03",
+      "rules": [
+        "BK-O11"
+      ],
+      "description": "Sair da paranoia com uma assinatura é recusado",
+      "steps": [
+        {
+          "op": "bundle",
+          "posture": "paranoia",
+          "owner": "ops",
+          "reviewInDays": 7,
+          "signers": [
+            {
+              "role": "control",
+              "kid": "kid-control"
+            }
+          ],
+          "expect": {
+            "ok": true,
+            "posture": "paranoia"
+          }
+        },
+        {
+          "op": "bundle",
+          "posture": "normal",
+          "signers": [
+            {
+              "role": "control",
+              "kid": "kid-control"
+            }
+          ],
+          "expect": {
+            "ok": false,
+            "posture": "paranoia"
+          }
+        },
+        {
+          "op": "bundle",
+          "signers": [
+            {
+              "role": "control",
+              "kid": "kid-control-2"
+            },
+            {
+              "role": "control",
+              "kid": "kid-control"
+            }
+          ],
+          "expect": {
+            "ok": false,
+            "posture": "paranoia"
+          }
+        },
+        {
+          "op": "bundle",
+          "posture": "normal",
+          "signers": [
+            {
+              "role": "control",
+              "kid": "kid-control"
+            },
+            {
+              "role": "local",
+              "kid": "kid-local"
+            }
+          ],
+          "expect": {
+            "ok": true,
+            "posture": "normal"
+          }
+        }
+      ]
+    },
+    {
+      "id": "OT-04",
+      "rules": [
+        "BK-O11",
+        "BK-O12"
+      ],
+      "description": "Entrar em paranoia com uma assinatura é aplicado",
+      "steps": [
+        {
+          "op": "bundle",
+          "posture": "paranoia",
+          "owner": "ops",
+          "reviewInDays": 7,
+          "signers": [
+            {
+              "role": "control",
+              "kid": "kid-control"
+            }
+          ],
+          "expect": {
+            "ok": true,
+            "posture": "paranoia"
+          }
+        }
+      ]
+    },
+    {
+      "id": "OT-05",
+      "rules": [
+        "BK-O13"
+      ],
+      "description": "Rota em monitor se comporta como enforce em paranoia",
+      "steps": [
+        {
+          "op": "request",
+          "browser": "b1",
+          "method": "GET",
+          "path": "/account",
+          "expect": {
+            "status": 200,
+            "forwarded": true
+          },
+          "mode": "monitor",
+          "cookies": {
+            "app_session": "forged"
+          }
+        },
+        {
+          "op": "bundle",
+          "posture": "paranoia",
+          "owner": "ops",
+          "reviewInDays": 7,
+          "signers": [
+            {
+              "role": "control",
+              "kid": "kid-control"
+            }
+          ],
+          "expect": {
+            "ok": true,
+            "posture": "paranoia"
+          }
+        },
+        {
+          "op": "request",
+          "browser": "b1",
+          "method": "GET",
+          "path": "/account",
+          "expect": {
+            "forwarded": false,
+            "status": 303,
+            "location": "/.possessio/passkey"
+          },
+          "mode": "monitor"
+        },
+        {
+          "op": "request",
+          "browser": "b1",
+          "method": "GET",
+          "path": "/account",
+          "expect": {
+            "forwarded": false,
+            "status": 303
+          },
+          "mode": "off"
+        }
+      ]
+    },
+    {
+      "id": "OT-06",
+      "rules": [
+        "BK-O15"
+      ],
+      "description": "Data de revisão vencida: continua paranoia e alarma",
+      "steps": [
+        {
+          "op": "bundle",
+          "posture": "paranoia",
+          "owner": "ops",
+          "reviewInDays": 1,
+          "signers": [
+            {
+              "role": "control",
+              "kid": "kid-control"
+            }
+          ],
+          "expect": {
+            "ok": true,
+            "posture": "paranoia"
+          }
+        },
+        {
+          "op": "advance",
+          "seconds": 172800
+        },
+        {
+          "op": "posture",
+          "expect": {
+            "posture": "paranoia",
+            "alarms": [
+              "paranoia_review_overdue"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "OT-07",
+      "rules": [
+        "BK-O16"
+      ],
+      "description": "Caminho fora da lista é protegido",
+      "steps": [
+        {
+          "op": "bundle",
+          "posture": "paranoia",
+          "owner": "ops",
+          "reviewInDays": 7,
+          "signers": [
+            {
+              "role": "control",
+              "kid": "kid-control"
+            }
+          ],
+          "expect": {
+            "ok": true,
+            "posture": "paranoia"
+          }
+        },
+        {
+          "op": "request",
+          "browser": "b1",
+          "method": "GET",
+          "path": "/static/app.css",
+          "expect": {
+            "status": 200,
+            "forwarded": true
+          }
+        },
+        {
+          "op": "request",
+          "browser": "b1",
+          "method": "GET",
+          "path": "/health",
+          "expect": {
+            "status": 200,
+            "forwarded": true
+          }
+        },
+        {
+          "op": "request",
+          "browser": "b1",
+          "method": "GET",
+          "path": "/reports/2026",
+          "expect": {
+            "forwarded": false,
+            "status": 303
+          }
+        },
+        {
+          "op": "request",
+          "browser": "b1",
+          "method": "GET",
+          "path": "/static/../admin",
+          "expect": {
+            "forwarded": false,
+            "status": 303
+          }
+        },
+        {
+          "op": "request",
+          "browser": "b1",
+          "method": "GET",
+          "path": "/static/%2e%2e/admin",
+          "expect": {
+            "forwarded": false,
+            "status": 303
+          }
+        }
+      ]
+    },
+    {
+      "id": "OT-08",
+      "rules": [
+        "BK-O14"
+      ],
+      "description": "Passkey registrada depois de epoch_start pede código por e-mail; anterior segue ativa",
+      "steps": [
+        {
+          "op": "onboard",
+          "browser": "b1",
+          "login": "brunocosta",
+          "authenticator": "B",
+          "expect": {
+            "result": "active"
+          }
+        },
+        {
+          "op": "advance",
+          "seconds": 1296000
+        },
+        {
+          "op": "onboard",
+          "browser": "b1",
+          "login": "alicemartins",
+          "authenticator": "A",
+          "expect": {
+            "result": "active"
+          }
+        },
+        {
+          "op": "bundle",
+          "posture": "paranoia",
+          "owner": "ops",
+          "reviewInDays": 7,
+          "signers": [
+            {
+              "role": "control",
+              "kid": "kid-control"
+            }
+          ],
+          "expect": {
+            "ok": true,
+            "posture": "paranoia"
+          }
+        },
+        {
+          "op": "passkey",
+          "browser": "b1",
+          "authenticator": "B",
+          "expect": {
+            "status": 200,
+            "session": true
+          }
+        },
+        {
+          "op": "passkey",
+          "browser": "b1",
+          "authenticator": "A",
+          "expect": {
+            "status": 200,
+            "next": "reverify"
+          }
+        },
+        {
+          "op": "reverify",
+          "browser": "b1",
+          "login": "alicemartins",
+          "expect": {
+            "status": 200,
+            "session": true
+          }
+        },
+        {
+          "op": "passkey",
+          "browser": "b1",
+          "authenticator": "A",
+          "expect": {
+            "status": 200,
+            "session": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "OT-09",
+      "rules": [
+        "BK-O14"
+      ],
+      "description": "Sessão legada não presa deixa de valer na ativação",
+      "steps": [
+        {
+          "op": "login",
+          "browser": "b1",
+          "login": "alicemartins",
+          "expect": {
+            "forwarded": true,
+            "appCookie": true
+          }
+        },
+        {
+          "op": "request",
+          "browser": "b1",
+          "method": "GET",
+          "path": "/account",
+          "expect": {
+            "status": 200,
+            "forwarded": true
+          }
+        },
+        {
+          "op": "bundle",
+          "posture": "paranoia",
+          "owner": "ops",
+          "reviewInDays": 7,
+          "signers": [
+            {
+              "role": "control",
+              "kid": "kid-control"
+            }
+          ],
+          "expect": {
+            "ok": true,
+            "posture": "paranoia"
+          }
+        },
+        {
+          "op": "request",
+          "browser": "b1",
+          "method": "GET",
+          "path": "/account",
+          "expect": {
+            "forwarded": false,
+            "status": 303
+          }
+        }
+      ]
+    },
+    {
+      "id": "OT-10",
+      "rules": [
+        "BK-O26"
+      ],
+      "description": "Onboarding responde igual para senha errada, conta desconhecida, sem endereço e dados válidos",
+      "steps": [
+        {
+          "op": "onboardLogin",
+          "browser": "b1",
+          "login": "alicemartins",
+          "password": "wrong",
+          "expect": {
+            "status": 200,
+            "minDelayMs": 1000,
+            "saveBody": "u1"
+          }
+        },
+        {
+          "op": "onboardLogin",
+          "browser": "b2",
+          "login": "nobodyhere",
+          "password": "x",
+          "expect": {
+            "status": 200,
+            "minDelayMs": 1000,
+            "bodyIs": "u1"
+          }
+        },
+        {
+          "op": "onboardLogin",
+          "browser": "b3",
+          "login": "noaddress",
+          "expect": {
+            "status": 200,
+            "minDelayMs": 1000,
+            "bodyIs": "u1"
+          }
+        },
+        {
+          "op": "onboardLogin",
+          "browser": "b4",
+          "login": "alicemartins",
+          "expect": {
+            "status": 200,
+            "minDelayMs": 1000,
+            "bodyIs": "u1"
+          }
+        },
+        {
+          "op": "mail",
+          "expect": {
+            "count": 1,
+            "to": [
+              "alicemartins@example.com"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "OT-11",
+      "rules": [
+        "BK-O21"
+      ],
+      "description": "Sucesso do onboarding: nenhum Set-Cookie da aplicação e sessão da aplicação encerrada",
+      "steps": [
+        {
+          "op": "onboardLogin",
+          "browser": "b1",
+          "login": "alicemartins",
+          "expect": {
+            "status": 200,
+            "noSetCookie": [
+              "app_session"
+            ]
+          }
+        },
+        {
+          "op": "app",
+          "expect": {
+            "activeSessions": 0,
+            "endedSessions": 1
+          }
+        }
+      ]
+    },
+    {
+      "id": "OT-12",
+      "rules": [
+        "BK-O22"
+      ],
+      "description": "Destino do código enviado pelo cliente é ignorado",
+      "steps": [
+        {
+          "op": "onboardLogin",
+          "browser": "b1",
+          "login": "alicemartins",
+          "extraForm": {
+            "email": "attacker@example.net",
+            "to": "attacker@example.net"
+          },
+          "expect": {
+            "status": 200
+          }
+        },
+        {
+          "op": "mail",
+          "expect": {
+            "count": 1,
+            "to": [
+              "alicemartins@example.com"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "OT-13",
+      "rules": [
+        "BK-O23"
+      ],
+      "description": "Endereço trocado depois de epoch_start: matrícula retida e aviso ao endereço anterior",
+      "steps": [
+        {
+          "op": "bundle",
+          "posture": "paranoia",
+          "owner": "ops",
+          "reviewInDays": 7,
+          "signers": [
+            {
+              "role": "control",
+              "kid": "kid-control"
+            }
+          ],
+          "expect": {
+            "ok": true,
+            "posture": "paranoia"
+          }
+        },
+        {
+          "op": "onboard",
+          "browser": "b1",
+          "login": "movedaccount",
+          "authenticator": "A",
+          "expect": {
+            "result": "held"
+          }
+        },
+        {
+          "op": "mail",
+          "kind": "notice",
+          "expect": {
+            "to": [
+              "movedaccount@example.com",
+              "previous-moved@example.org"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "OT-14",
+      "rules": [
+        "BK-O24"
+      ],
+      "description": "Conta de alto valor na primeira matrícula em paranoia fica para revisão",
+      "steps": [
+        {
+          "op": "bundle",
+          "posture": "paranoia",
+          "owner": "ops",
+          "reviewInDays": 7,
+          "signers": [
+            {
+              "role": "control",
+              "kid": "kid-control"
+            }
+          ],
+          "expect": {
+            "ok": true,
+            "posture": "paranoia"
+          }
+        },
+        {
+          "op": "onboard",
+          "browser": "b1",
+          "login": "vipaccount",
+          "authenticator": "A",
+          "expect": {
+            "result": "held"
+          }
+        },
+        {
+          "op": "passkey",
+          "browser": "b1",
+          "authenticator": "A",
+          "expect": {
+            "status": 403,
+            "error": "held_for_review"
+          }
+        }
+      ]
+    },
+    {
+      "id": "OT-15",
+      "rules": [
+        "BK-O25",
+        "BK-O60"
+      ],
+      "description": "Terceira passkey nova da conta em 24 h fica retida e gera S2",
+      "steps": [
+        {
+          "op": "onboard",
+          "browser": "b1",
+          "login": "alicemartins",
+          "authenticator": "A",
+          "expect": {
+            "result": "active"
+          }
+        },
+        {
+          "op": "onboard",
+          "browser": "b2",
+          "login": "alicemartins",
+          "authenticator": "B",
+          "expect": {
+            "result": "quarantined"
+          }
+        },
+        {
+          "op": "onboard",
+          "browser": "b3",
+          "login": "alicemartins",
+          "authenticator": "C",
+          "expect": {
+            "result": "held"
+          }
+        },
+        {
+          "op": "signals",
+          "expect": {
+            "includes": [
+              "S2"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "OT-16",
+      "rules": [
+        "BK-O30"
+      ],
+      "description": "Código reusado, vencido, sexta tentativa e preso a outra chave DBSC",
+      "steps": [
+        {
+          "op": "onboardLogin",
+          "browser": "b1",
+          "login": "alicemartins",
+          "expect": {
+            "status": 200
+          }
+        },
+        {
+          "op": "cloneBrowser",
+          "from": "b1",
+          "to": "thief",
+          "dbsc": "jkt-thief"
+        },
+        {
+          "op": "code",
+          "browser": "thief",
+          "expect": {
+            "status": 400,
+            "error": "code_invalid"
+          }
+        },
+        {
+          "op": "code",
+          "browser": "b1",
+          "expect": {
+            "status": 200
+          }
+        },
+        {
+          "op": "code",
+          "browser": "b1",
+          "expect": {
+            "status": 400,
+            "error": "code_invalid"
+          }
+        },
+        {
+          "op": "onboardLogin",
+          "browser": "b2",
+          "login": "alicemartins",
+          "expect": {
+            "status": 200
+          }
+        },
+        {
+          "op": "advance",
+          "seconds": 601
+        },
+        {
+          "op": "code",
+          "browser": "b2",
+          "expect": {
+            "status": 400,
+            "error": "code_invalid"
+          }
+        },
+        {
+          "op": "onboardLogin",
+          "browser": "b3",
+          "login": "alicemartins",
+          "expect": {
+            "status": 200
+          }
+        },
+        {
+          "op": "code",
+          "browser": "b3",
+          "code": "wrong",
+          "expect": {
+            "status": 400,
+            "error": "code_invalid"
+          }
+        },
+        {
+          "op": "code",
+          "browser": "b3",
+          "code": "wrong",
+          "expect": {
+            "status": 400,
+            "error": "code_invalid"
+          }
+        },
+        {
+          "op": "code",
+          "browser": "b3",
+          "code": "wrong",
+          "expect": {
+            "status": 400,
+            "error": "code_invalid"
+          }
+        },
+        {
+          "op": "code",
+          "browser": "b3",
+          "code": "wrong",
+          "expect": {
+            "status": 400,
+            "error": "code_invalid"
+          }
+        },
+        {
+          "op": "code",
+          "browser": "b3",
+          "code": "wrong",
+          "expect": {
+            "status": 400,
+            "error": "code_invalid"
+          }
+        },
+        {
+          "op": "code",
+          "browser": "b3",
+          "code": "wrong",
+          "expect": {
+            "status": 400,
+            "error": "onboarding_ended"
+          }
+        },
+        {
+          "op": "code",
+          "browser": "b3",
+          "expect": {
+            "status": 400
+          }
+        }
+      ]
+    },
+    {
+      "id": "OT-17",
+      "rules": [
+        "BK-O31"
+      ],
+      "description": "Mensagens de código e aviso sem URL",
+      "steps": [
+        {
+          "op": "onboard",
+          "browser": "b1",
+          "login": "alicemartins",
+          "authenticator": "A",
+          "expect": {
+            "result": "active"
+          }
+        },
+        {
+          "op": "mail",
+          "expect": {
+            "count": 2,
+            "noUrl": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "OT-19",
+      "rules": [
+        "BK-O35"
+      ],
+      "description": "Quarto código para o mesmo endereço na hora não sai; resposta uniforme",
+      "steps": [
+        {
+          "op": "onboardLogin",
+          "browser": "b1",
+          "login": "alicemartins",
+          "expect": {
+            "status": 200,
+            "saveBody": "u"
+          }
+        },
+        {
+          "op": "onboardLogin",
+          "browser": "b2",
+          "login": "alicemartins",
+          "expect": {
+            "status": 200,
+            "saveBody": "u"
+          }
+        },
+        {
+          "op": "onboardLogin",
+          "browser": "b3",
+          "login": "alicemartins",
+          "expect": {
+            "status": 200,
+            "saveBody": "u"
+          }
+        },
+        {
+          "op": "onboardLogin",
+          "browser": "b4",
+          "login": "alicemartins",
+          "expect": {
+            "status": 200,
+            "bodyIs": "u"
+          }
+        },
+        {
+          "op": "mail",
+          "expect": {
+            "count": 3
+          }
+        }
+      ]
+    },
+    {
+      "id": "OT-20",
+      "rules": [
+        "BK-O41"
+      ],
+      "description": "POST de login em paranoia sem sessão de passkey não é encaminhado",
+      "steps": [
+        {
+          "op": "bundle",
+          "posture": "paranoia",
+          "owner": "ops",
+          "reviewInDays": 7,
+          "signers": [
+            {
+              "role": "control",
+              "kid": "kid-control"
+            }
+          ],
+          "expect": {
+            "ok": true,
+            "posture": "paranoia"
+          }
+        },
+        {
+          "op": "login",
+          "browser": "b1",
+          "login": "alicemartins",
+          "expect": {
+            "forwarded": false,
+            "status": 303,
+            "location": "/.possessio/passkey"
+          }
+        },
+        {
+          "op": "login",
+          "browser": "b1",
+          "login": "alicemartins",
+          "expect": {
+            "forwarded": false,
+            "status": 401,
+            "error": "insufficient_user_authentication"
+          },
+          "accept": "json"
+        }
+      ]
+    },
+    {
+      "id": "OT-21",
+      "rules": [
+        "BK-O42"
+      ],
+      "description": "Campo de login repetido ou em duas formas Unicode é recusado antes de encaminhar",
+      "steps": [
+        {
+          "op": "onboard",
+          "browser": "b1",
+          "login": "alicemartins",
+          "authenticator": "A",
+          "expect": {
+            "result": "active"
+          }
+        },
+        {
+          "op": "passkey",
+          "browser": "b1",
+          "authenticator": "A",
+          "expect": {
+            "status": 200,
+            "session": true
+          }
+        },
+        {
+          "op": "request",
+          "browser": "b1",
+          "method": "POST",
+          "path": "/login",
+          "raw": "username=alicemartins&username=brunocosta&password=x",
+          "expect": {
+            "status": 400,
+            "forwarded": false
+          }
+        },
+        {
+          "op": "request",
+          "browser": "b1",
+          "method": "POST",
+          "path": "/login",
+          "raw": "username=alicemarti%CC%81ns&password=x",
+          "expect": {
+            "status": 400,
+            "forwarded": false
+          }
+        }
+      ]
+    },
+    {
+      "id": "OT-22",
+      "rules": [
+        "BK-O51",
+        "BK-O60"
+      ],
+      "description": "Passkey da conta A entrando na conta B em one_to_many: recusa, suspensão e S1",
+      "steps": [
+        {
+          "op": "onboard",
+          "browser": "b1",
+          "login": "alicemartins",
+          "authenticator": "A",
+          "expect": {
+            "result": "active"
+          }
+        },
+        {
+          "op": "onboard",
+          "browser": "b2",
+          "login": "brunocosta",
+          "authenticator": "B",
+          "expect": {
+            "result": "active"
+          }
+        },
+        {
+          "op": "passkey",
+          "browser": "b1",
+          "authenticator": "A",
+          "expect": {
+            "status": 200,
+            "session": true
+          }
+        },
+        {
+          "op": "login",
+          "browser": "b1",
+          "login": "brunocosta",
+          "expect": {
+            "forwarded": false,
+            "status": 403,
+            "error": "policy_violation"
+          }
+        },
+        {
+          "op": "signals",
+          "expect": {
+            "includes": [
+              "S1"
+            ]
+          }
+        },
+        {
+          "op": "passkey",
+          "browser": "b1",
+          "authenticator": "A",
+          "expect": {
+            "status": 200,
+            "next": "reverify"
+          }
+        }
+      ]
+    },
+    {
+      "id": "OT-23",
+      "rules": [
+        "BK-O52"
+      ],
+      "description": "many_to_many no grupo: aresta pendente até o código da conta B",
+      "steps": [
+        {
+          "op": "onboard",
+          "browser": "b1",
+          "login": "alicemartins",
+          "authenticator": "A",
+          "expect": {
+            "result": "active"
+          }
+        },
+        {
+          "op": "policy",
+          "kind": "many_to_many",
+          "maxAccounts": 3,
+          "group": [
+            "alicemartins",
+            "brunocosta"
+          ],
+          "signers": [
+            {
+              "role": "control",
+              "kid": "kid-control"
+            },
+            {
+              "role": "local",
+              "kid": "kid-local"
+            }
+          ],
+          "expect": {
+            "ok": true
+          }
+        },
+        {
+          "op": "passkey",
+          "browser": "b1",
+          "authenticator": "A",
+          "expect": {
+            "status": 200,
+            "session": true
+          }
+        },
+        {
+          "op": "login",
+          "browser": "b1",
+          "login": "brunocosta",
+          "expect": {
+            "forwarded": false,
+            "status": 403,
+            "error": "link_pending"
+          }
+        },
+        {
+          "op": "mail",
+          "kind": "code",
+          "last": true,
+          "expect": {
+            "to": [
+              "brunocosta@example.com"
+            ]
+          }
+        },
+        {
+          "op": "link",
+          "browser": "b1",
+          "login": "brunocosta",
+          "expect": {
+            "status": 200
+          }
+        },
+        {
+          "op": "login",
+          "browser": "b1",
+          "login": "brunocosta",
+          "expect": {
+            "forwarded": true,
+            "appCookie": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "OT-24",
+      "rules": [
+        "BK-O51"
+      ],
+      "description": "Afrouxar a política com uma assinatura é recusado",
+      "steps": [
+        {
+          "op": "policy",
+          "kind": "many_to_many",
+          "maxAccounts": 3,
+          "group": [
+            "alicemartins",
+            "brunocosta"
+          ],
+          "signers": [
+            {
+              "role": "control",
+              "kid": "kid-control"
+            }
+          ],
+          "expect": {
+            "ok": false
+          }
+        },
+        {
+          "op": "policy",
+          "kind": "one_to_many",
+          "maxPasskeys": 9,
+          "signers": [
+            {
+              "role": "control",
+              "kid": "kid-control"
+            }
+          ],
+          "expect": {
+            "ok": false
+          }
+        },
+        {
+          "op": "policy",
+          "kind": "one_to_one",
+          "signers": [
+            {
+              "role": "control",
+              "kid": "kid-control"
+            }
+          ],
+          "expect": {
+            "ok": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "OT-25",
+      "rules": [
+        "BK-O44"
+      ],
+      "description": "Cookie da aplicação preso, levado para outro navegador: recusa, fim da sessão e S3",
+      "steps": [
+        {
+          "op": "onboard",
+          "browser": "b1",
+          "login": "alicemartins",
+          "authenticator": "A",
+          "expect": {
+            "result": "active"
+          }
+        },
+        {
+          "op": "passkey",
+          "browser": "b1",
+          "authenticator": "A",
+          "expect": {
+            "status": 200,
+            "session": true
+          }
+        },
+        {
+          "op": "login",
+          "browser": "b1",
+          "login": "alicemartins",
+          "expect": {
+            "forwarded": true,
+            "appCookie": true
+          }
+        },
+        {
+          "op": "request",
+          "browser": "b1",
+          "method": "GET",
+          "path": "/account",
+          "expect": {
+            "status": 200,
+            "forwarded": true
+          }
+        },
+        {
+          "op": "copyCookie",
+          "from": "b1",
+          "to": "b2",
+          "name": "app_session"
+        },
+        {
+          "op": "request",
+          "browser": "b2",
+          "method": "GET",
+          "path": "/account",
+          "expect": {
+            "forwarded": false,
+            "status": 303
+          }
+        },
+        {
+          "op": "signals",
+          "expect": {
+            "includes": [
+              "S3"
+            ]
+          }
+        },
+        {
+          "op": "app",
+          "expect": {
+            "activeSessions": 0
+          }
+        },
+        {
+          "op": "request",
+          "browser": "b1",
+          "method": "GET",
+          "path": "/account",
+          "expect": {
+            "forwarded": false
+          }
+        }
+      ]
+    },
+    {
+      "id": "OT-26",
+      "rules": [
+        "BK-O45"
+      ],
+      "description": "Logout da aplicação encerra a sessão da passkey e a do DBSC",
+      "steps": [
+        {
+          "op": "onboard",
+          "browser": "b1",
+          "login": "alicemartins",
+          "authenticator": "A",
+          "expect": {
+            "result": "active"
+          }
+        },
+        {
+          "op": "bundle",
+          "posture": "paranoia",
+          "owner": "ops",
+          "reviewInDays": 7,
+          "signers": [
+            {
+              "role": "control",
+              "kid": "kid-control"
+            }
+          ],
+          "expect": {
+            "ok": true,
+            "posture": "paranoia"
+          }
+        },
+        {
+          "op": "passkey",
+          "browser": "b1",
+          "authenticator": "A",
+          "expect": {
+            "status": 200,
+            "next": "reverify"
+          }
+        },
+        {
+          "op": "reverify",
+          "browser": "b1",
+          "login": "alicemartins",
+          "expect": {
+            "status": 200,
+            "session": true
+          }
+        },
+        {
+          "op": "login",
+          "browser": "b1",
+          "login": "alicemartins",
+          "expect": {
+            "forwarded": true,
+            "appCookie": true
+          }
+        },
+        {
+          "op": "saveCookie",
+          "browser": "b1",
+          "name": "__Host-pk",
+          "as": "pk"
+        },
+        {
+          "op": "request",
+          "browser": "b1",
+          "method": "POST",
+          "path": "/logout",
+          "expect": {
+            "forwarded": true,
+            "endDBSC": true
+          }
+        },
+        {
+          "op": "restoreCookie",
+          "browser": "b1",
+          "name": "__Host-pk",
+          "from": "pk"
+        },
+        {
+          "op": "login",
+          "browser": "b1",
+          "login": "alicemartins",
+          "expect": {
+            "forwarded": false,
+            "status": 303
+          }
+        }
+      ]
+    },
+    {
+      "id": "OT-27",
+      "rules": [
+        "BK-O46"
+      ],
+      "description": "Sessão legada que foi presa, em normal, sem a sessão da passkey é recusada",
+      "steps": [
+        {
+          "op": "onboard",
+          "browser": "b1",
+          "login": "alicemartins",
+          "authenticator": "A",
+          "expect": {
+            "result": "active"
+          }
+        },
+        {
+          "op": "passkey",
+          "browser": "b1",
+          "authenticator": "A",
+          "expect": {
+            "status": 200,
+            "session": true
+          }
+        },
+        {
+          "op": "login",
+          "browser": "b1",
+          "login": "alicemartins",
+          "expect": {
+            "forwarded": true,
+            "appCookie": true
+          }
+        },
+        {
+          "op": "dropCookie",
+          "browser": "b1",
+          "name": "__Host-pk"
+        },
+        {
+          "op": "request",
+          "browser": "b1",
+          "method": "GET",
+          "path": "/account",
+          "expect": {
+            "forwarded": false,
+            "status": 303
+          }
+        }
+      ]
+    },
+    {
+      "id": "OT-28",
+      "rules": [
+        "BK-O60"
+      ],
+      "description": "Quatro logins legados errados numa sessão de passkey: fim da sessão e novo desafio (S4)",
+      "steps": [
+        {
+          "op": "onboard",
+          "browser": "b1",
+          "login": "alicemartins",
+          "authenticator": "A",
+          "expect": {
+            "result": "active"
+          }
+        },
+        {
+          "op": "bundle",
+          "posture": "paranoia",
+          "owner": "ops",
+          "reviewInDays": 7,
+          "signers": [
+            {
+              "role": "control",
+              "kid": "kid-control"
+            }
+          ],
+          "expect": {
+            "ok": true,
+            "posture": "paranoia"
+          }
+        },
+        {
+          "op": "passkey",
+          "browser": "b1",
+          "authenticator": "A",
+          "expect": {
+            "status": 200,
+            "next": "reverify"
+          }
+        },
+        {
+          "op": "reverify",
+          "browser": "b1",
+          "login": "alicemartins",
+          "expect": {
+            "status": 200,
+            "session": true
+          }
+        },
+        {
+          "op": "login",
+          "browser": "b1",
+          "login": "alicemartins",
+          "expect": {
+            "forwarded": true,
+            "appCookie": false
+          },
+          "password": "wrong"
+        },
+        {
+          "op": "login",
+          "browser": "b1",
+          "login": "alicemartins",
+          "expect": {
+            "forwarded": true,
+            "appCookie": false
+          },
+          "password": "wrong"
+        },
+        {
+          "op": "login",
+          "browser": "b1",
+          "login": "alicemartins",
+          "expect": {
+            "forwarded": true,
+            "appCookie": false
+          },
+          "password": "wrong"
+        },
+        {
+          "op": "login",
+          "browser": "b1",
+          "login": "alicemartins",
+          "expect": {
+            "forwarded": true,
+            "appCookie": false
+          },
+          "password": "wrong"
+        },
+        {
+          "op": "signals",
+          "expect": {
+            "includes": [
+              "S4"
+            ]
+          }
+        },
+        {
+          "op": "login",
+          "browser": "b1",
+          "login": "alicemartins",
+          "expect": {
+            "forwarded": false,
+            "status": 303
+          }
+        }
+      ]
+    },
+    {
+      "id": "OT-29",
+      "rules": [
+        "BK-O62"
+      ],
+      "description": "S1 suspende só a credencial que errou; a passkey da dona funciona depois de reverificar",
+      "steps": [
+        {
+          "op": "onboard",
+          "browser": "b1",
+          "login": "alicemartins",
+          "authenticator": "A",
+          "expect": {
+            "result": "active"
+          }
+        },
+        {
+          "op": "onboard",
+          "browser": "b2",
+          "login": "alicemartins",
+          "authenticator": "A2",
+          "expect": {
+            "result": "quarantined"
+          }
+        },
+        {
+          "op": "onboard",
+          "browser": "b3",
+          "login": "brunocosta",
+          "authenticator": "B",
+          "expect": {
+            "result": "active"
+          }
+        },
+        {
+          "op": "passkey",
+          "browser": "b1",
+          "authenticator": "A",
+          "expect": {
+            "status": 200,
+            "session": true
+          }
+        },
+        {
+          "op": "login",
+          "browser": "b1",
+          "login": "brunocosta",
+          "expect": {
+            "forwarded": false,
+            "status": 403
+          }
+        },
+        {
+          "op": "passkey",
+          "browser": "b2",
+          "authenticator": "A2",
+          "expect": {
+            "status": 200,
+            "session": true
+          }
+        },
+        {
+          "op": "passkey",
+          "browser": "b1",
+          "authenticator": "A",
+          "expect": {
+            "status": 200,
+            "next": "reverify"
+          }
+        },
+        {
+          "op": "reverify",
+          "browser": "b1",
+          "login": "alicemartins",
+          "expect": {
+            "status": 200,
+            "session": true
+          }
+        },
+        {
+          "op": "login",
+          "browser": "b1",
+          "login": "alicemartins",
+          "expect": {
+            "forwarded": true,
+            "appCookie": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "OT-30",
+      "rules": [
+        "BK-O71",
+        "BK-O72"
+      ],
+      "description": "Navegador sem DBSC em paranoia: página de não suportado antes de qualquer formulário; API 403",
+      "steps": [
+        {
+          "op": "bundle",
+          "posture": "paranoia",
+          "owner": "ops",
+          "reviewInDays": 7,
+          "signers": [
+            {
+              "role": "control",
+              "kid": "kid-control"
+            }
+          ],
+          "expect": {
+            "ok": true,
+            "posture": "paranoia"
+          }
+        },
+        {
+          "op": "request",
+          "browser": "legacy",
+          "method": "GET",
+          "path": "/account",
+          "expect": {
+            "forwarded": false,
+            "status": 303,
+            "location": "/.possessio/passkey"
+          }
+        },
+        {
+          "op": "request",
+          "browser": "legacy",
+          "method": "GET",
+          "path": "/.possessio/passkey",
+          "expect": {
+            "status": 200,
+            "registerDBSC": true,
+            "bodyLacks": [
+              "<form",
+              "password"
+            ]
+          }
+        },
+        {
+          "op": "request",
+          "browser": "legacy",
+          "method": "GET",
+          "path": "/.possessio/passkey/start",
+          "expect": {
+            "status": 403,
+            "bodyLacks": [
+              "<form",
+              "password"
+            ]
+          }
+        },
+        {
+          "op": "request",
+          "browser": "legacy",
+          "method": "GET",
+          "path": "/.possessio/onboard",
+          "expect": {
+            "status": 200,
+            "registerDBSC": true,
+            "bodyLacks": [
+              "<form"
+            ]
+          }
+        },
+        {
+          "op": "request",
+          "browser": "legacy",
+          "method": "GET",
+          "path": "/.possessio/onboard/start",
+          "expect": {
+            "status": 403,
+            "bodyLacks": [
+              "<form",
+              "password"
+            ]
+          }
+        },
+        {
+          "op": "request",
+          "browser": "legacy",
+          "method": "GET",
+          "path": "/api/balance",
+          "expect": {
+            "status": 403,
+            "error": "unsupported_browser",
+            "forwarded": false
+          },
+          "accept": "json"
+        }
+      ]
+    },
+    {
+      "id": "OT-31",
+      "rules": [
+        "BK-O71"
+      ],
+      "description": "User-Agent de navegador suportado sem registro DBSC continua não suportado",
+      "steps": [
+        {
+          "op": "bundle",
+          "posture": "paranoia",
+          "owner": "ops",
+          "reviewInDays": 7,
+          "signers": [
+            {
+              "role": "control",
+              "kid": "kid-control"
+            }
+          ],
+          "expect": {
+            "ok": true,
+            "posture": "paranoia"
+          }
+        },
+        {
+          "op": "request",
+          "browser": "legacy",
+          "method": "GET",
+          "path": "/.possessio/onboard/start",
+          "expect": {
+            "status": 403
+          },
+          "headers": {
+            "User-Agent": "Mozilla/5.0 (Windows NT 10.0) Chrome/140.0 Safari/537.36"
+          }
+        },
+        {
+          "op": "request",
+          "browser": "legacy",
+          "method": "GET",
+          "path": "/api/balance",
+          "expect": {
+            "status": 403,
+            "error": "unsupported_browser"
+          },
+          "accept": "json",
+          "headers": {
+            "User-Agent": "Mozilla/5.0 Chrome/140.0"
+          }
+        }
+      ]
+    },
+    {
+      "id": "OT-32",
+      "rules": [
+        "BK-O74"
+      ],
+      "description": "Aparelho nativo cadastrado (DPoP) em paranoia sem DBSC é aceito",
+      "steps": [
+        {
+          "op": "bundle",
+          "posture": "paranoia",
+          "owner": "ops",
+          "reviewInDays": 7,
+          "signers": [
+            {
+              "role": "control",
+              "kid": "kid-control"
+            }
+          ],
+          "expect": {
+            "ok": true,
+            "posture": "paranoia"
+          }
+        },
+        {
+          "op": "request",
+          "browser": "legacy",
+          "method": "GET",
+          "path": "/api/balance",
+          "expect": {
+            "status": 200,
+            "forwarded": true
+          },
+          "device": true,
+          "accept": "json"
+        }
+      ]
+    },
+    {
+      "id": "OT-33",
+      "rules": [
+        "BK-O81",
+        "BK-O63"
+      ],
+      "description": "Arestas, sinais e registros sem login, e-mail, senha ou endereço completo em claro",
+      "steps": [
+        {
+          "op": "onboard",
+          "browser": "b1",
+          "login": "alicemartins",
+          "authenticator": "A",
+          "expect": {
+            "result": "active"
+          }
+        },
+        {
+          "op": "onboard",
+          "browser": "b2",
+          "login": "brunocosta",
+          "authenticator": "B",
+          "expect": {
+            "result": "active"
+          }
+        },
+        {
+          "op": "passkey",
+          "browser": "b1",
+          "authenticator": "A",
+          "expect": {
+            "status": 200,
+            "session": true
+          }
+        },
+        {
+          "op": "login",
+          "browser": "b1",
+          "login": "alicemartins",
+          "expect": {
+            "forwarded": true,
+            "appCookie": true
+          }
+        },
+        {
+          "op": "login",
+          "browser": "b1",
+          "login": "brunocosta",
+          "expect": {
+            "forwarded": false,
+            "status": 403
+          }
+        },
+        {
+          "op": "inspect",
+          "expect": {
+            "absent": [
+              "alicemartins",
+              "brunocosta",
+              "alicemartins@example.com",
+              "brunocosta@example.com",
+              "alicemartins-pw",
+              "203.0.113.7"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "OT-34",
+      "rules": [
+        "BK-O34",
+        "BK-O91"
+      ],
+      "description": "Diretório ou relay fora durante o onboarding: nada conclui e as passkeys existentes funcionam",
+      "steps": [
+        {
+          "op": "onboard",
+          "browser": "b1",
+          "login": "brunocosta",
+          "authenticator": "B",
+          "expect": {
+            "result": "active"
+          }
+        },
+        {
+          "op": "setDirectory",
+          "down": true
+        },
+        {
+          "op": "onboard",
+          "browser": "b2",
+          "login": "alicemartins",
+          "authenticator": "A",
+          "expect": {
+            "result": "no_code"
+          }
+        },
+        {
+          "op": "setDirectory",
+          "down": false
+        },
+        {
+          "op": "setRelay",
+          "down": true
+        },
+        {
+          "op": "onboard",
+          "browser": "b3",
+          "login": "alicemartins",
+          "authenticator": "A",
+          "expect": {
+            "result": "no_code"
+          }
+        },
+        {
+          "op": "alarms",
+          "expect": {
+            "includes": [
+              "directory_unavailable",
+              "relay_failed"
+            ]
+          }
+        },
+        {
+          "op": "passkey",
+          "browser": "b1",
+          "authenticator": "B",
+          "expect": {
+            "status": 200,
+            "session": true
+          }
+        }
+      ]
+    }
+  ]
+}

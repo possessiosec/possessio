@@ -1,0 +1,100 @@
+# Copyright 2026 Under Protection
+# SPDX-License-Identifier: AGPL-3.0-only
+# possessio-waf (S-0021): Coraza com OWASP CRS, chamado pelo Envoy por ext_proc antes do ext_authz. Imagem da suíte
+# por digest (o release grava no overlay), scratch, não root, raiz só leitura, sem capabilities, seccomp e AppArmor
+# próprios (BK-EX30..EX33). Rede: só recebe do Envoy e não fala com ninguém (possessio-waf em networkpolicies.yaml).
+# Envoy -> WAF em mTLS com o SVID do SPIRE (BK-H50, S-0028): só o SPIFFE ID do Envoy chama o ext_proc.
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: possessio-waf
+  labels: { possessio.component: waf }
+automountServiceAccountToken: false
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: possessio-waf
+  labels: { app.kubernetes.io/name: possessio-waf, app.kubernetes.io/part-of: possessio, possessio.component: waf }
+spec:
+  replicas: 2
+  revisionHistoryLimit: 3
+  selector:
+    matchLabels: { possessio.component: waf }
+  template:
+    metadata:
+      labels: { app.kubernetes.io/name: possessio-waf, app.kubernetes.io/part-of: possessio, possessio.component: waf }
+    spec:
+      serviceAccountName: possessio-waf
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      nodeSelector: { possessio/pool: tier0 }
+      tolerations: [{ key: possessio/pool, operator: Equal, value: tier0, effect: NoSchedule }]
+      topologySpreadConstraints:
+        - { maxSkew: 1, topologyKey: kubernetes.io/hostname, whenUnsatisfiable: ScheduleAnyway, labelSelector: { matchLabels: { possessio.component: waf } } }
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        fsGroup: 65532
+        seccompProfile:
+          type: Localhost
+          localhostProfile: possessio/possessio-waf.json
+        appArmorProfile:
+          type: Localhost
+          localhostProfile: possessio-waf
+      containers:
+        - name: waf
+          image: registry.example.com/possessio/waf@sha256:0000000000000000000000000000000000000000000000000000000000000000
+          command: ["/possessio-waf", "serve", "-listen", "0.0.0.0:9192", "-health", "0.0.0.0:9004", "-mode-file", "/etc/possessio/possessio-waf.json", "-tls-cert", "/run/spire/svid/svid.pem", "-tls-key", "/run/spire/svid/svid_key.pem", "-tls-client-ca", "/run/spire/svid/bundle.pem", "-tls-callers", "spiffe://example.org/ns/possessio/sa/possessio-envoy"]
+          securityContext:
+            readOnlyRootFilesystem: true
+            allowPrivilegeEscalation: false
+            privileged: false
+            capabilities:
+              drop: ["ALL"]
+          ports:
+            - { name: ext-proc, containerPort: 9192 }
+            - { name: health, containerPort: 9004 }
+          readinessProbe: { httpGet: { path: /readyz, port: 9004 }, periodSeconds: 5 }
+          livenessProbe: { tcpSocket: { port: 9192 }, periodSeconds: 10 }
+          resources:
+            requests: { cpu: 250m, memory: 64Mi }
+            limits: { cpu: "2", memory: 256Mi }
+          volumeMounts:
+            - { name: mode, mountPath: /etc/possessio, readOnly: true }
+            - { name: spire-svid, mountPath: /run/spire/svid, readOnly: true }
+        # SVID X.509 do SPIRE em arquivo, renovado antes de vencer (BK-H50), como no gate.
+        - name: spiffe-helper
+          image: ghcr.io/spiffe/spiffe-helper:0.11.0@sha256:1c92e5998ad3621e3323f25aabe40f5a88ba730ee0edb248aa8c943ca504e8a2
+          args: ["-config", "/etc/spiffe-helper/helper.conf"]
+          securityContext:
+            readOnlyRootFilesystem: true
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+          resources:
+            limits: { cpu: 100m, memory: 64Mi }
+          volumeMounts:
+            - { name: spire-agent-socket, mountPath: /run/spire/agent-sockets, readOnly: true }
+            - { name: spire-svid, mountPath: /run/spire/svid }
+            - { name: spiffe-helper-config, mountPath: /etc/spiffe-helper, readOnly: true }
+      volumes:
+        - { name: spire-svid, emptyDir: { medium: Memory, sizeLimit: 1Mi } }
+        - { name: spire-agent-socket, csi: { driver: csi.spiffe.io, readOnly: true } }
+        - { name: spiffe-helper-config, configMap: { name: possessio-spiffe-helper } }
+        # Modo (monitor/enforce) relido a cada 10 s; o plano de controle troca o ConfigMap.
+        - { name: mode, configMap: { name: possessio-waf-mode } }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: possessio-waf
+  labels: { possessio.component: waf }
+spec:
+  type: ClusterIP
+  selector: { possessio.component: waf }
+  ports:
+    - { name: grpc-ext-proc, port: 9192, targetPort: 9192 }
+    - { name: health, port: 9004, targetPort: 9004 }

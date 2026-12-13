@@ -1,0 +1,34 @@
+{
+  "openapi": "3.0.3",
+  "info": {"title": "Orders (example)", "version": "2026.11.1"},
+  "paths": {
+    "/orders": {
+      "post": {
+        "requestBody": {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Order"}}}},
+        "responses": {"201": {"description": "created"}}
+      }
+    },
+    "/orders/{id}": {
+      "get": {
+        "parameters": [
+          {"name": "id", "in": "path", "required": true, "schema": {"type": "string", "format": "uuid"}},
+          {"name": "fields", "in": "query", "schema": {"type": "string", "enum": ["summary", "full"]}}
+        ],
+        "responses": {"200": {"description": "ok"}}
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "Order": {
+        "type": "object",
+        "required": ["sku", "quantity"],
+        "properties": {
+          "sku": {"type": "string", "pattern": "^[A-Z]{3}-[0-9]{4}$", "maxLength": 8},
+          "quantity": {"type": "integer", "minimum": 1, "maximum": 100},
+          "note": {"type": "string", "maxLength": 140, "nullable": true}
+        }
+      }
+    }
+  }
+}

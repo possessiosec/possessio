@@ -1,0 +1,18 @@
+# Copyright 2026 Under Protection
+# SPDX-License-Identifier: AGPL-3.0-only
+#
+# Política de confiança de imagens para verify.sh (BK-H22, BK-H23). Primeira linha cujo prefixo casa com a
+# referência normalizada (docker.io/library/x para x) vence; imagem sem linha é recusada.
+#   <prefixo> keyless <emissor OIDC|@suite> <regex da identidade|@suite> <atestações|->
+#   <prefixo> digest-pinned     # exceção explícita: fornecedor não assina; vale só o digest fixado no lock
+# @suite = POSSESSIO_SIGNER_ISSUER / POSSESSIO_SIGNER_IDENTITY, a identidade do CI que roda sign.sh.
+# O mesmo conjunto está na ClusterPolicy do Kyverno (k8s/base/kyverno-verify-images.yaml).
+
+registry.example.com/possessio/   keyless  @suite  @suite  cyclonedx,spdxjson,slsaprovenance1
+cgr.dev/chainguard/               keyless  https://token.actions.githubusercontent.com  ^https://github\.com/chainguard-images/images/\.github/workflows/release\.yaml@refs/heads/main$  -
+docker.io/envoyproxy/envoy        digest-pinned
+quay.io/keycloak/keycloak         digest-pinned
+docker.io/smallstep/step-ca       digest-pinned
+ghcr.io/spiffe/                   digest-pinned
+docker.io/hashicorp/vault         digest-pinned
+docker.io/library/eclipse-temurin  digest-pinned

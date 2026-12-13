@@ -1,0 +1,84 @@
+# Copyright 2026 Under Protection
+# SPDX-License-Identifier: AGPL-3.0-only
+#
+# Laboratório do gate, perfil A (Envoy e gate no mesmo namespace de rede). Senhas fixas e borda sem TLS:
+# só na máquina de quem testa, portas presas a 127.0.0.1.
+#
+#   (cd go && CGO_ENABLED=0 go build -trimpath -ldflags='-s -w' -o build/possessio-gate ./cmd/possessio-gate)
+#   docker compose -f deploy/lab/compose.yaml up --build
+#   curl -i http://127.0.0.1:8080/v1/accounts/1      # 401 do gate, pelo Envoy
+#
+# Imagens: troque por digest fixo fora do laboratório (S-0011). As variáveis POSSESSIO_LAB_*_IMAGE permitem
+# outra base quando o registro da Chainguard não for alcançável.
+x-hardening: &hardening
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+
+services:
+  envoy:
+    <<: *hardening
+    image: ${POSSESSIO_LAB_ENVOY_IMAGE:-envoyproxy/envoy:v1.36.13@sha256:93e25ef06d87a908a1114e8dff9a2b3a3046fbbfda7e644d448d752332633de6}
+    user: "101:101"
+    command: ["envoy", "-c", "/etc/envoy/envoy.yaml", "--log-level", "warn"]
+    volumes: ["./envoy-lab.yaml:/etc/envoy/envoy.yaml:ro"]
+    tmpfs: [/tmp]
+    ports: ["127.0.0.1:8080:8080", "127.0.0.1:8081:8081"]
+
+  gate:
+    <<: *hardening
+    build:
+      context: ../..
+      dockerfile: deploy/gate-go/Dockerfile
+    user: "65532:65532"
+    network_mode: "service:envoy"
+    tmpfs: [/tmp]
+    volumes: ["./possessio-gate.lab.json:/etc/possessio/possessio-gate.json:ro"]
+    environment:
+      POSSESSIO_GATE_LAB: "true"
+      POSSESSIO_GATE_CONFIG: /etc/possessio/possessio-gate.json
+      POSSESSIO_GATE_ASSERTION_KEY: generate
+      POSSESSIO_GATE_LOOPBACK_CALLER: edge-envoy
+      POSSESSIO_REDIS_URL: redis://:lab-redis@redis:6379
+      POSSESSIO_REGISTRY_JDBC_URL: jdbc:postgresql://postgres:5432/possessio?user=possessio_gate&password=lab-gate&sslmode=disable
+    depends_on:
+      envoy: { condition: service_started }
+      redis: { condition: service_started }
+      postgres: { condition: service_healthy }
+
+  # possessio-waf (S-0021): Coraza antes do gate, no mesmo namespace de rede do Envoy, em 127.0.0.1:9192.
+  waf:
+    <<: *hardening
+    build: { context: ../.., dockerfile: deploy/waf/Dockerfile }
+    network_mode: "service:envoy"
+    volumes: ["../waf/possessio-waf.json:/etc/possessio/possessio-waf.json:ro"]
+    depends_on: { envoy: { condition: service_started } }
+
+  redis:
+    <<: *hardening
+    image: ${POSSESSIO_LAB_REDIS_IMAGE:-cgr.dev/chainguard/redis:latest@sha256:f9ce934733ccaf963938af2cd835dc7046939ca00e07d03cd656b1eab3fc1369}
+    entrypoint: ["redis-server", "--requirepass", "lab-redis", "--save", "", "--appendonly", "no"]
+
+  postgres:
+    image: ${POSSESSIO_LAB_POSTGRES_IMAGE:-cgr.dev/chainguard/postgres:latest@sha256:2925585236f328b696d7bb0e12d70e82c0b7a0143fb6af0b268ba71bf42ccd79}
+    cap_drop: [ALL]
+    cap_add: [CHOWN, SETUID, SETGID, FOWNER, DAC_OVERRIDE]
+    security_opt: ["no-new-privileges:true"]
+    environment:
+      POSTGRES_DB: possessio
+      POSTGRES_PASSWORD: lab-postgres
+    volumes:
+      # init: a Chainguard lê /var/lib/postgres/initdb; a oficial (POSSESSIO_LAB_POSTGRES_IMAGE=postgres:...), /docker-entrypoint-initdb.d
+      - ../sql/gate-read-side.sql:/var/lib/postgres/initdb/01-gate-read-side.sql:ro
+      - ../sql/gate-read-side.sql:/docker-entrypoint-initdb.d/01-gate-read-side.sql:ro
+      - ./10-lab-gate-password.sql:/var/lib/postgres/initdb/10-lab-gate-password.sql:ro
+      - ./10-lab-gate-password.sql:/docker-entrypoint-initdb.d/10-lab-gate-password.sql:ro
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "postgres", "-d", "possessio"]
+      interval: 2s
+      retries: 30
+
+  backend:
+    <<: *hardening
+    image: ${POSSESSIO_LAB_BACKEND_IMAGE:-mendhak/http-https-echo:37@sha256:f55000d9196bd3c853d384af7315f509d21ffb85de315c26e9874033b9f83e15}
+    environment: { HTTP_PORT: "8000", HTTPS_PORT: "8443" }

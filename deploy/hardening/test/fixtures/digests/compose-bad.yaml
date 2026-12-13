@@ -1,0 +1,9 @@
+# Copyright 2026 Under Protection
+# SPDX-License-Identifier: AGPL-3.0-only
+services:
+  redis:
+    image: redis:7.4
+  envoy:
+    image: ${ENVOY_IMAGE:-envoyproxy/envoy:v1.36.2}
+  ok:
+    image: cgr.dev/chainguard/redis@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa

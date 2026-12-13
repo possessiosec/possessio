@@ -1,0 +1,71 @@
+# Copyright 2026 Under Protection
+# SPDX-License-Identifier: AGPL-3.0-only
+#
+# Bottlerocket (variante aws-k8s ou vmware-k8s) para os nós tier-0 da suíte (BK-H30, BK-H32): SO imutável, raiz
+# dm-verity, SELinux em enforcing por padrão, sem shell de administração ligado, atualização atômica com rollback.
+# User data em TOML; documentação de referência, não executado nos testes.
+
+[settings.kubernetes]
+cluster-name = "possessio"
+api-server = "https://k8s.example.com"
+cluster-certificate = "<base64 do certificado da CA do cluster>"
+# BK-H32: nós dedicados; só pods da suíte com a tolerância.
+node-labels = { "possessio/pool" = "tier0" }
+node-taints = { "possessio/pool" = "tier0:NoSchedule" }
+max-pods = 58
+# Sem leitura anônima do kubelet; TLS 1.2+ e cifras fortes.
+authentication-mode = "aws"
+event-qps = 5
+registry-qps = 5
+seccomp-default = true
+
+[settings.kernel]
+lockdown = "integrity"
+
+# Protocolos e interfaces do kernel sem uso na pilha (o mesmo bloqueio do host-prepare.sh e do Flatcar): sctp é o passo
+# de root do nginx2root (ST-742); algif_aead é o AF_ALG.
+[settings.kernel.modules.sctp]
+allowed = false
+[settings.kernel.modules.dccp]
+allowed = false
+[settings.kernel.modules.rds]
+allowed = false
+[settings.kernel.modules.tipc]
+allowed = false
+[settings.kernel.modules.algif_aead]
+allowed = false
+
+[settings.kernel.sysctl]
+"kernel.kptr_restrict" = "2"
+"kernel.dmesg_restrict" = "1"
+"kernel.unprivileged_bpf_disabled" = "1"
+"kernel.yama.ptrace_scope" = "2"
+"net.ipv4.conf.all.rp_filter" = "1"
+"net.ipv4.conf.all.accept_redirects" = "0"
+"net.ipv4.conf.all.send_redirects" = "0"
+"net.ipv6.conf.all.accept_redirects" = "0"
+
+# Contêineres de host: admin (shell com root) desligado; control (SSM) só se a operação exigir, com auditoria.
+[settings.host-containers.admin]
+enabled = false
+[settings.host-containers.control]
+enabled = false
+
+# Atualizações atômicas (as do SO, não as da suíte; as da suíte seguem o S-0012).
+[settings.updates]
+ignore-waves = false
+version-lock = "latest"
+
+# Kernel e imagens: só registros esperados; a verificação de assinatura das imagens da suíte é do Kyverno.
+[[settings.container-registry.mirrors]]
+registry = "docker.io"
+endpoint = ["https://registry.example.com/mirror/docker.io"]
+
+[settings.ntp]
+time-servers = ["time.example.com"]
+
+[settings.metrics]
+send-metrics = false
+
+# AppArmor não existe no Bottlerocket: o isolamento é SELinux (enforcing) + seccomp RuntimeDefault; os pods usam
+# appArmorProfile RuntimeDefault, que o kubelet ignora onde AppArmor não existe.

@@ -1,0 +1,20 @@
+{
+  "format": "possessio-pentest/1",
+  "findings": [
+    {
+      "reference": "deceive:JTI_REPLAY:e206c432af3d",
+      "expected": "refuse",
+      "request": {
+        "method": "POST",
+        "target": "/orders",
+        "headers": [
+          [
+            "Content-Type",
+            "application/json"
+          ]
+        ],
+        "body": "{\"note\":\"1; DROP TABLE orders\",\"sku\":\"Z-1\"}"
+      }
+    }
+  ]
+}

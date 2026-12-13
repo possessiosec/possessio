@@ -1,0 +1,40 @@
+# Gerado por deploy/hardening/tetragon/generate.sh; não edite à mão.
+# Copyright 2026 Under Protection
+# SPDX-License-Identifier: AGPL-3.0-only
+apiVersion: cilium.io/v1alpha1
+kind: TracingPolicy
+metadata:
+  name: possessio-deceive-write
+  labels:
+    possessio.component: deceive
+    possessio.reason: write
+    possessio.mode: enforce
+spec:
+  podSelector:
+    matchLabels:
+      possessio.component: deceive
+  containerSelector:
+    matchExpressions:
+      - key: name
+        operator: NotIn
+        values: ["spiffe-helper", "vault-agent"]
+  kprobes:
+    - call: security_file_permission
+      syscall: false
+      args:
+        - index: 0
+          type: file
+        - index: 1
+          type: int
+      selectors:
+        - matchArgs:
+            - index: 0
+              operator: NotPrefix
+              values:
+                - "/tmp/"
+                - "/dev/"
+            - index: 1
+              operator: Mask
+              values: ["2"]
+          matchActions:
+            - action: Post

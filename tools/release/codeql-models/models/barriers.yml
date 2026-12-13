@@ -1,0 +1,12 @@
+# Copyright 2026 Under Protection
+# SPDX-License-Identifier: AGPL-3.0-only
+#
+# Validações reais que o CodeQL não reconhece sozinho (models-as-data, barrierModel).
+# Colunas: pacote, tipo, subtipos, nome, assinatura, ext, saída, tipo de sink, proveniência.
+extensions:
+  - addsTo:
+      pack: codeql/go-all
+      extensible: barrierModel
+    data:
+      # d.state(nome) junta o state_dir validado com filepath.Base(nome): nenhum nome sai do diretório de estado.
+      - ["possessio/sensor/cmd/possessio-fence", "daemon", False, "state", "", "", "ReturnValue", "path-injection", "manual"]

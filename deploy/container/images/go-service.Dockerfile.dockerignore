@@ -1,0 +1,4 @@
+# Só o módulo Go entra no contexto. Padrão simples de propósito: o buildah (Podman) não trata a negação com ** do
+# mesmo jeito que o BuildKit e deixava os .go de fora (achado na homologação em Rocky 9, 2026-11-30).
+*
+!go

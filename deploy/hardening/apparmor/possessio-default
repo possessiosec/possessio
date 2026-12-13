@@ -1,0 +1,58 @@
+# Copyright 2026 Under Protection
+# SPDX-License-Identifier: AGPL-3.0-only
+#
+# Perfil AppArmor dos contêineres da suíte (BK-H11). Parte do docker-default e aperta: sem montagem, sem ptrace,
+# sem escrita em /proc e /sys, sem execução a partir de diretórios graváveis (tmpfs e volumes).
+#   sudo apparmor_parser -r -W deploy/hardening/apparmor/possessio-default
+# Em Kubernetes: carregue nos nós (DaemonSet do operador ou imagem do host, host/) e use
+#   securityContext.appArmorProfile: { type: Localhost, localhostProfile: possessio-default }
+# Comece em modo complain (aa-complain possessio-default) e passe a enforce depois de uma janela sem negações.
+
+#include <tunables/global>
+
+profile possessio-default flags=(attach_disconnected,mediate_deleted) {
+  #include <abstractions/base>
+
+  network inet stream,
+  network inet6 stream,
+  network inet dgram,
+  network inet6 dgram,
+  network unix,
+  deny network raw,
+  deny network packet,
+
+  file,
+  umount,
+  deny mount,
+  deny pivot_root,
+  deny ptrace,
+  deny capability sys_admin,
+  deny capability sys_module,
+  deny capability sys_ptrace,
+  deny capability net_admin,
+  deny capability net_raw,
+
+  # Nada executa de diretório gravável.
+  deny /tmp/** mx,
+  deny /data/** mx,
+  deny /run/** mx,
+  deny /var/lib/** mx,
+  deny /opt/keycloak/data/** mx,
+
+  deny @{PROC}/* w,
+  deny @{PROC}/{[^1-9],[^1-9][^0-9],[^1-9s][^0-9y][^0-9s],[^1-9][^0-9][^0-9][^0-9]*}/** w,
+  deny @{PROC}/sys/[^k]** w,
+  deny @{PROC}/sys/kernel/{?,??,[^s][^h][^m]**} w,
+  deny @{PROC}/sysrq-trigger rwklx,
+  deny @{PROC}/kcore rwklx,
+  deny /sys/[^f]*/** wklx,
+  deny /sys/f[^s]*/** wklx,
+  deny /sys/fs/[^c]*/** wklx,
+  deny /sys/fs/c[^g]*/** wklx,
+  deny /sys/fs/cg[^r]*/** wklx,
+  deny /sys/firmware/** rwklx,
+  deny /sys/kernel/security/** rwklx,
+
+  signal (receive) peer=unconfined,
+  signal (send,receive) peer=possessio-default,
+}

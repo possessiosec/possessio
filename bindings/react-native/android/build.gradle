@@ -1,0 +1,28 @@
+// Copyright 2026 Under Protection
+// SPDX-License-Identifier: Apache-2.0
+// Módulo Android do @possessio/react-native: só converte tipos e chama o possessio-android-bridge.
+buildscript {
+    repositories { google(); mavenCentral() }
+}
+
+apply plugin: "com.android.library"
+apply plugin: "org.jetbrains.kotlin.android"
+
+android {
+    namespace "dev.possessio.reactnative"
+    compileSdk 37  // exigido pelo possessio-android-bridge (okhttp-android 5.5.1)
+    defaultConfig { minSdk 23 }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+
+repositories { google(); mavenCentral(); mavenLocal() }
+
+dependencies {
+    implementation "com.facebook.react:react-android"
+    // Publicado por ./gradlew publishToMavenLocal na raiz da Possessio até haver versão no Maven Central.
+    // api: o app chama PossessioAndroid.bridge(...) no MainApplication.
+    api "dev.possessio:possessio-android-bridge:${project.findProperty("possessioVersion") ?: "0.1.0"}"
+}

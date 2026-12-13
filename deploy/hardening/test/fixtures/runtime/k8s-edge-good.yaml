@@ -1,0 +1,29 @@
+# Copyright 2026 Under Protection
+# SPDX-License-Identifier: AGPL-3.0-only
+# Fixture bom: Deployment do envoy com seccomp e AppArmor Localhost próprios (BK-EX32).
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: possessio-envoy
+  labels: { possessio.component: envoy }
+spec:
+  template:
+    metadata:
+      labels: { possessio.component: envoy }
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile:
+          type: Localhost
+          localhostProfile: possessio/envoy.json
+        appArmorProfile:
+          type: Localhost
+          localhostProfile: possessio-envoy
+      containers:
+        - name: envoy
+          image: example@sha256:1
+          securityContext:
+            readOnlyRootFilesystem: true
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]

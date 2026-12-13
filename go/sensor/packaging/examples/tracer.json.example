@@ -1,0 +1,23 @@
+{
+  "tracer_id": "web01-tracer",
+  "host": "web01",
+  "state_dir": "/var/lib/possessio-tracer",
+  "key_file": "/etc/possessio-tracer/tracer.key",
+  "collector": {
+    "url": "https://collector.example.invalid:8443/v1/envelopes",
+    "pin_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+    "client_cert": "/etc/possessio-tracer/client.crt",
+    "client_key": "/etc/possessio-tracer/client.key"
+  },
+  "subjects": [
+    {
+      "name": "shop",
+      "exe": "/usr/lib/jvm/java-8-openjdk-amd64/jre/bin/java",
+      "user": "jetty",
+      "writable": ["/var/log/jetty", "/var/lib/jetty/work", "/tmp"],
+      "attach": "unit"
+    }
+  ],
+  "audit_log": "/var/log/audit/audit.log",
+  "kern_log": "/var/log/kern.log"
+}

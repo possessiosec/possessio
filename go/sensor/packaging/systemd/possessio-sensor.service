@@ -1,0 +1,27 @@
+# Copyright 2026 Under Protection
+# SPDX-License-Identifier: AGPL-3.0-only
+# Hosts with systemd (RHEL/CentOS 7+, Ubuntu 16.04+, Debian 8+). BK-N20..N22.
+[Unit]
+Description=Possessio host sensor (read-only)
+After=network-online.target
+
+[Service]
+User=possessio-sensor
+Group=possessio-sensor
+ExecStart=/usr/bin/possessio-sensor run --config /etc/possessio-sensor/sensor.json
+Restart=on-failure
+RestartSec=30
+Nice=19
+IOSchedulingClass=idle
+CPUQuota=20%
+MemoryMax=96M
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=read-only
+ReadWritePaths=/var/lib/possessio-sensor
+PrivateTmp=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
+
+[Install]
+WantedBy=multi-user.target

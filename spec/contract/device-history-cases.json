@@ -1,0 +1,2217 @@
+{
+  "description": "Casos da história do aparelho (spec/suite/device-history.md): pseudônimos, normalização de caminho, faixas, validação de entrada, gatilhos, retenção, pacotes de evidência, envelope do cofre, concessões e máscara de cabeçalhos de credencial do cofre. Gerado por tools/contract/generate-history.ts com node:crypto, independente da implementação.",
+  "testOnly": "SOMENTE TESTE: as chaves abaixo são sementes públicas e nunca podem ser usadas numa configuração real.",
+  "keys": {
+    "pseudonym": {
+      "kid": "test-1",
+      "key": "SEhISEhISEhISEhISEhISEhISEhISEhISEhISEhISEg"
+    },
+    "pseudonymOld": {
+      "kid": "test-0",
+      "key": "R0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0c"
+    },
+    "signing": {
+      "kid": "hist-test",
+      "seed": "U1NTU1NTU1NTU1NTU1NTU1NTU1NTU1NTU1NTU1NTU1M",
+      "public": "-AzM3OSuHAeuIIoq35mjEK5CB-Awb6AjYRCwaCe7uNA"
+    },
+    "vault": {
+      "kid": "vault-test",
+      "key": "VlZWVlZWVlZWVlZWVlZWVlZWVlZWVlZWVlZWVlZWVlY"
+    }
+  },
+  "pseudonyms": [
+    {
+      "kid": "test-1",
+      "key": "SEhISEhISEhISEhISEhISEhISEhISEhISEhISEhISEg",
+      "kind": "device",
+      "value": "dev-0001",
+      "expect": "h1.test-1.n5yv8itS1u9ibyUIJXCRcA"
+    },
+    {
+      "kid": "test-0",
+      "key": "R0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0c",
+      "kind": "device",
+      "value": "dev-0001",
+      "expect": "h1.test-0.wxwQgr4qvOF9uvOe3VtDsw"
+    },
+    {
+      "kid": "test-1",
+      "key": "SEhISEhISEhISEhISEhISEhISEhISEhISEhISEhISEg",
+      "kind": "device",
+      "value": "dev-0002",
+      "expect": "h1.test-1.zIxVVSIf2-h4djHkl6hjPg"
+    },
+    {
+      "kid": "test-0",
+      "key": "R0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0c",
+      "kind": "device",
+      "value": "dev-0002",
+      "expect": "h1.test-0.ExxN_h_DhAQpGmY1qr8SaQ"
+    },
+    {
+      "kid": "test-1",
+      "key": "SEhISEhISEhISEhISEhISEhISEhISEhISEhISEhISEg",
+      "kind": "cert",
+      "value": "q8F0yL3pQyE4m7ZkM2w9R1v5c6xA0bZ8n4s2t1u7k3E",
+      "expect": "h1.test-1.-CN7omH5i1ElrBjLwoPfIA"
+    },
+    {
+      "kid": "test-0",
+      "key": "R0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0c",
+      "kind": "cert",
+      "value": "q8F0yL3pQyE4m7ZkM2w9R1v5c6xA0bZ8n4s2t1u7k3E",
+      "expect": "h1.test-0.rTXsToIcvBauhot6BYLqNA"
+    },
+    {
+      "kid": "test-1",
+      "key": "SEhISEhISEhISEhISEhISEhISEhISEhISEhISEhISEg",
+      "kind": "key",
+      "value": "0ZcOCORZNYy-DWpqq30jZyJGHTN0d2HglBV3uiguA4I",
+      "expect": "h1.test-1.hIyGzTu0nWa5zNWnkQU4GQ"
+    },
+    {
+      "kid": "test-0",
+      "key": "R0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0c",
+      "kind": "key",
+      "value": "0ZcOCORZNYy-DWpqq30jZyJGHTN0d2HglBV3uiguA4I",
+      "expect": "h1.test-0.jqlNnibTYIiS0dE3IhwZMg"
+    },
+    {
+      "kid": "test-1",
+      "key": "SEhISEhISEhISEhISEhISEhISEhISEhISEhISEhISEg",
+      "kind": "account",
+      "value": "c3ViLWhhc2gtZXhhbXBsZQ",
+      "expect": "h1.test-1.x6Qe9nO-tTYN3YY83jO0MA"
+    },
+    {
+      "kid": "test-0",
+      "key": "R0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0c",
+      "kind": "account",
+      "value": "c3ViLWhhc2gtZXhhbXBsZQ",
+      "expect": "h1.test-0.HjYdJ9B94dyJCpVOFVAPhQ"
+    },
+    {
+      "kid": "test-1",
+      "key": "SEhISEhISEhISEhISEhISEhISEhISEhISEhISEhISEg",
+      "kind": "ip",
+      "value": "192.0.2.10",
+      "expect": "h1.test-1.WjcKc37uymF1IXEVF2utbw"
+    },
+    {
+      "kid": "test-0",
+      "key": "R0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0c",
+      "kind": "ip",
+      "value": "192.0.2.10",
+      "expect": "h1.test-0.C2aCqgOo4jwMb9vIarkfsg"
+    },
+    {
+      "kid": "test-1",
+      "key": "SEhISEhISEhISEhISEhISEhISEhISEhISEhISEhISEg",
+      "kind": "ip",
+      "value": "2001:db8::1",
+      "expect": "h1.test-1.Tr54S1Ntda7zxuynKs0lug"
+    },
+    {
+      "kid": "test-0",
+      "key": "R0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0c",
+      "kind": "ip",
+      "value": "2001:db8::1",
+      "expect": "h1.test-0.UNt8t38G5gPhAkPBH8gz3A"
+    },
+    {
+      "kid": "test-1",
+      "key": "SEhISEhISEhISEhISEhISEhISEhISEhISEhISEhISEg",
+      "kind": "session",
+      "value": "h1.test-1.AAAAAAAAAAAAAAAAAAAAAA|17",
+      "expect": "h1.test-1.ShHcTfuD_Zd77SzBu-zXcw"
+    },
+    {
+      "kid": "test-0",
+      "key": "R0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0c",
+      "kind": "session",
+      "value": "h1.test-1.AAAAAAAAAAAAAAAAAAAAAA|17",
+      "expect": "h1.test-0.7zolh9813edkLt447q-0eg"
+    },
+    {
+      "kid": "test-1",
+      "key": "SEhISEhISEhISEhISEhISEhISEhISEhISEhISEhISEg",
+      "kind": "device",
+      "value": "",
+      "expect": "h1.test-1.zpRBIOlpw5zU3cwaNYFNWQ"
+    },
+    {
+      "kid": "test-0",
+      "key": "R0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0c",
+      "kind": "device",
+      "value": "",
+      "expect": "h1.test-0.DqDLy3ZZDVZSaFDJVRonYQ"
+    },
+    {
+      "kid": "test-1",
+      "key": "SEhISEhISEhISEhISEhISEhISEhISEhISEhISEhISEg",
+      "kind": "device",
+      "value": "ação-ü",
+      "expect": "h1.test-1.4NBj7VBcUOC-2Hq9krDoeg"
+    },
+    {
+      "kid": "test-0",
+      "key": "R0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0c",
+      "kind": "device",
+      "value": "ação-ü",
+      "expect": "h1.test-0.gGKzM4f1zp45_a7McTW72A"
+    }
+  ],
+  "paths": [
+    {
+      "path": "/v1/accounts/12345/statement",
+      "params": [
+        "from",
+        "to"
+      ],
+      "expect": "/v1/accounts/#/statement ?from,to"
+    },
+    {
+      "path": "/v1/accounts/abc/statement",
+      "params": [],
+      "expect": "/v1/accounts/abc/statement"
+    },
+    {
+      "path": "/v1/users/joao.silva@example.com/profile",
+      "params": [],
+      "expect": "/v1/users/#/profile"
+    },
+    {
+      "path": "/v1/orders/3fa85f64-5717-4562-b3fc-2c963f66afa6",
+      "params": [
+        "expand"
+      ],
+      "expect": "/v1/orders/# ?expand"
+    },
+    {
+      "path": "/v1/files/deadbeef",
+      "params": [],
+      "expect": "/v1/files/#"
+    },
+    {
+      "path": "/v1/files/DEADBEEFCAFE",
+      "params": [],
+      "expect": "/v1/files/#"
+    },
+    {
+      "path": "/static/app.js",
+      "params": [],
+      "expect": "/static/app.js"
+    },
+    {
+      "path": "/v2/x7",
+      "params": [],
+      "expect": "/v2/x7"
+    },
+    {
+      "path": "/v2/abc123",
+      "params": [],
+      "expect": "/v2/#"
+    },
+    {
+      "path": "/v2/ab12",
+      "params": [],
+      "expect": "/v2/ab12"
+    },
+    {
+      "path": "/",
+      "params": [],
+      "expect": "/"
+    },
+    {
+      "path": "",
+      "params": [],
+      "expect": "/#"
+    },
+    {
+      "path": "relative/path",
+      "params": [],
+      "expect": "/#"
+    },
+    {
+      "path": "/a//b/",
+      "params": [],
+      "expect": "/a//b/"
+    },
+    {
+      "path": "/conta/%2e%2e/admin",
+      "params": [],
+      "expect": "/conta/#/admin"
+    },
+    {
+      "path": "/conta/transferir",
+      "params": [
+        "valor",
+        "destino",
+        "valor",
+        "token=abc",
+        "a b",
+        "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+      ],
+      "expect": "/conta/transferir ?#,destino,valor"
+    },
+    {
+      "path": "/sa/sb/sc/sd/se/sf/sg/sh/si/sj/sk/sl/sm/sn/so/sp/sq/sr/ss/st/su/sv/sw/sx/sy/sz/sa/sb/sc/sd/se/sf/sg/sh/si/sj/sk/sl/sm/sn",
+      "params": [],
+      "expect": "/sa/sb/sc/sd/se/sf/sg/sh/si/sj/sk/sl/sm/sn/so/sp/sq/sr/ss/st/su/sv/sw/sx/sy/sz/sa/sb/sc/sd/se/sf/#"
+    },
+    {
+      "path": "/q",
+      "params": [
+        "p00",
+        "p01",
+        "p02",
+        "p03",
+        "p04",
+        "p05",
+        "p06",
+        "p07",
+        "p08",
+        "p09",
+        "p10",
+        "p11",
+        "p12",
+        "p13",
+        "p14",
+        "p15",
+        "p16",
+        "p17",
+        "p18",
+        "p19"
+      ],
+      "expect": "/q ?p00,p01,p02,p03,p04,p05,p06,p07,p08,p09,p10,p11,p12,p13,p14,p15"
+    },
+    {
+      "path": "/#/x",
+      "params": [],
+      "expect": "/#/x"
+    },
+    {
+      "path": "/Customer_Info/v1.2",
+      "params": [],
+      "expect": "/Customer_Info/v1.2"
+    },
+    {
+      "path": "/segmentaaaaaaaaaaaaaaaaaaaa/segmentbbbbbbbbbbbbbbbbbbbb/segmentcccccccccccccccccccc/segmentdddddddddddddddddddd/segmenteeeeeeeeeeeeeeeeeeee/segmentffffffffffffffffffff/segmentgggggggggggggggggggg/segmenthhhhhhhhhhhhhhhhhhhh/segmentiiiiiiiiiiiiiiiiiiii/segmentjjjjjjjjjjjjjjjjjjjj/segmentkkkkkkkkkkkkkkkkkkkk/segmentllllllllllllllllllll/segmentmmmmmmmmmmmmmmmmmmmm/segmentnnnnnnnnnnnnnnnnnnnn/segmentoooooooooooooooooooo/segmentpppppppppppppppppppp/segmentqqqqqqqqqqqqqqqqqqqq/segmentrrrrrrrrrrrrrrrrrrrr/segmentssssssssssssssssssss/segmenttttttttttttttttttttt/segmentuuuuuuuuuuuuuuuuuuuu/segmentvvvvvvvvvvvvvvvvvvvv/segmentwwwwwwwwwwwwwwwwwwww/segmentxxxxxxxxxxxxxxxxxxxx/segmentyyyyyyyyyyyyyyyyyyyy/segmentzzzzzzzzzzzzzzzzzzzz/segmentaaaaaaaaaaaaaaaaaaaa/segmentbbbbbbbbbbbbbbbbbbbb/segmentcccccccccccccccccccc/segmentdddddddddddddddddddd/segmenteeeeeeeeeeeeeeeeeeee",
+      "params": [
+        "nameaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "namebbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "namecccccccccccccccccccccccccccccccccccccccccccccccccc",
+        "namedddddddddddddddddddddddddddddddddddddddddddddddddd",
+        "nameeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+        "nameffffffffffffffffffffffffffffffffffffffffffffffffff",
+        "namegggggggggggggggggggggggggggggggggggggggggggggggggg",
+        "namehhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh",
+        "nameiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiii",
+        "namejjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjj",
+        "namekkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
+        "namellllllllllllllllllllllllllllllllllllllllllllllllll",
+        "namemmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmm",
+        "namennnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn",
+        "nameoooooooooooooooooooooooooooooooooooooooooooooooooo",
+        "namepppppppppppppppppppppppppppppppppppppppppppppppppp"
+      ],
+      "expect": "/segmentaaaaaaaaaaaaaaaaaaaa/segmentbbbbbbbbbbbbbbbbbbbb/segmentcccccccccccccccccccc/segmentdddddddddddddddddddd/segmenteeeeeeeeeeeeeeeeeeee/segmentffffffffffffffffffff/segmentgggggggggggggggggggg/segmenthhhhhhhhhhhhhhhhhhhh/segmentiiiiiiiiiiiiiiiiiiii/segmentjjjjjjjjjjjjjjjjjjjj/segmentkkkkkkkkkkkkkkkkkkkk/segmentllllllllllllllllllll/segmentmmmmmmmmmmmmmmmmmmmm/segmentnnnnnnnnnnnnnnnnnnnn/segmentoooooooooooooooooooo/segmentpppppppppppppppppppp/segmentqqqqqqqqqqqqqqqqqqqq/segmentrrrrrrrrrrrrrrrrrrrr/#"
+    },
+    {
+      "path": "/a",
+      "params": [
+        "naaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "nbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "ncccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+        "ndddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+        "neeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+        "nffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+        "ngggggggggggggggggggggggggggggggggggggggggggggggggggggggggggg",
+        "nhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh",
+        "niiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiii",
+        "njjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjj",
+        "nkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
+        "nllllllllllllllllllllllllllllllllllllllllllllllllllllllllllll",
+        "nmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmm",
+        "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn",
+        "noooooooooooooooooooooooooooooooooooooooooooooooooooooooooooo",
+        "npppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp"
+      ],
+      "expect": "/a ?naaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa,nbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb,ncccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc,ndddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd,neeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee,nffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff,ngggggggggggggggggggggggggggggggggggggggggggggggggggggggggggg,nhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh"
+    }
+  ],
+  "bands": [
+    {
+      "bytes": -1,
+      "expect": ""
+    },
+    {
+      "bytes": 0,
+      "expect": "0"
+    },
+    {
+      "bytes": 1,
+      "expect": "<1K"
+    },
+    {
+      "bytes": 1023,
+      "expect": "<1K"
+    },
+    {
+      "bytes": 1024,
+      "expect": "<10K"
+    },
+    {
+      "bytes": 10239,
+      "expect": "<10K"
+    },
+    {
+      "bytes": 10240,
+      "expect": "<100K"
+    },
+    {
+      "bytes": 102399,
+      "expect": "<100K"
+    },
+    {
+      "bytes": 102400,
+      "expect": "<1M"
+    },
+    {
+      "bytes": 1048575,
+      "expect": "<1M"
+    },
+    {
+      "bytes": 1048576,
+      "expect": ">=1M"
+    },
+    {
+      "bytes": 1073741824,
+      "expect": ">=1M"
+    }
+  ],
+  "entries": [
+    {
+      "name": "complete entry",
+      "fields": {
+        "at": "2026-12-01T10:00:00.123Z",
+        "method": "POST",
+        "route": "conta-transferir",
+        "path": "/conta/# ?destino,valor",
+        "status": 403,
+        "decision": "deny",
+        "reason": "binding.MISMATCH",
+        "mode": "enforce",
+        "flow_level": "high",
+        "flow_reason": "flow.missing_prerequisite",
+        "waf_rules": "942100,949110",
+        "waf_mode": "enforce",
+        "waf_block": true,
+        "divert": false,
+        "latency_ms": 12,
+        "req_size": "<1K",
+        "resp_size": "<10K",
+        "dev": "h1.test-1.n5yv8itS1u9ibyUIJXCRcA",
+        "cert": "h1.test-1.u6G9xPOLOO5A1Sjv59upBQ",
+        "dkey": "h1.test-1.LUTqerXqL2wFcKbvGiRDog",
+        "acct": "h1.test-1.TBmR-zmBXjOKDBP3nWjF2A",
+        "ip": "h1.test-1.WjcKc37uymF1IXEVF2utbw",
+        "ses": "h1.test-1.OjSkyVSrZQfjBMh_lPMeBw",
+        "dl_seq": 41,
+        "dl_hash": "LXEWQrcmsEQBYnyp-6wy9chTD7GQPMTbAiWHF5IaSIE",
+        "sprev": "LXEWQrcmsEQBYnyp-6wy9chTD7GQPMTbAiWHF5IaSIE"
+      },
+      "expect": "ok"
+    },
+    {
+      "name": "minimal entry (WAF interrupted before the gate)",
+      "fields": {
+        "at": "2026-12-01T10:00:00.123Z",
+        "method": "GET",
+        "status": 403,
+        "waf_rules": "949110",
+        "waf_mode": "enforce",
+        "waf_block": true,
+        "ip": "h1.test-1.WjcKc37uymF1IXEVF2utbw",
+        "sprev": ""
+      },
+      "expect": "ok"
+    },
+    {
+      "name": "a body field",
+      "fields": {
+        "at": "2026-12-01T10:00:00.123Z",
+        "method": "POST",
+        "route": "conta-transferir",
+        "path": "/conta/# ?destino,valor",
+        "status": 403,
+        "decision": "deny",
+        "reason": "binding.MISMATCH",
+        "mode": "enforce",
+        "flow_level": "high",
+        "flow_reason": "flow.missing_prerequisite",
+        "waf_rules": "942100,949110",
+        "waf_mode": "enforce",
+        "waf_block": true,
+        "divert": false,
+        "latency_ms": 12,
+        "req_size": "<1K",
+        "resp_size": "<10K",
+        "dev": "h1.test-1.n5yv8itS1u9ibyUIJXCRcA",
+        "cert": "h1.test-1.u6G9xPOLOO5A1Sjv59upBQ",
+        "dkey": "h1.test-1.LUTqerXqL2wFcKbvGiRDog",
+        "acct": "h1.test-1.TBmR-zmBXjOKDBP3nWjF2A",
+        "ip": "h1.test-1.WjcKc37uymF1IXEVF2utbw",
+        "ses": "h1.test-1.OjSkyVSrZQfjBMh_lPMeBw",
+        "dl_seq": 41,
+        "dl_hash": "LXEWQrcmsEQBYnyp-6wy9chTD7GQPMTbAiWHF5IaSIE",
+        "sprev": "LXEWQrcmsEQBYnyp-6wy9chTD7GQPMTbAiWHF5IaSIE",
+        "body": "{\"senha\":\"123\"}"
+      },
+      "expect": "unknown_field:body"
+    },
+    {
+      "name": "a header value",
+      "fields": {
+        "at": "2026-12-01T10:00:00.123Z",
+        "method": "POST",
+        "route": "conta-transferir",
+        "path": "/conta/# ?destino,valor",
+        "status": 403,
+        "decision": "deny",
+        "reason": "binding.MISMATCH",
+        "mode": "enforce",
+        "flow_level": "high",
+        "flow_reason": "flow.missing_prerequisite",
+        "waf_rules": "942100,949110",
+        "waf_mode": "enforce",
+        "waf_block": true,
+        "divert": false,
+        "latency_ms": 12,
+        "req_size": "<1K",
+        "resp_size": "<10K",
+        "dev": "h1.test-1.n5yv8itS1u9ibyUIJXCRcA",
+        "cert": "h1.test-1.u6G9xPOLOO5A1Sjv59upBQ",
+        "dkey": "h1.test-1.LUTqerXqL2wFcKbvGiRDog",
+        "acct": "h1.test-1.TBmR-zmBXjOKDBP3nWjF2A",
+        "ip": "h1.test-1.WjcKc37uymF1IXEVF2utbw",
+        "ses": "h1.test-1.OjSkyVSrZQfjBMh_lPMeBw",
+        "dl_seq": 41,
+        "dl_hash": "LXEWQrcmsEQBYnyp-6wy9chTD7GQPMTbAiWHF5IaSIE",
+        "sprev": "LXEWQrcmsEQBYnyp-6wy9chTD7GQPMTbAiWHF5IaSIE",
+        "authorization": "DPoP eyJ..."
+      },
+      "expect": "unknown_field:authorization"
+    },
+    {
+      "name": "a raw device id",
+      "fields": {
+        "at": "2026-12-01T10:00:00.123Z",
+        "method": "POST",
+        "route": "conta-transferir",
+        "path": "/conta/# ?destino,valor",
+        "status": 403,
+        "decision": "deny",
+        "reason": "binding.MISMATCH",
+        "mode": "enforce",
+        "flow_level": "high",
+        "flow_reason": "flow.missing_prerequisite",
+        "waf_rules": "942100,949110",
+        "waf_mode": "enforce",
+        "waf_block": true,
+        "divert": false,
+        "latency_ms": 12,
+        "req_size": "<1K",
+        "resp_size": "<10K",
+        "dev": "h1.test-1.n5yv8itS1u9ibyUIJXCRcA",
+        "cert": "h1.test-1.u6G9xPOLOO5A1Sjv59upBQ",
+        "dkey": "h1.test-1.LUTqerXqL2wFcKbvGiRDog",
+        "acct": "h1.test-1.TBmR-zmBXjOKDBP3nWjF2A",
+        "ip": "h1.test-1.WjcKc37uymF1IXEVF2utbw",
+        "ses": "h1.test-1.OjSkyVSrZQfjBMh_lPMeBw",
+        "dl_seq": 41,
+        "dl_hash": "LXEWQrcmsEQBYnyp-6wy9chTD7GQPMTbAiWHF5IaSIE",
+        "sprev": "LXEWQrcmsEQBYnyp-6wy9chTD7GQPMTbAiWHF5IaSIE",
+        "device_id": "dev-0001"
+      },
+      "expect": "unknown_field:device_id"
+    },
+    {
+      "name": "a token in the reason",
+      "fields": {
+        "at": "2026-12-01T10:00:00.123Z",
+        "method": "POST",
+        "route": "conta-transferir",
+        "path": "/conta/# ?destino,valor",
+        "status": 403,
+        "decision": "deny",
+        "reason": "eyJhbGciOiJFUzI1NiJ9.eyJzdWIiOiJ4In0.sig",
+        "mode": "enforce",
+        "flow_level": "high",
+        "flow_reason": "flow.missing_prerequisite",
+        "waf_rules": "942100,949110",
+        "waf_mode": "enforce",
+        "waf_block": true,
+        "divert": false,
+        "latency_ms": 12,
+        "req_size": "<1K",
+        "resp_size": "<10K",
+        "dev": "h1.test-1.n5yv8itS1u9ibyUIJXCRcA",
+        "cert": "h1.test-1.u6G9xPOLOO5A1Sjv59upBQ",
+        "dkey": "h1.test-1.LUTqerXqL2wFcKbvGiRDog",
+        "acct": "h1.test-1.TBmR-zmBXjOKDBP3nWjF2A",
+        "ip": "h1.test-1.WjcKc37uymF1IXEVF2utbw",
+        "ses": "h1.test-1.OjSkyVSrZQfjBMh_lPMeBw",
+        "dl_seq": 41,
+        "dl_hash": "LXEWQrcmsEQBYnyp-6wy9chTD7GQPMTbAiWHF5IaSIE",
+        "sprev": "LXEWQrcmsEQBYnyp-6wy9chTD7GQPMTbAiWHF5IaSIE"
+      },
+      "expect": "bad_value:reason"
+    },
+    {
+      "name": "a query value in the path",
+      "fields": {
+        "at": "2026-12-01T10:00:00.123Z",
+        "method": "POST",
+        "route": "conta-transferir",
+        "path": "/conta?valor=1000",
+        "status": 403,
+        "decision": "deny",
+        "reason": "binding.MISMATCH",
+        "mode": "enforce",
+        "flow_level": "high",
+        "flow_reason": "flow.missing_prerequisite",
+        "waf_rules": "942100,949110",
+        "waf_mode": "enforce",
+        "waf_block": true,
+        "divert": false,
+        "latency_ms": 12,
+        "req_size": "<1K",
+        "resp_size": "<10K",
+        "dev": "h1.test-1.n5yv8itS1u9ibyUIJXCRcA",
+        "cert": "h1.test-1.u6G9xPOLOO5A1Sjv59upBQ",
+        "dkey": "h1.test-1.LUTqerXqL2wFcKbvGiRDog",
+        "acct": "h1.test-1.TBmR-zmBXjOKDBP3nWjF2A",
+        "ip": "h1.test-1.WjcKc37uymF1IXEVF2utbw",
+        "ses": "h1.test-1.OjSkyVSrZQfjBMh_lPMeBw",
+        "dl_seq": 41,
+        "dl_hash": "LXEWQrcmsEQBYnyp-6wy9chTD7GQPMTbAiWHF5IaSIE",
+        "sprev": "LXEWQrcmsEQBYnyp-6wy9chTD7GQPMTbAiWHF5IaSIE"
+      },
+      "expect": "bad_value:path"
+    },
+    {
+      "name": "an unnormalized path",
+      "fields": {
+        "at": "2026-12-01T10:00:00.123Z",
+        "method": "POST",
+        "route": "conta-transferir",
+        "path": "/v1/accounts/12345",
+        "status": 403,
+        "decision": "deny",
+        "reason": "binding.MISMATCH",
+        "mode": "enforce",
+        "flow_level": "high",
+        "flow_reason": "flow.missing_prerequisite",
+        "waf_rules": "942100,949110",
+        "waf_mode": "enforce",
+        "waf_block": true,
+        "divert": false,
+        "latency_ms": 12,
+        "req_size": "<1K",
+        "resp_size": "<10K",
+        "dev": "h1.test-1.n5yv8itS1u9ibyUIJXCRcA",
+        "cert": "h1.test-1.u6G9xPOLOO5A1Sjv59upBQ",
+        "dkey": "h1.test-1.LUTqerXqL2wFcKbvGiRDog",
+        "acct": "h1.test-1.TBmR-zmBXjOKDBP3nWjF2A",
+        "ip": "h1.test-1.WjcKc37uymF1IXEVF2utbw",
+        "ses": "h1.test-1.OjSkyVSrZQfjBMh_lPMeBw",
+        "dl_seq": 41,
+        "dl_hash": "LXEWQrcmsEQBYnyp-6wy9chTD7GQPMTbAiWHF5IaSIE",
+        "sprev": "LXEWQrcmsEQBYnyp-6wy9chTD7GQPMTbAiWHF5IaSIE"
+      },
+      "expect": "bad_value:path"
+    },
+    {
+      "name": "a raw address",
+      "fields": {
+        "at": "2026-12-01T10:00:00.123Z",
+        "method": "POST",
+        "route": "conta-transferir",
+        "path": "/conta/# ?destino,valor",
+        "status": 403,
+        "decision": "deny",
+        "reason": "binding.MISMATCH",
+        "mode": "enforce",
+        "flow_level": "high",
+        "flow_reason": "flow.missing_prerequisite",
+        "waf_rules": "942100,949110",
+        "waf_mode": "enforce",
+        "waf_block": true,
+        "divert": false,
+        "latency_ms": 12,
+        "req_size": "<1K",
+        "resp_size": "<10K",
+        "dev": "h1.test-1.n5yv8itS1u9ibyUIJXCRcA",
+        "cert": "h1.test-1.u6G9xPOLOO5A1Sjv59upBQ",
+        "dkey": "h1.test-1.LUTqerXqL2wFcKbvGiRDog",
+        "acct": "h1.test-1.TBmR-zmBXjOKDBP3nWjF2A",
+        "ip": "192.0.2.10",
+        "ses": "h1.test-1.OjSkyVSrZQfjBMh_lPMeBw",
+        "dl_seq": 41,
+        "dl_hash": "LXEWQrcmsEQBYnyp-6wy9chTD7GQPMTbAiWHF5IaSIE",
+        "sprev": "LXEWQrcmsEQBYnyp-6wy9chTD7GQPMTbAiWHF5IaSIE"
+      },
+      "expect": "bad_value:ip"
+    },
+    {
+      "name": "a raw device id where the pseudonym goes",
+      "fields": {
+        "at": "2026-12-01T10:00:00.123Z",
+        "method": "POST",
+        "route": "conta-transferir",
+        "path": "/conta/# ?destino,valor",
+        "status": 403,
+        "decision": "deny",
+        "reason": "binding.MISMATCH",
+        "mode": "enforce",
+        "flow_level": "high",
+        "flow_reason": "flow.missing_prerequisite",
+        "waf_rules": "942100,949110",
+        "waf_mode": "enforce",
+        "waf_block": true,
+        "divert": false,
+        "latency_ms": 12,
+        "req_size": "<1K",
+        "resp_size": "<10K",
+        "dev": "dev-0001",
+        "cert": "h1.test-1.u6G9xPOLOO5A1Sjv59upBQ",
+        "dkey": "h1.test-1.LUTqerXqL2wFcKbvGiRDog",
+        "acct": "h1.test-1.TBmR-zmBXjOKDBP3nWjF2A",
+        "ip": "h1.test-1.WjcKc37uymF1IXEVF2utbw",
+        "ses": "h1.test-1.OjSkyVSrZQfjBMh_lPMeBw",
+        "dl_seq": 41,
+        "dl_hash": "LXEWQrcmsEQBYnyp-6wy9chTD7GQPMTbAiWHF5IaSIE",
+        "sprev": "LXEWQrcmsEQBYnyp-6wy9chTD7GQPMTbAiWHF5IaSIE"
+      },
+      "expect": "bad_value:dev"
+    },
+    {
+      "name": "a method with spaces",
+      "fields": {
+        "at": "2026-12-01T10:00:00.123Z",
+        "method": "GET /x",
+        "route": "conta-transferir",
+        "path": "/conta/# ?destino,valor",
+        "status": 403,
+        "decision": "deny",
+        "reason": "binding.MISMATCH",
+        "mode": "enforce",
+        "flow_level": "high",
+        "flow_reason": "flow.missing_prerequisite",
+        "waf_rules": "942100,949110",
+        "waf_mode": "enforce",
+        "waf_block": true,
+        "divert": false,
+        "latency_ms": 12,
+        "req_size": "<1K",
+        "resp_size": "<10K",
+        "dev": "h1.test-1.n5yv8itS1u9ibyUIJXCRcA",
+        "cert": "h1.test-1.u6G9xPOLOO5A1Sjv59upBQ",
+        "dkey": "h1.test-1.LUTqerXqL2wFcKbvGiRDog",
+        "acct": "h1.test-1.TBmR-zmBXjOKDBP3nWjF2A",
+        "ip": "h1.test-1.WjcKc37uymF1IXEVF2utbw",
+        "ses": "h1.test-1.OjSkyVSrZQfjBMh_lPMeBw",
+        "dl_seq": 41,
+        "dl_hash": "LXEWQrcmsEQBYnyp-6wy9chTD7GQPMTbAiWHF5IaSIE",
+        "sprev": "LXEWQrcmsEQBYnyp-6wy9chTD7GQPMTbAiWHF5IaSIE"
+      },
+      "expect": "bad_value:method"
+    },
+    {
+      "name": "a status out of range",
+      "fields": {
+        "at": "2026-12-01T10:00:00.123Z",
+        "method": "POST",
+        "route": "conta-transferir",
+        "path": "/conta/# ?destino,valor",
+        "status": 1000,
+        "decision": "deny",
+        "reason": "binding.MISMATCH",
+        "mode": "enforce",
+        "flow_level": "high",
+        "flow_reason": "flow.missing_prerequisite",
+        "waf_rules": "942100,949110",
+        "waf_mode": "enforce",
+        "waf_block": true,
+        "divert": false,
+        "latency_ms": 12,
+        "req_size": "<1K",
+        "resp_size": "<10K",
+        "dev": "h1.test-1.n5yv8itS1u9ibyUIJXCRcA",
+        "cert": "h1.test-1.u6G9xPOLOO5A1Sjv59upBQ",
+        "dkey": "h1.test-1.LUTqerXqL2wFcKbvGiRDog",
+        "acct": "h1.test-1.TBmR-zmBXjOKDBP3nWjF2A",
+        "ip": "h1.test-1.WjcKc37uymF1IXEVF2utbw",
+        "ses": "h1.test-1.OjSkyVSrZQfjBMh_lPMeBw",
+        "dl_seq": 41,
+        "dl_hash": "LXEWQrcmsEQBYnyp-6wy9chTD7GQPMTbAiWHF5IaSIE",
+        "sprev": "LXEWQrcmsEQBYnyp-6wy9chTD7GQPMTbAiWHF5IaSIE"
+      },
+      "expect": "bad_value:status"
+    },
+    {
+      "name": "a status as text",
+      "fields": {
+        "at": "2026-12-01T10:00:00.123Z",
+        "method": "POST",
+        "route": "conta-transferir",
+        "path": "/conta/# ?destino,valor",
+        "status": "200",
+        "decision": "deny",
+        "reason": "binding.MISMATCH",
+        "mode": "enforce",
+        "flow_level": "high",
+        "flow_reason": "flow.missing_prerequisite",
+        "waf_rules": "942100,949110",
+        "waf_mode": "enforce",
+        "waf_block": true,
+        "divert": false,
+        "latency_ms": 12,
+        "req_size": "<1K",
+        "resp_size": "<10K",
+        "dev": "h1.test-1.n5yv8itS1u9ibyUIJXCRcA",
+        "cert": "h1.test-1.u6G9xPOLOO5A1Sjv59upBQ",
+        "dkey": "h1.test-1.LUTqerXqL2wFcKbvGiRDog",
+        "acct": "h1.test-1.TBmR-zmBXjOKDBP3nWjF2A",
+        "ip": "h1.test-1.WjcKc37uymF1IXEVF2utbw",
+        "ses": "h1.test-1.OjSkyVSrZQfjBMh_lPMeBw",
+        "dl_seq": 41,
+        "dl_hash": "LXEWQrcmsEQBYnyp-6wy9chTD7GQPMTbAiWHF5IaSIE",
+        "sprev": "LXEWQrcmsEQBYnyp-6wy9chTD7GQPMTbAiWHF5IaSIE"
+      },
+      "expect": "bad_value:status"
+    },
+    {
+      "name": "an exact size",
+      "fields": {
+        "at": "2026-12-01T10:00:00.123Z",
+        "method": "POST",
+        "route": "conta-transferir",
+        "path": "/conta/# ?destino,valor",
+        "status": 403,
+        "decision": "deny",
+        "reason": "binding.MISMATCH",
+        "mode": "enforce",
+        "flow_level": "high",
+        "flow_reason": "flow.missing_prerequisite",
+        "waf_rules": "942100,949110",
+        "waf_mode": "enforce",
+        "waf_block": true,
+        "divert": false,
+        "latency_ms": 12,
+        "req_size": "1234",
+        "resp_size": "<10K",
+        "dev": "h1.test-1.n5yv8itS1u9ibyUIJXCRcA",
+        "cert": "h1.test-1.u6G9xPOLOO5A1Sjv59upBQ",
+        "dkey": "h1.test-1.LUTqerXqL2wFcKbvGiRDog",
+        "acct": "h1.test-1.TBmR-zmBXjOKDBP3nWjF2A",
+        "ip": "h1.test-1.WjcKc37uymF1IXEVF2utbw",
+        "ses": "h1.test-1.OjSkyVSrZQfjBMh_lPMeBw",
+        "dl_seq": 41,
+        "dl_hash": "LXEWQrcmsEQBYnyp-6wy9chTD7GQPMTbAiWHF5IaSIE",
+        "sprev": "LXEWQrcmsEQBYnyp-6wy9chTD7GQPMTbAiWHF5IaSIE"
+      },
+      "expect": "bad_value:req_size"
+    },
+    {
+      "name": "too many WAF rules",
+      "fields": {
+        "at": "2026-12-01T10:00:00.123Z",
+        "method": "POST",
+        "route": "conta-transferir",
+        "path": "/conta/# ?destino,valor",
+        "status": 403,
+        "decision": "deny",
+        "reason": "binding.MISMATCH",
+        "mode": "enforce",
+        "flow_level": "high",
+        "flow_reason": "flow.missing_prerequisite",
+        "waf_rules": "942100,942101,942102,942103,942104,942105,942106,942107,942108,942109,942110,942111,942112,942113,942114,942115,942116",
+        "waf_mode": "enforce",
+        "waf_block": true,
+        "divert": false,
+        "latency_ms": 12,
+        "req_size": "<1K",
+        "resp_size": "<10K",
+        "dev": "h1.test-1.n5yv8itS1u9ibyUIJXCRcA",
+        "cert": "h1.test-1.u6G9xPOLOO5A1Sjv59upBQ",
+        "dkey": "h1.test-1.LUTqerXqL2wFcKbvGiRDog",
+        "acct": "h1.test-1.TBmR-zmBXjOKDBP3nWjF2A",
+        "ip": "h1.test-1.WjcKc37uymF1IXEVF2utbw",
+        "ses": "h1.test-1.OjSkyVSrZQfjBMh_lPMeBw",
+        "dl_seq": 41,
+        "dl_hash": "LXEWQrcmsEQBYnyp-6wy9chTD7GQPMTbAiWHF5IaSIE",
+        "sprev": "LXEWQrcmsEQBYnyp-6wy9chTD7GQPMTbAiWHF5IaSIE"
+      },
+      "expect": "bad_value:waf_rules"
+    },
+    {
+      "name": "a WAF rule with text",
+      "fields": {
+        "at": "2026-12-01T10:00:00.123Z",
+        "method": "POST",
+        "route": "conta-transferir",
+        "path": "/conta/# ?destino,valor",
+        "status": 403,
+        "decision": "deny",
+        "reason": "binding.MISMATCH",
+        "mode": "enforce",
+        "flow_level": "high",
+        "flow_reason": "flow.missing_prerequisite",
+        "waf_rules": "942100 (sqli: ' or 1=1)",
+        "waf_mode": "enforce",
+        "waf_block": true,
+        "divert": false,
+        "latency_ms": 12,
+        "req_size": "<1K",
+        "resp_size": "<10K",
+        "dev": "h1.test-1.n5yv8itS1u9ibyUIJXCRcA",
+        "cert": "h1.test-1.u6G9xPOLOO5A1Sjv59upBQ",
+        "dkey": "h1.test-1.LUTqerXqL2wFcKbvGiRDog",
+        "acct": "h1.test-1.TBmR-zmBXjOKDBP3nWjF2A",
+        "ip": "h1.test-1.WjcKc37uymF1IXEVF2utbw",
+        "ses": "h1.test-1.OjSkyVSrZQfjBMh_lPMeBw",
+        "dl_seq": 41,
+        "dl_hash": "LXEWQrcmsEQBYnyp-6wy9chTD7GQPMTbAiWHF5IaSIE",
+        "sprev": "LXEWQrcmsEQBYnyp-6wy9chTD7GQPMTbAiWHF5IaSIE"
+      },
+      "expect": "bad_value:waf_rules"
+    },
+    {
+      "name": "a latency out of range",
+      "fields": {
+        "at": "2026-12-01T10:00:00.123Z",
+        "method": "POST",
+        "route": "conta-transferir",
+        "path": "/conta/# ?destino,valor",
+        "status": 403,
+        "decision": "deny",
+        "reason": "binding.MISMATCH",
+        "mode": "enforce",
+        "flow_level": "high",
+        "flow_reason": "flow.missing_prerequisite",
+        "waf_rules": "942100,949110",
+        "waf_mode": "enforce",
+        "waf_block": true,
+        "divert": false,
+        "latency_ms": 600001,
+        "req_size": "<1K",
+        "resp_size": "<10K",
+        "dev": "h1.test-1.n5yv8itS1u9ibyUIJXCRcA",
+        "cert": "h1.test-1.u6G9xPOLOO5A1Sjv59upBQ",
+        "dkey": "h1.test-1.LUTqerXqL2wFcKbvGiRDog",
+        "acct": "h1.test-1.TBmR-zmBXjOKDBP3nWjF2A",
+        "ip": "h1.test-1.WjcKc37uymF1IXEVF2utbw",
+        "ses": "h1.test-1.OjSkyVSrZQfjBMh_lPMeBw",
+        "dl_seq": 41,
+        "dl_hash": "LXEWQrcmsEQBYnyp-6wy9chTD7GQPMTbAiWHF5IaSIE",
+        "sprev": "LXEWQrcmsEQBYnyp-6wy9chTD7GQPMTbAiWHF5IaSIE"
+      },
+      "expect": "bad_value:latency_ms"
+    },
+    {
+      "name": "a flow level outside the list",
+      "fields": {
+        "at": "2026-12-01T10:00:00.123Z",
+        "method": "POST",
+        "route": "conta-transferir",
+        "path": "/conta/# ?destino,valor",
+        "status": 403,
+        "decision": "deny",
+        "reason": "binding.MISMATCH",
+        "mode": "enforce",
+        "flow_level": "critical",
+        "flow_reason": "flow.missing_prerequisite",
+        "waf_rules": "942100,949110",
+        "waf_mode": "enforce",
+        "waf_block": true,
+        "divert": false,
+        "latency_ms": 12,
+        "req_size": "<1K",
+        "resp_size": "<10K",
+        "dev": "h1.test-1.n5yv8itS1u9ibyUIJXCRcA",
+        "cert": "h1.test-1.u6G9xPOLOO5A1Sjv59upBQ",
+        "dkey": "h1.test-1.LUTqerXqL2wFcKbvGiRDog",
+        "acct": "h1.test-1.TBmR-zmBXjOKDBP3nWjF2A",
+        "ip": "h1.test-1.WjcKc37uymF1IXEVF2utbw",
+        "ses": "h1.test-1.OjSkyVSrZQfjBMh_lPMeBw",
+        "dl_seq": 41,
+        "dl_hash": "LXEWQrcmsEQBYnyp-6wy9chTD7GQPMTbAiWHF5IaSIE",
+        "sprev": "LXEWQrcmsEQBYnyp-6wy9chTD7GQPMTbAiWHF5IaSIE"
+      },
+      "expect": "bad_value:flow_level"
+    },
+    {
+      "name": "a decision outside the list",
+      "fields": {
+        "at": "2026-12-01T10:00:00.123Z",
+        "method": "POST",
+        "route": "conta-transferir",
+        "path": "/conta/# ?destino,valor",
+        "status": 403,
+        "decision": "maybe",
+        "reason": "binding.MISMATCH",
+        "mode": "enforce",
+        "flow_level": "high",
+        "flow_reason": "flow.missing_prerequisite",
+        "waf_rules": "942100,949110",
+        "waf_mode": "enforce",
+        "waf_block": true,
+        "divert": false,
+        "latency_ms": 12,
+        "req_size": "<1K",
+        "resp_size": "<10K",
+        "dev": "h1.test-1.n5yv8itS1u9ibyUIJXCRcA",
+        "cert": "h1.test-1.u6G9xPOLOO5A1Sjv59upBQ",
+        "dkey": "h1.test-1.LUTqerXqL2wFcKbvGiRDog",
+        "acct": "h1.test-1.TBmR-zmBXjOKDBP3nWjF2A",
+        "ip": "h1.test-1.WjcKc37uymF1IXEVF2utbw",
+        "ses": "h1.test-1.OjSkyVSrZQfjBMh_lPMeBw",
+        "dl_seq": 41,
+        "dl_hash": "LXEWQrcmsEQBYnyp-6wy9chTD7GQPMTbAiWHF5IaSIE",
+        "sprev": "LXEWQrcmsEQBYnyp-6wy9chTD7GQPMTbAiWHF5IaSIE"
+      },
+      "expect": "bad_value:decision"
+    },
+    {
+      "name": "a bad anchor",
+      "fields": {
+        "at": "2026-12-01T10:00:00.123Z",
+        "method": "POST",
+        "route": "conta-transferir",
+        "path": "/conta/# ?destino,valor",
+        "status": 403,
+        "decision": "deny",
+        "reason": "binding.MISMATCH",
+        "mode": "enforce",
+        "flow_level": "high",
+        "flow_reason": "flow.missing_prerequisite",
+        "waf_rules": "942100,949110",
+        "waf_mode": "enforce",
+        "waf_block": true,
+        "divert": false,
+        "latency_ms": 12,
+        "req_size": "<1K",
+        "resp_size": "<10K",
+        "dev": "h1.test-1.n5yv8itS1u9ibyUIJXCRcA",
+        "cert": "h1.test-1.u6G9xPOLOO5A1Sjv59upBQ",
+        "dkey": "h1.test-1.LUTqerXqL2wFcKbvGiRDog",
+        "acct": "h1.test-1.TBmR-zmBXjOKDBP3nWjF2A",
+        "ip": "h1.test-1.WjcKc37uymF1IXEVF2utbw",
+        "ses": "h1.test-1.OjSkyVSrZQfjBMh_lPMeBw",
+        "dl_seq": 41,
+        "dl_hash": "not-a-hash",
+        "sprev": "LXEWQrcmsEQBYnyp-6wy9chTD7GQPMTbAiWHF5IaSIE"
+      },
+      "expect": "bad_value:dl_hash"
+    },
+    {
+      "name": "a boolean as text",
+      "fields": {
+        "at": "2026-12-01T10:00:00.123Z",
+        "method": "POST",
+        "route": "conta-transferir",
+        "path": "/conta/# ?destino,valor",
+        "status": 403,
+        "decision": "deny",
+        "reason": "binding.MISMATCH",
+        "mode": "enforce",
+        "flow_level": "high",
+        "flow_reason": "flow.missing_prerequisite",
+        "waf_rules": "942100,949110",
+        "waf_mode": "enforce",
+        "waf_block": true,
+        "divert": "true",
+        "latency_ms": 12,
+        "req_size": "<1K",
+        "resp_size": "<10K",
+        "dev": "h1.test-1.n5yv8itS1u9ibyUIJXCRcA",
+        "cert": "h1.test-1.u6G9xPOLOO5A1Sjv59upBQ",
+        "dkey": "h1.test-1.LUTqerXqL2wFcKbvGiRDog",
+        "acct": "h1.test-1.TBmR-zmBXjOKDBP3nWjF2A",
+        "ip": "h1.test-1.WjcKc37uymF1IXEVF2utbw",
+        "ses": "h1.test-1.OjSkyVSrZQfjBMh_lPMeBw",
+        "dl_seq": 41,
+        "dl_hash": "LXEWQrcmsEQBYnyp-6wy9chTD7GQPMTbAiWHF5IaSIE",
+        "sprev": "LXEWQrcmsEQBYnyp-6wy9chTD7GQPMTbAiWHF5IaSIE"
+      },
+      "expect": "bad_value:divert"
+    },
+    {
+      "name": "a long route",
+      "fields": {
+        "at": "2026-12-01T10:00:00.123Z",
+        "method": "POST",
+        "route": "rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr",
+        "path": "/conta/# ?destino,valor",
+        "status": 403,
+        "decision": "deny",
+        "reason": "binding.MISMATCH",
+        "mode": "enforce",
+        "flow_level": "high",
+        "flow_reason": "flow.missing_prerequisite",
+        "waf_rules": "942100,949110",
+        "waf_mode": "enforce",
+        "waf_block": true,
+        "divert": false,
+        "latency_ms": 12,
+        "req_size": "<1K",
+        "resp_size": "<10K",
+        "dev": "h1.test-1.n5yv8itS1u9ibyUIJXCRcA",
+        "cert": "h1.test-1.u6G9xPOLOO5A1Sjv59upBQ",
+        "dkey": "h1.test-1.LUTqerXqL2wFcKbvGiRDog",
+        "acct": "h1.test-1.TBmR-zmBXjOKDBP3nWjF2A",
+        "ip": "h1.test-1.WjcKc37uymF1IXEVF2utbw",
+        "ses": "h1.test-1.OjSkyVSrZQfjBMh_lPMeBw",
+        "dl_seq": 41,
+        "dl_hash": "LXEWQrcmsEQBYnyp-6wy9chTD7GQPMTbAiWHF5IaSIE",
+        "sprev": "LXEWQrcmsEQBYnyp-6wy9chTD7GQPMTbAiWHF5IaSIE"
+      },
+      "expect": "bad_value:route"
+    },
+    {
+      "name": "no time",
+      "fields": {
+        "method": "GET",
+        "status": 200,
+        "ip": "h1.test-1.WjcKc37uymF1IXEVF2utbw",
+        "sprev": ""
+      },
+      "expect": "missing:at"
+    },
+    {
+      "name": "no subject",
+      "fields": {
+        "at": "2026-12-01T10:00:00.123Z",
+        "method": "GET",
+        "status": 200,
+        "sprev": ""
+      },
+      "expect": "missing:subject"
+    }
+  ],
+  "triggers": [
+    {
+      "entry": {
+        "flow_level": "high"
+      },
+      "expect": [
+        "flow_high"
+      ]
+    },
+    {
+      "entry": {
+        "flow_level": "medium"
+      },
+      "expect": []
+    },
+    {
+      "entry": {
+        "waf_block": true,
+        "waf_mode": "enforce"
+      },
+      "expect": [
+        "waf_block"
+      ]
+    },
+    {
+      "entry": {
+        "waf_block": true,
+        "waf_mode": "monitor"
+      },
+      "expect": []
+    },
+    {
+      "entry": {
+        "waf_block": false,
+        "waf_mode": "enforce"
+      },
+      "expect": []
+    },
+    {
+      "entry": {
+        "divert": true
+      },
+      "expect": [
+        "divert"
+      ]
+    },
+    {
+      "entry": {
+        "flow_level": "high",
+        "waf_block": true,
+        "waf_mode": "enforce",
+        "divert": true
+      },
+      "expect": [
+        "flow_high",
+        "waf_block",
+        "divert"
+      ]
+    },
+    {
+      "entry": {},
+      "expect": []
+    }
+  ],
+  "retention": [
+    {
+      "name": "memory: entries older than 24 h leave",
+      "now": "2026-12-01T12:00:00Z",
+      "retention_hours": 24,
+      "entries": [
+        "2026-12-01T12:00:00Z",
+        "2026-12-01T11:00:00Z",
+        "2026-11-30T13:00:00Z",
+        "2026-11-30T12:00:36Z",
+        "2026-11-30T12:00:00Z",
+        "2026-11-30T11:59:24Z",
+        "2026-11-29T12:00:00Z"
+      ],
+      "expect_kept": [
+        "2026-12-01T12:00:00Z",
+        "2026-12-01T11:00:00Z",
+        "2026-11-30T13:00:00Z",
+        "2026-11-30T12:00:36Z"
+      ]
+    },
+    {
+      "name": "memory: a shorter window",
+      "now": "2026-12-01T12:00:00Z",
+      "retention_hours": 1,
+      "entries": [
+        "2026-12-01T12:00:00Z",
+        "2026-12-01T11:00:00Z",
+        "2026-11-30T13:00:00Z",
+        "2026-11-30T12:00:36Z",
+        "2026-11-30T12:00:00Z",
+        "2026-11-30T11:59:24Z",
+        "2026-11-29T12:00:00Z"
+      ],
+      "expect_kept": [
+        "2026-12-01T12:00:00Z"
+      ]
+    }
+  ],
+  "segments": {
+    "name": "disk: closed segments",
+    "now": "2026-12-01T12:00:00Z",
+    "retention_hours": 24,
+    "segments": [
+      {
+        "first": "2026-11-30T11:00:00Z",
+        "last": "2026-11-30T11:30:00Z"
+      },
+      {
+        "first": "2026-11-30T12:24:00Z",
+        "last": "2026-11-30T12:36:00Z"
+      },
+      {
+        "first": "2026-11-30T12:30:00Z",
+        "last": "2026-11-30T13:00:36Z"
+      },
+      {
+        "first": "2026-11-30T13:00:00Z",
+        "last": "2026-11-30T13:24:00Z"
+      },
+      {
+        "first": "2026-12-01T11:00:00Z",
+        "last": "2026-12-01T11:24:00Z"
+      }
+    ],
+    "expect_removed": [
+      0
+    ]
+  },
+  "holds": [
+    {
+      "name": "holds: the 24-hour purge never removes a package",
+      "now": "2026-12-01T12:00:00Z",
+      "holds": [
+        "2026-11-29T12:00:00Z",
+        "2026-12-01T13:00:00Z",
+        "2027-03-01T12:00:00Z"
+      ],
+      "purge": "rolling",
+      "expect_kept": [
+        0,
+        1,
+        2
+      ]
+    },
+    {
+      "name": "holds: the hold purge removes only after hold_until",
+      "now": "2026-12-01T12:00:00Z",
+      "holds": [
+        "2026-11-29T12:00:00Z",
+        "2026-12-01T12:00:00Z",
+        "2026-12-01T13:00:00Z"
+      ],
+      "purge": "holds",
+      "expect_kept": [
+        2
+      ]
+    }
+  ],
+  "evidence": [
+    {
+      "name": "valid package",
+      "package": {
+        "format": "possessio-history-evidence/1",
+        "id": "ev-test-1",
+        "created": "2026-12-01T12:00:00Z",
+        "trigger": {
+          "kind": "flow_high",
+          "at": "2026-12-01T12:00:00Z",
+          "reason": "flow.missing_prerequisite",
+          "by": "system"
+        },
+        "subject": "h1.test-1.n5yv8itS1u9ibyUIJXCRcA",
+        "session": "h1.test-1.MiyMvfcKkEqcT4FHeaOXzA",
+        "hold_until": "2027-03-01T12:00:00Z",
+        "key": "hist-test",
+        "lines": [
+          "{\"v\":1,\"seq\":1,\"ts\":\"2026-12-01T11:52:00.000Z\",\"type\":\"history.request\",\"at\":\"2026-12-01T11:52:00.000Z\",\"method\":\"GET\",\"route\":\"conta\",\"path\":\"/conta/#/extrato\",\"status\":200,\"decision\":\"allow\",\"mode\":\"enforce\",\"dev\":\"h1.test-1.n5yv8itS1u9ibyUIJXCRcA\",\"sprev\":\"\",\"prev\":\"possessio-audit/1:history\",\"hash\":\"evfpzAJr799yEkYiIH9Qn7GAqUeIlt_b-VGsk2g1Fk4\"}",
+          "{\"v\":1,\"seq\":2,\"ts\":\"2026-12-01T11:53:00.000Z\",\"type\":\"history.request\",\"at\":\"2026-12-01T11:53:00.000Z\",\"method\":\"GET\",\"route\":\"conta\",\"path\":\"/conta/#/extrato\",\"status\":200,\"decision\":\"allow\",\"mode\":\"enforce\",\"dev\":\"h1.test-1.n5yv8itS1u9ibyUIJXCRcA\",\"sprev\":\"evfpzAJr799yEkYiIH9Qn7GAqUeIlt_b-VGsk2g1Fk4\",\"prev\":\"evfpzAJr799yEkYiIH9Qn7GAqUeIlt_b-VGsk2g1Fk4\",\"hash\":\"OCYNyljenKaeM1Ia6iZAI3eOmO75U4eQ7mM2jrOjrtE\"}",
+          "{\"v\":1,\"seq\":4,\"ts\":\"2026-12-01T11:55:00.000Z\",\"type\":\"history.request\",\"at\":\"2026-12-01T11:55:00.000Z\",\"method\":\"GET\",\"route\":\"conta\",\"path\":\"/conta/#/extrato\",\"status\":200,\"decision\":\"allow\",\"mode\":\"enforce\",\"dev\":\"h1.test-1.n5yv8itS1u9ibyUIJXCRcA\",\"sprev\":\"OCYNyljenKaeM1Ia6iZAI3eOmO75U4eQ7mM2jrOjrtE\",\"prev\":\"rvhQf1ADOuGqSgCheQvIdnRhnlMcKdjB_4gRzkBt2Ms\",\"hash\":\"1Wbqce7W9hYWPU1v5cyh4wkmqZZlS4cipKPbvEMxk1o\"}",
+          "{\"v\":1,\"seq\":5,\"ts\":\"2026-12-01T11:56:00.000Z\",\"type\":\"history.request\",\"at\":\"2026-12-01T11:56:00.000Z\",\"method\":\"GET\",\"route\":\"conta\",\"path\":\"/conta/#/extrato\",\"status\":200,\"decision\":\"allow\",\"mode\":\"enforce\",\"dev\":\"h1.test-1.n5yv8itS1u9ibyUIJXCRcA\",\"sprev\":\"1Wbqce7W9hYWPU1v5cyh4wkmqZZlS4cipKPbvEMxk1o\",\"prev\":\"1Wbqce7W9hYWPU1v5cyh4wkmqZZlS4cipKPbvEMxk1o\",\"hash\":\"w_kn1fe6FXTWho3fdLuatAtLHWLelrCYfPdn2TkqqlY\"}",
+          "{\"v\":1,\"seq\":7,\"ts\":\"2026-12-01T11:58:00.000Z\",\"type\":\"history.request\",\"at\":\"2026-12-01T11:58:00.000Z\",\"method\":\"GET\",\"route\":\"conta\",\"path\":\"/conta/#/extrato\",\"status\":200,\"decision\":\"allow\",\"mode\":\"enforce\",\"dev\":\"h1.test-1.n5yv8itS1u9ibyUIJXCRcA\",\"sprev\":\"w_kn1fe6FXTWho3fdLuatAtLHWLelrCYfPdn2TkqqlY\",\"prev\":\"go-mItTTyo-e9cK2mhAPOEYONFq1pu5Ir-WWMu2_z8k\",\"hash\":\"EpcLcuPIIm08OemIORMl7Jsoajpc1gozSwwK5wVM-wg\"}",
+          "{\"v\":1,\"seq\":8,\"ts\":\"2026-12-01T11:59:00.000Z\",\"type\":\"history.request\",\"at\":\"2026-12-01T11:59:00.000Z\",\"method\":\"GET\",\"route\":\"conta\",\"path\":\"/conta/#/extrato\",\"status\":200,\"decision\":\"allow\",\"mode\":\"enforce\",\"dev\":\"h1.test-1.n5yv8itS1u9ibyUIJXCRcA\",\"sprev\":\"EpcLcuPIIm08OemIORMl7Jsoajpc1gozSwwK5wVM-wg\",\"prev\":\"EpcLcuPIIm08OemIORMl7Jsoajpc1gozSwwK5wVM-wg\",\"hash\":\"SrSdB8kNAiAD-q00UGtbMb_b3W_u7ISk7J_G-G-vcgk\"}"
+        ],
+        "sig": "gB-6K2Miw3NcOuRZia-jwM4ME5DLUI78VTS7uFCRuXWHdLd9kuoXLWMxdnYx6fyon6XYE9YR_ax6O7ILdPhzAw"
+      },
+      "expect": "ok"
+    },
+    {
+      "name": "wrong format",
+      "package": {
+        "format": "possessio-history-evidence/2",
+        "id": "ev-test-1",
+        "created": "2026-12-01T12:00:00Z",
+        "trigger": {
+          "kind": "flow_high",
+          "at": "2026-12-01T12:00:00Z",
+          "reason": "flow.missing_prerequisite",
+          "by": "system"
+        },
+        "subject": "h1.test-1.n5yv8itS1u9ibyUIJXCRcA",
+        "session": "h1.test-1.MiyMvfcKkEqcT4FHeaOXzA",
+        "hold_until": "2027-03-01T12:00:00Z",
+        "key": "hist-test",
+        "lines": [
+          "{\"v\":1,\"seq\":1,\"ts\":\"2026-12-01T11:52:00.000Z\",\"type\":\"history.request\",\"at\":\"2026-12-01T11:52:00.000Z\",\"method\":\"GET\",\"route\":\"conta\",\"path\":\"/conta/#/extrato\",\"status\":200,\"decision\":\"allow\",\"mode\":\"enforce\",\"dev\":\"h1.test-1.n5yv8itS1u9ibyUIJXCRcA\",\"sprev\":\"\",\"prev\":\"possessio-audit/1:history\",\"hash\":\"evfpzAJr799yEkYiIH9Qn7GAqUeIlt_b-VGsk2g1Fk4\"}",
+          "{\"v\":1,\"seq\":2,\"ts\":\"2026-12-01T11:53:00.000Z\",\"type\":\"history.request\",\"at\":\"2026-12-01T11:53:00.000Z\",\"method\":\"GET\",\"route\":\"conta\",\"path\":\"/conta/#/extrato\",\"status\":200,\"decision\":\"allow\",\"mode\":\"enforce\",\"dev\":\"h1.test-1.n5yv8itS1u9ibyUIJXCRcA\",\"sprev\":\"evfpzAJr799yEkYiIH9Qn7GAqUeIlt_b-VGsk2g1Fk4\",\"prev\":\"evfpzAJr799yEkYiIH9Qn7GAqUeIlt_b-VGsk2g1Fk4\",\"hash\":\"OCYNyljenKaeM1Ia6iZAI3eOmO75U4eQ7mM2jrOjrtE\"}",
+          "{\"v\":1,\"seq\":4,\"ts\":\"2026-12-01T11:55:00.000Z\",\"type\":\"history.request\",\"at\":\"2026-12-01T11:55:00.000Z\",\"method\":\"GET\",\"route\":\"conta\",\"path\":\"/conta/#/extrato\",\"status\":200,\"decision\":\"allow\",\"mode\":\"enforce\",\"dev\":\"h1.test-1.n5yv8itS1u9ibyUIJXCRcA\",\"sprev\":\"OCYNyljenKaeM1Ia6iZAI3eOmO75U4eQ7mM2jrOjrtE\",\"prev\":\"rvhQf1ADOuGqSgCheQvIdnRhnlMcKdjB_4gRzkBt2Ms\",\"hash\":\"1Wbqce7W9hYWPU1v5cyh4wkmqZZlS4cipKPbvEMxk1o\"}",
+          "{\"v\":1,\"seq\":5,\"ts\":\"2026-12-01T11:56:00.000Z\",\"type\":\"history.request\",\"at\":\"2026-12-01T11:56:00.000Z\",\"method\":\"GET\",\"route\":\"conta\",\"path\":\"/conta/#/extrato\",\"status\":200,\"decision\":\"allow\",\"mode\":\"enforce\",\"dev\":\"h1.test-1.n5yv8itS1u9ibyUIJXCRcA\",\"sprev\":\"1Wbqce7W9hYWPU1v5cyh4wkmqZZlS4cipKPbvEMxk1o\",\"prev\":\"1Wbqce7W9hYWPU1v5cyh4wkmqZZlS4cipKPbvEMxk1o\",\"hash\":\"w_kn1fe6FXTWho3fdLuatAtLHWLelrCYfPdn2TkqqlY\"}",
+          "{\"v\":1,\"seq\":7,\"ts\":\"2026-12-01T11:58:00.000Z\",\"type\":\"history.request\",\"at\":\"2026-12-01T11:58:00.000Z\",\"method\":\"GET\",\"route\":\"conta\",\"path\":\"/conta/#/extrato\",\"status\":200,\"decision\":\"allow\",\"mode\":\"enforce\",\"dev\":\"h1.test-1.n5yv8itS1u9ibyUIJXCRcA\",\"sprev\":\"w_kn1fe6FXTWho3fdLuatAtLHWLelrCYfPdn2TkqqlY\",\"prev\":\"go-mItTTyo-e9cK2mhAPOEYONFq1pu5Ir-WWMu2_z8k\",\"hash\":\"EpcLcuPIIm08OemIORMl7Jsoajpc1gozSwwK5wVM-wg\"}",
+          "{\"v\":1,\"seq\":8,\"ts\":\"2026-12-01T11:59:00.000Z\",\"type\":\"history.request\",\"at\":\"2026-12-01T11:59:00.000Z\",\"method\":\"GET\",\"route\":\"conta\",\"path\":\"/conta/#/extrato\",\"status\":200,\"decision\":\"allow\",\"mode\":\"enforce\",\"dev\":\"h1.test-1.n5yv8itS1u9ibyUIJXCRcA\",\"sprev\":\"EpcLcuPIIm08OemIORMl7Jsoajpc1gozSwwK5wVM-wg\",\"prev\":\"EpcLcuPIIm08OemIORMl7Jsoajpc1gozSwwK5wVM-wg\",\"hash\":\"SrSdB8kNAiAD-q00UGtbMb_b3W_u7ISk7J_G-G-vcgk\"}"
+        ],
+        "sig": "gB-6K2Miw3NcOuRZia-jwM4ME5DLUI78VTS7uFCRuXWHdLd9kuoXLWMxdnYx6fyon6XYE9YR_ax6O7ILdPhzAw"
+      },
+      "expect": "format"
+    },
+    {
+      "name": "unknown key",
+      "package": {
+        "format": "possessio-history-evidence/1",
+        "id": "ev-test-1",
+        "created": "2026-12-01T12:00:00Z",
+        "trigger": {
+          "kind": "flow_high",
+          "at": "2026-12-01T12:00:00Z",
+          "reason": "flow.missing_prerequisite",
+          "by": "system"
+        },
+        "subject": "h1.test-1.n5yv8itS1u9ibyUIJXCRcA",
+        "session": "h1.test-1.MiyMvfcKkEqcT4FHeaOXzA",
+        "hold_until": "2027-03-01T12:00:00Z",
+        "key": "other",
+        "lines": [
+          "{\"v\":1,\"seq\":1,\"ts\":\"2026-12-01T11:52:00.000Z\",\"type\":\"history.request\",\"at\":\"2026-12-01T11:52:00.000Z\",\"method\":\"GET\",\"route\":\"conta\",\"path\":\"/conta/#/extrato\",\"status\":200,\"decision\":\"allow\",\"mode\":\"enforce\",\"dev\":\"h1.test-1.n5yv8itS1u9ibyUIJXCRcA\",\"sprev\":\"\",\"prev\":\"possessio-audit/1:history\",\"hash\":\"evfpzAJr799yEkYiIH9Qn7GAqUeIlt_b-VGsk2g1Fk4\"}",
+          "{\"v\":1,\"seq\":2,\"ts\":\"2026-12-01T11:53:00.000Z\",\"type\":\"history.request\",\"at\":\"2026-12-01T11:53:00.000Z\",\"method\":\"GET\",\"route\":\"conta\",\"path\":\"/conta/#/extrato\",\"status\":200,\"decision\":\"allow\",\"mode\":\"enforce\",\"dev\":\"h1.test-1.n5yv8itS1u9ibyUIJXCRcA\",\"sprev\":\"evfpzAJr799yEkYiIH9Qn7GAqUeIlt_b-VGsk2g1Fk4\",\"prev\":\"evfpzAJr799yEkYiIH9Qn7GAqUeIlt_b-VGsk2g1Fk4\",\"hash\":\"OCYNyljenKaeM1Ia6iZAI3eOmO75U4eQ7mM2jrOjrtE\"}",
+          "{\"v\":1,\"seq\":4,\"ts\":\"2026-12-01T11:55:00.000Z\",\"type\":\"history.request\",\"at\":\"2026-12-01T11:55:00.000Z\",\"method\":\"GET\",\"route\":\"conta\",\"path\":\"/conta/#/extrato\",\"status\":200,\"decision\":\"allow\",\"mode\":\"enforce\",\"dev\":\"h1.test-1.n5yv8itS1u9ibyUIJXCRcA\",\"sprev\":\"OCYNyljenKaeM1Ia6iZAI3eOmO75U4eQ7mM2jrOjrtE\",\"prev\":\"rvhQf1ADOuGqSgCheQvIdnRhnlMcKdjB_4gRzkBt2Ms\",\"hash\":\"1Wbqce7W9hYWPU1v5cyh4wkmqZZlS4cipKPbvEMxk1o\"}",
+          "{\"v\":1,\"seq\":5,\"ts\":\"2026-12-01T11:56:00.000Z\",\"type\":\"history.request\",\"at\":\"2026-12-01T11:56:00.000Z\",\"method\":\"GET\",\"route\":\"conta\",\"path\":\"/conta/#/extrato\",\"status\":200,\"decision\":\"allow\",\"mode\":\"enforce\",\"dev\":\"h1.test-1.n5yv8itS1u9ibyUIJXCRcA\",\"sprev\":\"1Wbqce7W9hYWPU1v5cyh4wkmqZZlS4cipKPbvEMxk1o\",\"prev\":\"1Wbqce7W9hYWPU1v5cyh4wkmqZZlS4cipKPbvEMxk1o\",\"hash\":\"w_kn1fe6FXTWho3fdLuatAtLHWLelrCYfPdn2TkqqlY\"}",
+          "{\"v\":1,\"seq\":7,\"ts\":\"2026-12-01T11:58:00.000Z\",\"type\":\"history.request\",\"at\":\"2026-12-01T11:58:00.000Z\",\"method\":\"GET\",\"route\":\"conta\",\"path\":\"/conta/#/extrato\",\"status\":200,\"decision\":\"allow\",\"mode\":\"enforce\",\"dev\":\"h1.test-1.n5yv8itS1u9ibyUIJXCRcA\",\"sprev\":\"w_kn1fe6FXTWho3fdLuatAtLHWLelrCYfPdn2TkqqlY\",\"prev\":\"go-mItTTyo-e9cK2mhAPOEYONFq1pu5Ir-WWMu2_z8k\",\"hash\":\"EpcLcuPIIm08OemIORMl7Jsoajpc1gozSwwK5wVM-wg\"}",
+          "{\"v\":1,\"seq\":8,\"ts\":\"2026-12-01T11:59:00.000Z\",\"type\":\"history.request\",\"at\":\"2026-12-01T11:59:00.000Z\",\"method\":\"GET\",\"route\":\"conta\",\"path\":\"/conta/#/extrato\",\"status\":200,\"decision\":\"allow\",\"mode\":\"enforce\",\"dev\":\"h1.test-1.n5yv8itS1u9ibyUIJXCRcA\",\"sprev\":\"EpcLcuPIIm08OemIORMl7Jsoajpc1gozSwwK5wVM-wg\",\"prev\":\"EpcLcuPIIm08OemIORMl7Jsoajpc1gozSwwK5wVM-wg\",\"hash\":\"SrSdB8kNAiAD-q00UGtbMb_b3W_u7ISk7J_G-G-vcgk\"}"
+        ],
+        "sig": "qNzLp1k-pj_6ASnKXX9W9neEQI42hnBUdXje8wVSLST-gelyykgUvtj4DxTyX5T3UlHqPO4Gf2EV6eC4cUTICw"
+      },
+      "expect": "unknown_key"
+    },
+    {
+      "name": "signature by another key",
+      "package": {
+        "format": "possessio-history-evidence/1",
+        "id": "ev-test-1",
+        "created": "2026-12-01T12:00:00Z",
+        "trigger": {
+          "kind": "flow_high",
+          "at": "2026-12-01T12:00:00Z",
+          "reason": "flow.missing_prerequisite",
+          "by": "system"
+        },
+        "subject": "h1.test-1.n5yv8itS1u9ibyUIJXCRcA",
+        "session": "h1.test-1.MiyMvfcKkEqcT4FHeaOXzA",
+        "hold_until": "2027-03-01T12:00:00Z",
+        "key": "hist-test",
+        "lines": [
+          "{\"v\":1,\"seq\":1,\"ts\":\"2026-12-01T11:52:00.000Z\",\"type\":\"history.request\",\"at\":\"2026-12-01T11:52:00.000Z\",\"method\":\"GET\",\"route\":\"conta\",\"path\":\"/conta/#/extrato\",\"status\":200,\"decision\":\"allow\",\"mode\":\"enforce\",\"dev\":\"h1.test-1.n5yv8itS1u9ibyUIJXCRcA\",\"sprev\":\"\",\"prev\":\"possessio-audit/1:history\",\"hash\":\"evfpzAJr799yEkYiIH9Qn7GAqUeIlt_b-VGsk2g1Fk4\"}",
+          "{\"v\":1,\"seq\":2,\"ts\":\"2026-12-01T11:53:00.000Z\",\"type\":\"history.request\",\"at\":\"2026-12-01T11:53:00.000Z\",\"method\":\"GET\",\"route\":\"conta\",\"path\":\"/conta/#/extrato\",\"status\":200,\"decision\":\"allow\",\"mode\":\"enforce\",\"dev\":\"h1.test-1.n5yv8itS1u9ibyUIJXCRcA\",\"sprev\":\"evfpzAJr799yEkYiIH9Qn7GAqUeIlt_b-VGsk2g1Fk4\",\"prev\":\"evfpzAJr799yEkYiIH9Qn7GAqUeIlt_b-VGsk2g1Fk4\",\"hash\":\"OCYNyljenKaeM1Ia6iZAI3eOmO75U4eQ7mM2jrOjrtE\"}",
+          "{\"v\":1,\"seq\":4,\"ts\":\"2026-12-01T11:55:00.000Z\",\"type\":\"history.request\",\"at\":\"2026-12-01T11:55:00.000Z\",\"method\":\"GET\",\"route\":\"conta\",\"path\":\"/conta/#/extrato\",\"status\":200,\"decision\":\"allow\",\"mode\":\"enforce\",\"dev\":\"h1.test-1.n5yv8itS1u9ibyUIJXCRcA\",\"sprev\":\"OCYNyljenKaeM1Ia6iZAI3eOmO75U4eQ7mM2jrOjrtE\",\"prev\":\"rvhQf1ADOuGqSgCheQvIdnRhnlMcKdjB_4gRzkBt2Ms\",\"hash\":\"1Wbqce7W9hYWPU1v5cyh4wkmqZZlS4cipKPbvEMxk1o\"}",
+          "{\"v\":1,\"seq\":5,\"ts\":\"2026-12-01T11:56:00.000Z\",\"type\":\"history.request\",\"at\":\"2026-12-01T11:56:00.000Z\",\"method\":\"GET\",\"route\":\"conta\",\"path\":\"/conta/#/extrato\",\"status\":200,\"decision\":\"allow\",\"mode\":\"enforce\",\"dev\":\"h1.test-1.n5yv8itS1u9ibyUIJXCRcA\",\"sprev\":\"1Wbqce7W9hYWPU1v5cyh4wkmqZZlS4cipKPbvEMxk1o\",\"prev\":\"1Wbqce7W9hYWPU1v5cyh4wkmqZZlS4cipKPbvEMxk1o\",\"hash\":\"w_kn1fe6FXTWho3fdLuatAtLHWLelrCYfPdn2TkqqlY\"}",
+          "{\"v\":1,\"seq\":7,\"ts\":\"2026-12-01T11:58:00.000Z\",\"type\":\"history.request\",\"at\":\"2026-12-01T11:58:00.000Z\",\"method\":\"GET\",\"route\":\"conta\",\"path\":\"/conta/#/extrato\",\"status\":200,\"decision\":\"allow\",\"mode\":\"enforce\",\"dev\":\"h1.test-1.n5yv8itS1u9ibyUIJXCRcA\",\"sprev\":\"w_kn1fe6FXTWho3fdLuatAtLHWLelrCYfPdn2TkqqlY\",\"prev\":\"go-mItTTyo-e9cK2mhAPOEYONFq1pu5Ir-WWMu2_z8k\",\"hash\":\"EpcLcuPIIm08OemIORMl7Jsoajpc1gozSwwK5wVM-wg\"}",
+          "{\"v\":1,\"seq\":8,\"ts\":\"2026-12-01T11:59:00.000Z\",\"type\":\"history.request\",\"at\":\"2026-12-01T11:59:00.000Z\",\"method\":\"GET\",\"route\":\"conta\",\"path\":\"/conta/#/extrato\",\"status\":200,\"decision\":\"allow\",\"mode\":\"enforce\",\"dev\":\"h1.test-1.n5yv8itS1u9ibyUIJXCRcA\",\"sprev\":\"EpcLcuPIIm08OemIORMl7Jsoajpc1gozSwwK5wVM-wg\",\"prev\":\"EpcLcuPIIm08OemIORMl7Jsoajpc1gozSwwK5wVM-wg\",\"hash\":\"SrSdB8kNAiAD-q00UGtbMb_b3W_u7ISk7J_G-G-vcgk\"}"
+        ],
+        "sig": "YgbDFFipk2ISKmK_sXH-tzQBMTymsudMwD9Fh2Lgs-Z0c3uGmC53BJwO8rwki2390IopOOICWNVMUUa4gBFeAw"
+      },
+      "expect": "signature"
+    },
+    {
+      "name": "line edited after signing",
+      "package": {
+        "format": "possessio-history-evidence/1",
+        "id": "ev-test-1",
+        "created": "2026-12-01T12:00:00Z",
+        "trigger": {
+          "kind": "flow_high",
+          "at": "2026-12-01T12:00:00Z",
+          "reason": "flow.missing_prerequisite",
+          "by": "system"
+        },
+        "subject": "h1.test-1.n5yv8itS1u9ibyUIJXCRcA",
+        "session": "h1.test-1.MiyMvfcKkEqcT4FHeaOXzA",
+        "hold_until": "2027-03-01T12:00:00Z",
+        "key": "hist-test",
+        "lines": [
+          "{\"v\":1,\"seq\":1,\"ts\":\"2026-12-01T11:52:00.000Z\",\"type\":\"history.request\",\"at\":\"2026-12-01T11:52:00.000Z\",\"method\":\"GET\",\"route\":\"conta\",\"path\":\"/conta/#/extrato\",\"status\":500,\"decision\":\"allow\",\"mode\":\"enforce\",\"dev\":\"h1.test-1.n5yv8itS1u9ibyUIJXCRcA\",\"sprev\":\"\",\"prev\":\"possessio-audit/1:history\",\"hash\":\"evfpzAJr799yEkYiIH9Qn7GAqUeIlt_b-VGsk2g1Fk4\"}",
+          "{\"v\":1,\"seq\":2,\"ts\":\"2026-12-01T11:53:00.000Z\",\"type\":\"history.request\",\"at\":\"2026-12-01T11:53:00.000Z\",\"method\":\"GET\",\"route\":\"conta\",\"path\":\"/conta/#/extrato\",\"status\":200,\"decision\":\"allow\",\"mode\":\"enforce\",\"dev\":\"h1.test-1.n5yv8itS1u9ibyUIJXCRcA\",\"sprev\":\"evfpzAJr799yEkYiIH9Qn7GAqUeIlt_b-VGsk2g1Fk4\",\"prev\":\"evfpzAJr799yEkYiIH9Qn7GAqUeIlt_b-VGsk2g1Fk4\",\"hash\":\"OCYNyljenKaeM1Ia6iZAI3eOmO75U4eQ7mM2jrOjrtE\"}",
+          "{\"v\":1,\"seq\":4,\"ts\":\"2026-12-01T11:55:00.000Z\",\"type\":\"history.request\",\"at\":\"2026-12-01T11:55:00.000Z\",\"method\":\"GET\",\"route\":\"conta\",\"path\":\"/conta/#/extrato\",\"status\":200,\"decision\":\"allow\",\"mode\":\"enforce\",\"dev\":\"h1.test-1.n5yv8itS1u9ibyUIJXCRcA\",\"sprev\":\"OCYNyljenKaeM1Ia6iZAI3eOmO75U4eQ7mM2jrOjrtE\",\"prev\":\"rvhQf1ADOuGqSgCheQvIdnRhnlMcKdjB_4gRzkBt2Ms\",\"hash\":\"1Wbqce7W9hYWPU1v5cyh4wkmqZZlS4cipKPbvEMxk1o\"}",
+          "{\"v\":1,\"seq\":5,\"ts\":\"2026-12-01T11:56:00.000Z\",\"type\":\"history.request\",\"at\":\"2026-12-01T11:56:00.000Z\",\"method\":\"GET\",\"route\":\"conta\",\"path\":\"/conta/#/extrato\",\"status\":200,\"decision\":\"allow\",\"mode\":\"enforce\",\"dev\":\"h1.test-1.n5yv8itS1u9ibyUIJXCRcA\",\"sprev\":\"1Wbqce7W9hYWPU1v5cyh4wkmqZZlS4cipKPbvEMxk1o\",\"prev\":\"1Wbqce7W9hYWPU1v5cyh4wkmqZZlS4cipKPbvEMxk1o\",\"hash\":\"w_kn1fe6FXTWho3fdLuatAtLHWLelrCYfPdn2TkqqlY\"}",
+          "{\"v\":1,\"seq\":7,\"ts\":\"2026-12-01T11:58:00.000Z\",\"type\":\"history.request\",\"at\":\"2026-12-01T11:58:00.000Z\",\"method\":\"GET\",\"route\":\"conta\",\"path\":\"/conta/#/extrato\",\"status\":200,\"decision\":\"allow\",\"mode\":\"enforce\",\"dev\":\"h1.test-1.n5yv8itS1u9ibyUIJXCRcA\",\"sprev\":\"w_kn1fe6FXTWho3fdLuatAtLHWLelrCYfPdn2TkqqlY\",\"prev\":\"go-mItTTyo-e9cK2mhAPOEYONFq1pu5Ir-WWMu2_z8k\",\"hash\":\"EpcLcuPIIm08OemIORMl7Jsoajpc1gozSwwK5wVM-wg\"}",
+          "{\"v\":1,\"seq\":8,\"ts\":\"2026-12-01T11:59:00.000Z\",\"type\":\"history.request\",\"at\":\"2026-12-01T11:59:00.000Z\",\"method\":\"GET\",\"route\":\"conta\",\"path\":\"/conta/#/extrato\",\"status\":200,\"decision\":\"allow\",\"mode\":\"enforce\",\"dev\":\"h1.test-1.n5yv8itS1u9ibyUIJXCRcA\",\"sprev\":\"EpcLcuPIIm08OemIORMl7Jsoajpc1gozSwwK5wVM-wg\",\"prev\":\"EpcLcuPIIm08OemIORMl7Jsoajpc1gozSwwK5wVM-wg\",\"hash\":\"SrSdB8kNAiAD-q00UGtbMb_b3W_u7ISk7J_G-G-vcgk\"}"
+        ],
+        "sig": "gB-6K2Miw3NcOuRZia-jwM4ME5DLUI78VTS7uFCRuXWHdLd9kuoXLWMxdnYx6fyon6XYE9YR_ax6O7ILdPhzAw"
+      },
+      "expect": "signature"
+    },
+    {
+      "name": "hold date moved after signing",
+      "package": {
+        "format": "possessio-history-evidence/1",
+        "id": "ev-test-1",
+        "created": "2026-12-01T12:00:00Z",
+        "trigger": {
+          "kind": "flow_high",
+          "at": "2026-12-01T12:00:00Z",
+          "reason": "flow.missing_prerequisite",
+          "by": "system"
+        },
+        "subject": "h1.test-1.n5yv8itS1u9ibyUIJXCRcA",
+        "session": "h1.test-1.MiyMvfcKkEqcT4FHeaOXzA",
+        "hold_until": "2026-12-01T12:00:00Z",
+        "key": "hist-test",
+        "lines": [
+          "{\"v\":1,\"seq\":1,\"ts\":\"2026-12-01T11:52:00.000Z\",\"type\":\"history.request\",\"at\":\"2026-12-01T11:52:00.000Z\",\"method\":\"GET\",\"route\":\"conta\",\"path\":\"/conta/#/extrato\",\"status\":200,\"decision\":\"allow\",\"mode\":\"enforce\",\"dev\":\"h1.test-1.n5yv8itS1u9ibyUIJXCRcA\",\"sprev\":\"\",\"prev\":\"possessio-audit/1:history\",\"hash\":\"evfpzAJr799yEkYiIH9Qn7GAqUeIlt_b-VGsk2g1Fk4\"}",
+          "{\"v\":1,\"seq\":2,\"ts\":\"2026-12-01T11:53:00.000Z\",\"type\":\"history.request\",\"at\":\"2026-12-01T11:53:00.000Z\",\"method\":\"GET\",\"route\":\"conta\",\"path\":\"/conta/#/extrato\",\"status\":200,\"decision\":\"allow\",\"mode\":\"enforce\",\"dev\":\"h1.test-1.n5yv8itS1u9ibyUIJXCRcA\",\"sprev\":\"evfpzAJr799yEkYiIH9Qn7GAqUeIlt_b-VGsk2g1Fk4\",\"prev\":\"evfpzAJr799yEkYiIH9Qn7GAqUeIlt_b-VGsk2g1Fk4\",\"hash\":\"OCYNyljenKaeM1Ia6iZAI3eOmO75U4eQ7mM2jrOjrtE\"}",
+          "{\"v\":1,\"seq\":4,\"ts\":\"2026-12-01T11:55:00.000Z\",\"type\":\"history.request\",\"at\":\"2026-12-01T11:55:00.000Z\",\"method\":\"GET\",\"route\":\"conta\",\"path\":\"/conta/#/extrato\",\"status\":200,\"decision\":\"allow\",\"mode\":\"enforce\",\"dev\":\"h1.test-1.n5yv8itS1u9ibyUIJXCRcA\",\"sprev\":\"OCYNyljenKaeM1Ia6iZAI3eOmO75U4eQ7mM2jrOjrtE\",\"prev\":\"rvhQf1ADOuGqSgCheQvIdnRhnlMcKdjB_4gRzkBt2Ms\",\"hash\":\"1Wbqce7W9hYWPU1v5cyh4wkmqZZlS4cipKPbvEMxk1o\"}",
+          "{\"v\":1,\"seq\":5,\"ts\":\"2026-12-01T11:56:00.000Z\",\"type\":\"history.request\",\"at\":\"2026-12-01T11:56:00.000Z\",\"method\":\"GET\",\"route\":\"conta\",\"path\":\"/conta/#/extrato\",\"status\":200,\"decision\":\"allow\",\"mode\":\"enforce\",\"dev\":\"h1.test-1.n5yv8itS1u9ibyUIJXCRcA\",\"sprev\":\"1Wbqce7W9hYWPU1v5cyh4wkmqZZlS4cipKPbvEMxk1o\",\"prev\":\"1Wbqce7W9hYWPU1v5cyh4wkmqZZlS4cipKPbvEMxk1o\",\"hash\":\"w_kn1fe6FXTWho3fdLuatAtLHWLelrCYfPdn2TkqqlY\"}",
+          "{\"v\":1,\"seq\":7,\"ts\":\"2026-12-01T11:58:00.000Z\",\"type\":\"history.request\",\"at\":\"2026-12-01T11:58:00.000Z\",\"method\":\"GET\",\"route\":\"conta\",\"path\":\"/conta/#/extrato\",\"status\":200,\"decision\":\"allow\",\"mode\":\"enforce\",\"dev\":\"h1.test-1.n5yv8itS1u9ibyUIJXCRcA\",\"sprev\":\"w_kn1fe6FXTWho3fdLuatAtLHWLelrCYfPdn2TkqqlY\",\"prev\":\"go-mItTTyo-e9cK2mhAPOEYONFq1pu5Ir-WWMu2_z8k\",\"hash\":\"EpcLcuPIIm08OemIORMl7Jsoajpc1gozSwwK5wVM-wg\"}",
+          "{\"v\":1,\"seq\":8,\"ts\":\"2026-12-01T11:59:00.000Z\",\"type\":\"history.request\",\"at\":\"2026-12-01T11:59:00.000Z\",\"method\":\"GET\",\"route\":\"conta\",\"path\":\"/conta/#/extrato\",\"status\":200,\"decision\":\"allow\",\"mode\":\"enforce\",\"dev\":\"h1.test-1.n5yv8itS1u9ibyUIJXCRcA\",\"sprev\":\"EpcLcuPIIm08OemIORMl7Jsoajpc1gozSwwK5wVM-wg\",\"prev\":\"EpcLcuPIIm08OemIORMl7Jsoajpc1gozSwwK5wVM-wg\",\"hash\":\"SrSdB8kNAiAD-q00UGtbMb_b3W_u7ISk7J_G-G-vcgk\"}"
+        ],
+        "sig": "gB-6K2Miw3NcOuRZia-jwM4ME5DLUI78VTS7uFCRuXWHdLd9kuoXLWMxdnYx6fyon6XYE9YR_ax6O7ILdPhzAw"
+      },
+      "expect": "signature"
+    },
+    {
+      "name": "empty",
+      "package": {
+        "format": "possessio-history-evidence/1",
+        "id": "ev-test-1",
+        "created": "2026-12-01T12:00:00Z",
+        "trigger": {
+          "kind": "flow_high",
+          "at": "2026-12-01T12:00:00Z",
+          "reason": "flow.missing_prerequisite",
+          "by": "system"
+        },
+        "subject": "h1.test-1.n5yv8itS1u9ibyUIJXCRcA",
+        "session": "h1.test-1.MiyMvfcKkEqcT4FHeaOXzA",
+        "hold_until": "2027-03-01T12:00:00Z",
+        "key": "hist-test",
+        "lines": [],
+        "sig": "f2XA5VvjbHdqeXyjj1L1OZrzdX9he9uRlGEOAcprRDHo4e8BVuXFJF1Q5eonZIPW5-Q4Fs3XOMP_Fe4uHYweBw"
+      },
+      "expect": "empty"
+    },
+    {
+      "name": "edited line re-signed (hash not recomputed)",
+      "package": {
+        "format": "possessio-history-evidence/1",
+        "id": "ev-test-1",
+        "created": "2026-12-01T12:00:00Z",
+        "trigger": {
+          "kind": "flow_high",
+          "at": "2026-12-01T12:00:00Z",
+          "reason": "flow.missing_prerequisite",
+          "by": "system"
+        },
+        "subject": "h1.test-1.n5yv8itS1u9ibyUIJXCRcA",
+        "session": "h1.test-1.MiyMvfcKkEqcT4FHeaOXzA",
+        "hold_until": "2027-03-01T12:00:00Z",
+        "key": "hist-test",
+        "lines": [
+          "{\"v\":1,\"seq\":1,\"ts\":\"2026-12-01T11:52:00.000Z\",\"type\":\"history.request\",\"at\":\"2026-12-01T11:52:00.000Z\",\"method\":\"GET\",\"route\":\"conta\",\"path\":\"/conta/#/extrato\",\"status\":500,\"decision\":\"allow\",\"mode\":\"enforce\",\"dev\":\"h1.test-1.n5yv8itS1u9ibyUIJXCRcA\",\"sprev\":\"\",\"prev\":\"possessio-audit/1:history\",\"hash\":\"evfpzAJr799yEkYiIH9Qn7GAqUeIlt_b-VGsk2g1Fk4\"}",
+          "{\"v\":1,\"seq\":2,\"ts\":\"2026-12-01T11:53:00.000Z\",\"type\":\"history.request\",\"at\":\"2026-12-01T11:53:00.000Z\",\"method\":\"GET\",\"route\":\"conta\",\"path\":\"/conta/#/extrato\",\"status\":200,\"decision\":\"allow\",\"mode\":\"enforce\",\"dev\":\"h1.test-1.n5yv8itS1u9ibyUIJXCRcA\",\"sprev\":\"evfpzAJr799yEkYiIH9Qn7GAqUeIlt_b-VGsk2g1Fk4\",\"prev\":\"evfpzAJr799yEkYiIH9Qn7GAqUeIlt_b-VGsk2g1Fk4\",\"hash\":\"OCYNyljenKaeM1Ia6iZAI3eOmO75U4eQ7mM2jrOjrtE\"}",
+          "{\"v\":1,\"seq\":4,\"ts\":\"2026-12-01T11:55:00.000Z\",\"type\":\"history.request\",\"at\":\"2026-12-01T11:55:00.000Z\",\"method\":\"GET\",\"route\":\"conta\",\"path\":\"/conta/#/extrato\",\"status\":200,\"decision\":\"allow\",\"mode\":\"enforce\",\"dev\":\"h1.test-1.n5yv8itS1u9ibyUIJXCRcA\",\"sprev\":\"OCYNyljenKaeM1Ia6iZAI3eOmO75U4eQ7mM2jrOjrtE\",\"prev\":\"rvhQf1ADOuGqSgCheQvIdnRhnlMcKdjB_4gRzkBt2Ms\",\"hash\":\"1Wbqce7W9hYWPU1v5cyh4wkmqZZlS4cipKPbvEMxk1o\"}",
+          "{\"v\":1,\"seq\":5,\"ts\":\"2026-12-01T11:56:00.000Z\",\"type\":\"history.request\",\"at\":\"2026-12-01T11:56:00.000Z\",\"method\":\"GET\",\"route\":\"conta\",\"path\":\"/conta/#/extrato\",\"status\":200,\"decision\":\"allow\",\"mode\":\"enforce\",\"dev\":\"h1.test-1.n5yv8itS1u9ibyUIJXCRcA\",\"sprev\":\"1Wbqce7W9hYWPU1v5cyh4wkmqZZlS4cipKPbvEMxk1o\",\"prev\":\"1Wbqce7W9hYWPU1v5cyh4wkmqZZlS4cipKPbvEMxk1o\",\"hash\":\"w_kn1fe6FXTWho3fdLuatAtLHWLelrCYfPdn2TkqqlY\"}",
+          "{\"v\":1,\"seq\":7,\"ts\":\"2026-12-01T11:58:00.000Z\",\"type\":\"history.request\",\"at\":\"2026-12-01T11:58:00.000Z\",\"method\":\"GET\",\"route\":\"conta\",\"path\":\"/conta/#/extrato\",\"status\":200,\"decision\":\"allow\",\"mode\":\"enforce\",\"dev\":\"h1.test-1.n5yv8itS1u9ibyUIJXCRcA\",\"sprev\":\"w_kn1fe6FXTWho3fdLuatAtLHWLelrCYfPdn2TkqqlY\",\"prev\":\"go-mItTTyo-e9cK2mhAPOEYONFq1pu5Ir-WWMu2_z8k\",\"hash\":\"EpcLcuPIIm08OemIORMl7Jsoajpc1gozSwwK5wVM-wg\"}",
+          "{\"v\":1,\"seq\":8,\"ts\":\"2026-12-01T11:59:00.000Z\",\"type\":\"history.request\",\"at\":\"2026-12-01T11:59:00.000Z\",\"method\":\"GET\",\"route\":\"conta\",\"path\":\"/conta/#/extrato\",\"status\":200,\"decision\":\"allow\",\"mode\":\"enforce\",\"dev\":\"h1.test-1.n5yv8itS1u9ibyUIJXCRcA\",\"sprev\":\"EpcLcuPIIm08OemIORMl7Jsoajpc1gozSwwK5wVM-wg\",\"prev\":\"EpcLcuPIIm08OemIORMl7Jsoajpc1gozSwwK5wVM-wg\",\"hash\":\"SrSdB8kNAiAD-q00UGtbMb_b3W_u7ISk7J_G-G-vcgk\"}"
+        ],
+        "sig": "DhrcGK1Was0GY9raN_301Cnq7lqfQMe2k_MPE24w0d2sCOQg3vTRgy_pgCnaMX2tJZh-d04eocKfoqGl4vllBg"
+      },
+      "expect": "line_hash"
+    },
+    {
+      "name": "edited and rehashed line re-signed",
+      "package": {
+        "format": "possessio-history-evidence/1",
+        "id": "ev-test-1",
+        "created": "2026-12-01T12:00:00Z",
+        "trigger": {
+          "kind": "flow_high",
+          "at": "2026-12-01T12:00:00Z",
+          "reason": "flow.missing_prerequisite",
+          "by": "system"
+        },
+        "subject": "h1.test-1.n5yv8itS1u9ibyUIJXCRcA",
+        "session": "h1.test-1.MiyMvfcKkEqcT4FHeaOXzA",
+        "hold_until": "2027-03-01T12:00:00Z",
+        "key": "hist-test",
+        "lines": [
+          "{\"v\":1,\"seq\":1,\"ts\":\"2026-12-01T11:52:00.000Z\",\"type\":\"history.request\",\"at\":\"2026-12-01T11:52:00.000Z\",\"method\":\"GET\",\"route\":\"conta\",\"path\":\"/conta/#/extrato\",\"status\":200,\"decision\":\"allow\",\"mode\":\"enforce\",\"dev\":\"h1.test-1.n5yv8itS1u9ibyUIJXCRcA\",\"sprev\":\"\",\"prev\":\"possessio-audit/1:history\",\"hash\":\"evfpzAJr799yEkYiIH9Qn7GAqUeIlt_b-VGsk2g1Fk4\"}",
+          "{\"v\":1,\"seq\":2,\"ts\":\"2026-12-01T11:53:00.000Z\",\"type\":\"history.request\",\"at\":\"2026-12-01T11:53:00.000Z\",\"method\":\"GET\",\"route\":\"conta\",\"path\":\"/conta/#/extrato\",\"status\":500,\"decision\":\"allow\",\"mode\":\"enforce\",\"dev\":\"h1.test-1.n5yv8itS1u9ibyUIJXCRcA\",\"sprev\":\"evfpzAJr799yEkYiIH9Qn7GAqUeIlt_b-VGsk2g1Fk4\",\"prev\":\"evfpzAJr799yEkYiIH9Qn7GAqUeIlt_b-VGsk2g1Fk4\",\"hash\":\"jSjNwmVNlLa1W7Ibw2OhYq0FAFZglojjDMey6SVJVXk\"}",
+          "{\"v\":1,\"seq\":4,\"ts\":\"2026-12-01T11:55:00.000Z\",\"type\":\"history.request\",\"at\":\"2026-12-01T11:55:00.000Z\",\"method\":\"GET\",\"route\":\"conta\",\"path\":\"/conta/#/extrato\",\"status\":200,\"decision\":\"allow\",\"mode\":\"enforce\",\"dev\":\"h1.test-1.n5yv8itS1u9ibyUIJXCRcA\",\"sprev\":\"OCYNyljenKaeM1Ia6iZAI3eOmO75U4eQ7mM2jrOjrtE\",\"prev\":\"rvhQf1ADOuGqSgCheQvIdnRhnlMcKdjB_4gRzkBt2Ms\",\"hash\":\"1Wbqce7W9hYWPU1v5cyh4wkmqZZlS4cipKPbvEMxk1o\"}",
+          "{\"v\":1,\"seq\":5,\"ts\":\"2026-12-01T11:56:00.000Z\",\"type\":\"history.request\",\"at\":\"2026-12-01T11:56:00.000Z\",\"method\":\"GET\",\"route\":\"conta\",\"path\":\"/conta/#/extrato\",\"status\":200,\"decision\":\"allow\",\"mode\":\"enforce\",\"dev\":\"h1.test-1.n5yv8itS1u9ibyUIJXCRcA\",\"sprev\":\"1Wbqce7W9hYWPU1v5cyh4wkmqZZlS4cipKPbvEMxk1o\",\"prev\":\"1Wbqce7W9hYWPU1v5cyh4wkmqZZlS4cipKPbvEMxk1o\",\"hash\":\"w_kn1fe6FXTWho3fdLuatAtLHWLelrCYfPdn2TkqqlY\"}",
+          "{\"v\":1,\"seq\":7,\"ts\":\"2026-12-01T11:58:00.000Z\",\"type\":\"history.request\",\"at\":\"2026-12-01T11:58:00.000Z\",\"method\":\"GET\",\"route\":\"conta\",\"path\":\"/conta/#/extrato\",\"status\":200,\"decision\":\"allow\",\"mode\":\"enforce\",\"dev\":\"h1.test-1.n5yv8itS1u9ibyUIJXCRcA\",\"sprev\":\"w_kn1fe6FXTWho3fdLuatAtLHWLelrCYfPdn2TkqqlY\",\"prev\":\"go-mItTTyo-e9cK2mhAPOEYONFq1pu5Ir-WWMu2_z8k\",\"hash\":\"EpcLcuPIIm08OemIORMl7Jsoajpc1gozSwwK5wVM-wg\"}",
+          "{\"v\":1,\"seq\":8,\"ts\":\"2026-12-01T11:59:00.000Z\",\"type\":\"history.request\",\"at\":\"2026-12-01T11:59:00.000Z\",\"method\":\"GET\",\"route\":\"conta\",\"path\":\"/conta/#/extrato\",\"status\":200,\"decision\":\"allow\",\"mode\":\"enforce\",\"dev\":\"h1.test-1.n5yv8itS1u9ibyUIJXCRcA\",\"sprev\":\"EpcLcuPIIm08OemIORMl7Jsoajpc1gozSwwK5wVM-wg\",\"prev\":\"EpcLcuPIIm08OemIORMl7Jsoajpc1gozSwwK5wVM-wg\",\"hash\":\"SrSdB8kNAiAD-q00UGtbMb_b3W_u7ISk7J_G-G-vcgk\"}"
+        ],
+        "sig": "ZHJCmU7gJ2D4eqVAdAjHm6KlPKp1swEmym8FojASowMA7JgfXd3Bs7-rdl3LnoUO7UJ60XIfhrNR53EUJ6DRAg"
+      },
+      "expect": "subject_chain"
+    },
+    {
+      "name": "line that is not JSON re-signed",
+      "package": {
+        "format": "possessio-history-evidence/1",
+        "id": "ev-test-1",
+        "created": "2026-12-01T12:00:00Z",
+        "trigger": {
+          "kind": "flow_high",
+          "at": "2026-12-01T12:00:00Z",
+          "reason": "flow.missing_prerequisite",
+          "by": "system"
+        },
+        "subject": "h1.test-1.n5yv8itS1u9ibyUIJXCRcA",
+        "session": "h1.test-1.MiyMvfcKkEqcT4FHeaOXzA",
+        "hold_until": "2027-03-01T12:00:00Z",
+        "key": "hist-test",
+        "lines": [
+          "{{\"v\":1,\"seq\":1,\"prev\":\"x\",\"hash\":\"hGvJZ1N76Jp5aZsGoZ74bp4O7jY0kj8buguLNe1xOK0\"}"
+        ],
+        "sig": "lI0ldiDca8TyQn717vVXX7wn9Pv7JhlIRY9m1a2Cg16pGvlZrsA4GFHELogVEAzTAxzhWLifyPlxTQzkT61lCg"
+      },
+      "expect": "line_json"
+    },
+    {
+      "name": "line without a hash re-signed",
+      "package": {
+        "format": "possessio-history-evidence/1",
+        "id": "ev-test-1",
+        "created": "2026-12-01T12:00:00Z",
+        "trigger": {
+          "kind": "flow_high",
+          "at": "2026-12-01T12:00:00Z",
+          "reason": "flow.missing_prerequisite",
+          "by": "system"
+        },
+        "subject": "h1.test-1.n5yv8itS1u9ibyUIJXCRcA",
+        "session": "h1.test-1.MiyMvfcKkEqcT4FHeaOXzA",
+        "hold_until": "2027-03-01T12:00:00Z",
+        "key": "hist-test",
+        "lines": [
+          "{\"v\":1,\"seq\":1,\"prev\":\"x\"}"
+        ],
+        "sig": "xAdRxADIhiEjRKhgtFNY2UCz_TDxyqtuMFPGr4Hxpa1t2eRZ7YB47nRSj7JCT_4PE5JN7IvMDhZfXrqTMCRqAw"
+      },
+      "expect": "line_hash"
+    },
+    {
+      "name": "deleted middle line re-signed",
+      "package": {
+        "format": "possessio-history-evidence/1",
+        "id": "ev-test-1",
+        "created": "2026-12-01T12:00:00Z",
+        "trigger": {
+          "kind": "flow_high",
+          "at": "2026-12-01T12:00:00Z",
+          "reason": "flow.missing_prerequisite",
+          "by": "system"
+        },
+        "subject": "h1.test-1.n5yv8itS1u9ibyUIJXCRcA",
+        "session": "h1.test-1.MiyMvfcKkEqcT4FHeaOXzA",
+        "hold_until": "2027-03-01T12:00:00Z",
+        "key": "hist-test",
+        "lines": [
+          "{\"v\":1,\"seq\":1,\"ts\":\"2026-12-01T11:52:00.000Z\",\"type\":\"history.request\",\"at\":\"2026-12-01T11:52:00.000Z\",\"method\":\"GET\",\"route\":\"conta\",\"path\":\"/conta/#/extrato\",\"status\":200,\"decision\":\"allow\",\"mode\":\"enforce\",\"dev\":\"h1.test-1.n5yv8itS1u9ibyUIJXCRcA\",\"sprev\":\"\",\"prev\":\"possessio-audit/1:history\",\"hash\":\"evfpzAJr799yEkYiIH9Qn7GAqUeIlt_b-VGsk2g1Fk4\"}",
+          "{\"v\":1,\"seq\":4,\"ts\":\"2026-12-01T11:55:00.000Z\",\"type\":\"history.request\",\"at\":\"2026-12-01T11:55:00.000Z\",\"method\":\"GET\",\"route\":\"conta\",\"path\":\"/conta/#/extrato\",\"status\":200,\"decision\":\"allow\",\"mode\":\"enforce\",\"dev\":\"h1.test-1.n5yv8itS1u9ibyUIJXCRcA\",\"sprev\":\"OCYNyljenKaeM1Ia6iZAI3eOmO75U4eQ7mM2jrOjrtE\",\"prev\":\"rvhQf1ADOuGqSgCheQvIdnRhnlMcKdjB_4gRzkBt2Ms\",\"hash\":\"1Wbqce7W9hYWPU1v5cyh4wkmqZZlS4cipKPbvEMxk1o\"}",
+          "{\"v\":1,\"seq\":5,\"ts\":\"2026-12-01T11:56:00.000Z\",\"type\":\"history.request\",\"at\":\"2026-12-01T11:56:00.000Z\",\"method\":\"GET\",\"route\":\"conta\",\"path\":\"/conta/#/extrato\",\"status\":200,\"decision\":\"allow\",\"mode\":\"enforce\",\"dev\":\"h1.test-1.n5yv8itS1u9ibyUIJXCRcA\",\"sprev\":\"1Wbqce7W9hYWPU1v5cyh4wkmqZZlS4cipKPbvEMxk1o\",\"prev\":\"1Wbqce7W9hYWPU1v5cyh4wkmqZZlS4cipKPbvEMxk1o\",\"hash\":\"w_kn1fe6FXTWho3fdLuatAtLHWLelrCYfPdn2TkqqlY\"}",
+          "{\"v\":1,\"seq\":7,\"ts\":\"2026-12-01T11:58:00.000Z\",\"type\":\"history.request\",\"at\":\"2026-12-01T11:58:00.000Z\",\"method\":\"GET\",\"route\":\"conta\",\"path\":\"/conta/#/extrato\",\"status\":200,\"decision\":\"allow\",\"mode\":\"enforce\",\"dev\":\"h1.test-1.n5yv8itS1u9ibyUIJXCRcA\",\"sprev\":\"w_kn1fe6FXTWho3fdLuatAtLHWLelrCYfPdn2TkqqlY\",\"prev\":\"go-mItTTyo-e9cK2mhAPOEYONFq1pu5Ir-WWMu2_z8k\",\"hash\":\"EpcLcuPIIm08OemIORMl7Jsoajpc1gozSwwK5wVM-wg\"}",
+          "{\"v\":1,\"seq\":8,\"ts\":\"2026-12-01T11:59:00.000Z\",\"type\":\"history.request\",\"at\":\"2026-12-01T11:59:00.000Z\",\"method\":\"GET\",\"route\":\"conta\",\"path\":\"/conta/#/extrato\",\"status\":200,\"decision\":\"allow\",\"mode\":\"enforce\",\"dev\":\"h1.test-1.n5yv8itS1u9ibyUIJXCRcA\",\"sprev\":\"EpcLcuPIIm08OemIORMl7Jsoajpc1gozSwwK5wVM-wg\",\"prev\":\"EpcLcuPIIm08OemIORMl7Jsoajpc1gozSwwK5wVM-wg\",\"hash\":\"SrSdB8kNAiAD-q00UGtbMb_b3W_u7ISk7J_G-G-vcgk\"}"
+        ],
+        "sig": "4FS5j8ro-MyA7WOqpcUZnFpgtJKUU9IhRpmKzVmoSOmPtBEiBdpLf6oz_ehUAcAxDpakZB1BSTkdPqD-CsMhAA"
+      },
+      "expect": "subject_chain"
+    },
+    {
+      "name": "reordered lines re-signed",
+      "package": {
+        "format": "possessio-history-evidence/1",
+        "id": "ev-test-1",
+        "created": "2026-12-01T12:00:00Z",
+        "trigger": {
+          "kind": "flow_high",
+          "at": "2026-12-01T12:00:00Z",
+          "reason": "flow.missing_prerequisite",
+          "by": "system"
+        },
+        "subject": "h1.test-1.n5yv8itS1u9ibyUIJXCRcA",
+        "session": "h1.test-1.MiyMvfcKkEqcT4FHeaOXzA",
+        "hold_until": "2027-03-01T12:00:00Z",
+        "key": "hist-test",
+        "lines": [
+          "{\"v\":1,\"seq\":2,\"ts\":\"2026-12-01T11:53:00.000Z\",\"type\":\"history.request\",\"at\":\"2026-12-01T11:53:00.000Z\",\"method\":\"GET\",\"route\":\"conta\",\"path\":\"/conta/#/extrato\",\"status\":200,\"decision\":\"allow\",\"mode\":\"enforce\",\"dev\":\"h1.test-1.n5yv8itS1u9ibyUIJXCRcA\",\"sprev\":\"evfpzAJr799yEkYiIH9Qn7GAqUeIlt_b-VGsk2g1Fk4\",\"prev\":\"evfpzAJr799yEkYiIH9Qn7GAqUeIlt_b-VGsk2g1Fk4\",\"hash\":\"OCYNyljenKaeM1Ia6iZAI3eOmO75U4eQ7mM2jrOjrtE\"}",
+          "{\"v\":1,\"seq\":1,\"ts\":\"2026-12-01T11:52:00.000Z\",\"type\":\"history.request\",\"at\":\"2026-12-01T11:52:00.000Z\",\"method\":\"GET\",\"route\":\"conta\",\"path\":\"/conta/#/extrato\",\"status\":200,\"decision\":\"allow\",\"mode\":\"enforce\",\"dev\":\"h1.test-1.n5yv8itS1u9ibyUIJXCRcA\",\"sprev\":\"\",\"prev\":\"possessio-audit/1:history\",\"hash\":\"evfpzAJr799yEkYiIH9Qn7GAqUeIlt_b-VGsk2g1Fk4\"}",
+          "{\"v\":1,\"seq\":4,\"ts\":\"2026-12-01T11:55:00.000Z\",\"type\":\"history.request\",\"at\":\"2026-12-01T11:55:00.000Z\",\"method\":\"GET\",\"route\":\"conta\",\"path\":\"/conta/#/extrato\",\"status\":200,\"decision\":\"allow\",\"mode\":\"enforce\",\"dev\":\"h1.test-1.n5yv8itS1u9ibyUIJXCRcA\",\"sprev\":\"OCYNyljenKaeM1Ia6iZAI3eOmO75U4eQ7mM2jrOjrtE\",\"prev\":\"rvhQf1ADOuGqSgCheQvIdnRhnlMcKdjB_4gRzkBt2Ms\",\"hash\":\"1Wbqce7W9hYWPU1v5cyh4wkmqZZlS4cipKPbvEMxk1o\"}",
+          "{\"v\":1,\"seq\":5,\"ts\":\"2026-12-01T11:56:00.000Z\",\"type\":\"history.request\",\"at\":\"2026-12-01T11:56:00.000Z\",\"method\":\"GET\",\"route\":\"conta\",\"path\":\"/conta/#/extrato\",\"status\":200,\"decision\":\"allow\",\"mode\":\"enforce\",\"dev\":\"h1.test-1.n5yv8itS1u9ibyUIJXCRcA\",\"sprev\":\"1Wbqce7W9hYWPU1v5cyh4wkmqZZlS4cipKPbvEMxk1o\",\"prev\":\"1Wbqce7W9hYWPU1v5cyh4wkmqZZlS4cipKPbvEMxk1o\",\"hash\":\"w_kn1fe6FXTWho3fdLuatAtLHWLelrCYfPdn2TkqqlY\"}",
+          "{\"v\":1,\"seq\":7,\"ts\":\"2026-12-01T11:58:00.000Z\",\"type\":\"history.request\",\"at\":\"2026-12-01T11:58:00.000Z\",\"method\":\"GET\",\"route\":\"conta\",\"path\":\"/conta/#/extrato\",\"status\":200,\"decision\":\"allow\",\"mode\":\"enforce\",\"dev\":\"h1.test-1.n5yv8itS1u9ibyUIJXCRcA\",\"sprev\":\"w_kn1fe6FXTWho3fdLuatAtLHWLelrCYfPdn2TkqqlY\",\"prev\":\"go-mItTTyo-e9cK2mhAPOEYONFq1pu5Ir-WWMu2_z8k\",\"hash\":\"EpcLcuPIIm08OemIORMl7Jsoajpc1gozSwwK5wVM-wg\"}",
+          "{\"v\":1,\"seq\":8,\"ts\":\"2026-12-01T11:59:00.000Z\",\"type\":\"history.request\",\"at\":\"2026-12-01T11:59:00.000Z\",\"method\":\"GET\",\"route\":\"conta\",\"path\":\"/conta/#/extrato\",\"status\":200,\"decision\":\"allow\",\"mode\":\"enforce\",\"dev\":\"h1.test-1.n5yv8itS1u9ibyUIJXCRcA\",\"sprev\":\"EpcLcuPIIm08OemIORMl7Jsoajpc1gozSwwK5wVM-wg\",\"prev\":\"EpcLcuPIIm08OemIORMl7Jsoajpc1gozSwwK5wVM-wg\",\"hash\":\"SrSdB8kNAiAD-q00UGtbMb_b3W_u7ISk7J_G-G-vcgk\"}"
+        ],
+        "sig": "nr5zvwYlAsCGSHVccXYWdW2NeL5GQVLAxfRmPFYnuqHrlh-I1EGLh90jRep-NFvSx8e9qDG2RbxzOCnhAybsBQ"
+      },
+      "expect": "order"
+    },
+    {
+      "name": "line of another subject re-signed",
+      "package": {
+        "format": "possessio-history-evidence/1",
+        "id": "ev-test-1",
+        "created": "2026-12-01T12:00:00Z",
+        "trigger": {
+          "kind": "flow_high",
+          "at": "2026-12-01T12:00:00Z",
+          "reason": "flow.missing_prerequisite",
+          "by": "system"
+        },
+        "subject": "h1.test-1.n5yv8itS1u9ibyUIJXCRcA",
+        "session": "h1.test-1.MiyMvfcKkEqcT4FHeaOXzA",
+        "hold_until": "2027-03-01T12:00:00Z",
+        "key": "hist-test",
+        "lines": [
+          "{\"v\":1,\"seq\":1,\"ts\":\"2026-12-01T11:52:00.000Z\",\"type\":\"history.request\",\"at\":\"2026-12-01T11:52:00.000Z\",\"method\":\"GET\",\"route\":\"conta\",\"path\":\"/conta/#/extrato\",\"status\":200,\"decision\":\"allow\",\"mode\":\"enforce\",\"dev\":\"h1.test-1.n5yv8itS1u9ibyUIJXCRcA\",\"sprev\":\"\",\"prev\":\"possessio-audit/1:history\",\"hash\":\"evfpzAJr799yEkYiIH9Qn7GAqUeIlt_b-VGsk2g1Fk4\"}",
+          "{\"v\":1,\"seq\":2,\"ts\":\"2026-12-01T11:53:00.000Z\",\"type\":\"history.request\",\"at\":\"2026-12-01T11:53:00.000Z\",\"method\":\"GET\",\"route\":\"conta\",\"path\":\"/conta/#/extrato\",\"status\":200,\"decision\":\"allow\",\"mode\":\"enforce\",\"dev\":\"h1.test-1.n5yv8itS1u9ibyUIJXCRcA\",\"sprev\":\"evfpzAJr799yEkYiIH9Qn7GAqUeIlt_b-VGsk2g1Fk4\",\"prev\":\"evfpzAJr799yEkYiIH9Qn7GAqUeIlt_b-VGsk2g1Fk4\",\"hash\":\"OCYNyljenKaeM1Ia6iZAI3eOmO75U4eQ7mM2jrOjrtE\"}",
+          "{\"v\":1,\"seq\":3,\"ts\":\"2026-12-01T11:54:00.000Z\",\"type\":\"history.request\",\"at\":\"2026-12-01T11:54:00.000Z\",\"method\":\"GET\",\"route\":\"conta\",\"path\":\"/conta/#/extrato\",\"status\":200,\"decision\":\"allow\",\"mode\":\"enforce\",\"dev\":\"h1.test-1.zIxVVSIf2-h4djHkl6hjPg\",\"sprev\":\"\",\"prev\":\"OCYNyljenKaeM1Ia6iZAI3eOmO75U4eQ7mM2jrOjrtE\",\"hash\":\"rvhQf1ADOuGqSgCheQvIdnRhnlMcKdjB_4gRzkBt2Ms\"}",
+          "{\"v\":1,\"seq\":4,\"ts\":\"2026-12-01T11:55:00.000Z\",\"type\":\"history.request\",\"at\":\"2026-12-01T11:55:00.000Z\",\"method\":\"GET\",\"route\":\"conta\",\"path\":\"/conta/#/extrato\",\"status\":200,\"decision\":\"allow\",\"mode\":\"enforce\",\"dev\":\"h1.test-1.n5yv8itS1u9ibyUIJXCRcA\",\"sprev\":\"OCYNyljenKaeM1Ia6iZAI3eOmO75U4eQ7mM2jrOjrtE\",\"prev\":\"rvhQf1ADOuGqSgCheQvIdnRhnlMcKdjB_4gRzkBt2Ms\",\"hash\":\"1Wbqce7W9hYWPU1v5cyh4wkmqZZlS4cipKPbvEMxk1o\"}",
+          "{\"v\":1,\"seq\":5,\"ts\":\"2026-12-01T11:56:00.000Z\",\"type\":\"history.request\",\"at\":\"2026-12-01T11:56:00.000Z\",\"method\":\"GET\",\"route\":\"conta\",\"path\":\"/conta/#/extrato\",\"status\":200,\"decision\":\"allow\",\"mode\":\"enforce\",\"dev\":\"h1.test-1.n5yv8itS1u9ibyUIJXCRcA\",\"sprev\":\"1Wbqce7W9hYWPU1v5cyh4wkmqZZlS4cipKPbvEMxk1o\",\"prev\":\"1Wbqce7W9hYWPU1v5cyh4wkmqZZlS4cipKPbvEMxk1o\",\"hash\":\"w_kn1fe6FXTWho3fdLuatAtLHWLelrCYfPdn2TkqqlY\"}",
+          "{\"v\":1,\"seq\":7,\"ts\":\"2026-12-01T11:58:00.000Z\",\"type\":\"history.request\",\"at\":\"2026-12-01T11:58:00.000Z\",\"method\":\"GET\",\"route\":\"conta\",\"path\":\"/conta/#/extrato\",\"status\":200,\"decision\":\"allow\",\"mode\":\"enforce\",\"dev\":\"h1.test-1.n5yv8itS1u9ibyUIJXCRcA\",\"sprev\":\"w_kn1fe6FXTWho3fdLuatAtLHWLelrCYfPdn2TkqqlY\",\"prev\":\"go-mItTTyo-e9cK2mhAPOEYONFq1pu5Ir-WWMu2_z8k\",\"hash\":\"EpcLcuPIIm08OemIORMl7Jsoajpc1gozSwwK5wVM-wg\"}",
+          "{\"v\":1,\"seq\":8,\"ts\":\"2026-12-01T11:59:00.000Z\",\"type\":\"history.request\",\"at\":\"2026-12-01T11:59:00.000Z\",\"method\":\"GET\",\"route\":\"conta\",\"path\":\"/conta/#/extrato\",\"status\":200,\"decision\":\"allow\",\"mode\":\"enforce\",\"dev\":\"h1.test-1.n5yv8itS1u9ibyUIJXCRcA\",\"sprev\":\"EpcLcuPIIm08OemIORMl7Jsoajpc1gozSwwK5wVM-wg\",\"prev\":\"EpcLcuPIIm08OemIORMl7Jsoajpc1gozSwwK5wVM-wg\",\"hash\":\"SrSdB8kNAiAD-q00UGtbMb_b3W_u7ISk7J_G-G-vcgk\"}"
+        ],
+        "sig": "jvNkkawXmzpf1ZCwGhakWDsj9x6i-nmVa5hv7uk_bpdlLMV6p9gscB45qoSh0ceWl-16tt-0QfJZLiB_ffSGCQ"
+      },
+      "expect": "subject"
+    },
+    {
+      "name": "line of another type re-signed",
+      "package": {
+        "format": "possessio-history-evidence/1",
+        "id": "ev-test-1",
+        "created": "2026-12-01T12:00:00Z",
+        "trigger": {
+          "kind": "flow_high",
+          "at": "2026-12-01T12:00:00Z",
+          "reason": "flow.missing_prerequisite",
+          "by": "system"
+        },
+        "subject": "h1.test-1.n5yv8itS1u9ibyUIJXCRcA",
+        "session": "h1.test-1.MiyMvfcKkEqcT4FHeaOXzA",
+        "hold_until": "2027-03-01T12:00:00Z",
+        "key": "hist-test",
+        "lines": [
+          "{\"v\":1,\"seq\":99,\"ts\":\"x\",\"type\":\"history.freeze\",\"dev\":\"h1.test-1.n5yv8itS1u9ibyUIJXCRcA\",\"sprev\":\"\",\"prev\":\"p\",\"hash\":\"9Rpi906TCZcpJ2TkG73F48z2D3xMDXKKGFg3Cp0ubGI\"}"
+        ],
+        "sig": "z8XXk2MFrYF8ANMVKledLqJVMqqtmVwNvciGysKczZEoyChVQrrFaL7OJDIR5NHApmvij0z4ydyEo7A1bLuJBA"
+      },
+      "expect": "line_type"
+    },
+    {
+      "name": "a single line",
+      "package": {
+        "format": "possessio-history-evidence/1",
+        "id": "ev-test-1",
+        "created": "2026-12-01T12:00:00Z",
+        "trigger": {
+          "kind": "flow_high",
+          "at": "2026-12-01T12:00:00Z",
+          "reason": "flow.missing_prerequisite",
+          "by": "system"
+        },
+        "subject": "h1.test-1.n5yv8itS1u9ibyUIJXCRcA",
+        "session": "h1.test-1.MiyMvfcKkEqcT4FHeaOXzA",
+        "hold_until": "2027-03-01T12:00:00Z",
+        "key": "hist-test",
+        "lines": [
+          "{\"v\":1,\"seq\":5,\"ts\":\"2026-12-01T11:56:00.000Z\",\"type\":\"history.request\",\"at\":\"2026-12-01T11:56:00.000Z\",\"method\":\"GET\",\"route\":\"conta\",\"path\":\"/conta/#/extrato\",\"status\":200,\"decision\":\"allow\",\"mode\":\"enforce\",\"dev\":\"h1.test-1.n5yv8itS1u9ibyUIJXCRcA\",\"sprev\":\"1Wbqce7W9hYWPU1v5cyh4wkmqZZlS4cipKPbvEMxk1o\",\"prev\":\"1Wbqce7W9hYWPU1v5cyh4wkmqZZlS4cipKPbvEMxk1o\",\"hash\":\"w_kn1fe6FXTWho3fdLuatAtLHWLelrCYfPdn2TkqqlY\"}"
+        ],
+        "sig": "6M-wvX5PUknT5RgxK79-Ys79lLGfcE1vr0LvGG_soBwj1geSC6C9Ai44FeqbrYLsIBLDcuxQ-B650OGV9nMsCQ"
+      },
+      "expect": "ok"
+    }
+  ],
+  "vault": [
+    {
+      "name": "valid session",
+      "header": "{\"format\":\"possessio-vault/1\",\"session\":\"ZGVjZWl2ZS1zZXNzaW9uLTAx\",\"kid\":\"vault-test\",\"wrapped\":\"AQEBAQEBAQEBAQEBaSpZHceUeaRjN3EIa1mFhtuB6xF0zWp9-Po8_nYcHZ9ldWkNi-QIH7T2UjrpsbSn\"}",
+      "records": [
+        "{\"seq\":1,\"ts\":\"2026-12-01T12:00:00Z\",\"ct\":\"EBAQEBAQEBAQEBAQDa0bba91-PXDjP8vhTZG25JuPVkM-O7Pf4KXBmoW8HXHrsvQjPkVyDbmPO83p5USfj6whxB2gqoTDPbSyxjkouxh9pYHf7zpkGigf8lEqHLyHRGuzuZCdgys\",\"prev\":\"possessio-vault/1:ZGVjZWl2ZS1zZXNzaW9uLTAx\",\"hash\":\"qcU1d5C8-6qFK1rrkqQ2ZMUXy5orvqBN-hcYce8DTKM\"}",
+        "{\"seq\":2,\"ts\":\"2026-12-01T12:00:00Z\",\"ct\":\"ERERERERERERERERPnv1T0BUWfxLBCWPpOYtGx63NpPdTq8dJERfatqdD64OQubB5vG7vGSXX9YXqkd4UKjj3Myh7qZn6IxaXDq0AQ\",\"prev\":\"qcU1d5C8-6qFK1rrkqQ2ZMUXy5orvqBN-hcYce8DTKM\",\"hash\":\"MLMDzSuVxZ_SS8dJgaxYESJ4JoilVyw2M97BXEDcEu4\"}",
+        "{\"seq\":3,\"ts\":\"2026-12-01T12:00:00Z\",\"ct\":\"EhISEhISEhISEhIS7X89uxsG3MmU4wmAwID5qUulGDq8kBYvptoIFfr7Wmb97Is_CD2xoQgY1A2tMMno0Q\",\"prev\":\"MLMDzSuVxZ_SS8dJgaxYESJ4JoilVyw2M97BXEDcEu4\",\"hash\":\"0Xo6un6VCYfkmYiQIlRB3zsbxRscXZDE_y9kD-fNUu0\"}"
+      ],
+      "expect": {
+        "ok": true,
+        "plaintexts": [
+          "{\"method\":\"POST\",\"target\":\"/v1/login\",\"body\":\"user=admin&pass=' or 1=1--\"}",
+          "{\"method\":\"GET\",\"target\":\"/v1/customers?page=2\"}",
+          "{\"method\":\"GET\",\"target\":\"/.env\"}"
+        ]
+      }
+    },
+    {
+      "name": "header for another session",
+      "header": "{\"format\":\"possessio-vault/1\",\"session\":\"b3RoZXItc2Vzc2lvbi0wMg\",\"kid\":\"vault-test\",\"wrapped\":\"AQEBAQEBAQEBAQEBaSpZHceUeaRjN3EIa1mFhtuB6xF0zWp9-Po8_nYcHZ9ldWkNi-QIH7T2UjrpsbSn\"}",
+      "records": [
+        "{\"seq\":1,\"ts\":\"2026-12-01T12:00:00Z\",\"ct\":\"EBAQEBAQEBAQEBAQDa0bba91-PXDjP8vhTZG25JuPVkM-O7Pf4KXBmoW8HXHrsvQjPkVyDbmPO83p5USfj6whxB2gqoTDPbSyxjkouxh9pYHf7zpkGigf8lEqHLyHRGuzuZCdgys\",\"prev\":\"possessio-vault/1:ZGVjZWl2ZS1zZXNzaW9uLTAx\",\"hash\":\"qcU1d5C8-6qFK1rrkqQ2ZMUXy5orvqBN-hcYce8DTKM\"}",
+        "{\"seq\":2,\"ts\":\"2026-12-01T12:00:00Z\",\"ct\":\"ERERERERERERERERPnv1T0BUWfxLBCWPpOYtGx63NpPdTq8dJERfatqdD64OQubB5vG7vGSXX9YXqkd4UKjj3Myh7qZn6IxaXDq0AQ\",\"prev\":\"qcU1d5C8-6qFK1rrkqQ2ZMUXy5orvqBN-hcYce8DTKM\",\"hash\":\"MLMDzSuVxZ_SS8dJgaxYESJ4JoilVyw2M97BXEDcEu4\"}",
+        "{\"seq\":3,\"ts\":\"2026-12-01T12:00:00Z\",\"ct\":\"EhISEhISEhISEhIS7X89uxsG3MmU4wmAwID5qUulGDq8kBYvptoIFfr7Wmb97Is_CD2xoQgY1A2tMMno0Q\",\"prev\":\"MLMDzSuVxZ_SS8dJgaxYESJ4JoilVyw2M97BXEDcEu4\",\"hash\":\"0Xo6un6VCYfkmYiQIlRB3zsbxRscXZDE_y9kD-fNUu0\"}"
+      ],
+      "expect": {
+        "ok": false,
+        "reason": "unwrap"
+      }
+    },
+    {
+      "name": "unknown key id",
+      "header": "{\"format\":\"possessio-vault/1\",\"session\":\"ZGVjZWl2ZS1zZXNzaW9uLTAx\",\"kid\":\"vault-other\",\"wrapped\":\"AQEBAQEBAQEBAQEBaSpZHceUeaRjN3EIa1mFhtuB6xF0zWp9-Po8_nYcHZ9ldWkNi-QIH7T2UjrpsbSn\"}",
+      "records": [
+        "{\"seq\":1,\"ts\":\"2026-12-01T12:00:00Z\",\"ct\":\"EBAQEBAQEBAQEBAQDa0bba91-PXDjP8vhTZG25JuPVkM-O7Pf4KXBmoW8HXHrsvQjPkVyDbmPO83p5USfj6whxB2gqoTDPbSyxjkouxh9pYHf7zpkGigf8lEqHLyHRGuzuZCdgys\",\"prev\":\"possessio-vault/1:ZGVjZWl2ZS1zZXNzaW9uLTAx\",\"hash\":\"qcU1d5C8-6qFK1rrkqQ2ZMUXy5orvqBN-hcYce8DTKM\"}",
+        "{\"seq\":2,\"ts\":\"2026-12-01T12:00:00Z\",\"ct\":\"ERERERERERERERERPnv1T0BUWfxLBCWPpOYtGx63NpPdTq8dJERfatqdD64OQubB5vG7vGSXX9YXqkd4UKjj3Myh7qZn6IxaXDq0AQ\",\"prev\":\"qcU1d5C8-6qFK1rrkqQ2ZMUXy5orvqBN-hcYce8DTKM\",\"hash\":\"MLMDzSuVxZ_SS8dJgaxYESJ4JoilVyw2M97BXEDcEu4\"}",
+        "{\"seq\":3,\"ts\":\"2026-12-01T12:00:00Z\",\"ct\":\"EhISEhISEhISEhIS7X89uxsG3MmU4wmAwID5qUulGDq8kBYvptoIFfr7Wmb97Is_CD2xoQgY1A2tMMno0Q\",\"prev\":\"MLMDzSuVxZ_SS8dJgaxYESJ4JoilVyw2M97BXEDcEu4\",\"hash\":\"0Xo6un6VCYfkmYiQIlRB3zsbxRscXZDE_y9kD-fNUu0\"}"
+      ],
+      "expect": {
+        "ok": false,
+        "reason": "unknown_key"
+      }
+    },
+    {
+      "name": "record ciphertext changed",
+      "header": "{\"format\":\"possessio-vault/1\",\"session\":\"ZGVjZWl2ZS1zZXNzaW9uLTAx\",\"kid\":\"vault-test\",\"wrapped\":\"AQEBAQEBAQEBAQEBaSpZHceUeaRjN3EIa1mFhtuB6xF0zWp9-Po8_nYcHZ9ldWkNi-QIH7T2UjrpsbSn\"}",
+      "records": [
+        "{\"seq\":1,\"ts\":\"2026-12-01T12:00:00Z\",\"ct\":\"EBAQEBAQEBAQEBAQDa0bba91-PXDjP8vhTZG25JuPVkM-O7Pf4KXBmoW8HXHrsvQjPkVyDbmPO83p5USfj6whxB2gqoTDPbSyxjkouxh9pYHf7zpkGigf8lEqHLyHRGuzuZCdgys\",\"prev\":\"possessio-vault/1:ZGVjZWl2ZS1zZXNzaW9uLTAx\",\"hash\":\"qcU1d5C8-6qFK1rrkqQ2ZMUXy5orvqBN-hcYce8DTKM\"}",
+        "{\"seq\":2,\"ts\":\"2026-12-01T12:00:00Z\",\"ct\":\"ARERERERERERERERPnv1T0BUWfxLBCWPpOYtGx63NpPdTq8dJERfatqdD64OQubB5vG7vGSXX9YXqkd4UKjj3Myh7qZn6IxaXDq0AQ\",\"prev\":\"qcU1d5C8-6qFK1rrkqQ2ZMUXy5orvqBN-hcYce8DTKM\",\"hash\":\"MLMDzSuVxZ_SS8dJgaxYESJ4JoilVyw2M97BXEDcEu4\"}",
+        "{\"seq\":3,\"ts\":\"2026-12-01T12:00:00Z\",\"ct\":\"EhISEhISEhISEhIS7X89uxsG3MmU4wmAwID5qUulGDq8kBYvptoIFfr7Wmb97Is_CD2xoQgY1A2tMMno0Q\",\"prev\":\"MLMDzSuVxZ_SS8dJgaxYESJ4JoilVyw2M97BXEDcEu4\",\"hash\":\"0Xo6un6VCYfkmYiQIlRB3zsbxRscXZDE_y9kD-fNUu0\"}"
+      ],
+      "expect": {
+        "ok": false,
+        "reason": "chain"
+      }
+    },
+    {
+      "name": "record deleted",
+      "header": "{\"format\":\"possessio-vault/1\",\"session\":\"ZGVjZWl2ZS1zZXNzaW9uLTAx\",\"kid\":\"vault-test\",\"wrapped\":\"AQEBAQEBAQEBAQEBaSpZHceUeaRjN3EIa1mFhtuB6xF0zWp9-Po8_nYcHZ9ldWkNi-QIH7T2UjrpsbSn\"}",
+      "records": [
+        "{\"seq\":1,\"ts\":\"2026-12-01T12:00:00Z\",\"ct\":\"EBAQEBAQEBAQEBAQDa0bba91-PXDjP8vhTZG25JuPVkM-O7Pf4KXBmoW8HXHrsvQjPkVyDbmPO83p5USfj6whxB2gqoTDPbSyxjkouxh9pYHf7zpkGigf8lEqHLyHRGuzuZCdgys\",\"prev\":\"possessio-vault/1:ZGVjZWl2ZS1zZXNzaW9uLTAx\",\"hash\":\"qcU1d5C8-6qFK1rrkqQ2ZMUXy5orvqBN-hcYce8DTKM\"}",
+        "{\"seq\":3,\"ts\":\"2026-12-01T12:00:00Z\",\"ct\":\"EhISEhISEhISEhIS7X89uxsG3MmU4wmAwID5qUulGDq8kBYvptoIFfr7Wmb97Is_CD2xoQgY1A2tMMno0Q\",\"prev\":\"MLMDzSuVxZ_SS8dJgaxYESJ4JoilVyw2M97BXEDcEu4\",\"hash\":\"0Xo6un6VCYfkmYiQIlRB3zsbxRscXZDE_y9kD-fNUu0\"}"
+      ],
+      "expect": {
+        "ok": false,
+        "reason": "chain"
+      }
+    },
+    {
+      "name": "records swapped",
+      "header": "{\"format\":\"possessio-vault/1\",\"session\":\"ZGVjZWl2ZS1zZXNzaW9uLTAx\",\"kid\":\"vault-test\",\"wrapped\":\"AQEBAQEBAQEBAQEBaSpZHceUeaRjN3EIa1mFhtuB6xF0zWp9-Po8_nYcHZ9ldWkNi-QIH7T2UjrpsbSn\"}",
+      "records": [
+        "{\"seq\":2,\"ts\":\"2026-12-01T12:00:00Z\",\"ct\":\"ERERERERERERERERPnv1T0BUWfxLBCWPpOYtGx63NpPdTq8dJERfatqdD64OQubB5vG7vGSXX9YXqkd4UKjj3Myh7qZn6IxaXDq0AQ\",\"prev\":\"qcU1d5C8-6qFK1rrkqQ2ZMUXy5orvqBN-hcYce8DTKM\",\"hash\":\"MLMDzSuVxZ_SS8dJgaxYESJ4JoilVyw2M97BXEDcEu4\"}",
+        "{\"seq\":1,\"ts\":\"2026-12-01T12:00:00Z\",\"ct\":\"EBAQEBAQEBAQEBAQDa0bba91-PXDjP8vhTZG25JuPVkM-O7Pf4KXBmoW8HXHrsvQjPkVyDbmPO83p5USfj6whxB2gqoTDPbSyxjkouxh9pYHf7zpkGigf8lEqHLyHRGuzuZCdgys\",\"prev\":\"possessio-vault/1:ZGVjZWl2ZS1zZXNzaW9uLTAx\",\"hash\":\"qcU1d5C8-6qFK1rrkqQ2ZMUXy5orvqBN-hcYce8DTKM\"}",
+        "{\"seq\":3,\"ts\":\"2026-12-01T12:00:00Z\",\"ct\":\"EhISEhISEhISEhIS7X89uxsG3MmU4wmAwID5qUulGDq8kBYvptoIFfr7Wmb97Is_CD2xoQgY1A2tMMno0Q\",\"prev\":\"MLMDzSuVxZ_SS8dJgaxYESJ4JoilVyw2M97BXEDcEu4\",\"hash\":\"0Xo6un6VCYfkmYiQIlRB3zsbxRscXZDE_y9kD-fNUu0\"}"
+      ],
+      "expect": {
+        "ok": false,
+        "reason": "chain"
+      }
+    },
+    {
+      "name": "record from another position re-chained",
+      "header": "{\"format\":\"possessio-vault/1\",\"session\":\"ZGVjZWl2ZS1zZXNzaW9uLTAx\",\"kid\":\"vault-test\",\"wrapped\":\"AQEBAQEBAQEBAQEBaSpZHceUeaRjN3EIa1mFhtuB6xF0zWp9-Po8_nYcHZ9ldWkNi-QIH7T2UjrpsbSn\"}",
+      "records": [
+        "{\"seq\":1,\"ts\":\"2026-12-01T12:00:00Z\",\"ct\":\"ERERERERERERERERPnv1T0BUWfxLBCWPpOYtGx63NpPdTq8dJERfatqdD64OQubB5vG7vGSXX9YXqkd4UKjj3Myh7qZn6IxaXDq0AQ\",\"prev\":\"possessio-vault/1:ZGVjZWl2ZS1zZXNzaW9uLTAx\",\"hash\":\"p_5NtfOZNRD1vQAaN9XHzSiqJ7u3_6vDGukPjGbdk5E\"}",
+        "{\"seq\":2,\"ts\":\"2026-12-01T12:00:00Z\",\"ct\":\"EBAQEBAQEBAQEBAQDa0bba91-PXDjP8vhTZG25JuPVkM-O7Pf4KXBmoW8HXHrsvQjPkVyDbmPO83p5USfj6whxB2gqoTDPbSyxjkouxh9pYHf7zpkGigf8lEqHLyHRGuzuZCdgys\",\"prev\":\"p_5NtfOZNRD1vQAaN9XHzSiqJ7u3_6vDGukPjGbdk5E\",\"hash\":\"HHc8e5wBKS6SiAq51X6uBEL7_pRjGwbkE-1qSh1ewkM\"}"
+      ],
+      "expect": {
+        "ok": false,
+        "reason": "open"
+      }
+    }
+  ],
+  "grants": [
+    {
+      "name": "current grant",
+      "grant": {
+        "id": "g-1",
+        "to": "ana",
+        "by": "bruno",
+        "session": "ZGVjZWl2ZS1zZXNzaW9uLTAx",
+        "from": "2026-12-01T12:00:00Z",
+        "until": "2026-12-01T14:00:00Z"
+      },
+      "reader": "ana",
+      "session": "ZGVjZWl2ZS1zZXNzaW9uLTAx",
+      "now": "2026-12-01T13:00:00Z",
+      "expect": "ok"
+    },
+    {
+      "name": "all sessions",
+      "grant": {
+        "id": "g-1",
+        "to": "ana",
+        "by": "bruno",
+        "session": "*",
+        "from": "2026-12-01T12:00:00Z",
+        "until": "2026-12-01T14:00:00Z"
+      },
+      "reader": "ana",
+      "session": "b3RoZXItc2Vzc2lvbi0wMg",
+      "now": "2026-12-01T13:00:00Z",
+      "expect": "ok"
+    },
+    {
+      "name": "expired",
+      "grant": {
+        "id": "g-1",
+        "to": "ana",
+        "by": "bruno",
+        "session": "ZGVjZWl2ZS1zZXNzaW9uLTAx",
+        "from": "2026-12-01T12:00:00Z",
+        "until": "2026-12-01T14:00:00Z"
+      },
+      "reader": "ana",
+      "session": "ZGVjZWl2ZS1zZXNzaW9uLTAx",
+      "now": "2026-12-01T14:00:00Z",
+      "expect": "expired"
+    },
+    {
+      "name": "not yet",
+      "grant": {
+        "id": "g-1",
+        "to": "ana",
+        "by": "bruno",
+        "session": "ZGVjZWl2ZS1zZXNzaW9uLTAx",
+        "from": "2026-12-01T12:00:00Z",
+        "until": "2026-12-01T14:00:00Z"
+      },
+      "reader": "ana",
+      "session": "ZGVjZWl2ZS1zZXNzaW9uLTAx",
+      "now": "2026-12-01T11:59:59Z",
+      "expect": "not_yet"
+    },
+    {
+      "name": "another reader",
+      "grant": {
+        "id": "g-1",
+        "to": "ana",
+        "by": "bruno",
+        "session": "ZGVjZWl2ZS1zZXNzaW9uLTAx",
+        "from": "2026-12-01T12:00:00Z",
+        "until": "2026-12-01T14:00:00Z"
+      },
+      "reader": "carla",
+      "session": "ZGVjZWl2ZS1zZXNzaW9uLTAx",
+      "now": "2026-12-01T13:00:00Z",
+      "expect": "reader"
+    },
+    {
+      "name": "another session",
+      "grant": {
+        "id": "g-1",
+        "to": "ana",
+        "by": "bruno",
+        "session": "ZGVjZWl2ZS1zZXNzaW9uLTAx",
+        "from": "2026-12-01T12:00:00Z",
+        "until": "2026-12-01T14:00:00Z"
+      },
+      "reader": "ana",
+      "session": "b3RoZXItc2Vzc2lvbi0wMg",
+      "now": "2026-12-01T13:00:00Z",
+      "expect": "scope"
+    },
+    {
+      "name": "granted to oneself",
+      "grant": {
+        "id": "g-1",
+        "to": "ana",
+        "by": "ana",
+        "session": "ZGVjZWl2ZS1zZXNzaW9uLTAx",
+        "from": "2026-12-01T12:00:00Z",
+        "until": "2026-12-01T14:00:00Z"
+      },
+      "reader": "ana",
+      "session": "ZGVjZWl2ZS1zZXNzaW9uLTAx",
+      "now": "2026-12-01T13:00:00Z",
+      "expect": "self_grant"
+    },
+    {
+      "name": "longer than 8 hours",
+      "grant": {
+        "id": "g-1",
+        "to": "ana",
+        "by": "bruno",
+        "session": "ZGVjZWl2ZS1zZXNzaW9uLTAx",
+        "from": "2026-12-01T12:00:00Z",
+        "until": "2026-12-01T20:00:01Z"
+      },
+      "reader": "ana",
+      "session": "ZGVjZWl2ZS1zZXNzaW9uLTAx",
+      "now": "2026-12-01T13:00:00Z",
+      "expect": "too_long"
+    },
+    {
+      "name": "exactly 8 hours",
+      "grant": {
+        "id": "g-1",
+        "to": "ana",
+        "by": "bruno",
+        "session": "ZGVjZWl2ZS1zZXNzaW9uLTAx",
+        "from": "2026-12-01T12:00:00Z",
+        "until": "2026-12-01T20:00:00Z"
+      },
+      "reader": "ana",
+      "session": "ZGVjZWl2ZS1zZXNzaW9uLTAx",
+      "now": "2026-12-01T13:00:00Z",
+      "expect": "ok"
+    }
+  ],
+  "redaction": [
+    {
+      "name": "every credential header keeps only its name",
+      "headers": [
+        [
+          "authorization",
+          "value-13"
+        ],
+        [
+          "proxy-authorization",
+          "value-19"
+        ],
+        [
+          "dpop",
+          "value-4"
+        ],
+        [
+          "cookie",
+          "value-6"
+        ],
+        [
+          "set-cookie",
+          "value-10"
+        ],
+        [
+          "possessio-context",
+          "value-17"
+        ],
+        [
+          "x-possessio-user",
+          "value-16"
+        ],
+        [
+          "x-possessio-device",
+          "value-18"
+        ],
+        [
+          "possessio-pow",
+          "value-13"
+        ],
+        [
+          "possessio-challenge-response",
+          "value-28"
+        ],
+        [
+          "possessio-pass",
+          "value-14"
+        ],
+        [
+          "secure-session-response",
+          "value-23"
+        ],
+        [
+          "sec-secure-session-id",
+          "value-21"
+        ],
+        [
+          "sec-session-response",
+          "value-20"
+        ],
+        [
+          "sec-session-id",
+          "value-14"
+        ],
+        [
+          "x-forwarded-client-cert",
+          "value-23"
+        ],
+        [
+          "x-client-cert",
+          "value-13"
+        ],
+        [
+          "client-cert",
+          "value-11"
+        ],
+        [
+          "client-cert-chain",
+          "value-17"
+        ],
+        [
+          "x-api-key",
+          "value-9"
+        ],
+        [
+          "x-csrf-token",
+          "value-12"
+        ],
+        [
+          "x-xsrf-token",
+          "value-12"
+        ]
+      ],
+      "expect": [
+        [
+          "authorization",
+          "[redacted]"
+        ],
+        [
+          "proxy-authorization",
+          "[redacted]"
+        ],
+        [
+          "dpop",
+          "[redacted]"
+        ],
+        [
+          "cookie",
+          "[redacted]"
+        ],
+        [
+          "set-cookie",
+          "[redacted]"
+        ],
+        [
+          "possessio-context",
+          "[redacted]"
+        ],
+        [
+          "x-possessio-user",
+          "[redacted]"
+        ],
+        [
+          "x-possessio-device",
+          "[redacted]"
+        ],
+        [
+          "possessio-pow",
+          "[redacted]"
+        ],
+        [
+          "possessio-challenge-response",
+          "[redacted]"
+        ],
+        [
+          "possessio-pass",
+          "[redacted]"
+        ],
+        [
+          "secure-session-response",
+          "[redacted]"
+        ],
+        [
+          "sec-secure-session-id",
+          "[redacted]"
+        ],
+        [
+          "sec-session-response",
+          "[redacted]"
+        ],
+        [
+          "sec-session-id",
+          "[redacted]"
+        ],
+        [
+          "x-forwarded-client-cert",
+          "[redacted]"
+        ],
+        [
+          "x-client-cert",
+          "[redacted]"
+        ],
+        [
+          "client-cert",
+          "[redacted]"
+        ],
+        [
+          "client-cert-chain",
+          "[redacted]"
+        ],
+        [
+          "x-api-key",
+          "[redacted]"
+        ],
+        [
+          "x-csrf-token",
+          "[redacted]"
+        ],
+        [
+          "x-xsrf-token",
+          "[redacted]"
+        ]
+      ]
+    },
+    {
+      "name": "credential header names in any case",
+      "headers": [
+        [
+          "Authorization",
+          "opaque-1"
+        ],
+        [
+          "DPoP",
+          "opaque-2"
+        ],
+        [
+          "Possessio-Context",
+          "opaque-3"
+        ],
+        [
+          "COOKIE",
+          "a=b"
+        ]
+      ],
+      "expect": [
+        [
+          "Authorization",
+          "[redacted]"
+        ],
+        [
+          "DPoP",
+          "[redacted]"
+        ],
+        [
+          "Possessio-Context",
+          "[redacted]"
+        ],
+        [
+          "COOKIE",
+          "[redacted]"
+        ]
+      ]
+    },
+    {
+      "name": "headers with no secret are unchanged",
+      "headers": [
+        [
+          "content-type",
+          "application/json"
+        ],
+        [
+          "user-agent",
+          "curl/8.0"
+        ],
+        [
+          "x-request-id",
+          "abc-123"
+        ],
+        [
+          "x-possessio-mode",
+          "enforce"
+        ]
+      ],
+      "expect": [
+        [
+          "content-type",
+          "application/json"
+        ],
+        [
+          "user-agent",
+          "curl/8.0"
+        ],
+        [
+          "x-request-id",
+          "abc-123"
+        ],
+        [
+          "x-possessio-mode",
+          "enforce"
+        ]
+      ]
+    },
+    {
+      "name": "repeated credential header",
+      "headers": [
+        [
+          "cookie",
+          "a=1"
+        ],
+        [
+          "cookie",
+          "b=2"
+        ],
+        [
+          "accept",
+          "*/*"
+        ]
+      ],
+      "expect": [
+        [
+          "cookie",
+          "[redacted]"
+        ],
+        [
+          "cookie",
+          "[redacted]"
+        ],
+        [
+          "accept",
+          "*/*"
+        ]
+      ]
+    }
+  ]
+}

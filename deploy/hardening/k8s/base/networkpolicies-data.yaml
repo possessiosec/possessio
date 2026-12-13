@@ -1,0 +1,41 @@
+# Copyright 2026 Under Protection
+# SPDX-License-Identifier: AGPL-3.0-only
+# BK-H51 no namespace de dados (Redis e PostgreSQL, se rodarem no cluster): só os pares da suíte entram.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: possessio-data-default-deny
+  namespace: possessio-data
+spec:
+  podSelector: {}
+  policyTypes: [Ingress, Egress]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: possessio-redis
+  namespace: possessio-data
+spec:
+  podSelector: { matchLabels: { possessio.component: redis } }
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - { namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: possessio } }, podSelector: { matchLabels: { possessio.component: gate } } }
+        - { namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: possessio } }, podSelector: { matchLabels: { possessio.component: enroll } } }
+      ports: [{ protocol: TCP, port: 6379 }]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: possessio-postgres
+  namespace: possessio-data
+spec:
+  podSelector: { matchLabels: { possessio.component: postgres } }
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - { namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: possessio } }, podSelector: { matchLabels: { possessio.component: gate } } }
+        - { namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: possessio } }, podSelector: { matchLabels: { possessio.component: enroll } } }
+        # Keycloak opcional (components/keycloak): sem o pod, a regra não casa com nada.
+        - { namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: possessio } }, podSelector: { matchLabels: { possessio.component: keycloak } } }
+      ports: [{ protocol: TCP, port: 5432 }]

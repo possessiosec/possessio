@@ -1,0 +1,12 @@
+#!/sbin/openrc-run
+# Copyright 2026 Under Protection
+# SPDX-License-Identifier: AGPL-3.0-only
+# OpenRC service for Alpine. Optional and privileged (host-containment.md).
+description="Possessio heal (web root that heals while frozen)"
+command=/usr/sbin/possessio-heal
+command_args="run --config /etc/possessio-heal/heal.json"
+command_background=true
+pidfile=/run/possessio-heal.pid
+extra_commands="thaw"
+thaw() { /usr/sbin/possessio-heal thaw --config /etc/possessio-heal/heal.json; }
+depend() { need net; }

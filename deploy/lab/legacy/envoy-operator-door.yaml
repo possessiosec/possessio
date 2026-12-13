@@ -1,0 +1,26 @@
+# Copyright 2026 Under Protection
+# SPDX-License-Identifier: AGPL-3.0-only
+#
+# Sidecar do laboratório no namespace de rede do possessio-enroll: repassa TCP para o listener do operador, que só
+# escuta no loopback do contêiner. A porta do sidecar é publicada só em 127.0.0.1 da máquina de quem testa. Fora
+# do laboratório, o que fica neste lugar é um túnel ou sidecar que autentica o operador.
+static_resources:
+  listeners:
+  - name: operator_door
+    address: { socket_address: { address: 0.0.0.0, port_value: 9445 } }
+    filter_chains:
+    - filters:
+      - name: envoy.filters.network.tcp_proxy
+        typed_config:
+          "@type": type.googleapis.com/envoy.extensions.filters.network.tcp_proxy.v3.TcpProxy
+          stat_prefix: operator_door
+          cluster: operator
+  clusters:
+  - name: operator
+    type: STATIC
+    connect_timeout: 1s
+    load_assignment:
+      cluster_name: operator
+      endpoints:
+      - lb_endpoints:
+        - endpoint: { address: { socket_address: { address: 127.0.0.1, port_value: 9444 } } }

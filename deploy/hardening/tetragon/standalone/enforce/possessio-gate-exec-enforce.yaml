@@ -1,0 +1,27 @@
+# Gerado por deploy/hardening/tetragon/generate.sh; não edite à mão.
+# Copyright 2026 Under Protection
+# SPDX-License-Identifier: AGPL-3.0-only
+apiVersion: cilium.io/v1alpha1
+kind: TracingPolicy
+metadata:
+  name: possessio-gate-exec-enforce
+  labels:
+    possessio.component: gate
+    possessio.reason: exec
+    possessio.mode: enforce
+    possessio.scope: standalone
+spec:
+  kprobes:
+    - call: security_bprm_creds_for_exec
+      syscall: false
+      args:
+        - index: 0
+          type: linux_binprm
+      selectors:
+        - matchBinaries:
+            - operator: In
+              values:
+                - "/possessio-gate"
+          matchActions:
+            - action: Post
+            - action: Sigkill

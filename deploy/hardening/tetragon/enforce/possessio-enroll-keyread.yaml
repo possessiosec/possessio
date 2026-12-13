@@ -1,0 +1,45 @@
+# Gerado por deploy/hardening/tetragon/generate.sh; não edite à mão.
+# Copyright 2026 Under Protection
+# SPDX-License-Identifier: AGPL-3.0-only
+apiVersion: cilium.io/v1alpha1
+kind: TracingPolicy
+metadata:
+  name: possessio-enroll-keyread
+  labels:
+    possessio.component: enroll
+    possessio.reason: keyread
+    possessio.mode: enforce
+spec:
+  podSelector:
+    matchLabels:
+      possessio.component: enroll
+  containerSelector:
+    matchExpressions:
+      - key: name
+        operator: NotIn
+        values: ["spiffe-helper", "vault-agent"]
+  kprobes:
+    - call: security_file_permission
+      syscall: false
+      args:
+        - index: 0
+          type: file
+        - index: 1
+          type: int
+      selectors:
+        - matchBinaries:
+            - operator: NotIn
+              values:
+                - "/possessio-enroll"
+          matchArgs:
+            - index: 0
+              operator: Prefix
+              values:
+                - "/run/secrets/"
+                - "/run/spire/svid/"
+            - index: 1
+              operator: Mask
+              values: ["4"]
+          matchActions:
+            - action: Post
+            - action: Sigkill

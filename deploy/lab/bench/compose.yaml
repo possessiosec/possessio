@@ -1,0 +1,120 @@
+# Copyright 2026 Under Protection
+# SPDX-License-Identifier: AGPL-3.0-only
+#
+# Laboratório de medição do gate (perfil A): o mesmo deploy/lab, com o Envoy de envoy-bench.yaml
+# (8080 com ext_authz, 8082 sem) e o gate no mesmo namespace de rede:
+#
+#   docker compose -f deploy/lab/bench/compose.yaml --profile go up -d --build
+#
+# BENCH_DIR aponta para o diretório de possessio-bench setup (possessio-gate.json com o JWKS de teste e o SQL do
+# aparelho de teste). O setup grava tudo com 0600 (dono: quem o rodou); o serviço bench-files entrega cada arquivo ao
+# seu leitor, com dono e modo próprios, em volumes do compose: o gate (65532) e o PostgreSQL nunca leem BENCH_DIR.
+# Senhas fixas e borda sem TLS: só na máquina de quem testa.
+x-hardening: &hardening
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+
+x-bench-gate: &bench-gate
+  - bench-gate:/etc/possessio:ro
+
+x-gate-env: &gate-env
+  POSSESSIO_GATE_LAB: "true"
+  POSSESSIO_GATE_CONFIG: /etc/possessio/possessio-gate.json
+  POSSESSIO_GATE_ASSERTION_KEY: generate
+  POSSESSIO_GATE_LOOPBACK_CALLER: edge-envoy
+  POSSESSIO_REDIS_URL: redis://:lab-redis@redis:6379
+  POSSESSIO_REGISTRY_JDBC_URL: jdbc:postgresql://postgres:5432/possessio?user=possessio_gate&password=lab-gate&sslmode=disable
+
+services:
+  envoy:
+    <<: *hardening
+    image: ${POSSESSIO_LAB_ENVOY_IMAGE:-envoyproxy/envoy:v1.36.13@sha256:93e25ef06d87a908a1114e8dff9a2b3a3046fbbfda7e644d448d752332633de6}
+    user: "101:101"
+    command: ["envoy", "-c", "/etc/envoy/envoy.yaml", "--log-level", "warn", "--concurrency", "2"]
+    volumes: ["./envoy-bench.yaml:/etc/envoy/envoy.yaml:ro", "bench-envoy:/etc/bench:ro"]
+    tmpfs: [/tmp]
+    ports: ["127.0.0.1:8080:8080", "127.0.0.1:8081:8081", "127.0.0.1:8082:8082", "127.0.0.1:8083:8083", "127.0.0.1:8084:8084", "127.0.0.1:8085:8085"]
+    depends_on: { bench-files: { condition: service_completed_successfully } }
+
+  gate-go:
+    <<: *hardening
+    profiles: [go]
+    build: { context: ../../.., dockerfile: deploy/gate-go/Dockerfile }
+    network_mode: "service:envoy"
+    volumes: *bench-gate
+    environment: *gate-env
+    depends_on: { envoy: { condition: service_started }, redis: { condition: service_started }, postgres: { condition: service_healthy }, bench-files: { condition: service_completed_successfully } }
+
+  # possessio-waf (S-0021): Coraza antes do gate, no mesmo namespace de rede do Envoy, em 127.0.0.1:9192.
+  waf:
+    <<: *hardening
+    build: { context: ../../.., dockerfile: deploy/waf/Dockerfile }
+    network_mode: "service:envoy"
+    volumes: ["../../waf/possessio-waf.json:/etc/possessio/possessio-waf.json:ro"]
+    depends_on: { envoy: { condition: service_started } }
+
+  # Braço de comparação "status quo": Envoy só com jwt_authn, sem prova de posse,
+  # com a configuração envoy-statusquo.yaml em BENCH_DIR (só chave pública), entregue por bench-files.
+  statusquo:
+    <<: *hardening
+    profiles: [statusquo]
+    image: ${POSSESSIO_LAB_ENVOY_IMAGE:-envoyproxy/envoy:v1.36.13@sha256:93e25ef06d87a908a1114e8dff9a2b3a3046fbbfda7e644d448d752332633de6}
+    user: "101:101"
+    command: ["envoy", "-c", "/etc/envoy/envoy.yaml", "--log-level", "warn", "--concurrency", "2"]
+    volumes: ["bench-sq:/etc/envoy:ro"]
+    tmpfs: [/tmp]
+    ports: ["127.0.0.1:8086:8086"]
+    depends_on: { backend: { condition: service_started }, bench-files: { condition: service_completed_successfully } }
+
+  redis:
+    <<: *hardening
+    image: ${POSSESSIO_LAB_REDIS_IMAGE:-cgr.dev/chainguard/redis:latest@sha256:f9ce934733ccaf963938af2cd835dc7046939ca00e07d03cd656b1eab3fc1369}
+    entrypoint: ["redis-server", "--requirepass", "lab-redis", "--save", "", "--appendonly", "no"]
+
+  postgres:
+    image: ${POSSESSIO_LAB_POSTGRES_IMAGE:-cgr.dev/chainguard/postgres:latest@sha256:2925585236f328b696d7bb0e12d70e82c0b7a0143fb6af0b268ba71bf42ccd79}
+    environment: { POSTGRES_DB: possessio, POSTGRES_PASSWORD: lab-postgres }
+    volumes:
+      # init: a Chainguard lê /var/lib/postgres/initdb; a oficial (POSSESSIO_LAB_POSTGRES_IMAGE=postgres:...), /docker-entrypoint-initdb.d
+      - ../../sql/gate-read-side.sql:/var/lib/postgres/initdb/01-gate-read-side.sql:ro
+      - ../../sql/gate-read-side.sql:/docker-entrypoint-initdb.d/01-gate-read-side.sql:ro
+      - ../10-lab-gate-password.sql:/var/lib/postgres/initdb/10-lab-gate-password.sql:ro
+      - ../10-lab-gate-password.sql:/docker-entrypoint-initdb.d/10-lab-gate-password.sql:ro
+      # o SQL do aparelho de teste vem do volume bench-pg (dono postgres, 0400) por \i em 20-bench-device.sql
+      - ./20-bench-device.sql:/var/lib/postgres/initdb/20-bench-device.sql:ro
+      - ./20-bench-device.sql:/docker-entrypoint-initdb.d/20-bench-device.sql:ro
+      - bench-pg:/possessio-bench:ro
+    healthcheck: { test: ["CMD", "pg_isready", "-U", "postgres", "-d", "possessio"], interval: 2s, retries: 30 }
+    depends_on: { bench-files: { condition: service_completed_successfully } }
+
+  # Entrega os arquivos de possessio-bench setup (0600 no host, dono quem rodou o setup) a quem os lê: copia de
+  # BENCH_DIR, como root só com CAP_DAC_OVERRIDE (ler o 0600 de outro uid), CAP_CHOWN e CAP_FOWNER, para os volumes
+  # bench-gate (possessio-gate.json, 65532:65532 0400, o uid dos três gates) e bench-pg (20-bench-device.sql, dono
+  # postgres 0400). Usa a imagem do próprio PostgreSQL para que "postgres" resolva no uid de quem lê o SQL nas duas
+  # imagens (Chainguard e oficial); roda a cada up, então um setup novo chega aos contêineres recriados.
+  bench-files:
+    <<: *hardening
+    image: ${POSSESSIO_LAB_POSTGRES_IMAGE:-cgr.dev/chainguard/postgres:latest@sha256:2925585236f328b696d7bb0e12d70e82c0b7a0143fb6af0b268ba71bf42ccd79}
+    user: "0:0"
+    cap_add: [CHOWN, DAC_OVERRIDE, FOWNER]
+    entrypoint:
+      - bash
+      - -euc
+      - |
+        install -m 0400 -o 65532 -g 65532 /in/possessio-gate.json /gate/possessio-gate.json
+        install -m 0400 -o "$$(id -u postgres)" -g "$$(id -g postgres)" /in/20-bench-device.sql /pg/20-bench-device.sql
+        install -m 0400 -o 101 -g 101 /in/jwks.json /envoy/jwks.json
+        if [ -f /in/envoy-statusquo.yaml ]; then install -m 0400 -o 101 -g 101 /in/envoy-statusquo.yaml /sq/envoy.yaml; fi
+    volumes: ["${BENCH_DIR:?}:/in:ro", "bench-gate:/gate", "bench-pg:/pg", "bench-envoy:/envoy", "bench-sq:/sq"]
+
+  backend:
+    <<: *hardening
+    image: ${POSSESSIO_LAB_BACKEND_IMAGE:-mendhak/http-https-echo:37@sha256:f55000d9196bd3c853d384af7315f509d21ffb85de315c26e9874033b9f83e15}
+    environment: { HTTP_PORT: "8000", HTTPS_PORT: "8443" }
+
+volumes:
+  bench-gate: {}
+  bench-pg: {}
+  bench-envoy: {}
+  bench-sq: {}

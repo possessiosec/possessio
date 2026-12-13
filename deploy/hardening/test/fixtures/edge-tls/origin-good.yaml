@@ -1,0 +1,60 @@
+# Copyright 2026 Under Protection
+# SPDX-License-Identifier: AGPL-3.0-only
+# S-0052, BK-BAN19: borda atrás da Cloudflare com prova de origem: só as faixas da Cloudflare conectam, a CA é a da
+# prova e o certificado da conexão não vai ao gate. Base de origin-open e origin-peer.
+static_resources:
+  listeners:
+    - name: edge
+      address: { socket_address: { address: 0.0.0.0, port_value: 8443 } }
+      filter_chains:
+        - filter_chain_match:
+            direct_source_prefix_ranges:
+              - { address_prefix: 173.245.48.0, prefix_len: 20 }
+          transport_socket:
+            name: envoy.transport_sockets.tls
+            typed_config:
+              "@type": type.googleapis.com/envoy.extensions.transport_sockets.tls.v3.DownstreamTlsContext
+              require_client_certificate: true
+              common_tls_context:
+                tls_params:
+                  tls_minimum_protocol_version: TLSv1_2
+                  tls_maximum_protocol_version: TLSv1_3
+                  cipher_suites:
+                    - ECDHE-ECDSA-AES128-GCM-SHA256
+                    - ECDHE-RSA-AES128-GCM-SHA256
+                    - ECDHE-ECDSA-AES256-GCM-SHA384
+                    - ECDHE-RSA-AES256-GCM-SHA384
+                    - ECDHE-ECDSA-CHACHA20-POLY1305
+                    - ECDHE-RSA-CHACHA20-POLY1305
+                  ecdh_curves:
+                    - X25519
+                    - P-256
+                  signature_algorithms:
+                    - ecdsa_secp256r1_sha256
+                    - rsa_pss_rsae_sha256
+                    - rsa_pkcs1_sha256
+                tls_certificates:
+                  - certificate_chain: { filename: /etc/possessio/tls/envoy.crt }
+                    private_key: { filename: /etc/possessio/tls/envoy.key }
+                validation_context:
+                  trusted_ca: { filename: /etc/possessio/tls/cloudflare-origin-ca.crt }
+                  max_verify_depth: 2
+          filters:
+            - name: envoy.filters.network.http_connection_manager
+              typed_config:
+                "@type": type.googleapis.com/envoy.extensions.filters.network.http_connection_manager.v3.HttpConnectionManager
+                stat_prefix: edge
+                max_request_headers_kb: 32
+                common_http_protocol_options:
+                  max_headers_count: 100
+                http2_protocol_options:
+                  max_concurrent_streams: 100
+                forward_client_cert_details: SANITIZE_SET
+                set_current_client_cert_details:
+                  cert: true
+                  uri: true
+                http_filters:
+                  - name: envoy.filters.http.ext_authz
+                    typed_config:
+                      "@type": type.googleapis.com/envoy.extensions.filters.http.ext_authz.v3.ExtAuthz
+                      include_peer_certificate: false

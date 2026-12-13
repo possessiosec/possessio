@@ -1,0 +1,9 @@
+# Copyright 2026 Under Protection
+# SPDX-License-Identifier: AGPL-3.0-only
+services:
+  gate:
+    image: ${POSSESSIO_GATE_IMAGE:?referência com digest}
+  redis:
+    image: cgr.dev/chainguard/redis:latest@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+  envoy:
+    image: "envoyproxy/envoy:distroless-v1.36.2@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"

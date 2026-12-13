@@ -1,0 +1,18 @@
+#!/usr/bin/env bash
+# Copyright 2026 Under Protection
+# SPDX-License-Identifier: AGPL-3.0-only
+# Stub de syft: escreve SBOMs mínimos nos arquivos pedidos com -o formato=arquivo.
+echo "syft $*" >>"${STUB_LOG:-/dev/null}"
+if [ "$1" = version ]; then echo "Version:           ${STUB_SYFT_VERSION:-1.57.2}"; exit 0; fi
+[ "${STUB_SYFT_FAIL:-0}" = 1 ] && exit 1
+while [ $# -gt 0 ]; do
+  if [ "$1" = -o ]; then
+    case "$2" in
+      cyclonedx-json=*) printf '{"bomFormat":"CycloneDX","specVersion":"1.6"}\n' >"${2#*=}" ;;
+      spdx-json=*) printf '{"spdxVersion":"SPDX-2.3"}\n' >"${2#*=}" ;;
+    esac
+    shift
+  fi
+  shift
+done
+exit 0

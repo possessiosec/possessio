@@ -1,0 +1,28 @@
+# Copyright 2026 Under Protection
+# SPDX-License-Identifier: AGPL-3.0-only
+# Fixture ruim: waf com AppArmor RuntimeDefault (BK-EX32)
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: possessio-waf
+  labels: { possessio.component: waf }
+spec:
+  template:
+    metadata:
+      labels: { possessio.component: waf }
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile:
+          type: Localhost
+          localhostProfile: possessio/possessio-waf.json
+        appArmorProfile:
+          type: RuntimeDefault
+      containers:
+        - name: waf
+          image: example@sha256:1
+          securityContext:
+            readOnlyRootFilesystem: true
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]

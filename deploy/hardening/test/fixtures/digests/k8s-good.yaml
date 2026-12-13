@@ -1,0 +1,10 @@
+# Copyright 2026 Under Protection
+# SPDX-License-Identifier: AGPL-3.0-only
+apiVersion: apps/v1
+kind: Deployment
+spec:
+  template:
+    spec:
+      containers:
+        - name: gate
+          image: registry.example.com/possessio/gate@sha256:0000000000000000000000000000000000000000000000000000000000000000

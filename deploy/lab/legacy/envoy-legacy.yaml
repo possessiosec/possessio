@@ -1,0 +1,185 @@
+# Copyright 2026 Under Protection
+# SPDX-License-Identifier: AGPL-3.0-only
+#
+# Borda do laboratório de aplicações legadas. TLS com o certificado do aparelho opcional no handshake (validado
+# contra a CA de aparelhos), ext_authz para o possessio-gate no mesmo namespace de rede, e duas aplicações sem
+# alteração atrás de prefixos. O WAF e os limites de carga dos outros laboratórios ficam de fora: aqui só a posse.
+admin:
+  address: { socket_address: { address: 127.0.0.1, port_value: 9901 } }
+
+static_resources:
+  listeners:
+  - name: edge
+    address: { socket_address: { address: 0.0.0.0, port_value: 8443 } }
+    filter_chains:
+    - transport_socket:
+        name: envoy.transport_sockets.tls
+        typed_config:
+          "@type": type.googleapis.com/envoy.extensions.transport_sockets.tls.v3.DownstreamTlsContext
+          require_client_certificate: false
+          common_tls_context:
+            tls_params: { tls_minimum_protocol_version: TLSv1_2 }
+            tls_certificates:
+            - certificate_chain: { filename: /etc/lab/pki/tls.crt }
+              private_key: { filename: /etc/lab/pki/tls.key }
+            validation_context:
+              trusted_ca: { filename: /etc/lab/pki/device-ca.pem }
+      filters:
+      - name: envoy.filters.network.http_connection_manager
+        typed_config:
+          "@type": type.googleapis.com/envoy.extensions.filters.network.http_connection_manager.v3.HttpConnectionManager
+          stat_prefix: edge
+          normalize_path: true
+          merge_slashes: false
+          path_with_escaped_slashes_action: KEEP_UNCHANGED
+          # O XFCC que vem do cliente é descartado; o Envoy escreve o do certificado que ele mesmo validou.
+          forward_client_cert_details: SANITIZE_SET
+          set_current_client_cert_details: { cert: true, uri: true }
+          generate_request_id: true
+          preserve_external_request_id: false
+          access_log:
+          - name: envoy.access_loggers.stdout
+            typed_config:
+              "@type": type.googleapis.com/envoy.extensions.access_loggers.stream.v3.StdoutAccessLog
+              log_format:
+                json_format:
+                  request_id: "%REQ(X-REQUEST-ID)%"
+                  path: "%REQ(:PATH)%"
+                  code: "%RESPONSE_CODE%"
+                  flags: "%RESPONSE_FLAGS%"
+                  upstream: "%UPSTREAM_HOST%"
+          route_config:
+            name: edge
+            virtual_hosts:
+            - name: legacy
+              domains: ["*"]
+              # O mesmo teto do modelo de produção (deploy/envoy/envoy.yaml): corpo com content-length acima de
+              # 64 KiB é recusado pela borda antes do gate, para todo cliente.
+              per_request_buffer_limit_bytes: 65536
+              routes:
+              - match: { prefix: "/", headers: [ { name: content-length, range_match: { start: 65537, end: 9223372036854775807 } } ] }
+                direct_response: { status: 413 }
+                typed_per_filter_config:
+                  envoy.filters.http.ext_authz:
+                    "@type": type.googleapis.com/envoy.extensions.filters.http.ext_authz.v3.ExtAuthzPerRoute
+                    disabled: true
+              # A aplicação nunca recebe o access token nem a prova: saem depois da decisão do gate.
+              - match: { prefix: "/dvwa/" }
+                route: { cluster: dvwa, prefix_rewrite: "/", timeout: 15s }
+                request_headers_to_remove: [authorization, dpop, x-forwarded-client-cert]
+              - match: { prefix: "/gitea/" }
+                route: { cluster: gitea, prefix_rewrite: "/", timeout: 15s }
+                request_headers_to_remove: [authorization, dpop, x-forwarded-client-cert]
+              # Matriz de migração: as mesmas aplicações atrás de um prefixo por modo da rota no gate.
+              - match: { prefix: "/off/dvwa/" }
+                route: { cluster: dvwa, prefix_rewrite: "/", timeout: 15s }
+                request_headers_to_remove: [authorization, dpop, x-forwarded-client-cert]
+              - match: { prefix: "/off/gitea/" }
+                route: { cluster: gitea, prefix_rewrite: "/", timeout: 15s }
+                request_headers_to_remove: [authorization, dpop, x-forwarded-client-cert]
+              - match: { prefix: "/monitor/dvwa/" }
+                route: { cluster: dvwa, prefix_rewrite: "/", timeout: 15s }
+                request_headers_to_remove: [authorization, dpop, x-forwarded-client-cert]
+              - match: { prefix: "/monitor/gitea/" }
+                route: { cluster: gitea, prefix_rewrite: "/", timeout: 15s }
+                request_headers_to_remove: [authorization, dpop, x-forwarded-client-cert]
+              - match: { prefix: "/enforce/dvwa/" }
+                route: { cluster: dvwa, prefix_rewrite: "/", timeout: 15s }
+                request_headers_to_remove: [authorization, dpop, x-forwarded-client-cert]
+              - match: { prefix: "/enforce/gitea/" }
+                route: { cluster: gitea, prefix_rewrite: "/", timeout: 15s }
+                request_headers_to_remove: [authorization, dpop, x-forwarded-client-cert]
+              - match: { prefix: "/" }
+                direct_response: { status: 404 }
+          http_filters:
+          # Cabeçalhos de identidade que venham do cliente saem antes de qualquer decisão.
+          - name: envoy.filters.http.header_mutation
+            typed_config:
+              "@type": type.googleapis.com/envoy.extensions.filters.http.header_mutation.v3.HeaderMutation
+              mutations:
+                request_mutations:
+                - remove: possessio-context
+                - remove: x-possessio-user
+                - remove: x-possessio-device
+                - remove: x-possessio-mode
+                - remove: x-possessio-checks
+          - name: envoy.filters.http.ext_authz
+            typed_config:
+              "@type": type.googleapis.com/envoy.extensions.filters.http.ext_authz.v3.ExtAuthz
+              transport_api_version: V3
+              failure_mode_allow: false
+              status_on_error: { code: ServiceUnavailable }
+              include_peer_certificate: false
+              with_request_body: { max_request_bytes: 65536, allow_partial_message: true, pack_as_bytes: true }
+              grpc_service:
+                envoy_grpc: { cluster_name: possessio_gate }
+                timeout: 1s
+          - name: envoy.filters.http.router
+            typed_config:
+              "@type": type.googleapis.com/envoy.extensions.filters.http.router.v3.Router
+
+  # Linha de base da matriz: as duas aplicações sem o gate na frente, como estavam antes da borda. Nada é
+  # verificado nem removido aqui, e o cabeçalho de identidade é o que o cliente mandar. Só existe no laboratório.
+  - name: direct
+    address: { socket_address: { address: 0.0.0.0, port_value: 8444 } }
+    filter_chains:
+    - transport_socket:
+        name: envoy.transport_sockets.tls
+        typed_config:
+          "@type": type.googleapis.com/envoy.extensions.transport_sockets.tls.v3.DownstreamTlsContext
+          common_tls_context:
+            tls_params: { tls_minimum_protocol_version: TLSv1_2 }
+            tls_certificates:
+            - certificate_chain: { filename: /etc/lab/pki/tls.crt }
+              private_key: { filename: /etc/lab/pki/tls.key }
+      filters:
+      - name: envoy.filters.network.http_connection_manager
+        typed_config:
+          "@type": type.googleapis.com/envoy.extensions.filters.network.http_connection_manager.v3.HttpConnectionManager
+          stat_prefix: direct
+          route_config:
+            name: direct
+            virtual_hosts:
+            - name: legacy
+              domains: ["*"]
+              routes:
+              - match: { prefix: "/dvwa/" }
+                route: { cluster: dvwa, prefix_rewrite: "/", timeout: 15s }
+              - match: { prefix: "/gitea/" }
+                route: { cluster: gitea, prefix_rewrite: "/", timeout: 15s }
+              - match: { prefix: "/" }
+                direct_response: { status: 404 }
+          http_filters:
+          - name: envoy.filters.http.router
+            typed_config:
+              "@type": type.googleapis.com/envoy.extensions.filters.http.router.v3.Router
+
+  clusters:
+  - name: possessio_gate
+    type: STATIC
+    connect_timeout: 0.25s
+    typed_extension_protocol_options:
+      envoy.extensions.upstreams.http.v3.HttpProtocolOptions:
+        "@type": type.googleapis.com/envoy.extensions.upstreams.http.v3.HttpProtocolOptions
+        explicit_http_config: { http2_protocol_options: {} }
+    load_assignment:
+      cluster_name: possessio_gate
+      endpoints:
+      - lb_endpoints:
+        - endpoint: { address: { socket_address: { address: 127.0.0.1, port_value: 9191 } } }
+  - name: dvwa
+    type: STRICT_DNS
+    connect_timeout: 1s
+    load_assignment:
+      cluster_name: dvwa
+      endpoints:
+      - lb_endpoints:
+        - endpoint: { address: { socket_address: { address: dvwa, port_value: 80 } } }
+  - name: gitea
+    type: STRICT_DNS
+    connect_timeout: 1s
+    load_assignment:
+      cluster_name: gitea
+      endpoints:
+      - lb_endpoints:
+        - endpoint: { address: { socket_address: { address: gitea, port_value: 3000 } } }

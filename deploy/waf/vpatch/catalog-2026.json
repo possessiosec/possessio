@@ -1,0 +1,420 @@
+{
+  "format": "possessio-vpatch-catalog/1",
+  "comment": "Regras de patch virtual (possessio-vpatch/1) para falhas críticas de 2026 e antigas que o CRS deixa passar. Não é um pacote: o operador escolhe as entradas, preenche issuedAt, expiresAt e canary e assina (BK-EX58). Cada entrada traz vetores (precisam ser recusados) e controles (precisam passar), conferidos por go/waf/catalog_test.go.",
+  "patches": [
+    {
+      "id": "vp-2026-nemesiis",
+      "cves": [
+        "CVE-2026-142748"
+      ],
+      "components": [
+        "iis",
+        "aspnet"
+      ],
+      "note": "Sessão sem cookie do ASP.NET no caminho ((S(...)), (X(...)), (A(...)) e afins) só quando vem junto da forma da NemesIIS: separador de linha ou aspas curvas codificados, ou segmento de três ou mais pontos. A sessão sem cookie sozinha é legítima e passa.",
+      "rules": [
+        "SecRule REQUEST_URI \"@rx /\\([A-Za-z]\\(\" \"id:9502601,phase:1,t:none,t:urlDecodeUni,t:urlDecodeUni,deny,status:403,log,msg:'CVE-2026-142748 NemesIIS',chain\"",
+        "SecRule REQUEST_URI \"@rx [\\x{2028}\\x{2029}\\x{201C}\\x{201D}]|/\\.\\.\\.+(?:/|$)\" \"t:none,t:urlDecodeUni,t:urlDecodeUni\""
+      ],
+      "vectors": [
+        {
+          "method": "GET",
+          "path": "/(X(1)S(lab))/a%E2%80%9Cb%E2%80%9D.aspx",
+          "headers": [],
+          "contentType": "",
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "path": "/(S(lab0aaaaaaaaaaaaaaaaaaaa))/a%E2%80%A8b.aspx",
+          "headers": [],
+          "contentType": "",
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "path": "/app/%28S%28x%29%29/%E2%80%A9.aspx",
+          "headers": [],
+          "contentType": "",
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "path": "/(S(lab))/.../web.config",
+          "headers": [],
+          "contentType": "",
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "path": "/(A(x))/%252E%252E%252E/default.aspx",
+          "headers": [],
+          "contentType": "",
+          "body": ""
+        }
+      ],
+      "controls": [
+        {
+          "method": "GET",
+          "path": "/(S(abc123))/default.aspx",
+          "headers": [],
+          "contentType": "",
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "path": "/(S(lab0aaaaaaaaaaaaaaaaaaaa))/default.aspx",
+          "headers": [],
+          "contentType": "",
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "path": "/app/%28S%28x%29%29/default.aspx",
+          "headers": [],
+          "contentType": "",
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "path": "/(X(1)S(lab))/conta/extrato.aspx?mes=11",
+          "headers": [],
+          "contentType": "",
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "path": "/app/default.aspx?q=(a)",
+          "headers": [],
+          "contentType": "",
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "path": "/docs/(rascunho)/a.aspx",
+          "headers": [],
+          "contentType": "",
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "path": "/docs/a%E2%80%9Cb%E2%80%9D.aspx",
+          "headers": [],
+          "contentType": "",
+          "body": ""
+        }
+      ]
+    },
+    {
+      "id": "vp-2026-vbulletin",
+      "cves": [
+        "CVE-2026-137330"
+      ],
+      "components": [
+        "vbulletin"
+      ],
+      "note": "Objeto PHP serializado no settings do contententry_editor, e tamanho com sinal em qualquer argumento.",
+      "rules": [
+        "SecRule ARGS \"@rx [OC]:[+-][0-9]+:\\x22\" \"id:9502611,phase:2,t:none,t:urlDecodeUni,deny,status:403,log,msg:'CVE-2026-137330 vBulletin2Shell'\"",
+        "SecRule REQUEST_FILENAME \"@endsWith /ajax/render/contententry_editor\" \"id:9502612,phase:2,t:none,t:lowercase,deny,status:403,log,msg:'CVE-2026-137330 vBulletin2Shell',chain\"",
+        "SecRule ARGS:settings \"@rx ^[OCa]:[+-]?[0-9]+:\" \"t:none\""
+      ],
+      "vectors": [
+        {
+          "method": "POST",
+          "path": "/ajax/render/contententry_editor",
+          "headers": [],
+          "contentType": "application/x-www-form-urlencoded",
+          "body": "settings=O%3A%2B12%3A%22vB_dB_Result%22%3A1%3A%7Bs%3A1%3A%22a%22%3B%7D"
+        },
+        {
+          "method": "POST",
+          "path": "/ajax/render/contententry_editor",
+          "headers": [],
+          "contentType": "application/x-www-form-urlencoded",
+          "body": "settings=O%3A12%3A%22vB_dB_Result%22%3A0%3A%7B%7D"
+        }
+      ],
+      "controls": [
+        {
+          "method": "POST",
+          "path": "/ajax/render/contententry_editor",
+          "headers": [],
+          "contentType": "application/x-www-form-urlencoded",
+          "body": "settings=%7B%22a%22%3A1%7D"
+        },
+        {
+          "method": "POST",
+          "path": "/form",
+          "headers": [],
+          "contentType": "application/x-www-form-urlencoded",
+          "body": "nota=O%3A12+horas"
+        }
+      ]
+    },
+    {
+      "id": "vp-2025-toolshell",
+      "cves": [
+        "CVE-2025-53770"
+      ],
+      "components": [
+        "sharepoint"
+      ],
+      "note": "ToolPane.aspx com Referer do SignOut.aspx (desvio de autenticação da cadeia).",
+      "rules": [
+        "SecRule REQUEST_FILENAME \"@rx (?i)/_layouts/(?:1[56]/)?toolpane\\.aspx$\" \"id:9502621,phase:1,t:none,t:urlDecodeUni,deny,status:403,log,msg:'CVE-2025-53770 ToolShell',chain\"",
+        "SecRule REQUEST_HEADERS:Referer \"@rx (?i)/_layouts/(?:1[56]/)?signout\\.aspx\" \"t:none,t:urlDecodeUni\""
+      ],
+      "vectors": [
+        {
+          "method": "POST",
+          "path": "/_layouts/15/ToolPane.aspx?DisplayMode=Edit&a=/ToolPane.aspx",
+          "headers": [
+            [
+              "referer",
+              "/_layouts/SignOut.aspx"
+            ]
+          ],
+          "contentType": "application/x-www-form-urlencoded",
+          "body": "MSOTlPn_Uri=x&MSOTlPn_DWP=y"
+        }
+      ],
+      "controls": [
+        {
+          "method": "POST",
+          "path": "/_layouts/15/ToolPane.aspx?DisplayMode=Edit",
+          "headers": [
+            [
+              "referer",
+              "/sites/a/Pages/b.aspx"
+            ]
+          ],
+          "contentType": "application/x-www-form-urlencoded",
+          "body": "MSOTlPn_Uri=x"
+        }
+      ]
+    },
+    {
+      "id": "vp-2021-proxyshell",
+      "cves": [
+        "CVE-2021-34473"
+      ],
+      "components": [
+        "exchange"
+      ],
+      "note": "Confusão de caminho do autodiscover com @ (ProxyShell).",
+      "rules": [
+        "SecRule REQUEST_URI \"@rx (?i)/autodiscover/autodiscover\\.json\\?@\" \"id:9502631,phase:1,t:none,t:urlDecodeUni,deny,status:403,log,msg:'CVE-2021-34473 ProxyShell'\""
+      ],
+      "vectors": [
+        {
+          "method": "GET",
+          "path": "/autodiscover/autodiscover.json?@lab.local/mapi/nspi/?&Email=autodiscover/autodiscover.json%3F@lab.local",
+          "headers": [],
+          "contentType": "",
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "path": "/autodiscover/autodiscover.json%3F@lab.local/owa/",
+          "headers": [],
+          "contentType": "",
+          "body": ""
+        }
+      ],
+      "controls": [
+        {
+          "method": "GET",
+          "path": "/autodiscover/autodiscover.json?Email=user%40example.com&Protocol=ActiveSync",
+          "headers": [],
+          "contentType": "",
+          "body": ""
+        }
+      ]
+    },
+    {
+      "id": "vp-2025-react2shell",
+      "cves": [
+        "CVE-2025-55182"
+      ],
+      "components": [
+        "react-server",
+        "nextjs"
+      ],
+      "note": "Server Action (Next-Action) com referência $@ ou cadeia constructor/prototype/__proto__ no corpo.",
+      "rules": [
+        "SecRule &REQUEST_HEADERS:Next-Action \"@gt 0\" \"id:9502641,phase:2,t:none,deny,status:403,log,msg:'CVE-2025-55182 React2Shell',chain\"",
+        "SecRule ARGS|REQUEST_BODY \"@rx (?:\\$@[0-9]|[:.](?:constructor|__proto__)[:.]|:prototype(?:[:.]|$))\" \"t:none,t:urlDecodeUni\""
+      ],
+      "vectors": [
+        {
+          "method": "POST",
+          "path": "/",
+          "headers": [
+            [
+              "next-action",
+              "lab"
+            ]
+          ],
+          "contentType": "application/x-www-form-urlencoded",
+          "body": "0=%7B%22then%22%3A%22%241%3Aconstructor%3Aprototype%3Athen%22%7D&1=%22%24%400%22"
+        },
+        {
+          "method": "POST",
+          "path": "/",
+          "headers": [
+            [
+              "next-action",
+              "lab"
+            ]
+          ],
+          "contentType": "text/plain;charset=UTF-8",
+          "body": "[\"$@0\",{\"then\":\"$1:__proto__:then\"}]"
+        }
+      ],
+      "controls": [
+        {
+          "method": "POST",
+          "path": "/",
+          "headers": [
+            [
+              "next-action",
+              "lab"
+            ]
+          ],
+          "contentType": "application/x-www-form-urlencoded",
+          "body": "0=%7B%22nome%22%3A%22Ana%22%7D"
+        },
+        {
+          "method": "POST",
+          "path": "/form",
+          "headers": [],
+          "contentType": "application/x-www-form-urlencoded",
+          "body": "campo=constructor:prototype"
+        }
+      ]
+    },
+    {
+      "id": "vp-2026-plex",
+      "cves": [
+        "CVE-2026-96652",
+        "CVE-2026-96654",
+        "CVE-2026-96655",
+        "CVE-2026-96656"
+      ],
+      "components": [
+        "plex"
+      ],
+      "note": "SSRF do /player/timeline: protocol só pode ser http ou https.",
+      "rules": [
+        "SecRule REQUEST_FILENAME \"@endsWith /player/timeline\" \"id:9502651,phase:2,t:none,t:lowercase,deny,status:403,log,msg:'CVE-2026-96652 Plex2Shell',chain\"",
+        "SecRule ARGS:protocol \"!@rx ^https?$\" \"t:none,t:lowercase\""
+      ],
+      "vectors": [
+        {
+          "method": "POST",
+          "path": "/player/timeline?protocol=http%3A%2F%2Finterno.lab%3A32400%2Fx&address=x&port=1",
+          "headers": [],
+          "contentType": "",
+          "body": ""
+        }
+      ],
+      "controls": [
+        {
+          "method": "POST",
+          "path": "/player/timeline?protocol=http&address=10.0.0.5&port=32400",
+          "headers": [],
+          "contentType": "",
+          "body": ""
+        }
+      ]
+    },
+    {
+      "id": "vp-2026-ruby2shell",
+      "cves": [
+        "CVE-2026-132825"
+      ],
+      "components": [
+        "ruby",
+        "rails",
+        "sinatra"
+      ],
+      "note": "Bytes que não são UTF-8 válido nos argumentos (Latin-1 cru ou %DF): a troca de caixa em codificação de 1 byte.",
+      "rules": [
+        "SecRule ARGS|ARGS_NAMES \"@validateUtf8Encoding\" \"id:9502661,phase:2,t:none,deny,status:403,log,msg:'CVE-2026-132825 Ruby2Shell'\""
+      ],
+      "vectors": [
+        {
+          "method": "POST",
+          "path": "/form",
+          "headers": [],
+          "contentType": "application/x-www-form-urlencoded",
+          "body": "nome=Stra%DFe"
+        },
+        {
+          "method": "POST",
+          "path": "/form?nome=Stra%DFe",
+          "headers": [],
+          "contentType": "",
+          "body": ""
+        }
+      ],
+      "controls": [
+        {
+          "method": "POST",
+          "path": "/form",
+          "headers": [],
+          "contentType": "application/x-www-form-urlencoded",
+          "body": "nome=Stra%C3%9Fe"
+        },
+        {
+          "method": "POST",
+          "path": "/form",
+          "headers": [],
+          "contentType": "application/x-www-form-urlencoded",
+          "body": "nome=Strasse"
+        }
+      ]
+    },
+    {
+      "id": "vp-2026-wp2shell",
+      "cves": [
+        "CVE-2026-63030",
+        "CVE-2026-60137"
+      ],
+      "components": [
+        "wordpress"
+      ],
+      "note": "REST batch/v1 com author__not_in (o SQLi da cadeia).",
+      "rules": [
+        "SecRule REQUEST_URI \"@rx (?i)(?:/wp-json/batch/v1|rest_route=/?batch/v1)\" \"id:9502671,phase:2,t:none,t:urlDecodeUni,deny,status:403,log,msg:'CVE-2026-63030 WP2Shell',chain\"",
+        "SecRule ARGS|REQUEST_BODY \"@rx (?i)author__not_in\" \"t:none,t:urlDecodeUni\""
+      ],
+      "vectors": [
+        {
+          "method": "POST",
+          "path": "/?rest_route=/batch/v1",
+          "headers": [],
+          "contentType": "application/json",
+          "body": "{\"requests\":[{\"method\":\"GET\",\"path\":\"/wp/v2/users?author__not_in[]=1) OR SLEEP(3)-- -\"}]}"
+        },
+        {
+          "method": "POST",
+          "path": "/wp-json/batch/v1",
+          "headers": [],
+          "contentType": "application/json",
+          "body": "{\"requests\":[{\"method\":\"GET\",\"path\":\"/wp/v2/posts?author__not_in%5B%5D=1\"}]}"
+        }
+      ],
+      "controls": [
+        {
+          "method": "POST",
+          "path": "/?rest_route=/batch/v1",
+          "headers": [],
+          "contentType": "application/json",
+          "body": "{\"requests\":[{\"method\":\"GET\",\"path\":\"/wp/v2/posts\"}]}"
+        }
+      ]
+    }
+  ]
+}

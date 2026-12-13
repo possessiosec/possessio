@@ -1,0 +1,61 @@
+# Copyright 2026 Under Protection
+# SPDX-License-Identifier: AGPL-3.0-only
+# Fixture ruim: sem default-deny de egress no namespace da borda (BK-EX35)
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: { name: allow-dns }
+spec:
+  podSelector: {}
+  policyTypes: [Egress]
+  egress:
+    - to: [{ namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: kube-system } }, podSelector: { matchLabels: { k8s-app: kube-dns } } }]
+      ports: [{ protocol: UDP, port: 53 }]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: { name: envoy }
+spec:
+  podSelector: { matchLabels: { possessio.component: envoy } }
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - ports: [{ protocol: TCP, port: 8443 }]
+  egress:
+    - to: [{ podSelector: { matchLabels: { possessio.component: gate } } }]
+      ports: [{ protocol: TCP, port: 9191 }]
+    - to: [{ podSelector: { matchLabels: { possessio.component: waf } } }]
+      ports: [{ protocol: TCP, port: 9192 }]
+    - to: [{ ipBlock: { cidr: 10.20.0.0/16 } }]
+      ports: [{ protocol: TCP, port: 443 }]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: { name: waf }
+spec:
+  podSelector: { matchLabels: { possessio.component: waf } }
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from: [{ podSelector: { matchLabels: { possessio.component: envoy } } }]
+      ports: [{ protocol: TCP, port: 9192 }]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: { name: gate }
+spec:
+  podSelector: { matchLabels: { possessio.component: gate } }
+  policyTypes: [Egress]
+  egress:
+    - to: [{ namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: possessio-data } }, podSelector: { matchLabels: { possessio.component: redis } } }]
+      ports: [{ protocol: TCP, port: 6379 }]
+    - to: [{ ipBlock: { cidr: 10.30.0.10/32 } }]
+      ports: [{ protocol: TCP, port: 8200 }]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: { name: redis, namespace: possessio-data }
+spec:
+  podSelector: { matchLabels: { possessio.component: redis } }
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - { namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: possessio } }, podSelector: { matchLabels: { possessio.component: gate } } }
+      ports: [{ protocol: TCP, port: 6379 }]

@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+# Copyright 2026 Under Protection
+# SPDX-License-Identifier: AGPL-3.0-only
+# Stub de docker: `compose ... config --images` lê $STUB_DOCKER_IMAGES; o resto só registra.
+echo "docker $*" >>"${STUB_LOG:-/dev/null}"
+case " $* " in
+  *" config --images "*) cat "${STUB_DOCKER_IMAGES:-/dev/null}"; exit 0 ;;
+esac
+exit 0

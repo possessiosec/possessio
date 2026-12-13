@@ -1,0 +1,32 @@
+Possessio
+Copyright 2026 Under Protection Consultoria em Informática LTDA (https://underprotection.com.br)
+
+Licenças / Licenses
+O Possessio usa duas licenças, por caminho (veja LICENSING.md e a decisão S-0049):
+- Servidor, gate, ferramentas, implantação, especificação e modelos formais: GNU Affero
+  General Public License v3.0 only (arquivo LICENSE e LICENSES/AGPL-3.0-only.txt).
+- SDKs de cliente, que entram no app do cliente (swift/, Package.swift, kotlin/, web/,
+  bindings/) e os arquivos de build Gradle da raiz: Apache License 2.0
+  (LICENSES/Apache-2.0.txt e o LICENSE dentro de cada pasta de SDK).
+O cabeçalho SPDX-License-Identifier de cada arquivo diz qual vale para ele.
+
+Possessio uses two licenses, by path (see LICENSING.md and decision S-0049):
+- Server, gate, tools, deployment, specification and formal models: GNU Affero General
+  Public License v3.0 only (LICENSE and LICENSES/AGPL-3.0-only.txt).
+- Client SDKs, which ship inside the customer's app (swift/, Package.swift, kotlin/, web/,
+  bindings/), and the root Gradle build files: Apache License 2.0 (LICENSES/Apache-2.0.txt
+  and the LICENSE inside each SDK folder).
+Each file's SPDX-License-Identifier header says which one applies to it.
+
+Marca / Trademark
+"Possessio" e o logotipo do Possessio são marcas da Under Protection Consultoria em
+Informática LTDA ("Under Protection"). Nenhuma das duas licenças concede direito de uso da
+marca (seção 6 da Apache 2.0; seção 7(e) da AGPL-3.0), exceto o uso razoável e habitual para
+descrever a origem do trabalho e reproduzir este arquivo NOTICE. Versões modificadas
+redistribuídas não podem usar o nome ou o logotipo de forma que sugira endosso ou que sejam
+a distribuição oficial.
+
+"Possessio" and the Possessio logo are trademarks of Under Protection Consultoria em
+Informática LTDA ("Under Protection"). Neither license grants permission to use them
+(Apache 2.0 Section 6; AGPL-3.0 Section 7(e)), except as required for reasonable and
+customary use in describing the origin of the Work and reproducing this NOTICE file.

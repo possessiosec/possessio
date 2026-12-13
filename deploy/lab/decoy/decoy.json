@@ -1,0 +1,14 @@
+{
+  "mode": "enforce",
+  "routes": [
+    { "id": "app", "prefix": "/app/" },
+    { "id": "static", "prefix": "/app/static/", "shared_cache": true }
+  ],
+  "decoy_prefix": "/app/",
+  "real_paths": ["/app/admin/", "/app/api/"],
+  "real_fields": ["csrf"],
+  "subject": { "cookie": "SID", "cert_header": "possessio-l7-cert" },
+  "exceptions": [
+    { "cidr": "203.0.113.0/24", "owner": "contracted pentest, ticket 0000", "until": "2027-01-31T00:00:00Z" }
+  ]
+}

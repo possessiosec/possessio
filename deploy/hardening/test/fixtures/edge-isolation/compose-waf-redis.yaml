@@ -1,0 +1,30 @@
+# Copyright 2026 Under Protection
+# SPDX-License-Identifier: AGPL-3.0-only
+# Fixture ruim: waf numa rede compartilhada com o redis (BK-EX34)
+services:
+  envoy:
+    image: example@sha256:1
+    labels: { possessio.component: envoy }
+    networks: [public, edge]
+  waf:
+    image: example@sha256:2
+    labels: { possessio.component: waf }
+    networks:
+      - edge
+  gate:
+    image: example@sha256:3
+    labels: { possessio.component: gate }
+    networks: [edge, core, kms]
+  redis:
+    image: example@sha256:4
+    labels: { possessio.component: redis }
+    networks: [core, edge]
+  postgres:
+    image: example@sha256:5
+    networks:
+      core: {}
+networks:
+  public: {}
+  edge: { internal: true }
+  core: { internal: true }
+  kms: {}

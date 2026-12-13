@@ -1,0 +1,102 @@
+#!/usr/bin/env bash
+# Copyright 2026 Under Protection
+# SPDX-License-Identifier: AGPL-3.0-only
+#
+# Start do perfil de produção em Compose (BK-H21, BK-H22, critério 2 do hardening §4): resolve as imagens do
+# compose, recusa tag e digest zerado, verifica assinatura e atestações e só então baixa por digest e sobe, sem
+# build nem pull implícito. Imagem não verificada não sobe.
+#
+#   POSSESSIO_SIGNER_ISSUER=... POSSESSIO_SIGNER_IDENTITY=... POSSESSIO_GATE_IMAGE=...@sha256:... \
+#     deploy/hardening/compose/start.sh [argumentos extras do `docker compose up`]
+#   deploy/hardening/compose/start.sh --down     # para a pilha (unidade systemd do S-0040)
+#   deploy/hardening/compose/start.sh --gate-jwks  # JWKS público da asserção, do gate em execução (relays, relay.md)
+#
+# Keycloak é opcional: só com POSSESSIO_IDP=keycloak (host.env ou ambiente) entra o compose.keycloak.yaml.
+#
+# Host preparado por deploy/container/install.sh (S-0040, BK-CD25): lê ${POSSESSIO_HOST_ENV:-/etc/possessio/host.env}
+# (LSM, comando do Compose, socket do Podman) e o release.env do pacote (digests das imagens). Só chaves conhecidas,
+# sem executar os arquivos; o que já está no ambiente prevalece.
+set -u
+# sudo no RHEL e derivados (secure_path) não inclui /usr/local/bin, onde ficam cosign e docker-compose.
+if [ "$(id -u)" = 0 ] && [ -z "${POSSESSIO_HOST_ROOT:-}" ]; then export PATH="/usr/local/sbin:/usr/local/bin:$PATH"; fi
+here=$(cd "$(dirname "$0")" && pwd)
+compose=${POSSESSIO_COMPOSE_FILE:-$here/compose.production.yaml}
+hardening=$(cd "$here/.." && pwd)
+bundle=$(cd "$hardening/../.." && pwd)
+
+# load_env <arquivo> <regex de chaves>: exporta CHAVE=valor das linhas que casam, sem sobrescrever o ambiente.
+load_env() {
+  local k v
+  [ -f "$1" ] || return 0
+  while IFS= read -r line || [ -n "$line" ]; do
+    case "$line" in ''|'#'*) continue ;; esac
+    k=${line%%=*}; v=${line#*=}
+    printf '%s\n' "$k" | grep -Eqx "$2" || { echo "start: chave ignorada em $1: $k" >&2; continue; }
+    eval "[ -n \"\${$k+x}\" ]" || export "$k=$v"  # k já casou com a regex: eval só de nome válido
+  done <"$1"
+}
+load_env "${POSSESSIO_HOST_ENV:-/etc/possessio/host.env}" \
+  'POSSESSIO_(HOST_ENV_VERSION|ARCH|RUNTIME|COMPOSE|LSM|APPARMOR_MODE|SECOPT_(DEFAULT|ENVOY|WAF|RELAY)|SECCOMP_DIR|ACCEPT_NO_LSM|TETRAGON|BASE|BASE_MODE|IDP|SIGNER_ISSUER|SIGNER_IDENTITY|TRUST_POLICY|ENVOY_CONFIG|SECRETS_DIR|PKI_DIR|CONFIG_DIR|DATA_DIR|LOCAL_VAULT|GATE_ASSERTION_KEY)|DOCKER_HOST'
+load_env "${POSSESSIO_RELEASE_ENV:-$bundle/release.env}" 'POSSESSIO_(VERSION|[A-Z]+_IMAGE)'
+# LSM por zona: só os valores que install.sh escreve; nada de unconfined nem label=disable.
+for k in POSSESSIO_SECOPT_DEFAULT POSSESSIO_SECOPT_ENVOY POSSESSIO_SECOPT_WAF POSSESSIO_SECOPT_RELAY; do
+  v=${!k:-}
+  case "$v" in
+    ""|apparmor=possessio-default|apparmor=possessio-envoy|apparmor=possessio-waf|apparmor=possessio-relay|label=type:container_t) ;;
+    no-new-privileges:true) [ -n "${POSSESSIO_ACCEPT_NO_LSM:-}" ] || { echo "start: recusado, $k sem LSM e sem POSSESSIO_ACCEPT_NO_LSM" >&2; exit 1; } ;;
+    *) echo "start: recusado, $k=$v não é um perfil da suíte" >&2; exit 1 ;;
+  esac
+done
+# Base protegida (S-0053, BK-PB08): host preparado pelo install.sh só sobe com base registrada no host.env; um host.env
+# de antes da base (sem POSSESSIO_BASE) precisa de uma nova rodada do install.sh apply.
+if [ -n "${POSSESSIO_HOST_ENV_VERSION:-}" ]; then
+  case "${POSSESSIO_BASE:-}" in
+    shirudo) ;;
+    provisoria) [ "${POSSESSIO_BASE_MODE:-}" = enforce ] || echo "start: aviso, base provisória em ${POSSESSIO_BASE_MODE:-monitor}: o pós-exploração só é registrado, não barrado" >&2 ;;
+    *) echo "start: recusado, host sem base protegida registrada (POSSESSIO_BASE); rode install.sh apply" >&2; exit 1 ;;
+  esac
+fi
+# Login: sem IdP por padrão (gate + possessio-enroll); Keycloak só por escolha explícita.
+files=(-f "$compose")
+case "${POSSESSIO_IDP:-none}" in
+  none) ;;
+  keycloak) files+=(-f "$here/compose.keycloak.yaml") ;;
+  *) echo "start: POSSESSIO_IDP desconhecido: $POSSESSIO_IDP (use none ou keycloak)" >&2; exit 1 ;;
+esac
+# Segundo salto (relay.md, BK-RY30): apps.sh apply escreve compose.relay.yaml ao lado da configuração quando alguma
+# aplicação tem relay; o arquivo é do root e só tem os serviços relay-<nome> e a rede deles.
+relay_compose="${POSSESSIO_CONFIG_DIR:-/etc/possessio}/compose.relay.yaml"
+[ -f "$relay_compose" ] && files+=(-f "$relay_compose")
+case "${DOCKER_HOST:-unix://}" in unix://*) ;; *) echo "start: recusado, DOCKER_HOST só por socket unix local" >&2; exit 1 ;; esac
+
+# Comando do Compose: "docker compose" (padrão) ou "docker-compose" (Podman via podman.socket).
+case "${POSSESSIO_COMPOSE:-docker compose}" in
+  "docker compose") dc=(docker compose) ;;
+  docker-compose) dc=(docker-compose) ;;
+  *) echo "start: POSSESSIO_COMPOSE desconhecido: $POSSESSIO_COMPOSE" >&2; exit 1 ;;
+esac
+
+if [ "${1:-}" = --down ]; then
+  shift
+  exec "${dc[@]}" "${files[@]}" down "$@"
+fi
+# JWKS público da asserção (relay.md, BK-RY33), para os relays: o gate em execução imprime só a chave pública.
+if [ "${1:-}" = --gate-jwks ]; then
+  exec "${dc[@]}" "${files[@]}" exec -T gate /possessio-gate jwks
+fi
+
+refs=$(mktemp "${TMPDIR:-/tmp}/possessio-start.XXXXXX")
+trap 'rm -f "$refs"' EXIT
+
+"${dc[@]}" "${files[@]}" config --images >"$refs" || { echo "start: compose inválido" >&2; exit 1; }
+[ -s "$refs" ] || { echo "start: nenhuma imagem no compose" >&2; exit 1; }
+"$hardening/check-digests.sh" --release --refs "$refs" || { echo "start: recusado, imagem sem digest" >&2; exit 1; }
+# shellcheck disable=SC2046
+"$hardening/verify.sh" --policy "${POSSESSIO_TRUST_POLICY:-$hardening/trust-policy.txt}" $(cat "$refs") \
+  || { echo "start: recusado, imagem sem assinatura ou atestação válida" >&2; exit 1; }
+"${dc[@]}" "${files[@]}" pull || exit 1
+# Vault local do instalador (S-0040, BK-CD66): de pé e desselado antes do gate, ligado à rede kms depois.
+vlocal="$bundle/deploy/container/vault-local.sh"
+if [ "${POSSESSIO_LOCAL_VAULT:-}" = 1 ]; then "$vlocal" up || { echo "start: Vault local não subiu" >&2; exit 1; }; fi
+"${dc[@]}" "${files[@]}" up -d --no-build --pull never "$@" || exit 1
+if [ "${POSSESSIO_LOCAL_VAULT:-}" = 1 ]; then "$vlocal" connect; fi

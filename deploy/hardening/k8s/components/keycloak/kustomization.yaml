@@ -1,0 +1,44 @@
+# Copyright 2026 Under Protection
+# SPDX-License-Identifier: AGPL-3.0-only
+#
+# Keycloak opcional (S-0018 variante 1B, spec/suite/idp.md). O padrão não sobe IdP: a passkey é verificada pelo gate
+# e o token vem do IdP do cliente. Para ligar, acrescente ao overlay:
+#   components:
+#     - ../../components/keycloak
+# Traz o Deployment, a NetworkPolicy dele e as regras que Envoy (rota de login), gate (ligação do aparelho na 9002) e
+# enroll ganham para falar com ele. A regra do PostgreSQL em networkpolicies-data.yaml já admite o Keycloak.
+apiVersion: kustomize.config.k8s.io/v1alpha1
+kind: Component
+resources:
+  - keycloak.yaml
+  - networkpolicies-keycloak.yaml
+images:
+  - name: registry.example.com/possessio/keycloak
+    digest: sha256:0000000000000000000000000000000000000000000000000000000000000000
+patches:
+  - target: { kind: NetworkPolicy, name: possessio-envoy }
+    patch: |-
+      - op: add
+        path: /spec/egress/-
+        value: { to: [{ podSelector: { matchLabels: { possessio.component: keycloak } } }], ports: [{ protocol: TCP, port: 8443 }] }
+  - target: { kind: NetworkPolicy, name: possessio-gate }
+    patch: |-
+      - op: add
+        path: /spec/ingress/-
+        value: { from: [{ podSelector: { matchLabels: { possessio.component: keycloak } } }], ports: [{ protocol: TCP, port: 9002 }] }
+      - op: add
+        path: /spec/egress/-
+        value: { to: [{ podSelector: { matchLabels: { possessio.component: keycloak } } }], ports: [{ protocol: TCP, port: 8443 }] }
+  - target: { kind: NetworkPolicy, name: possessio-enroll }
+    patch: |-
+      - op: add
+        path: /spec/ingress/-
+        value: { from: [{ podSelector: { matchLabels: { possessio.component: keycloak } } }], ports: [{ protocol: TCP, port: 8443 }] }
+  # S-0057 (BK-PQ05, ST-739): a imagem fixada do Keycloak ainda não oferece troca de chaves híbrida no TLS.
+  # Só o listener interno do gate (9002: JWKS e ligação do aparelho) aceita clássico; o ext_authz fica estrito.
+  # Tire esta linha quando a imagem do Keycloak oferecer X25519MLKEM768.
+  - target: { kind: Deployment, name: possessio-gate }
+    patch: |-
+      - op: add
+        path: /spec/template/spec/containers/0/env/-
+        value: { name: POSSESSIO_GATE_INTERNAL_TLS_PQ, value: prefer }

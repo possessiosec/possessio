@@ -1,0 +1,61 @@
+# Copyright 2026 Under Protection
+# SPDX-License-Identifier: AGPL-3.0-only
+#
+# BK-EX32: pod de borda (possessio.component envoy ou waf) só entra com os perfis seccomp e AppArmor próprios, em
+# Localhost, no pod e em qualquer contêiner que sobrescreva o securityContext. RuntimeDefault ou outro perfil = recusa.
+# Os perfis precisam estar nos nós (deploy/hardening/seccomp, deploy/hardening/apparmor).
+apiVersion: kyverno.io/v1
+kind: ClusterPolicy
+metadata:
+  name: possessio-edge-sandbox
+  annotations:
+    policies.kyverno.io/title: Possessio, seccomp e AppArmor próprios da borda
+spec:
+  background: true
+  rules:
+    - name: possessio-envoy-profiles
+      match:
+        any:
+          - resources:
+              kinds: [Pod]
+              namespaces: [possessio]
+              selector: { matchLabels: { possessio.component: envoy } }
+      validate:
+        failureAction: Enforce
+        message: "BK-EX32: o Envoy de borda exige seccompProfile Localhost possessio/envoy.json e appArmorProfile Localhost possessio-envoy."
+        pattern:
+          spec:
+            securityContext:
+              seccompProfile: { type: Localhost, localhostProfile: possessio/envoy.json }
+              appArmorProfile: { type: Localhost, localhostProfile: possessio-envoy }
+            =(initContainers):
+              - =(securityContext):
+                  =(seccompProfile): { type: Localhost, localhostProfile: possessio/envoy.json }
+                  =(appArmorProfile): { type: Localhost, localhostProfile: possessio-envoy }
+            containers:
+              - =(securityContext):
+                  =(seccompProfile): { type: Localhost, localhostProfile: possessio/envoy.json }
+                  =(appArmorProfile): { type: Localhost, localhostProfile: possessio-envoy }
+    - name: possessio-waf-profiles
+      match:
+        any:
+          - resources:
+              kinds: [Pod]
+              namespaces: [possessio]
+              selector: { matchLabels: { possessio.component: waf } }
+      validate:
+        failureAction: Enforce
+        message: "BK-EX32: o possessio-waf exige seccompProfile Localhost possessio/possessio-waf.json e appArmorProfile Localhost possessio-waf."
+        pattern:
+          spec:
+            securityContext:
+              seccompProfile: { type: Localhost, localhostProfile: possessio/possessio-waf.json }
+              appArmorProfile: { type: Localhost, localhostProfile: possessio-waf }
+            =(initContainers):
+              - =(securityContext):
+                  =(seccompProfile): { type: Localhost, localhostProfile: possessio/possessio-waf.json }
+                  =(appArmorProfile): { type: Localhost, localhostProfile: possessio-waf }
+            containers:
+              - =(securityContext):
+                  =(seccompProfile): { type: Localhost, localhostProfile: possessio/possessio-waf.json }
+                  =(appArmorProfile): { type: Localhost, localhostProfile: possessio-waf }

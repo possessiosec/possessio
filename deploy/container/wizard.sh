@@ -1,0 +1,362 @@
+#!/bin/sh
+# Copyright 2026 Under Protection
+# SPDX-License-Identifier: AGPL-3.0-only
+#
+# Instalação guiada da máquina da proteção (S-0040, BK-CD60..CD69). Faz, nesta ordem e com progresso visível:
+#   1 confere host e pacote   2 atualiza o SO   3 reinicia se preciso (e retoma)   4 endurece o SO
+#   5 pergunta o que proteger  6 prepara o runtime  7 gera PKI, segredos e configuração  8 verifica e sobe  9 resumo
+# e termina com o link de uso único para o primeiro administrador cadastrar a passkey na console.
+# Interativo com TTY; sem TTY, com --plain ou com --answers ARQ, roda sem perguntas (respostas do arquivo ou padrão).
+#
+#   sudo deploy/container/wizard.sh [--answers ARQ] [--plain] [--yes] [--reboot]
+#
+# Saída: 0 instalado; 1 falha; 2 uso; 3 reinício pendente (rode o mesmo comando depois do boot: ele retoma).
+# shellcheck disable=SC2016,SC2154,SC2034
+set -u
+# sudo no RHEL e derivados (secure_path) não inclui /usr/local/bin, onde ficam cosign e docker-compose.
+if [ "$(id -u)" = 0 ] && [ -z "${POSSESSIO_HOST_ROOT:-}" ]; then PATH="/usr/local/sbin:/usr/local/bin:$PATH"; export PATH; fi
+HERE=$(cd "$(dirname "$0")" && pwd)
+BUNDLE=$(cd "$HERE/../.." && pwd)
+HARD="$BUNDLE/deploy/hardening"
+. "$HERE/lib/ui.sh"
+RISK_TEXT_FILE="$HERE/software-kms-risk.txt"
+. "$HERE/lib/software-risk.sh"
+
+answers="" yes=0 allow_reboot=0
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --answers) answers=${2:-}; shift ;;
+    --plain) UI_PLAIN=1 ;;
+    --yes) yes=1 ;;
+    --reboot) allow_reboot=1 ;;
+    -h|--help) sed -n '5,13p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    *) echo "wizard: argumento desconhecido: $1" >&2; exit 2 ;;
+  esac
+  shift
+done
+[ "$(id -u)" = 0 ] || { echo "wizard: rode como root (sudo)" >&2; exit 1; }
+
+STATE_DIR=/var/lib/possessio-install
+mkdir -p "$STATE_DIR" && chmod 0700 "$STATE_DIR"
+UI_LOG=/var/log/possessio-install.log
+touch "$UI_LOG" && chmod 0600 "$UI_LOG"
+ui_init
+# Interativo quando há terminal: a saída num TTY e /dev/tty abrível (vale também para curl ... | sudo sh).
+if [ -t 1 ] && [ -z "$answers" ] && [ "$yes" = 0 ] && [ "${UI_PLAIN:-0}" != 1 ] && (: </dev/tty) 2>/dev/null; then UI_INTERACTIVE=1; fi
+done_step() { grep -qx "$1" "$STATE_DIR/state" 2>/dev/null; }
+mark() { done_step "$1" || echo "$1" >>"$STATE_DIR/state"; }
+die() { ui_err "$1"; ui_info "registro completo: $UI_LOG"; exit "${2:-1}"; }
+TOTAL=9
+
+# Respostas: só chaves conhecidas, sem executar o arquivo (BK-CD67). Valem também as salvas de uma rodada anterior.
+ANS_KEYS='POSSESSIO_(APPS|APP_[1-9]_(NAME|HOST|UPSTREAM|PREFIX)|TLS|TLS_CERT|TLS_KEY|MODE_OWNER|MODE_DAYS|KMS|KMS_REF|ACCEPT_SOFTWARE_KEY|RISK_BY|IDP|SSH_PORT|AUTO_REBOOT|SIGNER_ISSUER|SIGNER_IDENTITY|TRUST_POLICY|ACCEPT_NO_LSM|DECEIVE_LANGS)'
+load_answers() {
+  [ -f "$1" ] || return 0
+  while IFS= read -r l || [ -n "$l" ]; do
+    case "$l" in ''|'#'*) continue ;; esac
+    k=${l%%=*}; v=${l#*=}
+    printf '%s\n' "$k" | grep -Eqx "$ANS_KEYS" || { ui_warn "chave ignorada em $1: $k"; continue; }
+    eval "[ -n \"\${$k:-}\" ]" || export "$k=$v"
+  done <"$1"
+}
+[ -n "$answers" ] && { [ -r "$answers" ] || die "arquivo de respostas $answers não encontrado" 2; load_answers "$answers"; }
+load_answers "$STATE_DIR/answers.env"
+[ "${POSSESSIO_AUTO_REBOOT:-}" = yes ] && allow_reboot=1
+
+ui_banner "instalação da máquina da proteção · $(sed -n 's/^POSSESSIO_VERSION=//p' "$BUNDLE/release.env" 2>/dev/null | head -1)"
+ui_info "registro desta instalação: $UI_LOG"
+[ "$UI_INTERACTIVE" = 1 ] || ui_info "modo não interativo: respostas do arquivo ou o padrão de cada pergunta"
+
+# ------------------------------------------------------------------ 1. host e pacote
+ui_step 1 $TOTAL "Conferir o pacote e o que este host consegue aplicar"
+if [ -f "$BUNDLE/SHA256SUMS" ]; then
+  (cd "$BUNDLE" && sha256sum -c --quiet SHA256SUMS >>"$UI_LOG" 2>&1) || die "SHA256SUMS do pacote não confere: arquivo alterado depois da assinatura"
+  ui_ok "arquivos do pacote conferidos com SHA256SUMS"
+fi
+out=$(POSSESSIO_SKIP_HOST_PREPARE=1 sh "$HERE/install.sh" check ${POSSESSIO_ACCEPT_NO_LSM:+--accept-no-lsm} --install-cosign 2>&1)
+printf '%s\n' "$out" >>"$UI_LOG"
+for id in arch os kernel runtime compose lsm; do
+  l=$(printf '%s\n' "$out" | grep -E "^  \[[^]]*\] $id " | head -1 | sed -E 's/^  \[[^]]*\] [^ ]+ +//')
+  [ -n "$l" ] && ui_info "$id: $l"
+done
+# O que o hardening da etapa 4 resolve não bloqueia aqui: Docker sem selinux-enabled (o daemon.json da suíte liga).
+blocks=$(printf '%s\n' "$out" | grep -E '^  \[BLOQ \]' | grep -Ev '\] (secrets|config|pki|release|signer|cosign) ' | grep -v 'selinux-enabled' || true)
+if [ -n "$blocks" ]; then printf '%s\n' "$blocks" | sed 's/^  \[BLOQ \] */    /' >&2; die "este host não pode receber a pilha ainda (itens acima)"; fi
+ui_ok "host aceito (CPU, distribuição, runtime, LSM e seccomp)"
+
+# ------------------------------------------------------------------ 2. atualizações
+ui_step 2 $TOTAL "Aplicar todas as atualizações do sistema"
+apt_progress() { # apt com Status-Fd: a barra segue o dpkg de verdade
+  export DEBIAN_FRONTEND=noninteractive
+  ui_run "lista de pacotes atualizada" apt-get update -q || return 1
+  n=$(apt-get -s dist-upgrade 2>/dev/null | grep -c '^Inst ' || true)
+  [ "$n" -gt 0 ] || { ui_ok "nenhuma atualização pendente"; return 0; }
+  ui_info "$n pacote(s) para atualizar"
+  fifo="$STATE_DIR/apt.fifo"; rm -f "$fifo"; mkfifo "$fifo"
+  apt-get -y -q -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold -o APT::Status-Fd=3 \
+    dist-upgrade >>"$UI_LOG" 2>&1 3>"$fifo" &
+  pid=$!
+  while IFS=: read -r kind pkg pct msg; do
+    case "$kind" in dlstatus|pmstatus) p=${pct%%.*}; ui_bar "${p:-0}" 100 "${pkg:-pacotes}" ;; esac
+  done <"$fifo"
+  wait "$pid"; rc=$?; rm -f "$fifo"; ui_bar_done
+  [ "$rc" = 0 ] && ui_ok "$n pacote(s) atualizado(s)" || { ui_err "apt-get dist-upgrade falhou (código $rc)"; return 1; }
+  ui_run "pacotes sem uso removidos" apt-get -y -q autoremove --purge
+}
+if command -v apt-get >/dev/null 2>&1; then apt_progress || die "atualização falhou"
+else ui_run "atualizações aplicadas" sh "$HERE/host-prepare.sh" update; rc=$?; [ "$rc" = 0 ] || [ "$rc" = 3 ] || die "atualização falhou"; fi
+mark updated
+
+# ------------------------------------------------------------------ 3. reinício
+ui_step 3 $TOTAL "Reiniciar, se o kernel ou bibliotecas base mudaram"
+why=$(sh "$HERE/host-prepare.sh" status 2>/dev/null | sed -n 's/^block|host.reboot|//p')
+if [ -n "$why" ]; then
+  ui_warn "$why"
+  cmd="sudo $BUNDLE/deploy/container/wizard.sh${answers:+ --answers $answers}"
+  if [ "$allow_reboot" = 1 ] || ui_confirm "reiniciar agora? depois do boot, rode o mesmo comando e a instalação continua daqui" s; then
+    if [ "$allow_reboot" = 1 ] || [ "$UI_INTERACTIVE" = 1 ]; then
+      ui_info "depois do boot: $cmd"
+      ui_log "reinício pedido pelo instalador"
+      sleep 3; systemctl reboot; exit 3
+    fi
+  fi
+  ui_info "reinicie quando puder e rode de novo: $cmd"
+  exit 3
+fi
+ui_ok "nenhum reinício pendente"
+
+# ------------------------------------------------------------------ 4. hardening
+ui_step 4 $TOTAL "Endurecer o sistema operacional"
+ssh_port=${POSSESSIO_SSH_PORT:-22}
+total=24 i=0
+fifo="$STATE_DIR/harden.fifo"; rm -f "$fifo"; mkfifo "$fifo"
+sh "$HERE/host-prepare.sh" harden --ssh-port "$ssh_port" --allow-port 9443 >"$fifo" 2>>"$UI_LOG" &
+pid=$!
+while IFS= read -r l; do
+  printf '%s\n' "$l" >>"$UI_LOG"
+  case "$l" in "  - "*) i=$((i + 1)); ui_bar "$i" "$total" "$(printf '%s' "${l#  - }" | cut -c1-18)" ;; esac
+done <"$fifo"
+wait "$pid"; rc=$?; rm -f "$fifo"; ui_bar_done
+[ "$rc" = 0 ] || die "hardening falhou (código $rc)"
+base=$(sh "$HERE/host-prepare.sh" status 2>/dev/null)
+bad=$(printf '%s\n' "$base" | grep '^block|' || true)
+[ -z "$bad" ] || { printf '%s\n' "$bad" | sed 's/^block|/    /' >&2; die "a linha de base não ficou em vigor"; }
+printf '%s\n' "$base" | grep '^ok|host\.' | cut -d'|' -f3 | while IFS= read -r l; do ui_ok "$l"; done
+mark hardened
+
+# ------------------------------------------------------------------ 5. perguntas
+ui_step 5 $TOTAL "O que proteger"
+ui_ask POSSESSIO_APPS "quantas aplicações passam por esta borda" 1 '[1-9]'
+n=1
+while [ "$n" -le "$POSSESSIO_APPS" ]; do
+  ui_info "aplicação $n"
+  ui_ask "POSSESSIO_APP_${n}_NAME" "  nome curto (letras, números, hífen)" "app$n" '[a-z][a-z0-9-]{0,30}'
+  ui_ask "POSSESSIO_APP_${n}_HOST" "  endereço público (nome DNS que os clientes usam)" "app$n.example.com" '[A-Za-z0-9.-]+'
+  ui_ask "POSSESSIO_APP_${n}_UPSTREAM" "  destino interno (http[s]://host:porta do servidor legado)" "http://10.0.0.10:80" 'https?://[A-Za-z0-9.-]+(:[0-9]{1,5})?'
+  ui_ask "POSSESSIO_APP_${n}_PREFIX" "  caminho que o gate protege (o gate escolhe a rota pelo caminho)" "/" '/[A-Za-z0-9._/-]*'
+  n=$((n + 1))
+done
+ui_choose POSSESSIO_TLS "certificado TLS público da borda" selfsigned \
+  "files:tenho os arquivos (cadeia e chave PEM)" "selfsigned:autoassinado, só para teste (os clientes vão alertar)"
+if [ "$POSSESSIO_TLS" = files ]; then
+  ui_ask POSSESSIO_TLS_CERT "  caminho da cadeia PEM" "/root/edge.crt" '/.+'
+  ui_ask POSSESSIO_TLS_KEY "  caminho da chave PEM" "/root/edge.key" '/.+'
+  [ -r "$POSSESSIO_TLS_CERT" ] && [ -r "$POSSESSIO_TLS_KEY" ] || die "certificado ou chave não encontrados"
+fi
+ui_info "a proteção começa em monitor: registra o que bloquearia, sem bloquear, com dono e prazo (no máximo 30 dias)"
+ui_ask POSSESSIO_MODE_OWNER "  e-mail do dono do período em monitor" "seguranca@example.com" '[^ @]+@[^ @]+'
+ui_ask POSSESSIO_MODE_DAYS "  dias em monitor antes de exigir decisão (1 a 30)" 14 '([1-9]|[12][0-9]|30)'
+# S-0045: KMS ou HSM de nuvem é o recomendado; o Vault local é um KMS virtual (chave em software nesta máquina) e só
+# segue com o aceite de risco registrado (quem e quando), que a console mostra num aviso fixo e grava na trilha.
+ui_choose POSSESSIO_KMS "onde fica a chave que assina as asserções do gate" local \
+  "cloud:KMS ou HSM de nuvem (AWS, Google Cloud, OCI, Azure), chave já criada; RECOMENDADO" \
+  "local:Vault local nesta máquina: KMS VIRTUAL, chave em software, NÃO RECOMENDADO EM PRODUÇÃO" \
+  "vault:Vault da empresa (endereço e token pelo Vault Agent)"
+ui_choose POSSESSIO_IDP "login dos usuários" none  "none:login interno: passkey validada pelo próprio gate, sem serviço extra (padrão)" "keycloak:Keycloak da suíte (mais um serviço, cerca de 2 GiB)"
+ui_info "idiomas em que as aplicações nomeiam rotas e tabelas (a base falsa do engano fala o mesmo idioma)"
+ui_info "  en pt es zh(pinyin) fr ru id(e malaio) de ja(romaji) tr vi it pl; auto = detectar sozinho entre os 13"
+ui_ask POSSESSIO_DECEIVE_LANGS "  idiomas, separados por vírgula" "auto" 'auto|(en|pt|es|zh|fr|ru|id|de|ja|tr|vi|it|pl)(,(en|pt|es|zh|fr|ru|id|de|ja|tr|vi|it|pl))*'
+case "$POSSESSIO_KMS" in
+  local)
+    risk_ask vault-local gate-assertion /etc/possessio/risk/software-risk.json \
+      || die "sem o aceite do risco o KMS virtual não é usado; rode de novo e escolha cloud, ou aceite o risco" 2 ;;
+  cloud)
+    ui_info "crie a chave pelo plano do provedor (docker run --rm --entrypoint /possessio-keys <imagem do gate> plan --provider aws|gcp|oci|azure --tier hsm --purpose gate-assertion)"
+    ui_info "as credenciais do provedor vão em arquivo dentro de /etc/possessio/secrets (token-file=, credentials-file=, api-key-file=), nunca em variável"
+    ui_ask POSSESSIO_KMS_REF "  referência da chave (awskms:..., gcpkms:..., azurekv:..., ocikms:...)" "" '(awskms|gcpkms|azurekv|ocikms):[^ ]+'
+    [ -n "$POSSESSIO_KMS_REF" ] || die "KMS de nuvem sem referência" 2 ;;
+  *) die "Vault da empresa: escreva o token em /etc/possessio/secrets/vault-token pelo Vault Agent e ajuste POSSESSIO_GATE_ASSERTION_KEY no host.env; o assistente cobre KMS de nuvem e o Vault local nesta versão" ;;
+esac
+# Guarda as respostas (sem segredo) para retomar depois de um reinício e para repetir em outra máquina.
+# O aceite do risco não vai para o arquivo reaproveitável: em outra máquina, outra pessoa aceita de novo.
+env | grep -E "^$ANS_KEYS=" | grep -v '^POSSESSIO_ACCEPT_SOFTWARE_KEY=' | sort >"$STATE_DIR/answers.env"; chmod 0600 "$STATE_DIR/answers.env"
+ui_ok "respostas guardadas em $STATE_DIR/answers.env (servem de --answers em outra máquina)"
+
+# ------------------------------------------------------------------ 6. runtime
+ui_step 6 $TOTAL "Preparar o runtime de contêiner"
+ui_run "perfis de LSM, seccomp, diretórios, cosign e serviço systemd" sh "$HERE/install.sh" apply --install-cosign --systemd --idp "${POSSESSIO_IDP:-none}" \
+  ${POSSESSIO_ACCEPT_NO_LSM:+--accept-no-lsm} ${POSSESSIO_SIGNER_ISSUER:+--signer-issuer "$POSSESSIO_SIGNER_ISSUER"} \
+  ${POSSESSIO_SIGNER_IDENTITY:+--signer-identity "$POSSESSIO_SIGNER_IDENTITY"} ${POSSESSIO_TRUST_POLICY:+--trust-policy "$POSSESSIO_TRUST_POLICY"} \
+  || die "preparo do runtime falhou"
+CUR=/opt/possessio/current
+
+# ------------------------------------------------------------------ 7. PKI, segredos e configuração
+ui_step 7 $TOTAL "Gerar a CA interna, os segredos e a configuração"
+SEC=/etc/possessio/secrets PKI=/etc/possessio/pki CA=/etc/possessio/ca
+install -d -m 0700 "$SEC" "$CA"
+if [ ! -f "$CA/ca.crt" ]; then
+  POSSESSIO_CERT_DAYS=365 ui_run "CA interna e certificados dos serviços (mTLS)" bash "$HARD/mtls/lab-ca.sh" "$CA" envoy gate waf redis postgres keycloak collector \
+    || die "CA interna falhou"
+fi
+for s in envoy gate waf redis keycloak collector postgres; do
+  g=65532; [ $s = postgres ] && g=70
+  install -d -m 0750 -o 0 -g $g "$PKI/$s"
+  install -m 0644 "$CA/$s/$s.crt" "$CA/ca.crt" "$PKI/$s/"
+done
+install -m 0440 -o 0 -g 65532 "$CA/envoy/envoy.key" "$PKI/envoy/"; install -m 0440 -o 0 -g 65532 "$CA/waf/waf.key" "$PKI/waf/"
+# Borda pública: o certificado respondido, ou um autoassinado com os nomes das aplicações.
+if [ "$POSSESSIO_TLS" = files ]; then
+  install -m 0644 "$POSSESSIO_TLS_CERT" "$PKI/envoy/envoy.crt"; install -m 0440 -o 0 -g 65532 "$POSSESSIO_TLS_KEY" "$PKI/envoy/envoy.key"
+else
+  san=""; n=1; while [ "$n" -le "$POSSESSIO_APPS" ]; do eval "h=\$POSSESSIO_APP_${n}_HOST"; san="$san${san:+,}DNS:$h"; n=$((n + 1)); done
+  if ! openssl x509 -in "$PKI/envoy/edge-selfsigned.marker" >/dev/null 2>&1; then
+    openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -days 90 -subj "/CN=possessio-edge (teste)" \
+      -addext "subjectAltName=$san" -keyout "$PKI/envoy/envoy.key" -out "$PKI/envoy/envoy.crt" >>"$UI_LOG" 2>&1 || die "certificado autoassinado falhou"
+    chown 0:65532 "$PKI/envoy/envoy.key"; chmod 0440 "$PKI/envoy/envoy.key"; chmod 0644 "$PKI/envoy/envoy.crt"
+  fi
+  ui_warn "certificado público autoassinado (teste): troque por um de verdade antes de abrir para clientes"
+fi
+# CA de aparelhos: enquanto a PKI de aparelhos (step-ca) não existe, a interna ocupa o arquivo; as rotas estão em monitor.
+[ -f "$PKI/envoy/device-ca.crt" ] || install -m 0644 "$CA/ca.crt" "$PKI/envoy/device-ca.crt"
+w() { install -m "$1" -o "$2" -g "$2" /dev/stdin "$SEC/$3"; }
+for k in redis-gate-password postgres-gate-password; do [ -f "$SEC/$k" ] || openssl rand -hex 24 | tr -d '\n' | w 0400 65532 "$k"; done
+# Segredo do desafio externo (Turnstile ou reCAPTCHA): vazio até o admin gravar com apps.sh challenge-secret.
+[ -f "$SEC/challenge-secret" ] || w 0400 65532 challenge-secret </dev/null
+# chave de engano (labirinto, catálogo falso, sementes por atacante): cada instalação tem a sua, então a base falsa
+# de uma não se parece com a de outra.
+[ -f "$SEC/deceive-key" ] || openssl rand -hex 32 | tr -d '\n' | w 0400 65532 deceive-key
+[ -f "$SEC/postgres-admin-password" ] || openssl rand -hex 24 | tr -d '\n' | w 0400 70 postgres-admin-password
+h=$(openssl dgst -sha256 -r "$SEC/redis-gate-password" | cut -d' ' -f1)
+printf 'user default off\nuser health on nopass -@all +ping\nuser possessio-gate on #%s ~possessio:jti:* -@all +set +auth +ping\n' "$h" | w 0400 65532 redis-users.acl
+w 0400 65532 gate-tls.key <"$CA/gate/gate.key"; w 0400 65532 redis-tls.key <"$CA/redis/redis.key"
+w 0400 65532 collector-tls.key <"$CA/collector/collector.key"; w 0600 70 postgres-tls.key <"$CA/postgres/postgres.key"
+ui_ok "segredos em $SEC (0400, dono de cada serviço); CA interna em $CA"
+
+# Aplicações: o apps.env (sem segredo) é a fonte; apps.sh gera o gate (uma rota por aplicação, em monitor com dono
+# e prazo) e a borda (um host virtual e um destino por aplicação). Mudanças depois: console prepara, apps.sh apply aplica.
+now=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+exp=$(date -u -d "+$POSSESSIO_MODE_DAYS days" +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || date -u -v+"$POSSESSIO_MODE_DAYS"d +%Y-%m-%dT%H:%M:%SZ)
+{
+  echo "POSSESSIO_APPS=$POSSESSIO_APPS"
+  n=1
+  while [ "$n" -le "$POSSESSIO_APPS" ]; do
+    for f in NAME HOST UPSTREAM PREFIX; do eval "echo \"POSSESSIO_APP_${n}_$f=\$POSSESSIO_APP_${n}_$f\""; done
+    printf 'POSSESSIO_APP_%s_MODE=monitor\nPOSSESSIO_APP_%s_OWNER=%s\nPOSSESSIO_APP_%s_SET_AT=%s\nPOSSESSIO_APP_%s_EXPIRES=%s\n' \
+      "$n" "$n" "$POSSESSIO_MODE_OWNER" "$n" "$now" "$n" "$exp"
+    # Segundo salto (relay.md, BK-RY30): relay em observação na frente de cada aplicação desde a instalação.
+    printf 'POSSESSIO_APP_%s_RELAY=observe\n' "$n"
+    n=$((n + 1))
+  done
+} >/etc/possessio/apps.env
+chmod 0644 /etc/possessio/apps.env
+sh "$HERE/apps.sh" render /etc/possessio/apps.env /etc/possessio/possessio-gate.json /etc/possessio/envoy.yaml "$CUR/deploy/hardening/mtls/envoy-production.yaml" \
+  /etc/possessio/compose.relay.yaml 2>>"$UI_LOG" || die "aplicações inválidas (veja o registro)"
+install -d -m 0755 /etc/possessio/relay
+install -d -m 0700 -o 65532 -g 65532 /srv/possessio/relay
+chmod 0644 /etc/possessio/possessio-gate.json /etc/possessio/envoy.yaml
+printf '{"mode":"monitor"}\n' >/etc/possessio/possessio-waf.json; chmod 0644 /etc/possessio/possessio-waf.json
+"$CUR/deploy/hardening/check-edge-tls.sh" - </etc/possessio/envoy.yaml >>"$UI_LOG" 2>&1 || die "configuração da borda não passou no check-edge-tls"
+ui_ok "borda: $POSSESSIO_APPS aplicação(ões), TLS restrito, WAF e gate antes do destino; gate em monitor até $exp"
+# Decisões para o start.sh: segredos persistentes, configuração gerada, Vault local.
+kms_env=POSSESSIO_LOCAL_VAULT=1
+[ "$POSSESSIO_KMS" = cloud ] && kms_env="POSSESSIO_GATE_ASSERTION_KEY=$POSSESSIO_KMS_REF"
+install -d -m 0755 /etc/possessio/risk
+for kv in POSSESSIO_SECRETS_DIR=$SEC POSSESSIO_ENVOY_CONFIG=/etc/possessio/envoy.yaml "$kms_env" POSSESSIO_DECEIVE_LANGS=$POSSESSIO_DECEIVE_LANGS; do
+  k=${kv%%=*}; grep -q "^$k=" /etc/possessio/host.env || echo "$kv" >>/etc/possessio/host.env
+done
+mark configured
+
+# ------------------------------------------------------------------ 8. verificar e subir
+ui_step 8 $TOTAL "Verificar a assinatura de cada imagem e subir a pilha"
+svcs="envoy waf gate redis postgres collector console"
+[ "${POSSESSIO_IDP:-none}" = keycloak ] && svcs="$svcs keycloak"
+"$CUR/deploy/hardening/compose/start.sh" $svcs >>"$UI_LOG" 2>&1 &
+pid=$!
+want=$(echo $svcs | wc -w | tr -d ' ')
+while kill -0 "$pid" 2>/dev/null; do
+  up=$(docker ps --filter label=possessio.component --format '{{.Status}}' 2>/dev/null | grep -c '^Up' || true)
+  ui_bar "$up" "$want" "contêineres de pé"; sleep 2
+done
+wait "$pid"; rc=$?; ui_bar_done
+[ "$rc" = 0 ] || die "start.sh recusou ou falhou (veja verify/assinatura no registro)"
+ui_ok "$(grep -c '^ok: ' "$UI_LOG" 2>/dev/null || echo 0) verificação(ões) de assinatura e digest aceitas antes de subir"
+i=0
+while [ $i -lt 60 ]; do
+  ok=$(docker ps --filter label=possessio.component --format '{{.Status}}' | grep -Evc 'starting|unhealthy|Restarting' || true)
+  ui_bar "$ok" "$want" "saúde dos serviços"
+  [ "$ok" -ge "$want" ] && break
+  i=$((i + 1)); sleep 2
+done
+ui_bar_done
+# Relays (BK-RY33): com o gate de pé, o JWKS público dele; depois um relay por aplicação, em observação.
+relays=$(sed -n 's/^POSSESSIO_APP_[1-9]_NAME=/relay-/p' /etc/possessio/apps.env | tr '\n' ' ')
+if [ -f /etc/possessio/compose.relay.yaml ]; then
+  if ! "$CUR/deploy/hardening/compose/start.sh" --gate-jwks >/etc/possessio/relay/gate-jwks.json 2>>"$UI_LOG" \
+    || ! grep -q '"kty":"EC"' /etc/possessio/relay/gate-jwks.json; then die "não consegui o JWKS do gate para os relays"; fi
+  chmod 0644 /etc/possessio/relay/gate-jwks.json
+  # shellcheck disable=SC2086  # lista de serviços
+  "$CUR/deploy/hardening/compose/start.sh" $relays >>"$UI_LOG" 2>&1 || die "relays não subiram (veja o registro)"
+  ui_ok "segundo salto: $relays em observação"
+fi
+docker ps --filter label=possessio.component --format '{{.Label "possessio.component"}}|{{.Status}}' | sort | while IFS='|' read -r c st; do
+  case "$st" in *unhealthy*|*Restarting*) ui_err "$c: $st" ;; *) ui_ok "$c: $st" ;; esac
+done
+mark started
+
+# ------------------------------------------------------------------ 9. resumo
+ui_step 9 $TOTAL "Camadas ativas"
+hv() { sed -n "s/^$1=//p" /etc/possessio/host.env 2>/dev/null | head -1; }
+POSSESSIO_LSM=$(hv POSSESSIO_LSM) POSSESSIO_APPARMOR_MODE=$(hv POSSESSIO_APPARMOR_MODE)
+case "${POSSESSIO_LSM:-none}" in
+  apparmor) ui_summary_row "LSM" ok "AppArmor ${POSSESSIO_APPARMOR_MODE:-enforce} (possessio-default, -envoy, -waf)" ;;
+  selinux) ui_summary_row "LSM" ok "SELinux enforcing, container_t" ;;
+  *) ui_summary_row "LSM" warn "nenhum (aceito por escrito)" ;;
+esac
+ui_summary_row "seccomp da borda" ok "envoy.json, possessio-waf.json"
+ui_summary_row "contêineres" ok "não root, raiz só leitura, sem capabilities, no-new-privileges"
+ui_summary_row "imagens" ok "por digest, assinatura verificada antes de subir"
+ui_summary_row "mTLS interno" ok "Envoy, WAF, gate, Redis, PostgreSQL e coletor pela CA interna"
+if [ "$POSSESSIO_KMS" = cloud ]; then ui_summary_row "chave do gate" ok "KMS/HSM de nuvem (${POSSESSIO_KMS_REF%%:*})"
+else ui_summary_row "chave do gate" warn "KMS VIRTUAL (Vault local, em software): NÃO recomendado em produção; aceito por ${POSSESSIO_RISK_BY:-${SUDO_USER:-root}}; migre pela console, tela Chaves de assinatura"; fi
+[ "${POSSESSIO_IDP:-none}" = keycloak ] && ui_summary_row "login" ok "Keycloak da suíte" || ui_summary_row "login" ok "interno (passkey no gate)"
+ui_summary_row "WAF (OWASP CRS)" warn "monitor: registra, não bloqueia ainda"
+ui_summary_row "gate (DPoP, mTLS)" warn "monitor até $exp, dono $POSSESSIO_MODE_OWNER"
+fw=$( (ufw status 2>/dev/null | head -1) || (firewall-cmd --state 2>/dev/null) ); ui_summary_row "firewall do host" ok "${fw:-ativo}; entrada: $ssh_port, 8443, 9443"
+ui_summary_row "SO" ok "atualizado, atualização automática de segurança, auditd, SSH só com chave"
+POSSESSIO_BASE=$(hv POSSESSIO_BASE) POSSESSIO_BASE_MODE=$(hv POSSESSIO_BASE_MODE)
+case "${POSSESSIO_BASE:-}" in  # S-0053
+  shirudo) ui_summary_row "base protegida" ok "completa: Shirudo íntegro com as upatches da suíte" ;;
+  provisoria) [ "${POSSESSIO_BASE_MODE:-}" = enforce ] && ui_summary_row "base protegida" warn "provisória: Tetragon barrando exec e saída da borda" \
+    || ui_summary_row "base protegida" warn "provisória em monitor: registra, ainda não barra; passe para enforce" ;;
+  *) ui_summary_row "base protegida" fail "ausente" ;;
+esac
+
+link=""
+for _ in 1 2 3 4 5 6 7 8 9 10; do
+  link=$(docker logs "$(docker ps -q --filter label=possessio.component=console | head -1)" 2>&1 | grep -o 'http://localhost:9440/#enroll=[^ ]*' | tail -1)
+  [ -n "$link" ] && break; sleep 1
+done
+ip=$(hostname -I 2>/dev/null | awk '{ print $1 }')
+printf '\n'
+ui_info "Primeiro administrador: abra a console pelo túnel SSH, que deixa o endereço exato que a passkey exige:"
+if [ "$UI_FANCY" = 1 ]; then
+  printf '    %sssh -L 9440:127.0.0.1:9440 %s@%s%s\n' "$CB" "${SUDO_USER:-root}" "${ip:-este-host}" "$C0"
+  [ -n "$link" ] && printf '    %s%s%s  %s(uso único, 15 min)%s\n' "$CG$CB" "$link" "$C0" "$CD" "$C0" || printf '    %s(a console já tem administrador: entre em http://localhost:9440)%s\n' "$CD" "$C0"
+else
+  ui_line "    ssh -L 9440:127.0.0.1:9440 ${SUDO_USER:-root}@${ip:-este-host}"
+  ui_line "    ${link:-http://localhost:9440 (já há administrador)}"
+fi
+ui_info "Sensores dos servidores legados: entram pela porta 9443 deste host (pacotes deb, rpm, apk e tar do possessio-sensor)."
+ui_info "Link vencido? sudo docker restart \$(sudo docker ps -q --filter label=possessio.component=console)"
+mark finished
+exit 0

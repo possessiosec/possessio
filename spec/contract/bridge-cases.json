@@ -1,0 +1,493 @@
+{
+  "$comment": "Gerado por tools/contract/bridge.ts. Não edite à mão. Protocolo da ponte nativa (spec/bindings.md, BK-B13).",
+  "version": 1,
+  "errorCodes": [
+    "nativeModuleMissing",
+    "notConfigured",
+    "originNotAllowed",
+    "invalidUrl",
+    "noSession",
+    "keyLost",
+    "pinning",
+    "deviceClockSuspect",
+    "network",
+    "bodyTooLarge",
+    "attestationUnavailable",
+    "passkeyCancelled",
+    "passkeyFailed",
+    "unsupported"
+  ],
+  "maxBodyBytes": 8388608,
+  "cases": [
+    {
+      "id": "get-minimal",
+      "rule": "BK-B2",
+      "call": {
+        "op": "fetch",
+        "url": "https://api.example.com/v1/accounts",
+        "init": {}
+      },
+      "expectNative": {
+        "op": "fetch",
+        "args": {
+          "method": "GET",
+          "url": "https://api.example.com/v1/accounts",
+          "headers": [],
+          "bodyBase64": null,
+          "accessToken": null
+        }
+      },
+      "nativeReply": {
+        "ok": {
+          "status": 200,
+          "headers": [
+            [
+              "content-type",
+              "application/json"
+            ]
+          ],
+          "bodyBase64": "eyJvayI6dHJ1ZX0="
+        }
+      },
+      "expect": {
+        "ok": {
+          "status": 200,
+          "headers": {
+            "content-type": "application/json"
+          },
+          "bodyText": "{\"ok\":true}"
+        }
+      }
+    },
+    {
+      "id": "method-upper-and-token-field",
+      "rule": "BK-B6",
+      "call": {
+        "op": "fetch",
+        "url": "https://api.example.com/v1/accounts",
+        "init": {
+          "method": "post",
+          "headers": {
+            "Accept": "application/json"
+          },
+          "body": {
+            "text": "{\"a\":1}"
+          },
+          "accessToken": "token-a"
+        }
+      },
+      "expectNative": {
+        "op": "fetch",
+        "args": {
+          "method": "POST",
+          "url": "https://api.example.com/v1/accounts",
+          "headers": [
+            [
+              "accept",
+              "application/json"
+            ]
+          ],
+          "bodyBase64": "eyJhIjoxfQ==",
+          "accessToken": "token-a"
+        }
+      },
+      "nativeReply": {
+        "ok": {
+          "status": 201,
+          "headers": [],
+          "bodyBase64": null
+        }
+      },
+      "expect": {
+        "ok": {
+          "status": 201,
+          "headers": {},
+          "bodyText": ""
+        }
+      }
+    },
+    {
+      "id": "caller-dpop-and-authorization-dropped",
+      "rule": "BK-B6",
+      "call": {
+        "op": "fetch",
+        "url": "https://api.example.com/v1/accounts",
+        "init": {
+          "headers": {
+            "DPoP": "forged",
+            "authorization": "Bearer stolen",
+            "X-Trace": "1"
+          }
+        }
+      },
+      "expectNative": {
+        "op": "fetch",
+        "args": {
+          "method": "GET",
+          "url": "https://api.example.com/v1/accounts",
+          "headers": [
+            [
+              "x-trace",
+              "1"
+            ]
+          ],
+          "bodyBase64": null,
+          "accessToken": null
+        }
+      },
+      "nativeReply": {
+        "ok": {
+          "status": 200,
+          "headers": [],
+          "bodyBase64": ""
+        }
+      },
+      "expect": {
+        "ok": {
+          "status": 200,
+          "headers": {},
+          "bodyText": ""
+        }
+      }
+    },
+    {
+      "id": "binary-body",
+      "rule": "BK-B7",
+      "call": {
+        "op": "fetch",
+        "url": "https://api.example.com/v1/accounts",
+        "init": {
+          "method": "PUT",
+          "body": {
+            "bytesBase64": "AAEC/f7/"
+          }
+        }
+      },
+      "expectNative": {
+        "op": "fetch",
+        "args": {
+          "method": "PUT",
+          "url": "https://api.example.com/v1/accounts",
+          "headers": [],
+          "bodyBase64": "AAEC/f7/",
+          "accessToken": null
+        }
+      },
+      "nativeReply": {
+        "ok": {
+          "status": 204,
+          "headers": [],
+          "bodyBase64": null
+        }
+      },
+      "expect": {
+        "ok": {
+          "status": 204,
+          "headers": {},
+          "bodyText": ""
+        }
+      }
+    },
+    {
+      "id": "body-too-large",
+      "rule": "BK-B7",
+      "call": {
+        "op": "fetch",
+        "url": "https://api.example.com/v1/accounts",
+        "init": {
+          "method": "POST",
+          "body": {
+            "zeroBytes": 8388609
+          }
+        }
+      },
+      "expectNative": null,
+      "nativeReply": null,
+      "expect": {
+        "error": {
+          "code": "bodyTooLarge"
+        }
+      }
+    },
+    {
+      "id": "response-headers-lower-case",
+      "rule": "BK-B5",
+      "call": {
+        "op": "fetch",
+        "url": "https://api.example.com/v1/accounts",
+        "init": {}
+      },
+      "expectNative": {
+        "op": "fetch",
+        "args": {
+          "method": "GET",
+          "url": "https://api.example.com/v1/accounts",
+          "headers": [],
+          "bodyBase64": null,
+          "accessToken": null
+        }
+      },
+      "nativeReply": {
+        "ok": {
+          "status": 200,
+          "headers": [
+            [
+              "Content-Type",
+              "text/plain"
+            ],
+            [
+              "DPoP-Nonce",
+              "n-1"
+            ]
+          ],
+          "bodyBase64": "b2zDoQ=="
+        }
+      },
+      "expect": {
+        "ok": {
+          "status": 200,
+          "headers": {
+            "content-type": "text/plain",
+            "dpop-nonce": "n-1"
+          },
+          "bodyText": "olá"
+        }
+      }
+    },
+    {
+      "id": "native-pinning-error",
+      "rule": "BK-B10",
+      "call": {
+        "op": "fetch",
+        "url": "https://api.example.com/v1/accounts",
+        "init": {}
+      },
+      "expectNative": {
+        "op": "fetch",
+        "args": {
+          "method": "GET",
+          "url": "https://api.example.com/v1/accounts",
+          "headers": [],
+          "bodyBase64": null,
+          "accessToken": null
+        }
+      },
+      "nativeReply": {
+        "error": {
+          "code": "pinning",
+          "host": "api.example.com"
+        }
+      },
+      "expect": {
+        "error": {
+          "code": "pinning",
+          "host": "api.example.com"
+        }
+      }
+    },
+    {
+      "id": "native-origin-not-allowed",
+      "rule": "BK-B3",
+      "call": {
+        "op": "fetch",
+        "url": "https://other.example.com/x",
+        "init": {}
+      },
+      "expectNative": {
+        "op": "fetch",
+        "args": {
+          "method": "GET",
+          "url": "https://other.example.com/x",
+          "headers": [],
+          "bodyBase64": null,
+          "accessToken": null
+        }
+      },
+      "nativeReply": {
+        "error": {
+          "code": "originNotAllowed"
+        }
+      },
+      "expect": {
+        "error": {
+          "code": "originNotAllowed"
+        }
+      }
+    },
+    {
+      "id": "native-unknown-error-code",
+      "rule": "BK-B10",
+      "call": {
+        "op": "fetch",
+        "url": "https://api.example.com/v1/accounts",
+        "init": {}
+      },
+      "expectNative": {
+        "op": "fetch",
+        "args": {
+          "method": "GET",
+          "url": "https://api.example.com/v1/accounts",
+          "headers": [],
+          "bodyBase64": null,
+          "accessToken": null
+        }
+      },
+      "nativeReply": {
+        "error": {
+          "code": "E_SOMETHING_ELSE"
+        }
+      },
+      "expect": {
+        "error": {
+          "code": "unsupported"
+        }
+      }
+    },
+    {
+      "id": "start-session",
+      "rule": "BK-B11",
+      "call": {
+        "op": "startSession"
+      },
+      "expectNative": {
+        "op": "startSession",
+        "args": {}
+      },
+      "nativeReply": {
+        "ok": {
+          "jkt": "G9ol8e9mtK3hkxTRXx85tzx5jag3GduPbyBk7I8g62c",
+          "protection": "secureEnclave"
+        }
+      },
+      "expect": {
+        "ok": {
+          "jkt": "G9ol8e9mtK3hkxTRXx85tzx5jag3GduPbyBk7I8g62c",
+          "protection": "secureEnclave"
+        }
+      }
+    },
+    {
+      "id": "start-session-reply-with-extra-fields-is-trimmed",
+      "rule": "BK-B5",
+      "call": {
+        "op": "startSession"
+      },
+      "expectNative": {
+        "op": "startSession",
+        "args": {}
+      },
+      "nativeReply": {
+        "ok": {
+          "jkt": "G9ol8e9mtK3hkxTRXx85tzx5jag3GduPbyBk7I8g62c",
+          "protection": "strongBox",
+          "d": "must-not-pass"
+        }
+      },
+      "expect": {
+        "ok": {
+          "jkt": "G9ol8e9mtK3hkxTRXx85tzx5jag3GduPbyBk7I8g62c",
+          "protection": "strongBox"
+        }
+      }
+    },
+    {
+      "id": "attest",
+      "rule": "BK-B8",
+      "call": {
+        "op": "attest",
+        "challenge": "cG9zc2Vzc2lvLWF0dGVzdC1jaGFsbGVuZ2UtMDAwMQ"
+      },
+      "expectNative": {
+        "op": "attest",
+        "args": {
+          "challenge": "cG9zc2Vzc2lvLWF0dGVzdC1jaGFsbGVuZ2UtMDAwMQ"
+        }
+      },
+      "nativeReply": {
+        "ok": {
+          "format": "apple-appattest",
+          "clientDataHash": "L_XxO2UC4kwrDafLH3qtYPfHV_sy2RTOIppZzt2oAO0",
+          "evidence": [
+            "AAEC"
+          ],
+          "keyId": "k1"
+        }
+      },
+      "expect": {
+        "ok": {
+          "format": "apple-appattest",
+          "clientDataHash": "L_XxO2UC4kwrDafLH3qtYPfHV_sy2RTOIppZzt2oAO0",
+          "evidence": [
+            "AAEC"
+          ],
+          "keyId": "k1"
+        }
+      }
+    },
+    {
+      "id": "attest-unavailable",
+      "rule": "BK-B10",
+      "call": {
+        "op": "attest",
+        "challenge": "Y2g"
+      },
+      "expectNative": {
+        "op": "attest",
+        "args": {
+          "challenge": "Y2g"
+        }
+      },
+      "nativeReply": {
+        "error": {
+          "code": "attestationUnavailable"
+        }
+      },
+      "expect": {
+        "error": {
+          "code": "attestationUnavailable"
+        }
+      }
+    },
+    {
+      "id": "passkey-cancelled",
+      "rule": "BK-B9",
+      "call": {
+        "op": "passkeyAuthenticate",
+        "optionsJson": "{\"challenge\":\"Y2g\",\"rpId\":\"example.com\"}"
+      },
+      "expectNative": {
+        "op": "passkeyAuthenticate",
+        "args": {
+          "optionsJson": "{\"challenge\":\"Y2g\",\"rpId\":\"example.com\"}"
+        }
+      },
+      "nativeReply": {
+        "error": {
+          "code": "passkeyCancelled"
+        }
+      },
+      "expect": {
+        "error": {
+          "code": "passkeyCancelled"
+        }
+      }
+    },
+    {
+      "id": "module-missing",
+      "rule": "BK-B4",
+      "call": {
+        "op": "fetch",
+        "url": "https://api.example.com/v1/accounts",
+        "init": {}
+      },
+      "moduleMissing": true,
+      "expectNative": null,
+      "nativeReply": null,
+      "expect": {
+        "error": {
+          "code": "nativeModuleMissing"
+        }
+      }
+    }
+  ]
+}

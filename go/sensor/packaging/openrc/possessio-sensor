@@ -1,0 +1,14 @@
+#!/sbin/openrc-run
+# Copyright 2026 Under Protection
+# SPDX-License-Identifier: AGPL-3.0-only
+# OpenRC service for Alpine. Unprivileged, lowest CPU and I/O priority
+# (BK-N21, BK-N22).
+description="Possessio host sensor (read-only)"
+command=/usr/bin/possessio-sensor
+command_args="run --config /etc/possessio-sensor/sensor.json"
+command_user=possessio-sensor
+command_background=true
+pidfile=/run/possessio-sensor.pid
+nicelevel=19
+ionice=3
+depend() { need net; }

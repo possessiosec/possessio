@@ -1,0 +1,12 @@
+#!/sbin/openrc-run
+# Copyright 2026 Under Protection
+# SPDX-License-Identifier: AGPL-3.0-only
+# OpenRC service for Alpine. Optional and privileged (fence.md, BK-N110).
+description="Possessio fence (firewall rule ordered by signed commands)"
+command=/usr/sbin/possessio-fence
+command_args="run --config /etc/possessio-fence/fence.json"
+command_background=true
+pidfile=/run/possessio-fence.pid
+extra_commands="clear"
+clear() { /usr/sbin/possessio-fence clear --config /etc/possessio-fence/fence.json; }
+depend() { need net; }

@@ -1,0 +1,31 @@
+# Testes Go que podem se pular dentro de uma lane verde, com o motivo. Gerado na criação da regra (07/12/2026)
+# a partir dos pulos que existiam: pacote, teste e motivo. Teste pulado que não está aqui faz a lane go falhar.
+# Acrescentar uma linha é aceitar um pulo, como um aceite em baseline.json: branch própria, com o motivo.
+possessiosec.com/possessio/go/enroll TestPostgresAuditChainDetectsTampering # precisa de PostgreSQL real (POSSESSIO_TEST_PG_URL)
+possessiosec.com/possessio/go/enroll TestPostgresCRLNumberStoreAgainstARealDatabase # precisa de PostgreSQL real (POSSESSIO_TEST_PG_URL)
+possessiosec.com/possessio/go/enroll TestPostgresConcurrentWriteIsRefused # precisa de PostgreSQL real (POSSESSIO_TEST_PG_URL)
+possessiosec.com/possessio/go/enroll TestPostgresEnrollmentReachesTheGateReadSide # precisa de PostgreSQL real (POSSESSIO_TEST_PG_URL)
+possessiosec.com/possessio/go/enroll TestPostgresPendingAttestationRoundTrips # precisa de PostgreSQL real (POSSESSIO_TEST_PG_URL)
+possessiosec.com/possessio/go/enroll TestPostgresRebindRenewAndRevokeAreSeenByTheGate # precisa de PostgreSQL real (POSSESSIO_TEST_PG_URL)
+possessiosec.com/possessio/go/enroll TestPostgresRegistryAndAuditCommitTogether # precisa de PostgreSQL real (POSSESSIO_TEST_PG_URL)
+possessiosec.com/possessio/go/enroll TestPostgresUsedKeyNeverComesBack # precisa de PostgreSQL real (POSSESSIO_TEST_PG_URL)
+possessiosec.com/possessio/go/gate TestIntegrationRealRedisAndPostgresOverMutualTLS # precisa de PostgreSQL real (POSSESSIO_TEST_PG_URL)
+possessiosec.com/possessio/go/l7 TestWriteRuntimeLeavesNoTemporaryFile # depende de usuário, grupo ou permissão da máquina
+possessiosec.com/possessio/go/l7 TestWriteRuntimeRefusesAForeignGroupAndKeepsTheOldLayer # depende de usuário, grupo ou permissão da máquina
+possessiosec.com/possessio/go/l7 TestWriteRuntimeTakesTheGroupOfTheRoot # depende de usuário, grupo ou permissão da máquina
+possessiosec.com/possessio/go/l7 TestWriteRuntimeWithAnExplicitGroup # depende de usuário, grupo ou permissão da máquina
+possessiosec.com/possessio/go/pki TestOpenSSLReadsTheCRLWithoutIDP # precisa do openssl na máquina
+possessiosec.com/possessio/go/pki TestStepCACSRAskingForAnotherNameStillGetsOnlyTheDeviceIdentity # precisa do step-ca instalado
+possessiosec.com/possessio/go/pki TestStepCAIssuesADeviceCertificateThatPassesTheProfile # precisa do step-ca instalado
+possessiosec.com/possessio/go/pki TestStepCAOnlyTheEnrollmentKeyCanIssue # precisa do step-ca instalado
+possessiosec.com/possessio/go/pki TestStepCAOwnCRLHasIDPAndPossessioCRLDoesNot # precisa do step-ca instalado
+possessio/sensor/cmd/possessio-collector TestEnrollCAKeyPermissions # depende de usuário, grupo ou permissão da máquina
+possessio/sensor/internal/dnsq TestQueryUsesOnlyTheGivenServer # depende do sistema operacional da máquina
+possessio/sensor/internal/fim TestNT03SymlinkRecordedNotFollowed # depende do sistema operacional da máquina
+possessio/sensor/internal/osupdates TestRealRoot # depende de usuário, grupo ou permissão da máquina
+possessio/sensor/internal/selfcheck TestNT42StaticBinaries # confere binário estático só no build de release
+possessio/sensor/internal/tail TestNT06RotationByRenameDeliversEveryLineOnce # depende do sistema operacional da máquina
+possessiosec.com/possessio/go/server TestWriteFuzzSeeds # gerador de sementes de fuzz, só roda quando pedido
+possessiosec.com/possessio/go/telemetry/e2e TestRsyslogTLSmTLSTCPUDPAllFormats # precisa do rsyslog real (teste de ponta a ponta)
+possessiosec.com/possessio/go/waf TestDetectionCostIsBounded # medição de custo, pulada em -short ou sob -race
+possessiosec.com/possessio/go/telemetry/e2e rsyslog_test.go # teste de ponta a ponta contra rsyslog real em Docker, só com a tag rsyslog

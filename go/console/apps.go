@@ -1,0 +1,554 @@
+// Copyright 2026 Under Protection
+// SPDX-License-Identifier: AGPL-3.0-only
+
+package console
+
+import (
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"net/netip"
+	"regexp"
+	"strconv"
+	"strings"
+	"time"
+
+	"possessiosec.com/possessio/go/jsonstrict"
+)
+
+// Protected applications (BK-CO28): the installer's apps.env (-apps-file,
+// read-only) says what the edge protects. The console lists it, lets an
+// operator add, edit and remove applications, checks the result with the same
+// rules as deploy/container/apps.sh and hands back the new file and the
+// command an admin runs on the protection server. The console never writes
+// the file nor the gate or edge configuration (maintainer's decision,
+// 2026-12-01: a console that is taken over must not redirect traffic).
+
+// App is one protected application.
+type App struct {
+	Name     string `json:"name"`
+	Host     string `json:"host"`     // public address the clients use
+	Scheme   string `json:"scheme"`   // http or https towards the internal server
+	Internal string `json:"internal"` // internal host name or address
+	Port     int    `json:"port"`
+	Prefix   string `json:"prefix"` // path the gate protects for it
+	Mode     string `json:"mode"`   // baseline in the file: enforce, monitor or off
+	Owner    string `json:"owner,omitempty"`
+	SetAt    string `json:"set_at,omitempty"`
+	Expires  string `json:"expires,omitempty"`
+	// Platform marks the application for the WAF's platform rules (BK-WAF47, BK-WAF51): "", iis-aspnet or php.
+	Platform string `json:"platform,omitempty"`
+	// BackendHost is the fixed Host the application receives (BK-WAF50); empty means the public address. The
+	// screen never sets it: an admin writes it in apps.env and the console keeps it.
+	BackendHost string `json:"backend_host,omitempty"`
+}
+
+// AppsCommand is what the admin runs on the protection server.
+const AppsCommand = "sudo /opt/possessio/current/deploy/container/apps.sh apply apps.env"
+
+const maxApps = 9
+
+var (
+	appKeyRe   = regexp.MustCompile(`^POSSESSIO_(APPS|EDGE_(CLIENT_IP|PROXY_CIDRS|PROXY_HOPS|ORIGIN_PROOF)|CHALLENGE_(PROVIDER|WHEN|SITE_KEY|HOSTNAME|ACTION)|APP_[1-9]_(NAME|HOST|BACKEND_HOST|UPSTREAM|PREFIX|MODE|OWNER|SET_AT|EXPIRES|PLATFORM))$`)
+	appValueRe = regexp.MustCompile(`^[A-Za-z0-9.:/@_+,-]*$`)
+	appNameRe  = regexp.MustCompile(`^[a-z][a-z0-9-]{0,30}$`)
+	appHostRe  = regexp.MustCompile(`^[A-Za-z0-9]([A-Za-z0-9-]{0,62}\.)*[A-Za-z0-9-]{1,63}$`)
+	// Host the application receives: an exact name, never a wildcard, with an optional port from 1 to 65535.
+	appBackendHostRe = regexp.MustCompile(`^[A-Za-z0-9]([A-Za-z0-9-]{0,62}\.)*[A-Za-z0-9-]{1,63}(:([1-9][0-9]{0,4}))?$`)
+	appInnerRe       = regexp.MustCompile(`^[A-Za-z0-9.-]+$`)
+	appUpRe          = regexp.MustCompile(`^(https?)://([A-Za-z0-9.-]+)(:([0-9]{1,5}))?$`)
+	appPrefixRe      = regexp.MustCompile(`^/([A-Za-z0-9._-]+/?)*$`)
+	appOwnerRe       = regexp.MustCompile(`^[^ @]+@[^ @]+$`)
+)
+
+type appsError struct{ app, field string }
+
+func (e *appsError) Error() string { return "apps: " + e.app + " " + e.field }
+
+func bad(app, field string) error { return &appsError{app, field} }
+
+// parseApps reads apps.env with the key list of apps.sh; nothing is executed.
+func parseApps(text string) ([]App, error) {
+	kv := map[string]string{}
+	for _, l := range strings.Split(text, "\n") {
+		l = strings.TrimRight(l, "\r")
+		if l == "" || strings.HasPrefix(l, "#") {
+			continue
+		}
+		k, v, ok := strings.Cut(l, "=")
+		if !ok || !appKeyRe.MatchString(k) {
+			return nil, bad("file", "key")
+		}
+		if !appValueRe.MatchString(v) {
+			return nil, bad("file", "value")
+		}
+		kv[k] = v
+	}
+	n, err := strconv.Atoi(kv["POSSESSIO_APPS"])
+	if err != nil || n < 1 || n > maxApps {
+		return nil, bad("file", "count")
+	}
+	apps := make([]App, 0, n)
+	for i := 1; i <= n; i++ {
+		g := func(f string) string { return kv[fmt.Sprintf("POSSESSIO_APP_%d_%s", i, f)] }
+		a := App{Name: g("NAME"), Host: g("HOST"), Prefix: g("PREFIX"), Mode: g("MODE"), Owner: g("OWNER"), SetAt: g("SET_AT"), Expires: g("EXPIRES"),
+			Platform: g("PLATFORM"), BackendHost: g("BACKEND_HOST")}
+		if a.Mode == "" {
+			a.Mode = "monitor"
+		}
+		m := appUpRe.FindStringSubmatch(g("UPSTREAM"))
+		if m == nil {
+			return nil, bad(a.Name, "upstream")
+		}
+		a.Scheme, a.Internal = m[1], m[2]
+		a.Port = 80
+		if a.Scheme == "https" {
+			a.Port = 443
+		}
+		if m[4] != "" {
+			a.Port, _ = strconv.Atoi(m[4]) // 1 a 5 dígitos, conferido em validateApps
+		}
+		apps = append(apps, a)
+	}
+	if _, err := edgeFromKV(kv); err != nil {
+		return nil, err
+	}
+	if _, err := challengeFromKV(kv); err != nil {
+		return nil, err
+	}
+	return apps, validateApps(apps)
+}
+
+// EdgeClient is how the edge learns the client address (S-0052, BK-BAN14), POSSESSIO_EDGE_* in apps.env, with the
+// rules of deploy/container/apps.sh: direct (default), cloudflare (its IPv4 ranges, one hop) or proxies (1 to 32
+// IPv4 ranges of /8 or narrower, 1 to 3 hops). With cloudflare, Proof says whether the edge checks the certificate
+// only our Cloudflare zone presents (BK-BAN19): off (default), log or require.
+type EdgeClient struct {
+	Mode  string   `json:"mode"`
+	CIDRs []string `json:"cidrs,omitempty"`
+	Hops  int      `json:"hops,omitempty"`
+	Proof string   `json:"origin_proof,omitempty"`
+}
+
+func edgeFromKV(kv map[string]string) (EdgeClient, error) {
+	e := EdgeClient{Mode: kv["POSSESSIO_EDGE_CLIENT_IP"], Proof: kv["POSSESSIO_EDGE_ORIGIN_PROOF"]}
+	if e.Mode == "" {
+		e.Mode = "direct"
+	}
+	if e.Proof == "off" {
+		e.Proof = ""
+	}
+	if v := kv["POSSESSIO_EDGE_PROXY_CIDRS"]; v != "" {
+		e.CIDRs = strings.Split(v, ",")
+	}
+	if v, ok := kv["POSSESSIO_EDGE_PROXY_HOPS"]; ok {
+		n, err := strconv.Atoi(v)
+		if err != nil {
+			return e, bad("edge", "hops")
+		}
+		e.Hops = n
+	}
+	return e, e.validate()
+}
+
+func (e EdgeClient) validate() error {
+	switch e.Proof {
+	case "", "off":
+	case "log", "require":
+		if e.Mode != "cloudflare" {
+			return bad("edge", "origin proof")
+		}
+	default:
+		return bad("edge", "origin proof")
+	}
+	switch e.Mode {
+	case "direct":
+		if len(e.CIDRs) > 0 || e.Hops != 0 {
+			return bad("edge", "proxies")
+		}
+	case "cloudflare":
+		if len(e.CIDRs) > 0 || (e.Hops != 0 && e.Hops != 1) {
+			return bad("edge", "proxies")
+		}
+	case "proxies":
+		if len(e.CIDRs) < 1 || len(e.CIDRs) > 32 || e.Hops < 0 || e.Hops > 3 {
+			return bad("edge", "proxies")
+		}
+		for _, c := range e.CIDRs {
+			p, err := netip.ParsePrefix(c)
+			if err != nil || !p.Addr().Is4() || p.Bits() < 8 || p.Masked() != p {
+				return bad("edge", "cidr")
+			}
+		}
+	default:
+		return bad("edge", "mode")
+	}
+	return nil
+}
+
+// lines are the apps.env keys of the edge client setting; nothing for the default.
+func (e EdgeClient) lines() string {
+	switch e.Mode {
+	case "cloudflare":
+		if e.Proof == "log" || e.Proof == "require" {
+			return "POSSESSIO_EDGE_CLIENT_IP=cloudflare\nPOSSESSIO_EDGE_ORIGIN_PROOF=" + e.Proof + "\n"
+		}
+		return "POSSESSIO_EDGE_CLIENT_IP=cloudflare\n"
+	case "proxies":
+		h := e.Hops
+		if h == 0 {
+			h = 1
+		}
+		return fmt.Sprintf("POSSESSIO_EDGE_CLIENT_IP=proxies\nPOSSESSIO_EDGE_PROXY_CIDRS=%s\nPOSSESSIO_EDGE_PROXY_HOPS=%d\n", strings.Join(e.CIDRs, ","), h)
+	}
+	return ""
+}
+
+// readAppsKV reads apps.env into its keys, with the checks of parseApps.
+func readAppsKV(text string) (map[string]string, error) {
+	kv := map[string]string{}
+	for _, l := range strings.Split(text, "\n") {
+		l = strings.TrimRight(l, "\r")
+		if l == "" || strings.HasPrefix(l, "#") {
+			continue
+		}
+		k, v, ok := strings.Cut(l, "=")
+		if !ok || !appKeyRe.MatchString(k) || !appValueRe.MatchString(v) {
+			return nil, bad("file", "key")
+		}
+		kv[k] = v
+	}
+	return kv, nil
+}
+
+// validateApps applies the rules of apps.sh.
+func validateApps(apps []App) error {
+	if len(apps) < 1 || len(apps) > maxApps {
+		return bad("file", "count")
+	}
+	names, prefixes := map[string]bool{}, map[string]bool{}
+	for _, a := range apps {
+		switch {
+		case !appNameRe.MatchString(a.Name):
+			return bad(a.Name, "name")
+		case !appHostRe.MatchString(a.Host) || len(a.Host) > 253:
+			return bad(a.Name, "host")
+		case a.Scheme != "http" && a.Scheme != "https":
+			return bad(a.Name, "scheme")
+		case !appInnerRe.MatchString(a.Internal) || len(a.Internal) > 253:
+			return bad(a.Name, "internal")
+		case a.Port < 1 || a.Port > 65535:
+			return bad(a.Name, "port")
+		case !appPrefixRe.MatchString(a.Prefix) || len(a.Prefix) > 200:
+			return bad(a.Name, "prefix")
+		case names[a.Name]:
+			return bad(a.Name, "name_repeated")
+		case prefixes[a.Prefix]:
+			return bad(a.Name, "prefix_repeated")
+		}
+		names[a.Name], prefixes[a.Prefix] = true, true
+		if a.Platform != "" && a.Platform != "iis-aspnet" && a.Platform != "php" {
+			return bad(a.Name, "platform")
+		}
+		if a.BackendHost != "" && !backendHostOK(a.BackendHost) {
+			return bad(a.Name, "backend_host")
+		}
+		switch a.Mode {
+		case "enforce":
+		case "monitor", "off":
+			if !appOwnerRe.MatchString(a.Owner) || !appValueRe.MatchString(a.Owner) {
+				return bad(a.Name, "owner")
+			}
+			s, e1 := time.Parse(time.RFC3339, a.SetAt)
+			x, e2 := time.Parse(time.RFC3339, a.Expires)
+			if e1 != nil || e2 != nil || !strings.HasSuffix(a.SetAt, "Z") || !strings.HasSuffix(a.Expires, "Z") {
+				return bad(a.Name, "deadline")
+			}
+			if d := x.Sub(s); d < 24*time.Hour || d > 30*24*time.Hour {
+				return bad(a.Name, "deadline")
+			}
+		default:
+			return bad(a.Name, "mode")
+		}
+	}
+	return nil
+}
+
+// backendHostOK applies the rule of apps.sh to POSSESSIO_APP_n_BACKEND_HOST (BK-WAF50).
+func backendHostOK(h string) bool {
+	m := appBackendHostRe.FindStringSubmatch(h)
+	if m == nil || len(h) > 259 {
+		return false
+	}
+	if m[3] != "" {
+		p, err := strconv.Atoi(m[3])
+		return err == nil && p >= 1 && p <= 65535
+	}
+	return true
+}
+
+// renderApps writes apps.env in the order apps.sh reads it.
+func renderApps(apps []App) string {
+	var b strings.Builder
+	fmt.Fprintf(&b, "# Possessio: aplicações protegidas. Aplique com: %s\n", AppsCommand)
+	fmt.Fprintf(&b, "POSSESSIO_APPS=%d\n", len(apps))
+	for i, a := range apps {
+		n := i + 1
+		up := a.Scheme + "://" + a.Internal
+		if !(a.Scheme == "http" && a.Port == 80) && !(a.Scheme == "https" && a.Port == 443) {
+			up += ":" + strconv.Itoa(a.Port)
+		}
+		fmt.Fprintf(&b, "POSSESSIO_APP_%d_NAME=%s\nPOSSESSIO_APP_%d_HOST=%s\nPOSSESSIO_APP_%d_UPSTREAM=%s\nPOSSESSIO_APP_%d_PREFIX=%s\nPOSSESSIO_APP_%d_MODE=%s\n",
+			n, a.Name, n, a.Host, n, up, n, a.Prefix, n, a.Mode)
+		if a.Mode != "enforce" {
+			fmt.Fprintf(&b, "POSSESSIO_APP_%d_OWNER=%s\nPOSSESSIO_APP_%d_SET_AT=%s\nPOSSESSIO_APP_%d_EXPIRES=%s\n", n, a.Owner, n, a.SetAt, n, a.Expires)
+		}
+		if a.Platform != "" {
+			fmt.Fprintf(&b, "POSSESSIO_APP_%d_PLATFORM=%s\n", n, a.Platform)
+		}
+		if a.BackendHost != "" {
+			fmt.Fprintf(&b, "POSSESSIO_APP_%d_BACKEND_HOST=%s\n", n, a.BackendHost)
+		}
+	}
+	return b.String()
+}
+
+// appInput is one application as the screen sends it.
+type appInput struct {
+	Name, Host, Scheme, Internal, Prefix, Owner, Platform string
+	Port, Days                                            int
+	HasPlatform                                           bool // platform sent: set or clear; absent: keep
+}
+
+// parseAppsInput reads the preview body strictly (go/jsonstrict: no duplicate member, no unknown field,
+// exact types): {"apps":[{name, host, scheme, internal, port, prefix[, owner][, days][, platform]}]}.
+func parseAppsInput(text string) ([]appInput, error) {
+	root, err := jsonstrict.ParseObject(text)
+	if err != nil {
+		return nil, err
+	}
+	raw, ok := root["apps"].([]any)
+	if !ok || len(root) != 1 {
+		return nil, errors.New("apps: body")
+	}
+	return appsFromList(raw)
+}
+
+// appsFromList reads the list of applications of a strict body.
+func appsFromList(raw []any) ([]appInput, error) {
+	if len(raw) > maxApps {
+		return nil, errors.New("apps: body")
+	}
+	out := make([]appInput, 0, len(raw))
+	for _, it := range raw {
+		m, ok := it.(map[string]any)
+		if !ok {
+			return nil, errors.New("apps: item")
+		}
+		var a appInput
+		str := map[string]*string{"name": &a.Name, "host": &a.Host, "scheme": &a.Scheme, "internal": &a.Internal, "prefix": &a.Prefix, "owner": &a.Owner,
+			"platform": &a.Platform}
+		num := map[string]*int{"port": &a.Port, "days": &a.Days}
+		for k, v := range m {
+			switch {
+			case str[k] != nil:
+				s, ok := v.(string)
+				if !ok {
+					return nil, errors.New("apps: " + k)
+				}
+				*str[k] = s
+			case num[k] != nil:
+				n, ok := v.(int64)
+				if !ok || n < 0 || n > 65535 {
+					return nil, errors.New("apps: " + k)
+				}
+				*num[k] = int(n)
+			default:
+				return nil, errors.New("apps: unknown field " + k)
+			}
+		}
+		for _, k := range []string{"name", "host", "scheme", "internal", "port", "prefix"} {
+			if _, has := m[k]; !has {
+				return nil, errors.New("apps: missing " + k)
+			}
+		}
+		_, a.HasPlatform = m["platform"]
+		out = append(out, a)
+	}
+	return out, nil
+}
+
+func (s *Server) currentApps() ([]App, error) {
+	if s.cfg.AppsFile == "" {
+		return nil, errNotConfigured
+	}
+	raw, err := readCapped(s.cfg.AppsFile, 64<<10)
+	if err != nil {
+		return nil, err
+	}
+	return parseApps(string(raw))
+}
+
+var errNotConfigured = errors.New("console: not configured")
+
+// currentEdge reads the edge client setting of apps.env (direct when absent).
+func (s *Server) currentEdge() (EdgeClient, error) {
+	if s.cfg.AppsFile == "" {
+		return EdgeClient{Mode: "direct"}, errNotConfigured
+	}
+	raw, err := readCapped(s.cfg.AppsFile, 64<<10)
+	if err != nil {
+		return EdgeClient{Mode: "direct"}, err
+	}
+	kv, err := readAppsKV(string(raw))
+	if err != nil {
+		return EdgeClient{Mode: "direct"}, err
+	}
+	return edgeFromKV(kv)
+}
+
+// modesInForce maps route id to the mode the gate applies now (bundle or gate configuration).
+func (s *Server) modesInForce() (string, map[string]string) {
+	src, _, pol, _, err := s.currentPolicy()
+	out := map[string]string{}
+	if err != nil {
+		return "", out
+	}
+	routes, _ := pol["routes"].([]any)
+	for _, r := range routes {
+		m, _ := r.(map[string]any)
+		id, _ := m["id"].(string)
+		mode, _ := m["mode"].(string)
+		if mode == "" {
+			mode = "enforce"
+		}
+		if id != "" {
+			out[id] = mode
+		}
+	}
+	return src, out
+}
+
+func (s *Server) appsView(w http.ResponseWriter, r *http.Request, _ string) {
+	apps, err := s.currentApps()
+	if errors.Is(err, errNotConfigured) {
+		writeJSON(w, http.StatusOK, map[string]any{"configured": false})
+		return
+	}
+	if err != nil {
+		writeJSON(w, http.StatusOK, map[string]any{"configured": true, "error": "unreadable"})
+		return
+	}
+	src, modes := s.modesInForce()
+	type row struct {
+		App
+		InForce string `json:"in_force"` // "" = the gate has no route for it yet
+	}
+	rows := make([]row, 0, len(apps))
+	for _, a := range apps {
+		rows = append(rows, row{a, modes[a.Name]})
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"configured": true, "apps": rows, "policy_source": src, "command": AppsCommand})
+}
+
+// appsPreview checks a new list and returns the file, the command and what changes. Modes of existing
+// applications stay as they are (they change through Protections, signed); a new one starts in monitor
+// with an owner and a deadline, as the installer does.
+func (s *Server) appsPreview(w http.ResponseWriter, r *http.Request, op string) {
+	if r.Method != http.MethodPost {
+		fail(w, http.StatusMethodNotAllowed, "method")
+		return
+	}
+	body, err := io.ReadAll(r.Body)
+	if err != nil {
+		fail(w, http.StatusBadRequest, "body")
+		return
+	}
+	list, err := parseAppsInput(string(body))
+	if err != nil {
+		fail(w, http.StatusBadRequest, "body")
+		return
+	}
+	next, changes, err := s.planApps(list)
+	if errors.Is(err, errAppsFile) {
+		fail(w, http.StatusConflict, "apps_file")
+		return
+	}
+	if err != nil {
+		fail(w, http.StatusUnprocessableEntity, err.Error())
+		return
+	}
+	s.audit("apps_prepared", op, "ok", strconv.Itoa(len(changes))+" change(s)")
+	edge, _ := s.currentEdge()    // the edge client setting stays as it is; it changes in the ban screen (S-0052)
+	ch, _ := s.currentChallenge() // and the challenge stays as it is; it changes in the setup assistant (BK-CO32)
+	writeJSON(w, http.StatusOK, map[string]any{"changes": changes, "file": renderApps(next) + edge.lines() + ch.lines(), "command": AppsCommand})
+}
+
+var errAppsFile = errors.New("apps_file")
+
+// planApps turns the screen's list into the next applications and what changes; existing applications keep their
+// mode and deadline (modes change on Protections), a new one starts in monitor with an owner and 1 to 30 days.
+// errAppsFile: the current apps.env cannot be read; an *appsError (message "apps: <app> <field>"): the list is refused.
+func (s *Server) planApps(list []appInput) ([]App, []string, error) {
+	cur, err := s.currentApps()
+	if err != nil {
+		return nil, nil, errAppsFile
+	}
+	old := map[string]App{}
+	for _, a := range cur {
+		old[a.Name] = a
+	}
+	now := s.cfg.Now().UTC().Truncate(time.Second)
+	next := make([]App, 0, len(list))
+	for _, x := range list {
+		a := App{Name: x.Name, Host: x.Host, Scheme: x.Scheme, Internal: x.Internal, Port: x.Port, Prefix: x.Prefix}
+		if o, ok := old[x.Name]; ok {
+			a.Mode, a.Owner, a.SetAt, a.Expires, a.Platform, a.BackendHost = o.Mode, o.Owner, o.SetAt, o.Expires, o.Platform, o.BackendHost
+		} else {
+			days := x.Days
+			if days == 0 {
+				days = 14
+			}
+			if days < 1 || days > 30 {
+				return nil, nil, bad(x.Name, "deadline")
+			}
+			a.Mode, a.Owner = "monitor", x.Owner
+			a.SetAt, a.Expires = now.Format(time.RFC3339), now.Add(time.Duration(days)*24*time.Hour).Format(time.RFC3339)
+		}
+		if x.HasPlatform {
+			a.Platform = x.Platform
+		}
+		next = append(next, a)
+	}
+	if err := validateApps(next); err != nil {
+		var ae *appsError
+		if errors.As(err, &ae) {
+			return nil, nil, ae
+		}
+		return nil, nil, bad("file", "invalid")
+	}
+	var changes []string
+	seen := map[string]bool{}
+	for _, a := range next {
+		seen[a.Name] = true
+		o, ok := old[a.Name]
+		switch {
+		case !ok:
+			changes = append(changes, "add "+a.Name)
+		default:
+			for _, f := range []struct{ k, a, b string }{{"host", o.Host, a.Host}, {"internal", fmt.Sprintf("%s://%s:%d", o.Scheme, o.Internal, o.Port),
+				fmt.Sprintf("%s://%s:%d", a.Scheme, a.Internal, a.Port)}, {"prefix", o.Prefix, a.Prefix}, {"platform", o.Platform, a.Platform}} {
+				if f.a != f.b {
+					changes = append(changes, "change "+a.Name+" "+f.k+": "+f.a+" -> "+f.b)
+				}
+			}
+		}
+	}
+	for _, o := range cur {
+		if !seen[o.Name] {
+			changes = append(changes, "remove "+o.Name)
+		}
+	}
+	return next, changes, nil
+}

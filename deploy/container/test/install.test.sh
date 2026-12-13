@@ -1,0 +1,334 @@
+#!/usr/bin/env bash
+# Copyright 2026 Under Protection
+# SPDX-License-Identifier: AGPL-3.0-only
+#
+# S-0040 BK-CD10..CD28, BK-CD40..CD52: install.sh e host-prepare.sh contra hosts falsos (raiz em diretório, PATH só com
+# stubs e utilitários básicos). Sem rede, sem root, sem Docker. SH=dash|busybox sh escolhe o interpretador.
+. "$(dirname "$0")/../../hardening/test/lib.sh"
+C="$H_ROOT/deploy/container"
+SH=$(command -v "${SH:-sh}") || { echo "interpretador ausente: ${SH:-sh}" >&2; exit 1; }
+H_TMP=$(mktemp -d "${TMPDIR:-/tmp}/possessio-install.XXXXXX")
+export STUB_LOG="$H_TMP/calls.log"
+
+# bin <ferramentas stub...>: PATH novo com os stubs pedidos e só os utilitários reais de que os scripts precisam.
+bin() {
+  B="$H_TMP/bin.$RANDOM"; mkdir -p "$B"
+  for t in sh sed awk grep head cat mktemp rm mkdir chmod chown cp mv ln date basename dirname tr sort wc id cut \
+           touch ls cmp env stat tail find true; do
+    p=$(command -v "$t") && ln -s "$p" "$B/$t"
+  done
+  for t in "$@"; do ln -sf "$C/test/stub" "$B/$t"; done
+  echo "$B"
+}
+
+# host <dir> <ID> <VERSION_ID> <lsm apparmor|selinux|selinux-permissive|none>: raiz falsa mínima de um Linux.
+host() {
+  R=$1; rm -rf "$R"; mkdir -p "$R/etc" "$R/proc/self" "$R/sys/fs/cgroup" "$R/run"
+  printf 'ID=%s\nVERSION_ID="%s"\nPRETTY_NAME="%s %s"\n' "$2" "$3" "$2" "$3" >"$R/etc/os-release"
+  case "$2" in rocky|rhel|almalinux|ol|amzn) echo 'ID_LIKE="rhel fedora"' >>"$R/etc/os-release" ;; ubuntu) echo 'ID_LIKE=debian' >>"$R/etc/os-release" ;; esac
+  printf 'Name:\tx\nSeccomp:\t0\n' >"$R/proc/self/status"
+  # S-0053: toda máquina da proteção precisa de base protegida; o padrão dos testes é a provisória (Tetragon).
+  [ -n "${NOBASE:-}" ] || { mkdir -p "$R/var/run/tetragon" && : >"$R/var/run/tetragon/tetragon.sock"; }
+  : >"$R/sys/fs/cgroup/cgroup.controllers"
+  echo "MemTotal:       16000000 kB" >"$R/proc/meminfo"
+  printf 'processor\t: %s\n' 0 1 2 3 >"$R/proc/cpuinfo"
+  case "$4" in
+    apparmor) mkdir -p "$R/sys/module/apparmor/parameters" && echo Y >"$R/sys/module/apparmor/parameters/enabled" ;;
+    selinux) mkdir -p "$R/sys/fs/selinux" && echo 1 >"$R/sys/fs/selinux/enforce" ;;
+    selinux-permissive) mkdir -p "$R/sys/fs/selinux" && echo 0 >"$R/sys/fs/selinux/enforce" ;;
+  esac
+}
+
+# run <PATH> <args...>: install.sh com o root falso em $R
+run() { local p=$1; shift; H_OUT=$(env -i PATH="$p" HOME="$H_TMP" TMPDIR="$H_TMP" STUB_LOG="$STUB_LOG" POSSESSIO_HOST_ROOT="$R" \
+  POSSESSIO_SKIP_HOST_PREPARE="${SKIPHP-1}" $STUBENV "$SH" "$C/install.sh" "$@" 2>&1); H_RC=$?; }
+hp() { local p=$1; shift; H_OUT=$(env -i PATH="$p" HOME="$H_TMP" TMPDIR="$H_TMP" STUB_LOG="$STUB_LOG" POSSESSIO_HOST_ROOT="$R" \
+  $STUBENV "$SH" "$C/host-prepare.sh" "$@" 2>&1); H_RC=$?; }
+
+R="$H_TMP/root"
+DOCKER="STUB_DOCKER_VERSION=27.3.1 STUB_COMPOSE_VERSION=2.29.7"
+PODMAN="STUB_PODMAN_VERSION=5.2.2 STUB_DCOMPOSE_VERSION=2.30.3 STUB_PODMAN_SE=true"
+BD=$(bin uname docker cosign timedatectl ss apparmor_parser systemctl df)
+BP=$(bin uname podman docker-compose cosign timedatectl ss semanage restorecon systemctl df)
+
+echo "== detecção (check)"
+host "$R" ubuntu 24.04 apparmor
+STUBENV=$DOCKER run "$BD" check
+h_expect "Ubuntu 24.04 amd64, Docker, AppArmor: pronto" 0 "lsm=apparmor"
+STUBENV=$DOCKER run "$BD" check --json
+if command -v bun >/dev/null 2>&1; then
+  printf '%s' "$H_OUT" | bun -e 'const j=JSON.parse(await Bun.stdin.text()); if(j.lsm!=="apparmor"||j.arch!=="amd64"||j.blocking!==false||!j.findings.length) process.exit(1)' \
+    && h_pass "--json é um objeto válido com lsm, arch e findings" || h_failed "--json válido" "$H_OUT"
+else h_expect "--json tem lsm" 0 '"lsm":"apparmor"'; fi
+
+STUBENV="$DOCKER STUB_UNAME_M=aarch64" run "$BD" check; h_expect "arm64 aceito" 0 "linux/arm64"
+STUBENV="$DOCKER STUB_UNAME_M=armv7l" run "$BD" check; h_expect "armv7 recusado, aponta o sensor" 1 "possessio-sensor"
+STUBENV="$DOCKER STUB_UNAME_S=Darwin" run "$BD" check; h_expect "fora do Linux recusado" 1 "não é Linux"
+STUBENV="$DOCKER STUB_UNAME_R=3.10.0-1160.el7.x86_64" run "$BD" check; h_expect "kernel 3.10 recusado" 1 "abaixo de 4.18"
+
+mkdir -p "$R/proc/sys/fs/binfmt_misc" && printf 'enabled\ninterpreter /usr/bin/qemu-aarch64\n' >"$R/proc/sys/fs/binfmt_misc/qemu-aarch64"
+STUBENV=$DOCKER run "$BD" check; h_expect "emulação QEMU vira aviso" 0 "qemu-aarch64"
+rm -rf "$R/proc/sys/fs/binfmt_misc"
+
+printf 'Name:\tx\n' >"$R/proc/self/status"
+STUBENV=$DOCKER run "$BD" check; h_expect "kernel sem seccomp recusado" 1 "sem filtros seccomp"
+printf 'Name:\tx\nSeccomp:\t0\n' >"$R/proc/self/status"
+STUBENV="$DOCKER STUB_DOCKER_SECOPTS=[\"name=apparmor\"]" run "$BD" check; h_expect "runtime sem seccomp recusado" 1 "não relata seccomp"
+
+STUBENV="$DOCKER STUB_DOCKER_SECOPTS=[\"name=apparmor\",\"name=seccomp\",\"name=rootless\"]" run "$BD" check
+h_expect "Docker rootless com AppArmor recusado" 1 "rootless"
+STUBENV="STUB_DOCKER_VERSION=19.03.1 STUB_COMPOSE_VERSION=2.29.7" run "$BD" check; h_expect "Docker 19.03 recusado" 1 "abaixo de 20.10"
+STUBENV="STUB_DOCKER_VERSION=27.3.1 STUB_COMPOSE_VERSION=2.12.0" run "$BD" check; h_expect "Compose 2.12 recusado" 1 "abaixo de 2.20"
+STUBENV="STUB_DOCKER_VERSION=27.3.1" run "$BD" check; h_expect "sem Compose v2 recusado" 1 "sem Compose v2"
+STUBENV="$DOCKER DOCKER_HOST=tcp://10.0.0.5:2375" run "$BD" check; h_expect "DOCKER_HOST por TCP recusado" 1 "só socket unix"
+STUBENV="" run "$(bin uname cosign timedatectl ss)" check; h_expect "sem runtime recusado" 1 "nenhum runtime"
+STUBENV="STUB_COMPOSE_VERSION=2.29.7" run "$BD" check; h_expect "daemon parado recusado" 1 "não respondeu"
+
+host "$R" ubuntu 24.04 none
+STUBENV="$DOCKER STUB_DOCKER_SECOPTS=[\"name=seccomp\"]" run "$BD" check; h_expect "sem LSM recusado" 1 "--accept-no-lsm"
+STUBENV="$DOCKER STUB_DOCKER_SECOPTS=[\"name=seccomp\"]" run "$BD" check --accept-no-lsm; h_expect "sem LSM aceito com --accept-no-lsm" 0 "aceito por --accept-no-lsm"
+host "$R" ubuntu 24.04 apparmor
+STUBENV="$DOCKER STUB_DOCKER_SECOPTS=[\"name=seccomp\"]" run "$BD" check; h_expect "AppArmor no kernel e não no runtime = sem LSM" 1 "não o aplica"
+STUBENV=$DOCKER run "$(bin uname docker cosign timedatectl ss)" check; h_expect "AppArmor sem apparmor_parser recusado" 1 "apparmor_parser"
+
+host "$R" rocky 9.4 selinux; : >"$STUB_LOG"
+mkdir -p "$R/run/podman" && python3 -c 1 2>/dev/null; : # socket: um arquivo comum não passa em -S
+STUBENV=$PODMAN run "$BP" check; h_expect "Podman sem podman.socket recusado" 1 "podman.socket"
+if command -v nc >/dev/null 2>&1 || command -v perl >/dev/null 2>&1; then
+  perl -MIO::Socket::UNIX -e 'IO::Socket::UNIX->new(Type=>SOCK_STREAM(),Local=>$ARGV[0],Listen=>1) or die' "$R/run/podman/podman.sock" 2>/dev/null
+fi
+# Decisão de 2026-11-30 (BK-CD67): só Docker na máquina da proteção; Podman é recusado com o motivo, mesmo com socket.
+STUBENV=$PODMAN run "$BP" check; h_expect "Podman recusado na máquina da proteção, com o motivo" 1 "Podman 5.2.2 ainda não é aceito"
+printf '%s' "$H_OUT" | grep -q "Docker Engine do repositório oficial" && h_pass "mensagem diz o que instalar" || h_failed "mensagem do Podman" "$H_OUT"
+host "$R" rocky 9.4 selinux-permissive
+STUBENV="$DOCKER STUB_DOCKER_SECOPTS=[\"name=seccomp\",\"name=selinux\"]" run "$BD" check; h_expect "SELinux permissive conta como sem LSM" 1 "permissive"
+host "$R" rocky 9.4 selinux; : >"$STUB_LOG"
+STUBENV="$DOCKER STUB_DOCKER_SECOPTS=[\"name=seccomp\"]" run "$BD" check; h_expect "Docker sem selinux-enabled conta como sem LSM" 1 "selinux-enabled"
+
+# BK-CD11: só a lista, sem opção de forçar; a mensagem diz o motivo e o que é aceito.
+for d in "centos 7" "amzn 2" "ubuntu 20.04" "debian 11" "fedora 43" "alpine 3.22.2" "ubuntu 25.10" "opensuse-leap 15.6" "somethingnew 1"; do
+  set -- $d; host "$R" "$1" "$2" apparmor
+  STUBENV=$DOCKER run "$BD" check; h_expect "$1 $2 recusado (fora da lista de suporte)" 1 "Aceitos hoje: ubuntu 22.04"
+done
+for d in "amzn 2023" "debian 12" "ubuntu 22.04" "opensuse-leap 16.0" "rocky 9.4" "ol 8.10" "sles 15.7" "debian 13.1"; do
+  set -- $d; host "$R" "$1" "$2" apparmor
+  STUBENV=$DOCKER run "$BD" check; h_expect "$1 $2 suportado" 0 "suportado até"
+done
+host "$R" ubuntu 22.04 apparmor
+STUBENV="$DOCKER POSSESSIO_TODAY=2027-05-01" run "$BD" check; h_expect "versão listada mas vencida: recusa com a data" 1 "fora de manutenção pelo fornecedor desde 2027-04-30"
+printf "%s" "$H_OUT" | grep -q "ubuntu 22.04," && h_failed "a versão vencida sai da lista de aceitos" || h_pass "a versão vencida sai da lista de aceitos"
+host "$R" ubuntu 20.04 apparmor; mkdir -p "$R/etc/apt/sources.list.d" && : >"$R/etc/apt/sources.list.d/ubuntu-esm-infra.sources"
+STUBENV=$DOCKER run "$BD" check; h_expect "Ubuntu 20.04 com ESM pago também é recusado" 1 "fora da lista"
+rm -f "$R/etc/os-release"
+STUBENV=$DOCKER run "$BD" check; h_expect "sem os-release: recusa" 1 "sem /etc/os-release"
+grep -Eq -- "--(force|accept-unsupported|ignore-os)" "$C/install.sh" && h_failed "nenhuma opção para forçar SO sem suporte" || h_pass "nenhuma opção para forçar SO sem suporte"
+
+host "$R" ubuntu 24.04 apparmor
+mkdir -p "$R/var/run/tetragon" "$R/opt/shirudo" && : >"$R/var/run/tetragon/tetragon.sock"
+mkdir -p "$R/sys/kernel/btf" && : >"$R/sys/kernel/btf/vmlinux"
+STUBENV=$DOCKER run "$BD" check; h_expect "Tetragon presente vira base provisória" 0 "base provisória: Tetragon"
+printf '%s' "$H_OUT" | grep -q "achei /opt/shirudo, mas não o comando" && h_pass "diretório do Shirudo sem o comando não conta como base" || h_failed "diretório do Shirudo" "$H_OUT"
+printf '%s' "$H_OUT" | grep -q "com BTF: Tetragon possível" && h_pass "eBPF: BTF detectado" || h_failed "BTF" "$H_OUT"
+rm -rf "$R/var/run/tetragon" "$R/opt/shirudo"
+STUBENV=$DOCKER run "$BD" check --tetragon monitor; h_expect "--tetragon sem agente recusado" 1 "nenhum agente Tetragon"
+# S-0053 BK-PB01..PB05: base protegida obrigatória, sem opção de pular.
+STUBENV=$DOCKER run "$BD" check; h_expect "sem Shirudo e sem Tetragon: recusa" 1 "sem base protegida"
+grep -Eq -- "--(skip|accept|no)-?(protected-)?base" "$C/install.sh" && h_failed "nenhuma opção para pular a base" || h_pass "nenhuma opção para pular a base"
+BS=$(bin uname docker cosign timedatectl ss apparmor_parser systemctl shirudo)
+STUBENV="$DOCKER" run "$BS" check; h_expect "Shirudo com a cadeia adulterada: recusa" 1 "status --check não confirma"
+STUBENV="$DOCKER STUB_SHIRUDO_OK=1" run "$BS" check; h_expect "Shirudo íntegro sem as upatches da suíte: recusa" 1 "faltam as upatches"
+STUBENV="$DOCKER STUB_SHIRUDO_OK=1 STUB_SHIRUDO_UPATCHES=possessio-edge-exec,possessio-edge-egress" run "$BS" check
+h_expect "Shirudo íntegro com as upatches: base completa" 0 "base protegida completa"
+mkdir -p "$R/var/run/tetragon" && : >"$R/var/run/tetragon/tetragon.sock"
+STUBENV="$DOCKER STUB_SHIRUDO_OK=1 STUB_SHIRUDO_UPATCHES=possessio-edge-exec,possessio-edge-egress" run "$BS" check --tetragon monitor
+h_expect "Shirudo e --tetragon juntos: recusa" 1 "recusa carga BPF não assinada"
+STUBENV="$DOCKER STUB_COSIGN_VERSION=v2.4.0" run "$BD" check; h_expect "cosign de outra versão: aviso" 0 "diferente do fixado"
+STUBENV="$DOCKER STUB_NTP=no STUB_PORT_BUSY=1" run "$BD" check; h_expect "relógio e porta 8443 como avisos" 0 "relógio não sincronizado"
+printf '%s' "$H_OUT" | grep -q "8443 já em uso" && h_pass "porta ocupada avisada" || h_failed "porta ocupada" "$H_OUT"
+STUBENV=$DOCKER run "$(bin uname docker timedatectl ss apparmor_parser)" check; h_expect "sem cosign recusado" 1 "--install-cosign"
+
+echo "== capacidade (S-0047, BK-OP01, BK-OP02)"
+host "$R" ubuntu 24.04 apparmor
+STUBENV=$DOCKER run "$BD" check
+h_expect "16 GB, 4 núcleos e 200 GiB: capacidade ok" 0 "(precisa 7 GiB com o canário)"
+echo "MemTotal:       6291456 kB" >"$R/proc/meminfo"
+printf 'processor\t: 0\nprocessor\t: 1\n' >"$R/proc/cpuinfo"
+STUBENV="$DOCKER STUB_DF_KIB=52428800" run "$BD" check
+h_expect "6 GiB recusados com o que falta de memória" 1 "faltam 1 GiB de memória: tem 6 GiB, precisa 7 GiB"
+h_expect "2 núcleos recusados" 1 "faltam 1 núcleo(s) de CPU: tem 2, precisa 3"
+h_expect "50 GiB recusados com o que falta de disco" 1 "faltam 23 GiB de disco livre: tem 50 GiB, precisa 73 GiB"
+echo "MemTotal:       10485760 kB" >"$R/proc/meminfo"
+printf 'processor\t: %s\n' 0 1 2 3 >"$R/proc/cpuinfo"
+STUBENV=$DOCKER run "$BD" check --idp keycloak
+h_expect "Keycloak soma 2 GiB na pilha e 2 GiB no canário" 1 "faltam 1 GiB de memória: tem 10 GiB, precisa 11 GiB"
+
+echo "== engano ativo ligado quando cabe (BK-OP06..OP08)"
+host "$R" ubuntu 24.04 apparmor
+STUBENV=$DOCKER run "$BD" check
+h_expect "16 GB, 4 núcleos e 200 GiB: engano ligado por padrão" 0 "engano ativo: há folga e a decisão fica ligada no host.env"
+h_expect "e não promete um engano que ainda não roda" 0 "o serviço possessio-deceive ainda não vem nesta versão, então nada roda agora"
+STUBENV=$DOCKER run "$BD" check --json
+h_expect "--json diz o engano" 0 '"deceive":"on"'
+echo "MemTotal:       7864320 kB" >"$R/proc/meminfo"
+STUBENV=$DOCKER run "$BD" check
+h_expect "7,5 GiB: a pilha instala sem o engano" 0 "faltam 512 MiB de memória para o engano ativo: tem 7,5 GiB, precisa 8 GiB (pilha 7 GiB + engano 1 GiB)"
+h_expect "e avisa que ficou desligado" 0 "engano ativo desligado: a pilha instala sem ele"
+STUBENV=$DOCKER run "$BD" check --deceive on
+h_expect "--deceive on sem folga recusa" 1 "faltam 512 MiB de memória para o engano ativo"
+STUBENV=$DOCKER run "$BD" check --deceive off
+h_expect "--deceive off desliga sem conta" 0 "engano ativo desligado por --deceive off"
+STUBENV=$DOCKER run "$BD" check --deceive talvez
+h_expect "--deceive inválido" 2 "--deceive auto|on|off"
+echo "MemTotal:       6291456 kB" >"$R/proc/meminfo"
+STUBENV=$DOCKER run "$BD" check
+h_expect "abaixo do mínimo recusa mesmo sem o engano" 1 "faltam 1 GiB de memória: tem 6 GiB, precisa 7 GiB"
+
+echo "== preparo do host (apply)"
+host "$R" ubuntu 24.04 apparmor
+STUBENV=$DOCKER run "$BD" apply --dry-run; h_expect "apply --dry-run lista e não escreve" 0 "dry-run: nada foi alterado"
+[ ! -e "$R/etc/possessio" ] && h_pass "dry-run não criou /etc/possessio" || h_failed "dry-run escreveu"
+: >"$STUB_LOG"
+STUBENV=$DOCKER run "$BD" apply --signer-issuer https://token.actions.githubusercontent.com --signer-identity '^https://github\.com/example/.*$'
+h_expect "apply AppArmor conclui" 0 "pronto:"
+E="$R/etc/possessio/host.env"
+grep -qx 'POSSESSIO_SECOPT_ENVOY=apparmor=possessio-envoy' "$E" && grep -qx 'POSSESSIO_LSM=apparmor' "$E" && grep -qx 'POSSESSIO_COMPOSE=docker compose' "$E" \
+  && h_pass "host.env com LSM e Compose" || h_failed "host.env" "$(cat "$E")"
+grep -q '^POSSESSIO_SIGNER_IDENTITY=^https://github\\.com/example/\.\*\$$' "$E" && h_pass "identidade do assinante gravada sem alteração" || h_failed "identidade" "$(cat "$E")"
+grep -q 'possessio-envoy (enforce)' "$R/sys/kernel/security/apparmor/profiles" && h_pass "perfis carregados em enforce" || h_failed "perfis em enforce"
+grep -q 'apparmor_parser .* -C' "$STUB_LOG" && h_failed "não usa complain sem pedir" || h_pass "não usa complain sem pedir"
+[ "$(stat -c %a "$R/etc/possessio/seccomp/envoy.json" 2>/dev/null || stat -f %Lp "$R/etc/possessio/seccomp/envoy.json")" = 644 ] && h_pass "seccomp da borda 0644" || h_failed "seccomp 0644"
+[ "$(stat -c %a "$R/srv/possessio/postgres" 2>/dev/null || stat -f %Lp "$R/srv/possessio/postgres")" = 700 ] && h_pass "dados do PostgreSQL 0700" || h_failed "postgres 0700"
+[ "$(ls -ld "$R/srv/possessio/envoy-runtime" | cut -c1-10)" = drwxr-s--- ] && h_pass "runtime do L7 em 2750 com setgid (BK-L7-22)" || h_failed "runtime do L7 2750"
+grep -q 'd /run/possessio-secrets 0700' "$R/etc/tmpfiles.d/possessio.conf" && h_pass "segredos recriados no boot (tmpfiles.d)" || h_failed "tmpfiles"
+[ -L "$R/opt/possessio/current" ] && [ -f "$R/opt/possessio/dev/deploy/hardening/compose/compose.production.yaml" ] && h_pass "pacote copiado para /opt/possessio/dev e current" || h_failed "cópia do pacote"
+[ -f "$R/opt/possessio/dev/tools/ci/versions.env" ] && h_pass "versions.env vai junto (verify.sh confere o cosign)" || h_failed "versions.env"
+grep -qx 'POSSESSIO_IDP=none' "$E" && h_pass "login padrão sem IdP gravado no host.env" || h_failed "POSSESSIO_IDP=none" "$(cat "$E")"
+grep -qx 'POSSESSIO_DECEIVE=on' "$E" && h_pass "engano ativo ligado no host.env quando cabe (BK-OP06)" || h_failed "POSSESSIO_DECEIVE=on" "$(cat "$E")"
+[ ! -e "$R/etc/possessio/pki/keycloak" ] && h_pass "sem diretório do Keycloak no padrão" || h_failed "diretório do Keycloak no padrão"
+cp "$E" "$H_TMP/env1"
+STUBENV=$DOCKER run "$BD" apply; h_expect "apply é idempotente" 0 "pronto:"
+STUBENV=$DOCKER run "$BD" apply --idp keycloak; h_expect "apply com Keycloak opcional conclui" 0 "pronto:"
+grep -qx 'POSSESSIO_IDP=keycloak' "$E" && [ -d "$R/etc/possessio/pki/keycloak" ] && h_pass "Keycloak opcional: host.env e PKI" || h_failed "Keycloak opcional" "$(cat "$E")"
+STUBENV=$DOCKER run "$BD" check --idp outro; h_expect "--idp desconhecido é uso errado" 2 "--idp none|keycloak"
+STUBENV=$DOCKER run "$BD" apply --apparmor-mode complain; h_expect "complain só por pedido, com aviso" 0 "complain por pedido"
+grep -q 'possessio-waf (complain)' "$R/sys/kernel/security/apparmor/profiles" && h_pass "complain carregado" || h_failed "complain"
+
+host "$R" ubuntu 24.04 none
+STUBENV="$DOCKER STUB_DOCKER_SECOPTS=[\"name=seccomp\"]" run "$BD" apply; h_expect "apply com bloqueio não escreve nada" 1 "apply recusado"
+[ ! -e "$R/etc/possessio" ] && h_pass "nada escrito com bloqueio" || h_failed "escreveu com bloqueio"
+STUBENV="$DOCKER STUB_DOCKER_SECOPTS=[\"name=seccomp\"]" run "$BD" apply --accept-no-lsm; h_expect "sem LSM aceito: apply conclui" 0 "pronto:"
+grep -q '^POSSESSIO_ACCEPT_NO_LSM=20' "$R/etc/possessio/host.env" && h_pass "aceite registrado com data" || h_failed "aceite registrado"
+
+host "$R" rocky 9.4 selinux; : >"$STUB_LOG"
+STUBENV="$DOCKER STUB_DOCKER_SECOPTS=[\"name=seccomp\",\"name=selinux\"]" run "$(bin uname docker cosign timedatectl ss semanage restorecon systemctl)" apply --systemd
+h_expect "apply SELinux com systemd" 0 "pronto:"
+grep -qx 'POSSESSIO_SECOPT_ENVOY=label=type:container_t' "$R/etc/possessio/host.env" && h_pass "SELinux: container_t em toda zona" || h_failed "SELinux host.env"
+[ "$(grep -c '^semanage fcontext' "$STUB_LOG")" -ge 4 ] && grep -q "^restorecon -R $R/srv/possessio" "$STUB_LOG" && h_pass "contextos persistentes e restorecon" || h_failed "semanage" "$(cat "$STUB_LOG")"
+grep -q apparmor_parser "$STUB_LOG" && h_failed "SELinux não chama apparmor_parser" || h_pass "SELinux não chama apparmor_parser"
+grep -q 'Requires=docker.service' "$R/etc/systemd/system/possessio-stack.service" && grep -q '^systemctl daemon-reload' "$STUB_LOG" && h_pass "unidade systemd instalada e habilitada" || h_failed "systemd"
+host "$R" rocky 9.4 selinux; : >"$STUB_LOG"
+STUBENV="$DOCKER STUB_DOCKER_SECOPTS=[\"name=seccomp\",\"name=selinux\"]" run "$(bin uname docker cosign timedatectl ss chcon systemctl)" apply
+h_expect "SELinux sem semanage usa chcon com aviso" 0 "sem semanage"
+grep -q '^chcon -R -t container_file_t' "$STUB_LOG" && h_pass "chcon aplicado" || h_failed "chcon"
+
+host "$R" ubuntu 24.04 apparmor; mkdir -p "$R/etc/tetragon"
+STUBENV=$DOCKER run "$BD" apply --tetragon enforce; h_expect "Tetragon enforce sem monitor antes recusado" 1 "só depois de uma rodada"
+STUBENV=$DOCKER run "$BD" apply --tetragon monitor; h_expect "Tetragon monitor instalado" 0 "pronto:"
+ls "$R/etc/tetragon/tetragon.tp.d/" | grep -q 'possessio-gate-exec-monitor.yaml' && h_pass "políticas standalone em monitor" || h_failed "tetragon monitor"
+STUBENV=$DOCKER run "$BD" apply --tetragon enforce; h_expect "Tetragon enforce depois do monitor" 0 "pronto:"
+ls "$R/etc/tetragon/tetragon.tp.d/" | grep -q monitor && h_failed "monitor removido no enforce" || h_pass "monitor removido no enforce"
+STUBENV=$DOCKER run "$BD" apply --tetragon enforce; h_expect "Tetragon enforce de novo (idempotente)" 0 "pronto:"
+# S-0053 BK-PB06..PB08: base provisória sem --tetragon começa em monitor; saída com os destinos do host; host.env.
+host "$R" ubuntu 24.04 apparmor
+STUBENV=$DOCKER run "$BD" apply --egress-allow 10.20.0.0/16; h_expect "base provisória: apply sem --tetragon põe monitor" 0 "pronto:"
+E="$R/etc/tetragon/tetragon.tp.d/possessio-envoy-egress-monitor.yaml"
+grep -q POSSESSIO_EGRESS_ALLOW "$E" && h_failed "marcador da saída trocado" || h_pass "marcador da saída trocado"
+grep -q '"10.20.0.0/16"' "$E" && grep -q '"172.16.0.0/12"' "$E" && grep -q '"127.0.0.0/8"' "$E" && h_pass "saída: loopback, redes do Docker e --egress-allow" || h_failed "destinos da saída" "$(cat "$E")"
+grep -qx 'POSSESSIO_BASE=provisoria' "$R/etc/possessio/host.env" && grep -qx 'POSSESSIO_BASE_MODE=monitor' "$R/etc/possessio/host.env" && h_pass "host.env registra a base provisória em monitor" || h_failed "host.env base"
+STUBENV=$DOCKER run "$BD" apply --tetragon enforce; h_expect "base provisória em enforce" 0 "pronto:"
+ls "$R/etc/tetragon/tetragon.tp.d/" | grep -q 'egress-monitor' && h_failed "saída em monitor removida no enforce" || h_pass "saída em monitor removida no enforce"
+STUBENV=$DOCKER run "$BD" apply; h_expect "apply depois mantém enforce" 0 "pronto:"
+grep -qx 'POSSESSIO_BASE_MODE=enforce' "$R/etc/possessio/host.env" && h_pass "enforce não volta a monitor sozinho" || h_failed "modo mantido"
+STUBENV=$DOCKER run "$BD" apply --egress-allow 10.0.0.1/32,evil; h_expect "--egress-allow só CIDR IPv4" 2 "só aceita CIDR"
+STUBENV=$DOCKER run "$BD" apply --egress-allow 0.0.0.0/0; h_expect "--egress-allow 0.0.0.0/0 recusado" 2 "abre a saída para a internet"
+host "$R" ubuntu 24.04 apparmor; rm -rf "$R/var/run/tetragon"
+STUBENV="$DOCKER STUB_SHIRUDO_OK=1 STUB_SHIRUDO_UPATCHES=possessio-edge-exec,possessio-edge-egress" run "$(bin uname docker cosign timedatectl ss apparmor_parser systemctl shirudo)" apply
+h_expect "base completa: apply com Shirudo" 0 "pronto:"
+grep -qx 'POSSESSIO_BASE=shirudo' "$R/etc/possessio/host.env" && [ ! -d "$R/etc/tetragon/tetragon.tp.d" ] && h_pass "Shirudo: host.env registra e nenhuma política do Tetragon" || h_failed "host.env shirudo"
+
+echo "== trava do SO (host-prepare)"
+host "$R" ubuntu 24.04 apparmor
+BH=$(bin uname docker cosign timedatectl ss apparmor_parser systemctl sysctl sshd ufw apt-get)
+mkdir -p "$R/var/lib/apt/periodic" && touch "$R/var/lib/apt/periodic/update-success-stamp"
+STUBENV="STUB_PENDING=12" hp "$BH" status; h_expect "status roda" 0
+printf '%s' "$H_OUT" | grep -q '^block|host.updates|12 pacote' && h_pass "12 atualizações pendentes bloqueiam" || h_failed "pendentes" "$H_OUT"
+printf '%s' "$H_OUT" | grep -q '^block|host.sysctl' && h_pass "sysctl fora da base bloqueia" || h_failed "sysctl" "$H_OUT"
+touch -t 202001010000 "$R/var/lib/apt/periodic/update-success-stamp"
+STUBENV="" hp "$BH" status; printf '%s' "$H_OUT" | grep -q '^block|host.updates|não foi possível saber' && h_pass "cache velho = não sabe = bloqueia" || h_failed "cache velho" "$H_OUT"
+touch "$R/var/lib/apt/periodic/update-success-stamp"
+mkdir -p "$R/var/run" && : >"$R/var/run/reboot-required"
+STUBENV="" hp "$BH" status; printf '%s' "$H_OUT" | grep -q '^block|host.reboot' && h_pass "reinício pendente bloqueia" || h_failed "reboot" "$H_OUT"
+rm -f "$R/var/run/reboot-required"; mkdir -p "$R/boot" && : >"$R/boot/vmlinuz-6.8.0-60-generic"
+STUBENV="" hp "$BH" status; printf '%s' "$H_OUT" | grep -q 'kernel 6.8.0-60-generic instalado' && h_pass "kernel novo instalado e não carregado bloqueia" || h_failed "kernel novo" "$H_OUT"
+rm -f "$R/boot/vmlinuz-6.8.0-60-generic"
+
+# Host em conformidade: arquivos da base, serviços ativos, sysctl e sshd conformes.
+mkdir -p "$R/etc/modprobe.d" "$R/etc/audit/rules.d" "$R/etc/apt/apt.conf.d" "$R/etc/security/limits.d" "$R/etc/docker" "$R/etc/ssh" "$R/home/ops/.ssh"
+: >"$R/etc/modprobe.d/90-possessio-blacklist.conf"; : >"$R/etc/audit/rules.d/90-possessio.rules"; : >"$R/etc/security/limits.d/90-possessio.conf"
+echo 'APT::Periodic::Unattended-Upgrade "1";' >"$R/etc/apt/apt.conf.d/20auto-upgrades"
+echo 'ssh-ed25519 AAAA test' >"$R/home/ops/.ssh/authorized_keys"
+printf '{ "live-restore": true, "no-new-privileges": true, "userland-proxy": false }\n' >"$R/etc/docker/daemon.json"
+sed -n '/^SYSCTL=/,/^fs.suid_dumpable/p' "$C/host-prepare.sh" | sed 's/^SYSCTL="//; s/"$//; s/\$KPTR/1/' >"$H_TMP/sysctl.base"  # 1: hosts de teste têm Tetragon (base provisória, S-0053)
+OKENV="STUB_SERVICES_OK=1 STUB_SYSCTL_OK=1 STUB_BASELINE_SYSCTL=$H_TMP/sysctl.base STUB_SSHD_OK=1 STUB_DOCKER_VERSION=27.3.1"
+STUBENV=$OKENV hp "$BH" status
+printf '%s' "$H_OUT" | grep -q '^block' && h_failed "host em conformidade sem bloqueio" "$H_OUT" || h_pass "host em conformidade sem bloqueio"
+SKIPHP=0 STUBENV="$OKENV $DOCKER" run "$BH" check; h_expect "install check lê a trava do SO e libera" 0 "host pronto"
+SKIPHP=0 STUBENV="$DOCKER STUB_PENDING=3 STUB_DOCKER_VERSION=27.3.1" run "$BH" apply; h_expect "apply recusado com SO desatualizado" 1 "3 pacote(s) com atualização pendente"
+rm -f "$R/home/ops/.ssh/authorized_keys"
+STUBENV=$OKENV hp "$BH" status
+printf '%s' "$H_OUT" | grep -q '^warn|host.ssh.keys' && h_pass "sem chave SSH a senha é mantida (não tranca o operador)" || h_failed "ssh sem chave" "$H_OUT"
+
+STUBENV="STUB_DOCKER_VERSION=27.3.1" hp "$BH" harden --dry-run
+h_expect "daemon.json de terceiros não é sobrescrito" 1 "não é da suíte"
+rm -f "$R/etc/docker/daemon.json"; # BK-CD44: com Tetragon no host o kptr_restrict esperado é 1 (o agente lê kallsyms); sem, 2.
+sed 's/^kernel.kptr_restrict = 2/kernel.kptr_restrict = 1/' "$H_TMP/sysctl.base" >"$H_TMP/sysctl.tet"
+mkdir -p "$R/etc/tetragon"
+STUBENV="STUB_SERVICES_OK=1 STUB_SYSCTL_OK=1 STUB_BASELINE_SYSCTL=$H_TMP/sysctl.tet STUB_SSHD_OK=1 STUB_DOCKER_VERSION=27.3.1" hp "$BH" status
+printf '%s' "$H_OUT" | grep -q '^ok|host.sysctl' && h_pass "com Tetragon, kptr_restrict 1 é a linha de base" || h_failed "kptr com Tetragon" "$H_OUT"
+sed 's/^kernel.kptr_restrict = 1/kernel.kptr_restrict = 2/' "$H_TMP/sysctl.base" >"$H_TMP/sysctl.k2"
+STUBENV="STUB_SERVICES_OK=1 STUB_SYSCTL_OK=1 STUB_BASELINE_SYSCTL=$H_TMP/sysctl.k2 STUB_SSHD_OK=1 STUB_DOCKER_VERSION=27.3.1" hp "$BH" status
+printf '%s' "$H_OUT" | grep -q '^block|host.sysctl|.*kernel.kptr_restrict=2' && h_pass "com Tetragon, kptr_restrict 2 é apontado" || h_failed "kptr 2 com Tetragon" "$H_OUT"
+rm -rf "$R/etc/tetragon"
+: >"$STUB_LOG"
+STUBENV="STUB_DOCKER_VERSION=27.3.1" hp "$BH" harden --dry-run --allow-port 9443
+h_expect "harden --dry-run lista as ações" 0 "ufw: nega entrada, libera 22/tcp, 8443/tcp e 9443"
+for a in "sysctl --system" "liga o auditd" "SSH" "unattended-upgrades" "AppArmor ligado no boot" "coredump" "journald.conf.d" "daemon.json"; do
+  printf '%s' "$H_OUT" | grep -qi "$a" || h_failed "harden inclui: $a" "$H_OUT"
+done
+h_pass "harden cobre sysctl, auditd, SSH, atualização automática, LSM, firewall, core dump, journal e Docker"
+[ -s "$STUB_LOG" ] && grep -qv '^uname\|^docker --version\|^sshd -T\|^sysctl -n' "$STUB_LOG" && h_failed "dry-run não executa nada" "$(cat "$STUB_LOG")" || h_pass "dry-run não executa nada"
+# Ubuntu 22.04: o apport é só script SysV; o harden também tem de desligá-lo (bateria de SOs, 2026-12-01)
+mkdir -p "$R/etc/init.d" && : >"$R/etc/init.d/apport"
+STUBENV="STUB_DOCKER_VERSION=27.3.1" hp "$BH" harden --dry-run
+printf '%s' "$H_OUT" | grep -q "desliga o apport" && h_pass "apport só em /etc/init.d também é desligado" || h_failed "apport SysV" "$H_OUT"
+rm -f "$R/etc/init.d/apport"
+# Docker instalado depois do prepare: o bloqueio diz o que fazer
+printf '{ "live-restore": true }\n' >"$R/etc/docker/daemon.json"
+STUBENV=$OKENV hp "$BH" status
+printf '%s' "$H_OUT" | grep -q "^block|host.docker|.*rode install.sh prepare de novo" && h_pass "daemon do Docker sem a base aponta o prepare" || h_failed "dica do prepare" "$H_OUT"
+rm -f "$R/etc/docker/daemon.json"
+# apt espera a trava em vez de falhar quando a atualização automática roda no boot
+: >"$STUB_LOG"; STUBENV="STUB_PENDING=0" hp "$BH" update
+grep -q "apt-get -o DPkg::Lock::Timeout=600 update" "$STUB_LOG" && grep -q "apt-get -o DPkg::Lock::Timeout=600 -y -q" "$STUB_LOG" \
+  && h_pass "apt-get espera a trava (DPkg::Lock::Timeout)" || h_failed "apt espera a trava" "$(cat "$STUB_LOG")"
+# ST-742: o bloqueio de módulos cobre o SCTP (nginx2root) e o AF_ALG, no host-prepare e no Flatcar.
+for m in sctp algif_aead; do
+  grep -q "^MODULES='.*\b$m\b" "$C/host-prepare.sh" && h_pass "host-prepare bloqueia o módulo $m (ST-742)" || h_failed "host-prepare bloqueia $m"
+  grep -q "install $m /bin/false" "$C/../hardening/host/flatcar.bu" && h_pass "Flatcar bloqueia o módulo $m (ST-742)" || h_failed "Flatcar bloqueia $m"
+done
+STUBENV="" hp "$BH" update --accept-no-updates "espelho interno em manutenção"; h_expect "dispensa de atualização registrada" 0
+STUBENV="STUB_PENDING=5" hp "$BH" status; printf '%s' "$H_OUT" | grep -q '^warn|host.updates|atualização dispensada pelo operador' && h_pass "dispensa vira aviso, não silêncio" || h_failed "dispensa" "$H_OUT"
+
+rm -rf "$H_TMP"
+printf '%s: %d/%d\n' "$(basename "$0")" $((H_COUNT - H_FAILS)) "$H_COUNT"
+[ "$H_FAILS" -eq 0 ]

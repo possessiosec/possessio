@@ -1,0 +1,19 @@
+# Copyright 2026 Under Protection
+# SPDX-License-Identifier: AGPL-3.0-only
+#
+# Dependências diretas permitidas nos módulos Go (S-0015 §7: lista fechada, revisada a cada atualização).
+# Uma por linha, caminho do módulo. Entrar aqui exige registro no CHANGELOG e passar pela fila.
+github.com/envoyproxy/go-control-plane/envoy
+google.golang.org/grpc
+google.golang.org/protobuf
+google.golang.org/genproto/googleapis/rpc
+github.com/google/cel-go
+# Leitura do cadastro no Postgres pelo gate (entrou com feat/gate no merge geral de 2026-11-28).
+github.com/jackc/pgx/v5
+# possessio-waf (S-0021 aceito, opção B): Coraza 3.8.1 com OWASP CRS 4.25.0 em Go nativo por ext_proc, sem remendo
+# (registrado no CHANGELOG, entrada do possessio-waf). As indiretas (libinjection-go etc.) vêm delas.
+github.com/corazawaf/coraza/v3
+github.com/corazawaf/coraza-coreruleset/v4
+# WebSocket da biblioteca do time do Go (golang.org/x/net/websocket) no laboratório do browser-sign, no lugar do
+# handshake manual com SHA-1. Já vinha como indireta via grpc (v0.62.0, sem vulnerabilidade conhecida no OSV).
+golang.org/x/net

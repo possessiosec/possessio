@@ -1,0 +1,85 @@
+# Copyright 2026 Under Protection
+# SPDX-License-Identifier: AGPL-3.0-only
+#
+# Flatcar Container Linux para nós tier-0 (BK-H30): /usr só leitura e verificado, atualização A/B com rollback.
+# Butane -> Ignition:  butane --strict --pretty < flatcar.bu > flatcar.ign   (não executado nos testes)
+variant: flatcar
+version: 1.1.0
+passwd:
+  users:
+    - name: core
+      # Só chave SSH de bastião; sem senha. Troque pela chave da operação.
+      ssh_authorized_keys:
+        - "ssh-ed25519 AAAAexample possessio-ops@example.com"
+storage:
+  files:
+    - path: /etc/ssh/sshd_config.d/10-possessio.conf
+      mode: 0600
+      contents:
+        inline: |
+          PermitRootLogin no
+          PasswordAuthentication no
+          KbdInteractiveAuthentication no
+          X11Forwarding no
+          AllowTcpForwarding no
+          MaxAuthTries 3
+          ClientAliveInterval 300
+          LogLevel VERBOSE
+    - path: /etc/sysctl.d/90-possessio.conf
+      mode: 0644
+      contents:
+        inline: |
+          kernel.kptr_restrict = 2
+          kernel.dmesg_restrict = 1
+          kernel.unprivileged_bpf_disabled = 1
+          kernel.yama.ptrace_scope = 2
+          net.ipv4.conf.all.rp_filter = 1
+          net.ipv4.conf.all.accept_redirects = 0
+          net.ipv4.conf.all.send_redirects = 0
+          net.ipv6.conf.all.accept_redirects = 0
+          fs.protected_hardlinks = 1
+          fs.protected_symlinks = 1
+          fs.suid_dumpable = 0
+    # SELinux em enforcing (o Flatcar vem em permissive); seccomp RuntimeDefault nos pods.
+    - path: /etc/selinux/config
+      mode: 0644
+      overwrite: true
+      contents:
+        inline: |
+          SELINUX=enforcing
+          SELINUXTYPE=mcs
+    - path: /etc/flatcar/update.conf
+      mode: 0644
+      contents:
+        inline: |
+          GROUP=stable
+          REBOOT_STRATEGY=off
+    - path: /etc/modprobe.d/90-possessio-blacklist.conf
+      mode: 0644
+      contents:
+        inline: |
+          install cramfs /bin/false
+          install squashfs /bin/false
+          install udf /bin/false
+          install usb-storage /bin/false
+          install dccp /bin/false
+          install sctp /bin/false
+          install rds /bin/false
+          install tipc /bin/false
+          install algif_aead /bin/false
+systemd:
+  units:
+    # Reinício para atualização do SO coordenado pelo cluster (kured/FLUO), não pelo nó sozinho.
+    - name: locksmithd.service
+      mask: true
+    - name: auditd.service
+      enabled: true
+    - name: containerd.service
+      enabled: true
+    - name: docker.service
+      mask: true
+    - name: docker.socket
+      mask: true
+kernel_arguments:
+  should_exist:
+    - lockdown=integrity

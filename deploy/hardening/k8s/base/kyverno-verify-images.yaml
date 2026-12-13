@@ -1,0 +1,69 @@
+# Copyright 2026 Under Protection
+# SPDX-License-Identifier: AGPL-3.0-only
+#
+# BK-H20, BK-H22: admission só aceita imagem da suíte assinada pela identidade do CI (cosign keyless) e com SBOM
+# CycloneDX e provenance SLSA v1 atestados; Chainguard pela identidade de release dela. A identidade da suíte é de
+# exemplo: o overlay de produção troca (overlays/production/kyverno-identity.patch.yaml). Mesma regra do verify.sh
+# do Compose (trust-policy.txt).
+apiVersion: kyverno.io/v1
+kind: ClusterPolicy
+metadata:
+  name: possessio-verify-images
+  annotations:
+    policies.kyverno.io/title: Possessio, imagens assinadas e atestadas
+    policies.kyverno.io/description: BK-H20 e BK-H22 do hardening da suíte.
+spec:
+  background: false
+  webhookTimeoutSeconds: 30
+  rules:
+    - name: possessio-suite-signed
+      match:
+        any:
+          - resources: { kinds: [Pod], namespaces: [possessio, possessio-data] }
+      verifyImages:
+        - imageReferences: ["registry.example.com/possessio/*"]
+          failureAction: Enforce
+          mutateDigest: true
+          verifyDigest: true
+          required: true
+          attestors:
+            - entries:
+                - keyless:
+                    issuer: https://token.actions.githubusercontent.com
+                    subjectRegExp: '^https://github\.com/example/possessio/\.github/workflows/release\.yml@refs/tags/v.*$'
+                    rekor: { url: https://rekor.sigstore.dev }
+          attestations:
+            - type: https://slsa.dev/provenance/v1
+              attestors:
+                - entries:
+                    - keyless:
+                        issuer: https://token.actions.githubusercontent.com
+                        subjectRegExp: '^https://github\.com/example/possessio/\.github/workflows/release\.yml@refs/tags/v.*$'
+                        rekor: { url: https://rekor.sigstore.dev }
+              conditions:
+                - all:
+                    - key: '{{ buildDefinition.buildType }}'
+                      operator: Equals
+                      value: https://possessiosec.com/possessio/buildtypes/oci-image/v1
+            - type: https://cyclonedx.org/bom
+              attestors:
+                - entries:
+                    - keyless:
+                        issuer: https://token.actions.githubusercontent.com
+                        subjectRegExp: '^https://github\.com/example/possessio/\.github/workflows/release\.yml@refs/tags/v.*$'
+                        rekor: { url: https://rekor.sigstore.dev }
+    - name: possessio-chainguard-signed
+      match:
+        any:
+          - resources: { kinds: [Pod], namespaces: [possessio, possessio-data] }
+      verifyImages:
+        - imageReferences: ["cgr.dev/chainguard/*"]
+          failureAction: Enforce
+          verifyDigest: true
+          required: true
+          attestors:
+            - entries:
+                - keyless:
+                    issuer: https://token.actions.githubusercontent.com
+                    subject: https://github.com/chainguard-images/images/.github/workflows/release.yaml@refs/heads/main
+                    rekor: { url: https://rekor.sigstore.dev }

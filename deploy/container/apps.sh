@@ -1,0 +1,531 @@
+#!/bin/sh
+# Copyright 2026 Under Protection
+# SPDX-License-Identifier: AGPL-3.0-only
+#
+# Aplicações protegidas da borda (S-0040 BK-CD69, S-0041 BK-CO28). Um arquivo só, apps.env, diz o que a borda
+# protege: para cada aplicação, nome, endereço público, destino interno (esquema, host e porta), caminho, modo e,
+# opcional, a plataforma (iis-aspnet ou php: o WAF aplica as recusas dessa plataforma em enforce, BK-WAF47, BK-WAF51).
+# Opcional: POSSESSIO_APP_n_BACKEND_HOST, o Host que a aplicação recebe (padrão: o endereço público). A borda sempre
+# reescreve o Host para esse nome fixo; o valor que o cliente mandou nunca chega à aplicação (BK-WAF50).
+# Opcional: POSSESSIO_APP_n_RELAY=observe (padrão) | block | off, o segundo salto (relay.md, BK-RY30): um
+# possessio-relay por aplicação entre a borda e o destino interno, que só repassa pedido com a marca do gate. block
+# exige a aplicação em enforce e a observação registrada pelo próprio relay (possessio-relay check).
+# Dele saem a configuração do gate (uma rota por aplicação) e a da borda (um host virtual e um destino por aplicação).
+# O assistente de instalação escreve o primeiro apps.env; a console prepara os seguintes; quem aplica é um admin
+# no servidor da proteção, com este comando. A console nunca escreve aqui.
+#
+#   apps.sh check  ARQ                      confere o arquivo e lista as aplicações
+#   apps.sh render ARQ GATE.json ENVOY.yaml [MODELO] [RELAY.yaml]   gera as configurações (sem root); RELAY.yaml
+#                                           recebe o compose dos relays, ou é apagado se nenhuma aplicação tem relay
+#   sudo apps.sh apply ARQ [--yes]          mostra a diferença, gera, confere a borda, guarda a anterior, instala
+#                                           em /etc/possessio e recria envoy, gate, console e os relays
+#   sudo apps.sh refresh /etc/possessio/apps.env   gera de novo só a borda (lista do fornecedor atualizada) e,
+#                                           se mudou, confere, guarda a anterior e recria só o envoy
+#   sudo apps.sh relay-lock on|off|status ARQ  corta a saída da borda (Docker, DOCKER-USER): com relay em todas as
+#                                           aplicações, só o relay alcança a rede das aplicações (BK-RY32)
+#   sudo apps.sh challenge-secret           grava o segredo do Turnstile ou do reCAPTCHA (lido sem eco)
+#   sudo apps.sh deceive-langs LISTA        idiomas da base falsa do engano em host.env (auto ou en,pt,...; BK-Z89)
+#
+# Desafio anti-robô (S-0032, BK-CH40, BK-CO32), opcional: POSSESSIO_CHALLENGE_PROVIDER=native (padrão) | turnstile |
+# recaptcha-v3, POSSESSIO_CHALLENGE_WHEN=under-attack (padrão) | always, POSSESSIO_CHALLENGE_SITE_KEY (pública),
+# POSSESSIO_CHALLENGE_HOSTNAME (o nome que o provedor deve confirmar) e, no reCAPTCHA, POSSESSIO_CHALLENGE_ACTION.
+# O segredo nunca fica no apps.env nem passa pela console: o admin grava com challenge-secret, no servidor.
+#
+# IP real do cliente (S-0052, BK-BAN14), opcional: POSSESSIO_EDGE_CLIENT_IP=direct (padrão) | cloudflare | proxies.
+# Com cloudflare ou proxies, só as faixas do proxy (a lista da Cloudflare atualizada por provider.sh em
+# $POSSESSIO_CONFIG_DIR/providers/cloudflare-ips.txt, ou a do pacote, lib/cloudflare-ips.txt; ou POSSESSIO_EDGE_PROXY_CIDRS separadas
+# por vírgula) abrem conexão na borda, e o cliente é a entrada do X-Forwarded-For a POSSESSIO_EDGE_PROXY_HOPS saltos
+# da direita (1 a 3; com cloudflare, sempre 1). Só faixas IPv4: a borda escuta em 0.0.0.0; deixe a origem só com
+# registro A na Cloudflare, para ela conectar por IPv4.
+#
+# Prova de origem (S-0052, BK-BAN19), só com cloudflare: POSSESSIO_EDGE_ORIGIN_PROOF=off (padrão) | log | require.
+# Com log ou require, a borda valida o certificado que a Cloudflare apresenta (Authenticated Origin Pulls, gerado por
+# cloudflare.sh) contra $POSSESSIO_PKI_DIR/envoy/cloudflare-origin-ca.crt; log registra quem chega sem ele, require
+# recusa no TLS. Com cloudflare o certificado da conexão nunca é o de um aparelho e não vai ao gate.
+#
+# Saída: 0 ok; 1 falha; 2 uso ou arquivo inválido.
+# shellcheck disable=SC2154  # variáveis vêm do arquivo pela lista de chaves (load)
+set -u
+HERE=$(cd "$(dirname "$0")" && pwd)
+BUNDLE=$(cd "$HERE/../.." && pwd)
+CONF=${POSSESSIO_CONFIG_DIR:-/etc/possessio}
+PKI=${POSSESSIO_PKI_DIR:-$CONF/pki}
+TEMPLATE_DEFAULT="$BUNDLE/deploy/hardening/mtls/envoy-production.yaml"
+
+die() { echo "apps: $1" >&2; exit "${2:-1}"; }
+usage() { sed -n '14,27p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2; }
+
+# Só chaves conhecidas, nunca executa o arquivo (mesma regra das respostas do assistente, BK-CD67).
+KEYS='POSSESSIO_(APPS|EDGE_(CLIENT_IP|PROXY_CIDRS|PROXY_HOPS|ORIGIN_PROOF)|CHALLENGE_(PROVIDER|WHEN|SITE_KEY|HOSTNAME|ACTION)|APP_[1-9]_(NAME|HOST|BACKEND_HOST|UPSTREAM|PREFIX|MODE|OWNER|SET_AT|EXPIRES|PLATFORM|RELAY))'
+load() {
+  [ -r "$1" ] || die "arquivo $1 não encontrado" 2
+  while IFS= read -r l || [ -n "$l" ]; do
+    case "$l" in ''|'#'*) continue ;; esac
+    k=${l%%=*}; v=${l#*=}
+    printf '%s\n' "$k" | grep -Eqx "$KEYS" || die "chave desconhecida: $k" 2
+    printf '%s' "$v" | grep -q '[^A-Za-z0-9.:/@_+,-]' && die "valor com caractere não permitido em $k" 2
+    eval "$k=\$v"  # k casou com KEYS: nome válido; v não é avaliado
+  done <"$1"
+}
+
+ok() { printf '%s' "$1" | grep -Eqx "$2"; }
+ISO='[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z'
+# validate: o mesmo que o assistente pergunta, mais nomes e caminhos únicos e prazo de no máximo 30 dias.
+validate() {
+  ok "${POSSESSIO_APPS:-}" '[1-9]' || die "POSSESSIO_APPS deve ser de 1 a 9" 2
+  names=" " prefixes=" " n=1
+  while [ "$n" -le "$POSSESSIO_APPS" ]; do
+    eval "name=\${POSSESSIO_APP_${n}_NAME:-} host=\${POSSESSIO_APP_${n}_HOST:-} up=\${POSSESSIO_APP_${n}_UPSTREAM:-} pre=\${POSSESSIO_APP_${n}_PREFIX:-}"
+    eval "mode=\${POSSESSIO_APP_${n}_MODE:-monitor} owner=\${POSSESSIO_APP_${n}_OWNER:-} set=\${POSSESSIO_APP_${n}_SET_AT:-} exp=\${POSSESSIO_APP_${n}_EXPIRES:-}"
+    ok "$name" '[a-z][a-z0-9-]{0,30}' || die "aplicação $n: nome inválido" 2
+    ok "$host" '[A-Za-z0-9]([A-Za-z0-9-]{0,62}\.)*[A-Za-z0-9-]{1,63}' || die "aplicação $name: endereço público inválido" 2
+    eval "bh=\${POSSESSIO_APP_${n}_BACKEND_HOST:-\$host}"
+    # Host da aplicação (BK-WAF50): um nome exato, sem curinga, com porta opcional de 1 a 65535.
+    ok "$bh" '[A-Za-z0-9]([A-Za-z0-9-]{0,62}\.)*[A-Za-z0-9-]{1,63}(:[1-9][0-9]{0,4})?' || die "aplicação $name: Host da aplicação inválido" 2
+    [ ${#bh} -le 259 ] || die "aplicação $name: Host da aplicação longo demais" 2
+    case "$bh" in *:*) bp=${bh##*:}; [ "$bp" -ge 1 ] && [ "$bp" -le 65535 ] || die "aplicação $name: porta do Host da aplicação fora de 1..65535" 2 ;; esac
+    ok "$up" 'https?://[A-Za-z0-9.-]+(:[0-9]{1,5})?' || die "aplicação $name: destino interno inválido (http[s]://host[:porta])" 2
+    port=${up##*:}
+    case "$port" in *//*) ;; *) [ "$port" -ge 1 ] && [ "$port" -le 65535 ] || die "aplicação $name: porta fora de 1..65535" 2 ;; esac
+    ok "$pre" '/([A-Za-z0-9._-]+/?)*' || die "aplicação $name: caminho inválido" 2
+    case "$names" in *" $name "*) die "nome $name repetido" 2 ;; esac
+    case "$prefixes" in *" $pre "*) die "caminho $pre repetido: o gate escolhe a rota pelo caminho" 2 ;; esac
+    names="$names$name " prefixes="$prefixes$pre "
+    case "$mode" in
+      enforce) ;;
+      monitor|off)
+        ok "$owner" '[^ @]+@[^ @]+' || die "aplicação $name: $mode precisa de dono (e-mail)" 2
+        if ! ok "$set" "$ISO" || ! ok "$exp" "$ISO"; then die "aplicação $name: $mode precisa de início e prazo (UTC)" 2; fi
+        d=$(days "$set" "$exp")
+        if [ "$d" -lt 1 ] || [ "$d" -gt 30 ]; then die "aplicação $name: prazo de 1 a 30 dias" 2; fi ;;
+      *) die "aplicação $name: modo $mode desconhecido (enforce, monitor, off)" 2 ;;
+    esac
+    eval "plat=\${POSSESSIO_APP_${n}_PLATFORM:-}"
+    case "$plat" in
+      ''|iis-aspnet|php) ;;
+      *) die "aplicação $name: plataforma $plat desconhecida (iis-aspnet, php ou vazio)" 2 ;;
+    esac
+    # Segundo salto (BK-RY31): block só com a rota em enforce. Em monitor ou off o gate assina a marca com checks
+    # failed, e qualquer um que fale com o gate pela borda consegue uma; o relay em block recusa essas marcas.
+    eval "relay=\${POSSESSIO_APP_${n}_RELAY:-observe}"
+    case "$relay" in
+      observe|off) ;;
+      block) [ "$mode" = enforce ] || die "aplicação $name: relay em block exige MODE=enforce" 2 ;;
+      *) die "aplicação $name: relay $relay desconhecido (observe, block ou off)" 2 ;;
+    esac
+    n=$((n + 1))
+  done
+  validate_clientip
+  validate_challenge
+}
+
+# cidr_ok CIDR: IPv4 a.b.c.d/8..32 com octetos até 255 (a borda escuta só IPv4). Prefixo mais largo que /8 é recusado:
+# confiar em meio mundo como proxy deixaria qualquer um forjar o cliente.
+cidr_ok() {
+  printf '%s\n' "$1" | awk -F/ '
+    NF != 2 || $2 !~ /^[0-9]+$/ { exit 1 }
+    $1 ~ /^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$/ { split($1, o, "."); for (i = 1; i <= 4; i++) if (o[i] > 255) exit 1; exit !($2 >= 8 && $2 <= 32) }
+    { exit 1 }'
+}
+validate_clientip() {
+  cip=${POSSESSIO_EDGE_CLIENT_IP:-direct}
+  case "$cip" in
+    direct) [ -z "${POSSESSIO_EDGE_PROXY_CIDRS:-}${POSSESSIO_EDGE_PROXY_HOPS:-}" ] || die "POSSESSIO_EDGE_PROXY_* só com cloudflare ou proxies" 2 ;;
+    cloudflare)
+      [ -z "${POSSESSIO_EDGE_PROXY_CIDRS:-}" ] || die "com cloudflare as faixas vêm de lib/cloudflare-ips.txt" 2
+      case "${POSSESSIO_EDGE_PROXY_HOPS:-1}" in 1) ;; *) die "com cloudflare o salto é 1 (a Cloudflare conecta direto na borda)" 2 ;; esac ;;
+    proxies)
+      [ -n "${POSSESSIO_EDGE_PROXY_CIDRS:-}" ] || die "proxies precisa de POSSESSIO_EDGE_PROXY_CIDRS" 2
+      ok "${POSSESSIO_EDGE_PROXY_HOPS:-1}" '[1-3]' || die "POSSESSIO_EDGE_PROXY_HOPS de 1 a 3" 2
+      c=0
+      for x in $(printf '%s' "$POSSESSIO_EDGE_PROXY_CIDRS" | tr ',' ' '); do
+        cidr_ok "$x" || die "faixa de proxy inválida ou larga demais: $x" 2
+        c=$((c + 1))
+      done
+      [ "$c" -ge 1 ] && [ "$c" -le 32 ] || die "de 1 a 32 faixas de proxy" 2 ;;
+    *) die "POSSESSIO_EDGE_CLIENT_IP: direct, cloudflare ou proxies" 2 ;;
+  esac
+  case "${POSSESSIO_EDGE_ORIGIN_PROOF:-off}" in
+    off) ;;
+    log|require) [ "$cip" = cloudflare ] || die "POSSESSIO_EDGE_ORIGIN_PROOF só com POSSESSIO_EDGE_CLIENT_IP=cloudflare" 2 ;;
+    *) die "POSSESSIO_EDGE_ORIGIN_PROOF: off, log ou require" 2 ;;
+  esac
+}
+
+# validate_challenge: provedor, quando, chave pública e nome; o segredo fica em $CONF/secrets/challenge-secret.
+validate_challenge() {
+  case "${POSSESSIO_CHALLENGE_WHEN:-under-attack}" in under-attack|always) ;; *) die "POSSESSIO_CHALLENGE_WHEN: under-attack ou always" 2 ;; esac
+  case "${POSSESSIO_CHALLENGE_PROVIDER:-native}" in
+    native) [ -z "${POSSESSIO_CHALLENGE_SITE_KEY:-}${POSSESSIO_CHALLENGE_HOSTNAME:-}${POSSESSIO_CHALLENGE_ACTION:-}" ] \
+      || die "POSSESSIO_CHALLENGE_SITE_KEY, _HOSTNAME e _ACTION só com turnstile ou recaptcha-v3" 2 ;;
+    turnstile|recaptcha-v3)
+      ok "${POSSESSIO_CHALLENGE_SITE_KEY:-}" '[A-Za-z0-9_-]{10,128}' || die "POSSESSIO_CHALLENGE_SITE_KEY inválida (a chave pública do site)" 2
+      [ -z "${POSSESSIO_CHALLENGE_HOSTNAME:-}" ] || ok "$POSSESSIO_CHALLENGE_HOSTNAME" '[A-Za-z0-9]([A-Za-z0-9-]{0,62}\.)*[A-Za-z0-9-]{1,63}' \
+        || die "POSSESSIO_CHALLENGE_HOSTNAME inválido" 2
+      if [ "$POSSESSIO_CHALLENGE_PROVIDER" = recaptcha-v3 ]; then
+        ok "${POSSESSIO_CHALLENGE_ACTION:-}" '[A-Za-z0-9_/]{1,64}' || die "reCAPTCHA precisa de POSSESSIO_CHALLENGE_ACTION" 2
+      else
+        [ -z "${POSSESSIO_CHALLENGE_ACTION:-}" ] || die "POSSESSIO_CHALLENGE_ACTION só com recaptcha-v3" 2
+      fi ;;
+    *) die "POSSESSIO_CHALLENGE_PROVIDER: native, turnstile ou recaptcha-v3" 2 ;;
+  esac
+}
+
+# challenge_json: o bloco "challenge" do gate (postura lida da camada de runtime do L7, como no Compose).
+challenge_json() {
+  p=${POSSESSIO_CHALLENGE_PROVIDER:-native}
+  host=""; [ -n "${POSSESSIO_CHALLENGE_HOSTNAME:-}" ] && host=",\"hostname\":\"$POSSESSIO_CHALLENGE_HOSTNAME\""
+  ext=""
+  case "$p" in
+    turnstile) ext=",\"turnstile\":{\"siteKey\":\"$POSSESSIO_CHALLENGE_SITE_KEY\"$host}" ;;
+    recaptcha-v3) ext=",\"recaptchaV3\":{\"siteKey\":\"$POSSESSIO_CHALLENGE_SITE_KEY\",\"action\":\"$POSSESSIO_CHALLENGE_ACTION\"$host}" ;;
+  esac
+  printf '{ "when": "%s", "provider": "%s", "postureRuntimeRoot": "/etc/envoy/runtime"%s }' "${POSSESSIO_CHALLENGE_WHEN:-under-attack}" "$p" "$ext"
+}
+
+# challenge_secret: lê o segredo sem eco e grava 0400 para o gate (65532), que o recebe como segredo do Compose.
+challenge_secret() {
+  [ "$(id -u)" = 0 ] || die "rode como root (sudo)"
+  f="$CONF/secrets/challenge-secret"
+  [ -d "$CONF/secrets" ] || die "$CONF/secrets não existe: este servidor ainda não foi instalado pelo assistente"
+  if [ -t 0 ]; then printf 'segredo do Turnstile ou do reCAPTCHA (não aparece): ' >&2; trap 'stty echo' INT TERM; stty -echo; fi
+  IFS= read -r s; rc=$?
+  if [ -t 0 ]; then stty echo; echo >&2; fi
+  [ "$rc" = 0 ] && [ -n "$s" ] || die "nada lido"
+  printf '%s' "$s" | grep -Eqx '[A-Za-z0-9_-]{20,200}' || die "o segredo tem um formato inesperado; nada gravado"
+  old=$(umask); umask 077
+  if ! { printf '%s\n' "$s" >"$f.tmp" && chown 65532:65532 "$f.tmp" && chmod 0400 "$f.tmp" && mv -f "$f.tmp" "$f"; }; then die "não consegui gravar $f"; fi
+  umask "$old"; s=""
+  echo "apps: segredo gravado em $f (0400, conta do gate); recriando o gate"
+  "$BUNDLE/deploy/hardening/compose/start.sh" --force-recreate gate || die "o gate não subiu: confira o segredo e o provedor no apps.env"
+}
+
+# deceive_langs LISTA: POSSESSIO_DECEIVE_LANGS em host.env, o mesmo formato que o assistente de instalação grava
+# (BK-Z89): auto, ou códigos separados por vírgula entre os 13 idiomas. Troca a linha que existe ou acrescenta.
+LANGS_RE='auto|(en|pt|es|zh|fr|ru|id|de|ja|tr|vi|it|pl)(,(en|pt|es|zh|fr|ru|id|de|ja|tr|vi|it|pl))*'
+deceive_langs() {
+  [ "$(id -u)" = 0 ] || die "rode como root (sudo)"
+  ok "$1" "$LANGS_RE" || die "idiomas: auto ou códigos separados por vírgula (en pt es zh fr ru id de ja tr vi it pl)" 2
+  h="$CONF/host.env"
+  [ -f "$h" ] || die "$h não existe: este servidor ainda não foi instalado pelo assistente"
+  # cópia com o mesmo dono e modo, reescrita e trocada de uma vez
+  if ! cp -p "$h" "$h.tmp" || ! { grep -v '^POSSESSIO_DECEIVE_LANGS=' "$h" || true; printf 'POSSESSIO_DECEIVE_LANGS=%s\n' "$1"; } >"$h.tmp" || ! mv -f "$h.tmp" "$h"; then
+    rm -f "$h.tmp"; die "não consegui gravar $h"
+  fi
+  echo "apps: POSSESSIO_DECEIVE_LANGS=$1 em $h; vale na próxima subida da pilha"
+}
+
+# origin_lines: exigência do certificado, CA do cliente, envio ao gate e registro de quem chega sem prova.
+origin_lines() {
+  REQ=false CLIENTCA=/etc/possessio/tls/device-ca.crt PEER=true OLOG='"false"'
+  [ "${POSSESSIO_EDGE_CLIENT_IP:-direct}" = cloudflare ] && PEER=false
+  case "${POSSESSIO_EDGE_ORIGIN_PROOF:-off}" in
+    log) CLIENTCA=/etc/possessio/tls/cloudflare-origin-ca.crt OLOG='"!connection.mtls"' ;;
+    require) CLIENTCA=/etc/possessio/tls/cloudflare-origin-ca.crt REQ=true ;;
+  esac
+}
+
+# cf_list: faixas IPv4 da Cloudflare; a atualizada pelo provider.sh (BK-BAN25) quando existe, senão a do pacote.
+# Arquivo atualizado ruim falha (nunca volta sozinho a uma lista mais antiga). Cada linha é conferida de novo
+# (IPv4 /8 a /32): o arquivo decide quem pode falar pela Cloudflare.
+cf_list() {
+  f="$CONF/providers/cloudflare-ips.txt"
+  [ -s "$f" ] || f="$HERE/lib/cloudflare-ips.txt"
+  l=$(grep -Ev '^[[:space:]]*(#|$)' "$f" | grep -v ':') || return 1
+  for x in $l; do cidr_ok "$x" || return 1; done
+  printf '%s\n' "$l"
+}
+
+# clientip_lines: as duas linhas da borda (filter_chain_match e xff_num_trusted_hops) para o modo do arquivo.
+clientip_lines() {
+  cip=${POSSESSIO_EDGE_CLIENT_IP:-direct}
+  case "$cip" in
+    direct) MATCH='{}' HOPS=0; return ;;
+    cloudflare) list=$(cf_list) || die "lista da Cloudflare ausente ou inválida"; HOPS=1 ;;
+    proxies) list=$(printf '%s' "$POSSESSIO_EDGE_PROXY_CIDRS" | tr ',' '\n'); HOPS=${POSSESSIO_EDGE_PROXY_HOPS:-1} ;;
+  esac
+  MATCH=$(printf '%s\n' "$list" | awk -F/ 'NF == 2 { printf "%s{ address_prefix: \"%s\", prefix_len: %s }", (n++ ? ", " : ""), $1, $2 }')
+  MATCH="{ direct_source_prefix_ranges: [$MATCH] }"
+}
+epoch() { date -u -d "$1" +%s 2>/dev/null || date -u -j -f '%Y-%m-%dT%H:%M:%SZ' "$1" +%s; }
+days() { echo $(( ($(epoch "$2") - $(epoch "$1")) / 86400 )); }
+
+render() {
+  gate=$1 envoy=$2 tpl=${3:-$TEMPLATE_DEFAULT} relayc=${4:-}
+  [ -r "$tpl" ] || die "modelo da borda $tpl não encontrado"
+  routes="" vhosts="" clusters="" relays="" n=1
+  # Recusas baratas da borda (405 de método, 413 de corpo declarado acima do limite do WAF): o mesmo bloco
+  # possessio-l7 early-routes do modelo vai na frente das rotas de cada aplicação (ST-745).
+  early=$(awk '/# possessio-l7:begin early-routes/ { f = 1 } f { print } /# possessio-l7:end early-routes/ { exit }' "$tpl")
+  [ -n "$early" ] || die "modelo da borda $tpl sem o bloco possessio-l7 early-routes"
+  while [ "$n" -le "$POSSESSIO_APPS" ]; do
+    eval "name=\$POSSESSIO_APP_${n}_NAME host=\$POSSESSIO_APP_${n}_HOST up=\$POSSESSIO_APP_${n}_UPSTREAM pre=\$POSSESSIO_APP_${n}_PREFIX"
+    eval "mode=\${POSSESSIO_APP_${n}_MODE:-monitor} owner=\${POSSESSIO_APP_${n}_OWNER:-} set=\${POSSESSIO_APP_${n}_SET_AT:-} exp=\${POSSESSIO_APP_${n}_EXPIRES:-}"
+    eval "bh=\${POSSESSIO_APP_${n}_BACKEND_HOST:-\$host}"
+    scheme=${up%%://*}; hp=${up#*://}; uh=${hp%%:*}; up_port=${hp##*:}
+    [ "$up_port" = "$hp" ] && { [ "$scheme" = https ] && up_port=443 || up_port=80; }
+    eval "plat=\${POSSESSIO_APP_${n}_PLATFORM:-}"
+    m="${pre%/}/**"
+    extra=""
+    # Plataforma (BK-WAF47): metadado do stream de ext_proc deste host virtual, que o cliente não alcança.
+    perfil=""
+    [ -n "$plat" ] && perfil="                      typed_per_filter_config:
+                        envoy.filters.http.ext_proc:
+                          \"@type\": type.googleapis.com/envoy.extensions.filters.http.ext_proc.v3.ExtProcPerRoute
+                          overrides:
+                            grpc_initial_metadata: [ { key: x-possessio-platform, value: $plat } ]
+"
+    [ "$mode" = enforce ] || extra=",\"mode\":\"$mode\",\"owner\":\"$owner\",\"setAt\":\"$set\",\"expiresAt\":\"$exp\""
+    routes="$routes${routes:+,}
+    {\"id\":\"$name\",\"match\":\"$m\",\"origin\":\"https://$host\",\"backend\":\"$name\",\"require\":\"dpop\"$extra}"
+    vhosts="$vhosts                    - name: $name
+                      domains: [\"$host\", \"$host:8443\"]
+$perfil                      routes:
+$early
+                        - match: { prefix: \"/\" }
+                          route: { cluster: app_$name, host_rewrite_literal: \"$bh\" }
+"
+    eval "relay=\${POSSESSIO_APP_${n}_RELAY:-observe}"
+    tls=""
+    if [ "$relay" != off ]; then
+      # A borda fala com o relay da aplicação (HTTP/1.1 na rede interna relay); o relay fala com o destino.
+      relays="$relays$(relay_service "$name" "$relay" "$up" "$host")"
+      uh=relay-$name up_port=8080 scheme=http
+    fi
+    [ "$scheme" = https ] && tls="      transport_socket:
+        name: envoy.transport_sockets.tls
+        typed_config:
+          \"@type\": type.googleapis.com/envoy.extensions.transport_sockets.tls.v3.UpstreamTlsContext
+          sni: $uh
+"
+    # Só HTTP/1.1 até a aplicação, sem HTTP/2, HTTP/3 nem negociação por ALPN (BK-WAF42).
+    clusters="$clusters    - name: app_$name
+      type: STRICT_DNS
+      connect_timeout: 1s
+      load_assignment:
+        cluster_name: app_$name
+        endpoints:
+          - lb_endpoints:
+              - endpoint: { address: { socket_address: { address: $uh, port_value: $up_port } } }
+$tls"
+    n=$((n + 1))
+  done
+  cat >"$gate" <<JSON
+{
+  "gate": { "issuer": "https://gate.internal", "assertionLifetimeSeconds": 30 },
+  "token": { "issuer": "https://login.internal/realms/possessio", "audience": "api", "jwks": { "keys": [] } },
+  "dpop": { "maxAgeSeconds": 300, "skewSeconds": 60 },
+  "callers": [ { "id": "edge-envoy", "edge": true } ],
+  "challenge": $(challenge_json),
+  "defaultOrigin": "https://$POSSESSIO_APP_1_HOST",
+  "routes": [$routes
+  ]
+}
+JSON
+  if [ -n "$relayc" ]; then
+    if [ -n "$relays" ]; then relay_compose "$relays" >"$relayc"; else rm -f "$relayc"; fi
+  fi
+  clientip_lines
+  origin_lines
+  VH=$vhosts CL=$clusters MATCH=$MATCH HOPS=$HOPS REQ=$REQ CLIENTCA=$CLIENTCA PEER=$PEER OLOG=$OLOG awk '
+    /# possessio:clientip-match/ { sub(/filter_chain_match: .*/, "filter_chain_match: " ENVIRON["MATCH"] "  # possessio:clientip-match") }
+    /# possessio:clientip-hops/ { sub(/xff_num_trusted_hops: .*/, "xff_num_trusted_hops: " ENVIRON["HOPS"] "  # possessio:clientip-hops") }
+    /# possessio:origin-require/ { sub(/require_client_certificate: .*/, "require_client_certificate: " ENVIRON["REQ"] "  # possessio:origin-require") }
+    /# possessio:client-ca/ { sub(/trusted_ca: .*/, "trusted_ca: { filename: " ENVIRON["CLIENTCA"] " }  # possessio:client-ca") }
+    /# possessio:peer-cert/ { sub(/include_peer_certificate: .*/, "include_peer_certificate: " ENVIRON["PEER"] "  # possessio:peer-cert") }
+    /# possessio:origin-log/ { sub(/expression: .*/, "expression: " ENVIRON["OLOG"] "  # possessio:origin-log") }
+    /# possessio:routes-begin/ { print; printf "                  virtual_hosts:\n%s", ENVIRON["VH"]; skip = 1; next }
+    /# possessio:routes-end/ { skip = 0 }
+    /# possessio:backends-begin/ { print; printf "%s", ENVIRON["CL"]; skip = 1; next }
+    /# possessio:backends-end/ { skip = 0 }
+    !skip { print }' "$tpl" >"$envoy"
+}
+
+# relay_service NOME MODO DESTINO HOST: o serviço relay-NOME do compose.relay.yaml (BK-RY30): imagem do gate (mesma
+# assinatura e digest), entrypoint /possessio-relay, seccomp e AppArmor próprios (BK-RY40), redes relay (só a borda
+# o chama) e legacy (só ele sai para as aplicações), JWKS público do gate e observação persistente.
+relay_service() {
+  cat <<SVC
+  relay-$1:
+    image: \${POSSESSIO_GATE_IMAGE:?referência registry/possessio/gate@sha256:... assinada}
+    user: "65532:65532"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true", "seccomp=\${POSSESSIO_SECCOMP_DIR:-/etc/possessio/seccomp}/possessio-relay.json", "\${POSSESSIO_SECOPT_RELAY:-apparmor=possessio-relay}"]
+    restart: unless-stopped
+    logging: { driver: json-file, options: { max-size: "10m", max-file: "5" } }
+    labels: { possessio.component: relay, possessio.app: $1 }
+    entrypoint: ["/possessio-relay", "serve", "-mode", "$2", "-upstream", "$3", "-origin", "https://$4", "-audience", "$1", "-issuer", "https://gate.internal", "-jwks", "/etc/possessio/relay/gate-jwks.json", "-observation", "/var/lib/possessio-relay/$1.json", "-listen", "0.0.0.0:8080", "-health", "0.0.0.0:9006"]
+    networks: [relay, legacy]
+    volumes:
+      - \${POSSESSIO_CONFIG_DIR:-/etc/possessio}/relay/gate-jwks.json:/etc/possessio/relay/gate-jwks.json:ro
+      - \${POSSESSIO_DATA_DIR:-/srv/possessio}/relay:/var/lib/possessio-relay
+    deploy: { resources: { limits: { cpus: "1", memory: 64M, pids: 64 } } }
+SVC
+}
+
+relay_compose() {
+  cat <<YAML
+# Gerado por deploy/container/apps.sh (relay.md, BK-RY30); não edite: apps.sh apply reescreve. start.sh soma este
+# arquivo ao compose de produção quando ele existe.
+services:
+$1
+  envoy:
+    networks: [relay]
+networks:
+  # Interna: só a borda e os relays. A borda não está em legacy; o relay não está em edge, core nem kms.
+  relay: { internal: true }
+  # Saída dos relays para as aplicações; apps.sh relay-lock on corta a saída da borda pela public.
+  legacy: {}
+YAML
+}
+
+# relay_names: os serviços relay-NOME do arquivo, separados por espaço.
+relay_names() {
+  out="" n=1
+  while [ "$n" -le "$POSSESSIO_APPS" ]; do
+    eval "r=\${POSSESSIO_APP_${n}_RELAY:-observe} nm=\$POSSESSIO_APP_${n}_NAME"
+    [ "$r" = off ] || out="$out relay-$nm"
+    n=$((n + 1))
+  done
+  printf '%s' "${out# }"
+}
+
+# relay_lock on|off|status (BK-RY32): o relay só protege a aplicação se a borda não alcançar a aplicação por outro
+# caminho. Envoy e relay saem do servidor pelo mesmo IP, então a cerca (possessio-fence) e a trava de entrada do
+# Shirudo no servidor legado não os distinguem: a separação é aqui, cortando conexão nova que sai da rede public
+# (a da borda) para fora dela. As respostas aos clientes seguem (conntrack). Só Docker (cadeia DOCKER-USER).
+relay_lock() {
+  op=$1
+  bridge=$(${POSSESSIO_DOCKER:-docker} network ls -q --filter label=com.docker.compose.network=public 2>/dev/null | head -1)
+  [ -n "$bridge" ] || die "rede public do compose não encontrada (a pilha está de pé? Podman não tem DOCKER-USER)"
+  br="br-$(printf '%.12s' "$bridge")"
+  rule="-i $br ! -o $br -m conntrack --ctstate NEW -m comment --comment possessio-relay-lock -j DROP"
+  ipt=${POSSESSIO_IPTABLES:-iptables}
+  # shellcheck disable=SC2086  # rule é uma lista de argumentos montada aqui
+  case "$op" in
+    status) if $ipt -C DOCKER-USER $rule 2>/dev/null; then echo "relay-lock: ligado ($br)"; else echo "relay-lock: desligado ($br)"; fi ;;
+    on)
+      [ -z "$(relay_off_apps)" ] || die "relay-lock exige relay em todas as aplicações; sem relay: $(relay_off_apps)"
+      $ipt -C DOCKER-USER $rule 2>/dev/null || $ipt -I DOCKER-USER 1 $rule || die "iptables recusou a regra"
+      echo "relay-lock: ligado; a borda ($br) não abre conexão para fora da rede public" ;;
+    off) while $ipt -C DOCKER-USER $rule 2>/dev/null; do $ipt -D DOCKER-USER $rule || break; done; echo "relay-lock: desligado" ;;
+    *) usage ;;
+  esac
+}
+
+# relay_check NOME HOST: possessio-relay check no contêiner do relay da aplicação, sobre a observação gravada.
+relay_check() {
+  img=${POSSESSIO_GATE_IMAGE:-$(sed -n 's/^POSSESSIO_GATE_IMAGE=//p' "$BUNDLE/release.env" 2>/dev/null | head -1)}
+  [ -n "$img" ] || { echo "apps: sem POSSESSIO_GATE_IMAGE (release.env)" >&2; return 1; }
+  ${POSSESSIO_DOCKER:-docker} run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges:true \
+    -v "${POSSESSIO_DATA_DIR:-/srv/possessio}/relay:/var/lib/possessio-relay:ro" --entrypoint /possessio-relay \
+    "$img" check -observation "/var/lib/possessio-relay/$1.json" \
+    -origin "https://$2" -audience "$1" -issuer https://gate.internal
+}
+
+relay_off_apps() {
+  out="" n=1
+  while [ "$n" -le "$POSSESSIO_APPS" ]; do
+    eval "r=\${POSSESSIO_APP_${n}_RELAY:-observe} nm=\$POSSESSIO_APP_${n}_NAME"
+    [ "$r" = off ] && out="$out $nm"
+    n=$((n + 1))
+  done
+  printf '%s' "${out# }"
+}
+
+list() {
+  n=1
+  while [ "$n" -le "$POSSESSIO_APPS" ]; do
+    eval "printf '  %-16s %-32s -> %-32s %-12s %-8s relay=%-8s %s\n' \"\$POSSESSIO_APP_${n}_NAME\" \"https://\$POSSESSIO_APP_${n}_HOST\" \"\$POSSESSIO_APP_${n}_UPSTREAM\" \"\$POSSESSIO_APP_${n}_PREFIX\" \"\${POSSESSIO_APP_${n}_MODE:-monitor}\" \"\${POSSESSIO_APP_${n}_RELAY:-observe}\" \"\${POSSESSIO_APP_${n}_PLATFORM:-}\""
+    n=$((n + 1))
+  done
+}
+
+cmd=${1:-}
+[ "$cmd" = challenge-secret ] && { challenge_secret; exit 0; }
+[ "$cmd" = deceive-langs ] && { [ $# -eq 2 ] || usage; deceive_langs "$2"; exit 0; }
+[ $# -ge 2 ] || usage
+file=$2
+case "$cmd" in
+  check) load "$file"; validate; echo "apps: $POSSESSIO_APPS aplicação(ões) válidas"; list ;;
+  render) [ $# -ge 4 ] || usage; load "$file"; validate; render "$3" "$4" "${5:-}" "${6:-}" ;;
+  relay-lock)
+    [ "$(id -u)" = 0 ] || [ "$file" = status ] || die "rode como root (sudo)"
+    op=$file; file=${3:-}; [ -n "$file" ] || usage
+    load "$file"; validate; relay_lock "$op" ;;
+  apply)
+    [ "$(id -u)" = 0 ] || die "rode como root (sudo)"
+    yes=0; [ "${3:-}" = --yes ] && yes=1
+    load "$file"; validate
+    tmp=$(mktemp -d "${TMPDIR:-/tmp}/possessio-apps.XXXXXX"); trap 'rm -rf "$tmp"' EXIT
+    render "$tmp/possessio-gate.json" "$tmp/envoy.yaml" "" "$tmp/compose.relay.yaml"
+    "$BUNDLE/deploy/hardening/check-edge-tls.sh" - <"$tmp/envoy.yaml" >"$tmp/check.log" 2>&1 || { cat "$tmp/check.log" >&2; die "a borda gerada não passou no check-edge-tls"; }
+    relays=$(relay_names)
+    echo "== o que muda em $CONF/apps.env"
+    if [ -f "$CONF/apps.env" ]; then diff -u "$CONF/apps.env" "$file" || true; else echo "(primeiro arquivo)"; fi
+    list
+    if [ "$yes" != 1 ]; then
+      printf 'aplicar e recriar envoy, gate e console? [s/N] ' >&2; read -r a </dev/tty || a=n
+      case "$a" in s|S|y|Y) ;; *) die "nada mudou" ;; esac
+    fi
+    [ -d "$CONF" ] || die "$CONF não existe: este servidor ainda não foi instalado pelo assistente"
+    if [ "${POSSESSIO_EDGE_ORIGIN_PROOF:-off}" != off ] && [ ! -s "$PKI/envoy/cloudflare-origin-ca.crt" ]; then
+      die "sem $PKI/envoy/cloudflare-origin-ca.crt: rode antes cloudflare.sh origin-proof apply (a borda recusaria a Cloudflare)"
+    fi
+    # block só com observação que baste (BK-RY23): o próprio relay confere o arquivo que gravou em observe.
+    n=1
+    while [ "$n" -le "$POSSESSIO_APPS" ]; do
+      eval "r=\${POSSESSIO_APP_${n}_RELAY:-observe} nm=\$POSSESSIO_APP_${n}_NAME h=\$POSSESSIO_APP_${n}_HOST"
+      if [ "$r" = block ]; then
+        ${POSSESSIO_RELAY_CHECK:-relay_check} "$nm" "$h" || die "aplicação $nm: relay em block recusado; deixe em observe até a observação bastar (possessio-relay check)"
+      fi
+      n=$((n + 1))
+    done
+    for f in apps.env possessio-gate.json envoy.yaml compose.relay.yaml; do
+      if [ -f "$CONF/$f" ]; then cp -p "$CONF/$f" "$CONF/$f.prev" || die "não consegui guardar $CONF/$f.prev; nada mudou"; fi
+    done
+    if ! install -m 0644 "$file" "$CONF/apps.env" || ! install -m 0644 "$tmp/possessio-gate.json" "$CONF/possessio-gate.json" \
+      || ! install -m 0644 "$tmp/envoy.yaml" "$CONF/envoy.yaml"; then die "falha ao instalar em $CONF; a anterior está em $CONF/*.prev"; fi
+    if [ -n "$relays" ]; then
+      install -m 0644 "$tmp/compose.relay.yaml" "$CONF/compose.relay.yaml" || die "falha ao instalar $CONF/compose.relay.yaml"
+      install -d -m 0700 -o 65532 -g 65532 "${POSSESSIO_DATA_DIR:-/srv/possessio}/relay" || die "falha ao criar o diretório de observação dos relays"
+      install -d -m 0755 "$CONF/relay" || die "falha ao criar $CONF/relay"
+    else
+      rm -f "$CONF/compose.relay.yaml"
+    fi
+    start="$BUNDLE/deploy/hardening/compose/start.sh"
+    "$start" --force-recreate envoy gate console || die "envoy, gate ou console não subiram; a configuração anterior está em $CONF/*.prev"
+    if [ -n "$relays" ]; then
+      # JWKS público do gate, só a pública (BK-RY33): o relay confere a marca e nunca a assina.
+      if ! "$start" --gate-jwks >"$tmp/gate-jwks.json" || ! grep -q '"kty":"EC"' "$tmp/gate-jwks.json"; then
+        die "não consegui o JWKS do gate; os relays não sobem sem ele"
+      fi
+      install -m 0644 "$tmp/gate-jwks.json" "$CONF/relay/gate-jwks.json" || die "falha ao instalar o JWKS do gate"
+      # shellcheck disable=SC2086  # relays é uma lista de nomes de serviço
+      "$start" --force-recreate $relays envoy || die "relays não subiram; a configuração anterior está em $CONF/*.prev"
+      [ -n "$(relay_off_apps)" ] || echo "apps: relay em todas as aplicações; corte a saída da borda com: sudo apps.sh relay-lock on $CONF/apps.env"
+    fi
+    echo "apps: aplicado; anterior guardada em $CONF/*.prev"
+    # Cloudflare na frente (BK-BAN25): lista oficial atualizada agora e todo dia; sem ela, o timer sai.
+    if [ "${POSSESSIO_EDGE_CLIENT_IP:-direct}" = cloudflare ]; then
+      sh "$HERE/provider.sh" update || echo "apps: aviso: a lista da Cloudflare não foi atualizada agora; a borda usa a do pacote" >&2
+      if [ -d /run/systemd/system ]; then sh "$HERE/provider.sh" timer on || true; fi
+    elif [ -f "${POSSESSIO_SYSTEMD_DIR:-/etc/systemd/system}/possessio-provider.timer" ]; then
+      sh "$HERE/provider.sh" timer off || true
+    fi ;;
+  refresh)
+    [ "$(id -u)" = 0 ] || die "rode como root (sudo)"
+    load "$file"; validate
+    tmp=$(mktemp -d "${TMPDIR:-/tmp}/possessio-apps.XXXXXX"); trap 'rm -rf "$tmp"' EXIT
+    render "$tmp/possessio-gate.json" "$tmp/envoy.yaml"
+    if cmp -s "$tmp/envoy.yaml" "$CONF/envoy.yaml"; then echo "apps: borda sem mudança"; exit 0; fi
+    "$BUNDLE/deploy/hardening/check-edge-tls.sh" - <"$tmp/envoy.yaml" >"$tmp/check.log" 2>&1 || { cat "$tmp/check.log" >&2; die "a borda gerada não passou no check-edge-tls; nada mudou"; }
+    diff -u "$CONF/envoy.yaml" "$tmp/envoy.yaml" | grep '^[-+] .*clientip' || true
+    if [ -f "$CONF/envoy.yaml" ]; then cp -p "$CONF/envoy.yaml" "$CONF/envoy.yaml.prev" || die "não consegui guardar $CONF/envoy.yaml.prev"; fi
+    install -m 0644 "$tmp/envoy.yaml" "$CONF/envoy.yaml" || die "falha ao instalar $CONF/envoy.yaml"
+    ${POSSESSIO_EDGE_RESTART:-"$BUNDLE/deploy/hardening/compose/start.sh" --force-recreate envoy} \
+      || { cp -p "$CONF/envoy.yaml.prev" "$CONF/envoy.yaml"; die "o envoy não subiu com a borda nova; a anterior voltou"; }
+    echo "apps: borda atualizada (anterior em $CONF/envoy.yaml.prev)" ;;
+  *) usage ;;
+esac

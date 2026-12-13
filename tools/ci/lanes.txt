@@ -1,0 +1,21 @@
+# Copyright 2026 Under Protection
+# SPDX-License-Identifier: AGPL-3.0-only
+#
+# Quais lanes uma mudança aciona. Formato: <lane> <padrão> [<padrão>...]
+# Padrões no estilo `case` do shell (`*` atravessa `/`). Uma linha por lane; repetir a lane soma padrões.
+# policy, secrets, sast e deps rodam sempre; mudança na própria CI (tools/ci, .githooks, .github) roda tudo.
+
+# go roda com qualquer mudança fora do que os testes Go comprovadamente não leem (tools/ci/test/go-reads.test.sh
+# confere que nenhum código Go aponta para esses caminhos).
+go-except web/* bindings/* swift/* Package.swift kotlin/* docs/* README*.md CONTRIBUTING*.md SECURITY*.md CHANGELOG.md AGENTS.md LICENSE NOTICE
+fuzz      go/* tools/ci/fuzz.sh tools/ci/fuzz-targets.txt tools/ci/test/fuzz.test.sh
+jvm       java/* kotlin/* build.gradle.kts settings.gradle.kts gradle/* gradle.properties gradlew spec/vectors/* spec/contract/*
+contract  go/server/* go/cmd/contract-adapter/* go/jsonstrict/* java/server/* rust/* spec/contract/* spec/vectors/* tools/contract/*
+vectors   spec/vectors/* tools/vectors/* spec/README.md
+formal    formal/* spec/README.md spec/vectors/* spec/suite/* spec/contract/* tools/contract/* go/server/* go/gate/* go/cpsync/* go/sensor/internal/fence/* java/server/*
+web       web/* spec/vectors/* spec/contract/*
+rn        bindings/react-native/* spec/contract/* spec/vectors/*
+flutter   bindings/flutter/* spec/contract/* spec/vectors/*
+swift     swift/* Package.swift spec/vectors/*
+android   kotlin/* build.gradle.kts settings.gradle.kts gradle/* gradle.properties gradlew spec/vectors/*
+hardening deploy/* java/cli/*

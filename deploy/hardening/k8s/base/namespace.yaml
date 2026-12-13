@@ -1,0 +1,12 @@
+# Copyright 2026 Under Protection
+# SPDX-License-Identifier: AGPL-3.0-only
+# Namespace da suíte com Pod Security "restricted" em enforce, audit e warn (BK-H11, BK-H12).
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: possessio
+  labels:
+    pod-security.kubernetes.io/enforce: restricted
+    pod-security.kubernetes.io/enforce-version: latest
+    pod-security.kubernetes.io/audit: restricted
+    pod-security.kubernetes.io/warn: restricted

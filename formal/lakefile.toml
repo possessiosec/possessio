@@ -1,0 +1,19 @@
+# Copyright 2026 Under Protection
+# SPDX-License-Identifier: AGPL-3.0-only
+name = "possessio-formal"
+version = "0.1.0"
+defaultTargets = ["PossessioFormal", "vectors", "oracle"]
+
+[[lean_lib]]
+name = "PossessioFormal"
+
+[[lean_lib]]
+name = "OracleBind"
+
+[[lean_exe]]
+name = "vectors"
+root = "Main"
+
+[[lean_exe]]
+name = "oracle"
+root = "Oracle"

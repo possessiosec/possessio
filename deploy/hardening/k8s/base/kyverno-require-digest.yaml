@@ -1,0 +1,54 @@
+# Copyright 2026 Under Protection
+# SPDX-License-Identifier: AGPL-3.0-only
+#
+# BK-H21, BK-H23: nos namespaces da suíte, imagem só por digest e só dos registros previstos; o resto não sobe.
+# Fornecedores sem assinatura (Envoy, SPIRE, Vault, step-ca) passam aqui só fixados por digest, como no
+# trust-policy.txt (digest-pinned).
+apiVersion: kyverno.io/v1
+kind: ClusterPolicy
+metadata:
+  name: possessio-require-digest
+  annotations:
+    policies.kyverno.io/title: Possessio, imagem por digest e registro permitido
+spec:
+  background: true
+  rules:
+    - name: possessio-image-by-digest
+      match:
+        any:
+          - resources: { kinds: [Pod], namespaces: [possessio, possessio-data] }
+      validate:
+        failureAction: Enforce
+        message: "BK-H21: referencie a imagem por digest (@sha256:...), nunca só por tag."
+        foreach:
+          - list: "request.object.spec.[ephemeralContainers, initContainers, containers][]"
+            deny:
+              conditions:
+                any:
+                  - key: "{{ element.image }}"
+                    operator: NotEquals
+                    value: "*@sha256:????????????????????????????????????????????????????????????????"
+    - name: possessio-allowed-registries
+      match:
+        any:
+          - resources: { kinds: [Pod], namespaces: [possessio, possessio-data] }
+      validate:
+        failureAction: Enforce
+        message: "BK-H23: registro fora da lista da suíte."
+        foreach:
+          - list: "request.object.spec.[ephemeralContainers, initContainers, containers][]"
+            deny:
+              conditions:
+                all:
+                  - key: "{{ element.image }}"
+                    operator: AnyNotIn
+                    value:
+                      - "registry.example.com/possessio/*"
+                      - "cgr.dev/chainguard/*"
+                      - "envoyproxy/envoy:*"
+                      - "docker.io/envoyproxy/envoy:*"
+                      - "ghcr.io/spiffe/*"
+                      - "hashicorp/vault:*"
+                      - "docker.io/hashicorp/vault:*"
+                      - "smallstep/step-ca:*"
+                      - "docker.io/smallstep/step-ca:*"

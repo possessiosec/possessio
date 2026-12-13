@@ -1,0 +1,32 @@
+# Copyright 2026 Under Protection
+# SPDX-License-Identifier: AGPL-3.0-only
+#
+# Regras próprias (opcional: semgrep não é obrigatório no laboratório; CodeQL cobre o geral no forge).
+rules:
+  - id: go-json-security-input
+    languages: [go]
+    severity: ERROR
+    message: encoding/json aceita chave duplicada e casa nomes sem caixa; use go/jsonstrict (S-0015 §7)
+    paths:
+      include: [go/server/, go/gate/, go/jsonstrict/, go/deceive/, go/passkey/, go/csp/, go/cmd/possessio-csp/]
+      exclude: ["*_test.go"]
+    pattern: json.Unmarshal(...)
+  - id: go-decision-default-allow
+    languages: [go]
+    severity: ERROR
+    message: decisão que cai em allow no default do switch é fail-open
+    paths: { include: [go/gate/, go/server/] }
+    pattern: |
+      switch $X { default: return $D.Allow(...) }
+  - id: java-insecure-trust-manager
+    languages: [java]
+    severity: ERROR
+    message: TrustManager que aceita tudo
+    pattern: |
+      public void checkServerTrusted(...) {}
+  - id: ts-math-random-crypto
+    languages: [typescript]
+    severity: WARNING
+    message: Math.random não é fonte criptográfica; use crypto.getRandomValues
+    paths: { exclude: ["*.test.ts", "test/"] }
+    pattern: Math.random()

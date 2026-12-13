@@ -1,0 +1,19 @@
+# Copyright 2026 Under Protection
+# SPDX-License-Identifier: AGPL-3.0-only
+# Base de referência (Kustomize) do perfil de produção endurecido. Use via overlays/production.
+# Sem IdP por padrão (passkey no gate, S-0018 1A); o Keycloak opcional entra com components/keycloak.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: possessio
+resources:
+  - namespace.yaml
+  - configmaps.yaml
+  - gate.yaml
+  - envoy.yaml
+  - waf.yaml
+  - networkpolicies.yaml
+  - kyverno-verify-images.yaml
+  - kyverno-require-digest.yaml
+  - kyverno-edge-sandbox.yaml
+labels:
+  - pairs: { app.kubernetes.io/part-of: possessio }

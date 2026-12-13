@@ -1,0 +1,3477 @@
+{
+ "$comment": "Gerado por tools/contract/generate-order.ts; o esperado de cada passo vem do modelo formal (formal/Oracle.lean). Não editar à mão.",
+ "version": 1,
+ "cases": [
+  {
+   "id": "order-none",
+   "kind": "validator",
+   "description": "Nenhuma falha: proof aceito",
+   "config": {
+    "now": 1800000000,
+    "maxAge": 300,
+    "skew": 60,
+    "requireNonce": false,
+    "nonces": []
+   },
+   "steps": [
+    {
+     "request": {
+      "dpop": [
+       "eyJ0eXAiOiJkcG9wK2p3dCIsImFsZyI6IkVTMjU2IiwiandrIjp7Imt0eSI6IkVDIiwiY3J2IjoiUC0yNTYiLCJ4IjoiU2JGaGl5WDJ2WU9NSVhvcjlKeUp0WXRYVWJaTHZWQXl6OU00SmpDRmZMWSIsInkiOiJGOFZsVzJ5VkNiTUJhSXBuc2o4UjRaX0llTjF0aW9kdWppOVJQbmk5d0JzIn19.eyJqdGkiOiJvcmRlci1qdGktMDAwMSIsImh0bSI6IkdFVCIsImh0dSI6Imh0dHBzOi8vYXBpLmV4YW1wbGUuY29tL3YxL2FjY291bnRzIiwiaWF0IjoxODAwMDAwMDAwfQ.WkV-We3_5wn1575oQRpeKnkrxhMxeKvnnYHTs8OM3U0cHTlv5QqpC7ChqPly_hpVXbJYkPeH2QDVtIpK-uHDow"
+      ],
+      "method": "GET",
+      "htu": "https://api.example.com/v1/accounts"
+     },
+     "expect": {
+      "jkt": "G9ol8e9mtK3hkxTRXx85tzx5jag3GduPbyBk7I8g62c",
+      "ok": true
+     }
+    }
+   ]
+  },
+  {
+   "id": "order-typ",
+   "kind": "validator",
+   "description": "Falhas ao mesmo tempo: typ",
+   "config": {
+    "now": 1800000000,
+    "maxAge": 300,
+    "skew": 60,
+    "requireNonce": false,
+    "nonces": []
+   },
+   "steps": [
+    {
+     "request": {
+      "dpop": [
+       "eyJ0eXAiOiJKV1QiLCJhbGciOiJFUzI1NiIsImp3ayI6eyJrdHkiOiJFQyIsImNydiI6IlAtMjU2IiwieCI6IlNiRmhpeVgydllPTUlYb3I5SnlKdFl0WFViWkx2VkF5ejlNNEpqQ0ZmTFkiLCJ5IjoiRjhWbFcyeVZDYk1CYUlwbnNqOFI0Wl9JZU4xdGlvZHVqaTlSUG5pOXdCcyJ9fQ.eyJqdGkiOiJvcmRlci1qdGktMDAwMiIsImh0bSI6IkdFVCIsImh0dSI6Imh0dHBzOi8vYXBpLmV4YW1wbGUuY29tL3YxL2FjY291bnRzIiwiaWF0IjoxODAwMDAwMDAwfQ.fKGkyPXvO5DHmQcORkHarY0bYj2kZC5sxLO0cf5XXByhLTN5RyT4ZFcWdZX1WG6mdrCy8oywfXpWtRhnZCcw8A"
+      ],
+      "method": "GET",
+      "htu": "https://api.example.com/v1/accounts"
+     },
+     "expect": {
+      "ok": false,
+      "reason": "TYP"
+     }
+    }
+   ]
+  },
+  {
+   "id": "order-alg",
+   "kind": "validator",
+   "description": "Falhas ao mesmo tempo: alg",
+   "config": {
+    "now": 1800000000,
+    "maxAge": 300,
+    "skew": 60,
+    "requireNonce": false,
+    "nonces": []
+   },
+   "steps": [
+    {
+     "request": {
+      "dpop": [
+       "eyJ0eXAiOiJkcG9wK2p3dCIsImFsZyI6IkhTMjU2IiwiandrIjp7Imt0eSI6IkVDIiwiY3J2IjoiUC0yNTYiLCJ4IjoiU2JGaGl5WDJ2WU9NSVhvcjlKeUp0WXRYVWJaTHZWQXl6OU00SmpDRmZMWSIsInkiOiJGOFZsVzJ5VkNiTUJhSXBuc2o4UjRaX0llTjF0aW9kdWppOVJQbmk5d0JzIn19.eyJqdGkiOiJvcmRlci1qdGktMDAwMyIsImh0bSI6IkdFVCIsImh0dSI6Imh0dHBzOi8vYXBpLmV4YW1wbGUuY29tL3YxL2FjY291bnRzIiwiaWF0IjoxODAwMDAwMDAwfQ.V-fe_SSAmFYQujMMjW9d9JXr8RO0mNFp_3CAp-4sS4E5E50HGvNiz1vU20Us3eaKlOvCKaIKT3rCGCZPdiE3ow"
+      ],
+      "method": "GET",
+      "htu": "https://api.example.com/v1/accounts"
+     },
+     "expect": {
+      "ok": false,
+      "reason": "ALG"
+     }
+    }
+   ]
+  },
+  {
+   "id": "order-jwk",
+   "kind": "validator",
+   "description": "Falhas ao mesmo tempo: jwk",
+   "config": {
+    "now": 1800000000,
+    "maxAge": 300,
+    "skew": 60,
+    "requireNonce": false,
+    "nonces": []
+   },
+   "steps": [
+    {
+     "request": {
+      "dpop": [
+       "eyJ0eXAiOiJkcG9wK2p3dCIsImFsZyI6IkVTMjU2IiwiandrIjp7Imt0eSI6IkVDIiwiY3J2IjoiUC0yNTYiLCJ4IjoiU2JGaGl5WDJ2WU9NSVhvcjlKeUp0WXRYVWJaTHZWQXl6OU00SmpDRmZMWSIsInkiOiJGOFZsVzJ5VkNiTUJhSXBuc2o4UjRaX0llTjF0aW9kdWppOVJQbmk5d0JzIiwiZCI6IjRXS2YxRlRjNEpxZHRwMEhWREk2U1poSmZEVzI1VFhqRWVMamdIM0VIS28ifX0.eyJqdGkiOiJvcmRlci1qdGktMDAwNCIsImh0bSI6IkdFVCIsImh0dSI6Imh0dHBzOi8vYXBpLmV4YW1wbGUuY29tL3YxL2FjY291bnRzIiwiaWF0IjoxODAwMDAwMDAwfQ.hd28TWgmnU15OYS-xszRtMSrZI3hiyBDzCqp92noRRB4YMI_ncbCTVb_HgJGsekivOYuHTiMgEACVxUouCw0OA"
+      ],
+      "method": "GET",
+      "htu": "https://api.example.com/v1/accounts"
+     },
+     "expect": {
+      "ok": false,
+      "reason": "JWK"
+     }
+    }
+   ]
+  },
+  {
+   "id": "order-sig",
+   "kind": "validator",
+   "description": "Falhas ao mesmo tempo: sig",
+   "config": {
+    "now": 1800000000,
+    "maxAge": 300,
+    "skew": 60,
+    "requireNonce": false,
+    "nonces": []
+   },
+   "steps": [
+    {
+     "request": {
+      "dpop": [
+       "eyJ0eXAiOiJkcG9wK2p3dCIsImFsZyI6IkVTMjU2IiwiandrIjp7Imt0eSI6IkVDIiwiY3J2IjoiUC0yNTYiLCJ4IjoiU2JGaGl5WDJ2WU9NSVhvcjlKeUp0WXRYVWJaTHZWQXl6OU00SmpDRmZMWSIsInkiOiJGOFZsVzJ5VkNiTUJhSXBuc2o4UjRaX0llTjF0aW9kdWppOVJQbmk5d0JzIn19.eyJqdGkiOiJvcmRlci1qdGktMDAwNSIsImh0bSI6IkdFVCIsImh0dSI6Imh0dHBzOi8vYXBpLmV4YW1wbGUuY29tL3YxL2FjY291bnRzIiwiaWF0IjoxODAwMDAwMDAwfQ.1qaYr9gLmDo8dvDJSXZmjWjyLpiF7Ocbtxkxa5UKVQntYazJaReNZuDB0V8bD_kNFXf7pPFxz1fBP8oC_6hKpg"
+      ],
+      "method": "GET",
+      "htu": "https://api.example.com/v1/accounts"
+     },
+     "expect": {
+      "ok": false,
+      "reason": "SIGNATURE"
+     }
+    }
+   ]
+  },
+  {
+   "id": "order-htm",
+   "kind": "validator",
+   "description": "Falhas ao mesmo tempo: htm",
+   "config": {
+    "now": 1800000000,
+    "maxAge": 300,
+    "skew": 60,
+    "requireNonce": false,
+    "nonces": []
+   },
+   "steps": [
+    {
+     "request": {
+      "dpop": [
+       "eyJ0eXAiOiJkcG9wK2p3dCIsImFsZyI6IkVTMjU2IiwiandrIjp7Imt0eSI6IkVDIiwiY3J2IjoiUC0yNTYiLCJ4IjoiU2JGaGl5WDJ2WU9NSVhvcjlKeUp0WXRYVWJaTHZWQXl6OU00SmpDRmZMWSIsInkiOiJGOFZsVzJ5VkNiTUJhSXBuc2o4UjRaX0llTjF0aW9kdWppOVJQbmk5d0JzIn19.eyJqdGkiOiJvcmRlci1qdGktMDAwNiIsImh0bSI6IkdFVCIsImh0dSI6Imh0dHBzOi8vYXBpLmV4YW1wbGUuY29tL3YxL2FjY291bnRzIiwiaWF0IjoxODAwMDAwMDAwfQ.M5qzw9aFA5thOKPQlyD0SoZMc-EylWpRu4I3vPdY3Bij88tDJetKYx8XcayaMuvdBFzg0iEHPR-ZvcnlcaBtLQ"
+      ],
+      "method": "POST",
+      "htu": "https://api.example.com/v1/accounts"
+     },
+     "expect": {
+      "ok": false,
+      "reason": "HTM"
+     }
+    }
+   ]
+  },
+  {
+   "id": "order-htu",
+   "kind": "validator",
+   "description": "Falhas ao mesmo tempo: htu",
+   "config": {
+    "now": 1800000000,
+    "maxAge": 300,
+    "skew": 60,
+    "requireNonce": false,
+    "nonces": []
+   },
+   "steps": [
+    {
+     "request": {
+      "dpop": [
+       "eyJ0eXAiOiJkcG9wK2p3dCIsImFsZyI6IkVTMjU2IiwiandrIjp7Imt0eSI6IkVDIiwiY3J2IjoiUC0yNTYiLCJ4IjoiU2JGaGl5WDJ2WU9NSVhvcjlKeUp0WXRYVWJaTHZWQXl6OU00SmpDRmZMWSIsInkiOiJGOFZsVzJ5VkNiTUJhSXBuc2o4UjRaX0llTjF0aW9kdWppOVJQbmk5d0JzIn19.eyJqdGkiOiJvcmRlci1qdGktMDAwNyIsImh0bSI6IkdFVCIsImh0dSI6Imh0dHBzOi8vYXBpLmV4YW1wbGUuY29tL3YxL2FjY291bnRzIiwiaWF0IjoxODAwMDAwMDAwfQ.mX9h3htaCr2kgIpJ-Cwl5sw4CKQWQs3PSLjjXH3zZ-4KyFq9-4ZnvpLocB96MilDGQa3VaxnebxCgUs7I4ZgmQ"
+      ],
+      "method": "GET",
+      "htu": "https://api.example.com/v1/other"
+     },
+     "expect": {
+      "ok": false,
+      "reason": "HTU"
+     }
+    }
+   ]
+  },
+  {
+   "id": "order-iat-old",
+   "kind": "validator",
+   "description": "Falhas ao mesmo tempo: iat-old",
+   "config": {
+    "now": 1800000000,
+    "maxAge": 300,
+    "skew": 60,
+    "requireNonce": false,
+    "nonces": []
+   },
+   "steps": [
+    {
+     "request": {
+      "dpop": [
+       "eyJ0eXAiOiJkcG9wK2p3dCIsImFsZyI6IkVTMjU2IiwiandrIjp7Imt0eSI6IkVDIiwiY3J2IjoiUC0yNTYiLCJ4IjoiU2JGaGl5WDJ2WU9NSVhvcjlKeUp0WXRYVWJaTHZWQXl6OU00SmpDRmZMWSIsInkiOiJGOFZsVzJ5VkNiTUJhSXBuc2o4UjRaX0llTjF0aW9kdWppOVJQbmk5d0JzIn19.eyJqdGkiOiJvcmRlci1qdGktMDAwOCIsImh0bSI6IkdFVCIsImh0dSI6Imh0dHBzOi8vYXBpLmV4YW1wbGUuY29tL3YxL2FjY291bnRzIiwiaWF0IjoxNzk5OTk5Njk5fQ.ptuGb0gtoBr5l0F2D2f_tEjzECnaqOCtp7ZxRgWznvwc52CzpqplSZB89Pg1O5EHFrLCmBG31GlYDv2ThkuB6Q"
+      ],
+      "method": "GET",
+      "htu": "https://api.example.com/v1/accounts"
+     },
+     "expect": {
+      "ok": false,
+      "reason": "IAT"
+     }
+    }
+   ]
+  },
+  {
+   "id": "order-iat-future",
+   "kind": "validator",
+   "description": "Falhas ao mesmo tempo: iat-future",
+   "config": {
+    "now": 1800000000,
+    "maxAge": 300,
+    "skew": 60,
+    "requireNonce": false,
+    "nonces": []
+   },
+   "steps": [
+    {
+     "request": {
+      "dpop": [
+       "eyJ0eXAiOiJkcG9wK2p3dCIsImFsZyI6IkVTMjU2IiwiandrIjp7Imt0eSI6IkVDIiwiY3J2IjoiUC0yNTYiLCJ4IjoiU2JGaGl5WDJ2WU9NSVhvcjlKeUp0WXRYVWJaTHZWQXl6OU00SmpDRmZMWSIsInkiOiJGOFZsVzJ5VkNiTUJhSXBuc2o4UjRaX0llTjF0aW9kdWppOVJQbmk5d0JzIn19.eyJqdGkiOiJvcmRlci1qdGktMDAwOSIsImh0bSI6IkdFVCIsImh0dSI6Imh0dHBzOi8vYXBpLmV4YW1wbGUuY29tL3YxL2FjY291bnRzIiwiaWF0IjoxODAwMDAwMDYxfQ.0EH8pX0aeKVZswJ-KPK6ZyB4oJhBH3R0vdp6ZDGGpMRZSe6NGxf_kMf-CI8oQXhTfr8ZpJG59M722ulVMdGr4Q"
+      ],
+      "method": "GET",
+      "htu": "https://api.example.com/v1/accounts"
+     },
+     "expect": {
+      "ok": false,
+      "reason": "IAT"
+     }
+    }
+   ]
+  },
+  {
+   "id": "order-nonce-missing",
+   "kind": "validator",
+   "description": "Falhas ao mesmo tempo: nonce-missing",
+   "config": {
+    "now": 1800000000,
+    "maxAge": 300,
+    "skew": 60,
+    "requireNonce": true,
+    "nonces": [
+     "n-1"
+    ]
+   },
+   "steps": [
+    {
+     "request": {
+      "dpop": [
+       "eyJ0eXAiOiJkcG9wK2p3dCIsImFsZyI6IkVTMjU2IiwiandrIjp7Imt0eSI6IkVDIiwiY3J2IjoiUC0yNTYiLCJ4IjoiU2JGaGl5WDJ2WU9NSVhvcjlKeUp0WXRYVWJaTHZWQXl6OU00SmpDRmZMWSIsInkiOiJGOFZsVzJ5VkNiTUJhSXBuc2o4UjRaX0llTjF0aW9kdWppOVJQbmk5d0JzIn19.eyJqdGkiOiJvcmRlci1qdGktMDAxMCIsImh0bSI6IkdFVCIsImh0dSI6Imh0dHBzOi8vYXBpLmV4YW1wbGUuY29tL3YxL2FjY291bnRzIiwiaWF0IjoxODAwMDAwMDAwfQ.4Qx3AR_rTCbqs2oPAhX-jJJ35Lsg89BmQV1ivmpyBphpTdwHUuLlnjEspgF0qSBwhQTAlbKbNjyOLJifuwi3Sw"
+      ],
+      "method": "GET",
+      "htu": "https://api.example.com/v1/accounts"
+     },
+     "expect": {
+      "ok": false,
+      "reason": "NONCE"
+     }
+    }
+   ]
+  },
+  {
+   "id": "order-nonce-wrong",
+   "kind": "validator",
+   "description": "Falhas ao mesmo tempo: nonce-wrong",
+   "config": {
+    "now": 1800000000,
+    "maxAge": 300,
+    "skew": 60,
+    "requireNonce": true,
+    "nonces": [
+     "n-1"
+    ]
+   },
+   "steps": [
+    {
+     "request": {
+      "dpop": [
+       "eyJ0eXAiOiJkcG9wK2p3dCIsImFsZyI6IkVTMjU2IiwiandrIjp7Imt0eSI6IkVDIiwiY3J2IjoiUC0yNTYiLCJ4IjoiU2JGaGl5WDJ2WU9NSVhvcjlKeUp0WXRYVWJaTHZWQXl6OU00SmpDRmZMWSIsInkiOiJGOFZsVzJ5VkNiTUJhSXBuc2o4UjRaX0llTjF0aW9kdWppOVJQbmk5d0JzIn19.eyJqdGkiOiJvcmRlci1qdGktMDAxMSIsImh0bSI6IkdFVCIsImh0dSI6Imh0dHBzOi8vYXBpLmV4YW1wbGUuY29tL3YxL2FjY291bnRzIiwiaWF0IjoxODAwMDAwMDAwLCJub25jZSI6Im4teCJ9.q4hS6hM6b-IEulimMOGybOfLK7tKoNItiODJaU5sNV67pRF-6tAuocsSyKKZvJ2LtGXevv1ZU92GeA7QIai4Jg"
+      ],
+      "method": "GET",
+      "htu": "https://api.example.com/v1/accounts"
+     },
+     "expect": {
+      "ok": false,
+      "reason": "NONCE"
+     }
+    }
+   ]
+  },
+  {
+   "id": "order-jti-short",
+   "kind": "validator",
+   "description": "Falhas ao mesmo tempo: jti-short",
+   "config": {
+    "now": 1800000000,
+    "maxAge": 300,
+    "skew": 60,
+    "requireNonce": false,
+    "nonces": []
+   },
+   "steps": [
+    {
+     "request": {
+      "dpop": [
+       "eyJ0eXAiOiJkcG9wK2p3dCIsImFsZyI6IkVTMjU2IiwiandrIjp7Imt0eSI6IkVDIiwiY3J2IjoiUC0yNTYiLCJ4IjoiU2JGaGl5WDJ2WU9NSVhvcjlKeUp0WXRYVWJaTHZWQXl6OU00SmpDRmZMWSIsInkiOiJGOFZsVzJ5VkNiTUJhSXBuc2o4UjRaX0llTjF0aW9kdWppOVJQbmk5d0JzIn19.eyJqdGkiOiJhYmMiLCJodG0iOiJHRVQiLCJodHUiOiJodHRwczovL2FwaS5leGFtcGxlLmNvbS92MS9hY2NvdW50cyIsImlhdCI6MTgwMDAwMDAwMH0.V24dMQNwRnDU75OfqHuub55TPajFi5r2HhN3Kn6MD7kg9T6s_x-E_0n5vduoDrzy4fhiKCxj-6ZpE82xBCGFGA"
+      ],
+      "method": "GET",
+      "htu": "https://api.example.com/v1/accounts"
+     },
+     "expect": {
+      "ok": false,
+      "reason": "MALFORMED"
+     }
+    }
+   ]
+  },
+  {
+   "id": "order-ath-wrong",
+   "kind": "validator",
+   "description": "Falhas ao mesmo tempo: ath-wrong",
+   "config": {
+    "now": 1800000000,
+    "maxAge": 300,
+    "skew": 60,
+    "requireNonce": false,
+    "nonces": []
+   },
+   "steps": [
+    {
+     "request": {
+      "dpop": [
+       "eyJ0eXAiOiJkcG9wK2p3dCIsImFsZyI6IkVTMjU2IiwiandrIjp7Imt0eSI6IkVDIiwiY3J2IjoiUC0yNTYiLCJ4IjoiU2JGaGl5WDJ2WU9NSVhvcjlKeUp0WXRYVWJaTHZWQXl6OU00SmpDRmZMWSIsInkiOiJGOFZsVzJ5VkNiTUJhSXBuc2o4UjRaX0llTjF0aW9kdWppOVJQbmk5d0JzIn19.eyJqdGkiOiJvcmRlci1qdGktMDAxMiIsImh0bSI6IkdFVCIsImh0dSI6Imh0dHBzOi8vYXBpLmV4YW1wbGUuY29tL3YxL2FjY291bnRzIiwiaWF0IjoxODAwMDAwMDAwLCJhdGgiOiJpSTl1bG5xQ25ja1h6Wm1QRjZINzNVVXR3YndtTE5vcEY0UFRlc1VfdktZIn0.YIRhVj_NtEa90oRYwa_Mxyjdfis1-sXZrKVvNmYX_t2NFhzEllctfSNWMalx_6RZg2OgbU4VcfjgG_OuVeZrfg"
+      ],
+      "method": "GET",
+      "htu": "https://api.example.com/v1/accounts",
+      "accessToken": "access-token-example"
+     },
+     "expect": {
+      "ok": false,
+      "reason": "ATH"
+     }
+    }
+   ]
+  },
+  {
+   "id": "order-ath-missing",
+   "kind": "validator",
+   "description": "Falhas ao mesmo tempo: ath-missing",
+   "config": {
+    "now": 1800000000,
+    "maxAge": 300,
+    "skew": 60,
+    "requireNonce": false,
+    "nonces": []
+   },
+   "steps": [
+    {
+     "request": {
+      "dpop": [
+       "eyJ0eXAiOiJkcG9wK2p3dCIsImFsZyI6IkVTMjU2IiwiandrIjp7Imt0eSI6IkVDIiwiY3J2IjoiUC0yNTYiLCJ4IjoiU2JGaGl5WDJ2WU9NSVhvcjlKeUp0WXRYVWJaTHZWQXl6OU00SmpDRmZMWSIsInkiOiJGOFZsVzJ5VkNiTUJhSXBuc2o4UjRaX0llTjF0aW9kdWppOVJQbmk5d0JzIn19.eyJqdGkiOiJvcmRlci1qdGktMDAxMyIsImh0bSI6IkdFVCIsImh0dSI6Imh0dHBzOi8vYXBpLmV4YW1wbGUuY29tL3YxL2FjY291bnRzIiwiaWF0IjoxODAwMDAwMDAwfQ.px0CBoi7UmHKogF7mzUyzaSB3zHXdBA8RRJCiQ9blLp7UYfgFYub_9h3_p8wPlO93lH6U_w5RbjLvHp9ST_QQA"
+      ],
+      "method": "GET",
+      "htu": "https://api.example.com/v1/accounts",
+      "accessToken": "access-token-example"
+     },
+     "expect": {
+      "ok": false,
+      "reason": "ATH"
+     }
+    }
+   ]
+  },
+  {
+   "id": "order-jkt-other",
+   "kind": "validator",
+   "description": "Falhas ao mesmo tempo: jkt-other",
+   "config": {
+    "now": 1800000000,
+    "maxAge": 300,
+    "skew": 60,
+    "requireNonce": false,
+    "nonces": []
+   },
+   "steps": [
+    {
+     "request": {
+      "dpop": [
+       "eyJ0eXAiOiJkcG9wK2p3dCIsImFsZyI6IkVTMjU2IiwiandrIjp7Imt0eSI6IkVDIiwiY3J2IjoiUC0yNTYiLCJ4IjoiU2JGaGl5WDJ2WU9NSVhvcjlKeUp0WXRYVWJaTHZWQXl6OU00SmpDRmZMWSIsInkiOiJGOFZsVzJ5VkNiTUJhSXBuc2o4UjRaX0llTjF0aW9kdWppOVJQbmk5d0JzIn19.eyJqdGkiOiJvcmRlci1qdGktMDAxNCIsImh0bSI6IkdFVCIsImh0dSI6Imh0dHBzOi8vYXBpLmV4YW1wbGUuY29tL3YxL2FjY291bnRzIiwiaWF0IjoxODAwMDAwMDAwfQ._TuLvF91eJfZqwuf_IcoEx9NRblWXA-RuRFpc6MfL64n4IskwsbH3dpyKDFQr54qHZ4C9PAqrsy-t_YZycCFDQ"
+      ],
+      "method": "GET",
+      "htu": "https://api.example.com/v1/accounts",
+      "expectedJkt": "cXfxZtpY3VlQ200x7eoWi2xrKKR7rAN5IPVVVFItZ1Y"
+     },
+     "expect": {
+      "ok": false,
+      "reason": "JKT_MISMATCH"
+     }
+    }
+   ]
+  },
+  {
+   "id": "order-replay",
+   "kind": "validator",
+   "description": "Falhas ao mesmo tempo: replay",
+   "config": {
+    "now": 1800000000,
+    "maxAge": 300,
+    "skew": 60,
+    "requireNonce": false,
+    "nonces": []
+   },
+   "steps": [
+    {
+     "request": {
+      "dpop": [
+       "eyJ0eXAiOiJkcG9wK2p3dCIsImFsZyI6IkVTMjU2IiwiandrIjp7Imt0eSI6IkVDIiwiY3J2IjoiUC0yNTYiLCJ4IjoiU2JGaGl5WDJ2WU9NSVhvcjlKeUp0WXRYVWJaTHZWQXl6OU00SmpDRmZMWSIsInkiOiJGOFZsVzJ5VkNiTUJhSXBuc2o4UjRaX0llTjF0aW9kdWppOVJQbmk5d0JzIn19.eyJqdGkiOiJvcmRlci1qdGktMDAxNSIsImh0bSI6IkdFVCIsImh0dSI6Imh0dHBzOi8vYXBpLmV4YW1wbGUuY29tL3YxL2FjY291bnRzIiwiaWF0IjoxODAwMDAwMDAwfQ.TRtIBOL-HmoHGkhxXgCTQ4HLIGSotDmedyuBySc6sFru0-MuUgzZ9Z-wCPmv0MBfWaCm6fCQLCKNOqkcZCd_Bw"
+      ],
+      "method": "GET",
+      "htu": "https://api.example.com/v1/accounts"
+     },
+     "expect": {
+      "jkt": "G9ol8e9mtK3hkxTRXx85tzx5jag3GduPbyBk7I8g62c",
+      "ok": true
+     }
+    },
+    {
+     "request": {
+      "dpop": [
+       "eyJ0eXAiOiJkcG9wK2p3dCIsImFsZyI6IkVTMjU2IiwiandrIjp7Imt0eSI6IkVDIiwiY3J2IjoiUC0yNTYiLCJ4IjoiU2JGaGl5WDJ2WU9NSVhvcjlKeUp0WXRYVWJaTHZWQXl6OU00SmpDRmZMWSIsInkiOiJGOFZsVzJ5VkNiTUJhSXBuc2o4UjRaX0llTjF0aW9kdWppOVJQbmk5d0JzIn19.eyJqdGkiOiJvcmRlci1qdGktMDAxNSIsImh0bSI6IkdFVCIsImh0dSI6Imh0dHBzOi8vYXBpLmV4YW1wbGUuY29tL3YxL2FjY291bnRzIiwiaWF0IjoxODAwMDAwMDAwfQ.TRtIBOL-HmoHGkhxXgCTQ4HLIGSotDmedyuBySc6sFru0-MuUgzZ9Z-wCPmv0MBfWaCm6fCQLCKNOqkcZCd_Bw"
+      ],
+      "method": "GET",
+      "htu": "https://api.example.com/v1/accounts"
+     },
+     "expect": {
+      "ok": false,
+      "reason": "JTI"
+     }
+    }
+   ]
+  },
+  {
+   "id": "order-typ+alg",
+   "kind": "validator",
+   "description": "Falhas ao mesmo tempo: typ, alg",
+   "config": {
+    "now": 1800000000,
+    "maxAge": 300,
+    "skew": 60,
+    "requireNonce": false,
+    "nonces": []
+   },
+   "steps": [
+    {
+     "request": {
+      "dpop": [
+       "eyJ0eXAiOiJKV1QiLCJhbGciOiJIUzI1NiIsImp3ayI6eyJrdHkiOiJFQyIsImNydiI6IlAtMjU2IiwieCI6IlNiRmhpeVgydllPTUlYb3I5SnlKdFl0WFViWkx2VkF5ejlNNEpqQ0ZmTFkiLCJ5IjoiRjhWbFcyeVZDYk1CYUlwbnNqOFI0Wl9JZU4xdGlvZHVqaTlSUG5pOXdCcyJ9fQ.eyJqdGkiOiJvcmRlci1qdGktMDAxNiIsImh0bSI6IkdFVCIsImh0dSI6Imh0dHBzOi8vYXBpLmV4YW1wbGUuY29tL3YxL2FjY291bnRzIiwiaWF0IjoxODAwMDAwMDAwfQ.w1Hf9vclO-HJg_AxTecFAl8QFCXOwIOj9jUgu-dZ2FiV84b3XVrEZC3k1uVjxRN3cF64a-3XUKqkfAjx_Jt9fw"
+      ],
+      "method": "GET",
+      "htu": "https://api.example.com/v1/accounts"
+     },
+     "expect": {
+      "ok": false,
+      "reason": "TYP"
+     }
+    }
+   ]
+  },
+  {
+   "id": "order-typ+jwk",
+   "kind": "validator",
+   "description": "Falhas ao mesmo tempo: typ, jwk",
+   "config": {
+    "now": 1800000000,
+    "maxAge": 300,
+    "skew": 60,
+    "requireNonce": false,
+    "nonces": []
+   },
+   "steps": [
+    {
+     "request": {
+      "dpop": [
+       "eyJ0eXAiOiJKV1QiLCJhbGciOiJFUzI1NiIsImp3ayI6eyJrdHkiOiJFQyIsImNydiI6IlAtMjU2IiwieCI6IlNiRmhpeVgydllPTUlYb3I5SnlKdFl0WFViWkx2VkF5ejlNNEpqQ0ZmTFkiLCJ5IjoiRjhWbFcyeVZDYk1CYUlwbnNqOFI0Wl9JZU4xdGlvZHVqaTlSUG5pOXdCcyIsImQiOiI0V0tmMUZUYzRKcWR0cDBIVkRJNlNaaEpmRFcyNVRYakVlTGpnSDNFSEtvIn19.eyJqdGkiOiJvcmRlci1qdGktMDAxNyIsImh0bSI6IkdFVCIsImh0dSI6Imh0dHBzOi8vYXBpLmV4YW1wbGUuY29tL3YxL2FjY291bnRzIiwiaWF0IjoxODAwMDAwMDAwfQ.8nguZoVL-AA1LbI9SFNtIHhMKZ9dPfxspg_tESBuBCPSmtV4az0IM__j8KuzNO63YYqBTaNM3zghAh3CyxOHXA"
+      ],
+      "method": "GET",
+      "htu": "https://api.example.com/v1/accounts"
+     },
+     "expect": {
+      "ok": false,
+      "reason": "TYP"
+     }
+    }
+   ]
+  },
+  {
+   "id": "order-typ+sig",
+   "kind": "validator",
+   "description": "Falhas ao mesmo tempo: typ, sig",
+   "config": {
+    "now": 1800000000,
+    "maxAge": 300,
+    "skew": 60,
+    "requireNonce": false,
+    "nonces": []
+   },
+   "steps": [
+    {
+     "request": {
+      "dpop": [
+       "eyJ0eXAiOiJKV1QiLCJhbGciOiJFUzI1NiIsImp3ayI6eyJrdHkiOiJFQyIsImNydiI6IlAtMjU2IiwieCI6IlNiRmhpeVgydllPTUlYb3I5SnlKdFl0WFViWkx2VkF5ejlNNEpqQ0ZmTFkiLCJ5IjoiRjhWbFcyeVZDYk1CYUlwbnNqOFI0Wl9JZU4xdGlvZHVqaTlSUG5pOXdCcyJ9fQ.eyJqdGkiOiJvcmRlci1qdGktMDAxOCIsImh0bSI6IkdFVCIsImh0dSI6Imh0dHBzOi8vYXBpLmV4YW1wbGUuY29tL3YxL2FjY291bnRzIiwiaWF0IjoxODAwMDAwMDAwfQ.t-HuCVky48mA7slKGxR4UWIj8IzQafY6XqP-aInZ7ZO5s0J6GYHjrn5po5Zp1kUBWdnwEtpL5iXUhHgMlC4Gqw"
+      ],
+      "method": "GET",
+      "htu": "https://api.example.com/v1/accounts"
+     },
+     "expect": {
+      "ok": false,
+      "reason": "TYP"
+     }
+    }
+   ]
+  },
+  {
+   "id": "order-typ+htm",
+   "kind": "validator",
+   "description": "Falhas ao mesmo tempo: typ, htm",
+   "config": {
+    "now": 1800000000,
+    "maxAge": 300,
+    "skew": 60,
+    "requireNonce": false,
+    "nonces": []
+   },
+   "steps": [
+    {
+     "request": {
+      "dpop": [
+       "eyJ0eXAiOiJKV1QiLCJhbGciOiJFUzI1NiIsImp3ayI6eyJrdHkiOiJFQyIsImNydiI6IlAtMjU2IiwieCI6IlNiRmhpeVgydllPTUlYb3I5SnlKdFl0WFViWkx2VkF5ejlNNEpqQ0ZmTFkiLCJ5IjoiRjhWbFcyeVZDYk1CYUlwbnNqOFI0Wl9JZU4xdGlvZHVqaTlSUG5pOXdCcyJ9fQ.eyJqdGkiOiJvcmRlci1qdGktMDAxOSIsImh0bSI6IkdFVCIsImh0dSI6Imh0dHBzOi8vYXBpLmV4YW1wbGUuY29tL3YxL2FjY291bnRzIiwiaWF0IjoxODAwMDAwMDAwfQ.zp-MIblseQNKzuBBOy8ASNre-NcL-w6YgDT9Ijg6kbjb6UgzhUDXL27mjaYn3UCmIDxvvrmA9xbU4pa27W-Oow"
+      ],
+      "method": "POST",
+      "htu": "https://api.example.com/v1/accounts"
+     },
+     "expect": {
+      "ok": false,
+      "reason": "TYP"
+     }
+    }
+   ]
+  },
+  {
+   "id": "order-typ+htu",
+   "kind": "validator",
+   "description": "Falhas ao mesmo tempo: typ, htu",
+   "config": {
+    "now": 1800000000,
+    "maxAge": 300,
+    "skew": 60,
+    "requireNonce": false,
+    "nonces": []
+   },
+   "steps": [
+    {
+     "request": {
+      "dpop": [
+       "eyJ0eXAiOiJKV1QiLCJhbGciOiJFUzI1NiIsImp3ayI6eyJrdHkiOiJFQyIsImNydiI6IlAtMjU2IiwieCI6IlNiRmhpeVgydllPTUlYb3I5SnlKdFl0WFViWkx2VkF5ejlNNEpqQ0ZmTFkiLCJ5IjoiRjhWbFcyeVZDYk1CYUlwbnNqOFI0Wl9JZU4xdGlvZHVqaTlSUG5pOXdCcyJ9fQ.eyJqdGkiOiJvcmRlci1qdGktMDAyMCIsImh0bSI6IkdFVCIsImh0dSI6Imh0dHBzOi8vYXBpLmV4YW1wbGUuY29tL3YxL2FjY291bnRzIiwiaWF0IjoxODAwMDAwMDAwfQ.7Q6vcyf6ILhKs4bWoobePpRCBP-Hap2W6bi7eUOFhL8Ag9vkhdvvDWfxCsgPZJ5KJR8cvSFzykfv3A6z35lm8Q"
+      ],
+      "method": "GET",
+      "htu": "https://api.example.com/v1/other"
+     },
+     "expect": {
+      "ok": false,
+      "reason": "TYP"
+     }
+    }
+   ]
+  },
+  {
+   "id": "order-typ+iat-old",
+   "kind": "validator",
+   "description": "Falhas ao mesmo tempo: typ, iat-old",
+   "config": {
+    "now": 1800000000,
+    "maxAge": 300,
+    "skew": 60,
+    "requireNonce": false,
+    "nonces": []
+   },
+   "steps": [
+    {
+     "request": {
+      "dpop": [
+       "eyJ0eXAiOiJKV1QiLCJhbGciOiJFUzI1NiIsImp3ayI6eyJrdHkiOiJFQyIsImNydiI6IlAtMjU2IiwieCI6IlNiRmhpeVgydllPTUlYb3I5SnlKdFl0WFViWkx2VkF5ejlNNEpqQ0ZmTFkiLCJ5IjoiRjhWbFcyeVZDYk1CYUlwbnNqOFI0Wl9JZU4xdGlvZHVqaTlSUG5pOXdCcyJ9fQ.eyJqdGkiOiJvcmRlci1qdGktMDAyMSIsImh0bSI6IkdFVCIsImh0dSI6Imh0dHBzOi8vYXBpLmV4YW1wbGUuY29tL3YxL2FjY291bnRzIiwiaWF0IjoxNzk5OTk5Njk5fQ.A748L1lRsGvZs5lzuNi9UN0b5mgeCKpUMjf0O2RGMcU5ichwbTTtORPmiFQ0YeEBIpMR8tQsSbDmc_HG_DGSPA"
+      ],
+      "method": "GET",
+      "htu": "https://api.example.com/v1/accounts"
+     },
+     "expect": {
+      "ok": false,
+      "reason": "TYP"
+     }
+    }
+   ]
+  },
+  {
+   "id": "order-typ+iat-future",
+   "kind": "validator",
+   "description": "Falhas ao mesmo tempo: typ, iat-future",
+   "config": {
+    "now": 1800000000,
+    "maxAge": 300,
+    "skew": 60,
+    "requireNonce": false,
+    "nonces": []
+   },
+   "steps": [
+    {
+     "request": {
+      "dpop": [
+       "eyJ0eXAiOiJKV1QiLCJhbGciOiJFUzI1NiIsImp3ayI6eyJrdHkiOiJFQyIsImNydiI6IlAtMjU2IiwieCI6IlNiRmhpeVgydllPTUlYb3I5SnlKdFl0WFViWkx2VkF5ejlNNEpqQ0ZmTFkiLCJ5IjoiRjhWbFcyeVZDYk1CYUlwbnNqOFI0Wl9JZU4xdGlvZHVqaTlSUG5pOXdCcyJ9fQ.eyJqdGkiOiJvcmRlci1qdGktMDAyMiIsImh0bSI6IkdFVCIsImh0dSI6Imh0dHBzOi8vYXBpLmV4YW1wbGUuY29tL3YxL2FjY291bnRzIiwiaWF0IjoxODAwMDAwMDYxfQ.Rb6XiMfviW2M4AfZTaIVZkgJ3VgolAyioU1PPqRc4rUl-DewBzS3qdKUg8KWAd1Hmgu3WIM_B9AVxZYkbyS16w"
+      ],
+      "method": "GET",
+      "htu": "https://api.example.com/v1/accounts"
+     },
+     "expect": {
+      "ok": false,
+      "reason": "TYP"
+     }
+    }
+   ]
+  },
+  {
+   "id": "order-typ+nonce-missing",
+   "kind": "validator",
+   "description": "Falhas ao mesmo tempo: typ, nonce-missing",
+   "config": {
+    "now": 1800000000,
+    "maxAge": 300,
+    "skew": 60,
+    "requireNonce": true,
+    "nonces": [
+     "n-1"
+    ]
+   },
+   "steps": [
+    {
+     "request": {
+      "dpop": [
+       "eyJ0eXAiOiJKV1QiLCJhbGciOiJFUzI1NiIsImp3ayI6eyJrdHkiOiJFQyIsImNydiI6IlAtMjU2IiwieCI6IlNiRmhpeVgydllPTUlYb3I5SnlKdFl0WFViWkx2VkF5ejlNNEpqQ0ZmTFkiLCJ5IjoiRjhWbFcyeVZDYk1CYUlwbnNqOFI0Wl9JZU4xdGlvZHVqaTlSUG5pOXdCcyJ9fQ.eyJqdGkiOiJvcmRlci1qdGktMDAyMyIsImh0bSI6IkdFVCIsImh0dSI6Imh0dHBzOi8vYXBpLmV4YW1wbGUuY29tL3YxL2FjY291bnRzIiwiaWF0IjoxODAwMDAwMDAwfQ.B-Y00ZVyIhMGtGdmFGGTnd9uv_qsn36HbdkEloOTkQW8O-m6bbjU5qDJztlpqgJ58J7Sh9joIXGM_ckqYbcbNQ"
+      ],
+      "method": "GET",
+      "htu": "https://api.example.com/v1/accounts"
+     },
+     "expect": {
+      "ok": false,
+      "reason": "TYP"
+     }
+    }
+   ]
+  },
+  {
+   "id": "order-typ+nonce-wrong",
+   "kind": "validator",
+   "description": "Falhas ao mesmo tempo: typ, nonce-wrong",
+   "config": {
+    "now": 1800000000,
+    "maxAge": 300,
+    "skew": 60,
+    "requireNonce": true,
+    "nonces": [
+     "n-1"
+    ]
+   },
+   "steps": [
+    {
+     "request": {
+      "dpop": [
+       "eyJ0eXAiOiJKV1QiLCJhbGciOiJFUzI1NiIsImp3ayI6eyJrdHkiOiJFQyIsImNydiI6IlAtMjU2IiwieCI6IlNiRmhpeVgydllPTUlYb3I5SnlKdFl0WFViWkx2VkF5ejlNNEpqQ0ZmTFkiLCJ5IjoiRjhWbFcyeVZDYk1CYUlwbnNqOFI0Wl9JZU4xdGlvZHVqaTlSUG5pOXdCcyJ9fQ.eyJqdGkiOiJvcmRlci1qdGktMDAyNCIsImh0bSI6IkdFVCIsImh0dSI6Imh0dHBzOi8vYXBpLmV4YW1wbGUuY29tL3YxL2FjY291bnRzIiwiaWF0IjoxODAwMDAwMDAwLCJub25jZSI6Im4teCJ9.-VTAy4iYZf7xNYxeR5vWf5Yktk7ocvHTYUQMoiGiAN0rk40SnDvewA2l176qOUBhECJ_5F1NE0vCP0DpaQKkpA"
+      ],
+      "method": "GET",
+      "htu": "https://api.example.com/v1/accounts"
+     },
+     "expect": {
+      "ok": false,
+      "reason": "TYP"
+     }
+    }
+   ]
+  },
+  {
+   "id": "order-typ+jti-short",
+   "kind": "validator",
+   "description": "Falhas ao mesmo tempo: typ, jti-short",
+   "config": {
+    "now": 1800000000,
+    "maxAge": 300,
+    "skew": 60,
+    "requireNonce": false,
+    "nonces": []
+   },
+   "steps": [
+    {
+     "request": {
+      "dpop": [
+       "eyJ0eXAiOiJKV1QiLCJhbGciOiJFUzI1NiIsImp3ayI6eyJrdHkiOiJFQyIsImNydiI6IlAtMjU2IiwieCI6IlNiRmhpeVgydllPTUlYb3I5SnlKdFl0WFViWkx2VkF5ejlNNEpqQ0ZmTFkiLCJ5IjoiRjhWbFcyeVZDYk1CYUlwbnNqOFI0Wl9JZU4xdGlvZHVqaTlSUG5pOXdCcyJ9fQ.eyJqdGkiOiJhYmMiLCJodG0iOiJHRVQiLCJodHUiOiJodHRwczovL2FwaS5leGFtcGxlLmNvbS92MS9hY2NvdW50cyIsImlhdCI6MTgwMDAwMDAwMH0.-7XsL1U70XyshX1z54IlbwKy5Y_QDbJXce9pYdkgZvX143SqisswdoHGdLtCN0EcNBbwXuU-wq5A9ltBnHbRxQ"
+      ],
+      "method": "GET",
+      "htu": "https://api.example.com/v1/accounts"
+     },
+     "expect": {
+      "ok": false,
+      "reason": "TYP"
+     }
+    }
+   ]
+  },
+  {
+   "id": "order-typ+ath-wrong",
+   "kind": "validator",
+   "description": "Falhas ao mesmo tempo: typ, ath-wrong",
+   "config": {
+    "now": 1800000000,
+    "maxAge": 300,
+    "skew": 60,
+    "requireNonce": false,
+    "nonces": []
+   },
+   "steps": [
+    {
+     "request": {
+      "dpop": [
+       "eyJ0eXAiOiJKV1QiLCJhbGciOiJFUzI1NiIsImp3ayI6eyJrdHkiOiJFQyIsImNydiI6IlAtMjU2IiwieCI6IlNiRmhpeVgydllPTUlYb3I5SnlKdFl0WFViWkx2VkF5ejlNNEpqQ0ZmTFkiLCJ5IjoiRjhWbFcyeVZDYk1CYUlwbnNqOFI0Wl9JZU4xdGlvZHVqaTlSUG5pOXdCcyJ9fQ.eyJqdGkiOiJvcmRlci1qdGktMDAyNSIsImh0bSI6IkdFVCIsImh0dSI6Imh0dHBzOi8vYXBpLmV4YW1wbGUuY29tL3YxL2FjY291bnRzIiwiaWF0IjoxODAwMDAwMDAwLCJhdGgiOiJpSTl1bG5xQ25ja1h6Wm1QRjZINzNVVXR3YndtTE5vcEY0UFRlc1VfdktZIn0.oi5dgV7uzJ8DDsRMG46PYJ1-RrvHG9wdqD1tHDcPEpcf765TJnKbwHknZI2jWxY8xjBcgL1il5lMelnJdZzL9g"
+      ],
+      "method": "GET",
+      "htu": "https://api.example.com/v1/accounts",
+      "accessToken": "access-token-example"
+     },
+     "expect": {
+      "ok": false,
+      "reason": "TYP"
+     }
+    }
+   ]
+  },
+  {
+   "id": "order-typ+ath-missing",
+   "kind": "validator",
+   "description": "Falhas ao mesmo tempo: typ, ath-missing",
+   "config": {
+    "now": 1800000000,
+    "maxAge": 300,
+    "skew": 60,
+    "requireNonce": false,
+    "nonces": []
+   },
+   "steps": [
+    {
+     "request": {
+      "dpop": [
+       "eyJ0eXAiOiJKV1QiLCJhbGciOiJFUzI1NiIsImp3ayI6eyJrdHkiOiJFQyIsImNydiI6IlAtMjU2IiwieCI6IlNiRmhpeVgydllPTUlYb3I5SnlKdFl0WFViWkx2VkF5ejlNNEpqQ0ZmTFkiLCJ5IjoiRjhWbFcyeVZDYk1CYUlwbnNqOFI0Wl9JZU4xdGlvZHVqaTlSUG5pOXdCcyJ9fQ.eyJqdGkiOiJvcmRlci1qdGktMDAyNiIsImh0bSI6IkdFVCIsImh0dSI6Imh0dHBzOi8vYXBpLmV4YW1wbGUuY29tL3YxL2FjY291bnRzIiwiaWF0IjoxODAwMDAwMDAwfQ.Hp7_QNld0qGbaAfc7LAXAt0_gkFwX6oae65Zg2xrg7Nq96hrao-ni0PK2g_MH1t84bisAoXjfs_x4zB2xwXl0g"
+      ],
+      "method": "GET",
+      "htu": "https://api.example.com/v1/accounts",
+      "accessToken": "access-token-example"
+     },
+     "expect": {
+      "ok": false,
+      "reason": "TYP"
+     }
+    }
+   ]
+  },
+  {
+   "id": "order-typ+jkt-other",
+   "kind": "validator",
+   "description": "Falhas ao mesmo tempo: typ, jkt-other",
+   "config": {
+    "now": 1800000000,
+    "maxAge": 300,
+    "skew": 60,
+    "requireNonce": false,
+    "nonces": []
+   },
+   "steps": [
+    {
+     "request": {
+      "dpop": [
+       "eyJ0eXAiOiJKV1QiLCJhbGciOiJFUzI1NiIsImp3ayI6eyJrdHkiOiJFQyIsImNydiI6IlAtMjU2IiwieCI6IlNiRmhpeVgydllPTUlYb3I5SnlKdFl0WFViWkx2VkF5ejlNNEpqQ0ZmTFkiLCJ5IjoiRjhWbFcyeVZDYk1CYUlwbnNqOFI0Wl9JZU4xdGlvZHVqaTlSUG5pOXdCcyJ9fQ.eyJqdGkiOiJvcmRlci1qdGktMDAyNyIsImh0bSI6IkdFVCIsImh0dSI6Imh0dHBzOi8vYXBpLmV4YW1wbGUuY29tL3YxL2FjY291bnRzIiwiaWF0IjoxODAwMDAwMDAwfQ.Is5wYRqmVuKuNbqpfe2_Awb3rDFv8wXPCEXuMYEA01nWVdp8pVnK_AmVsPa_CxGe-0mgsgUUXs-pypkLoRo_oQ"
+      ],
+      "method": "GET",
+      "htu": "https://api.example.com/v1/accounts",
+      "expectedJkt": "cXfxZtpY3VlQ200x7eoWi2xrKKR7rAN5IPVVVFItZ1Y"
+     },
+     "expect": {
+      "ok": false,
+      "reason": "TYP"
+     }
+    }
+   ]
+  },
+  {
+   "id": "order-typ+replay",
+   "kind": "validator",
+   "description": "Falhas ao mesmo tempo: typ, replay",
+   "config": {
+    "now": 1800000000,
+    "maxAge": 300,
+    "skew": 60,
+    "requireNonce": false,
+    "nonces": []
+   },
+   "steps": [
+    {
+     "request": {
+      "dpop": [
+       "eyJ0eXAiOiJkcG9wK2p3dCIsImFsZyI6IkVTMjU2IiwiandrIjp7Imt0eSI6IkVDIiwiY3J2IjoiUC0yNTYiLCJ4IjoiU2JGaGl5WDJ2WU9NSVhvcjlKeUp0WXRYVWJaTHZWQXl6OU00SmpDRmZMWSIsInkiOiJGOFZsVzJ5VkNiTUJhSXBuc2o4UjRaX0llTjF0aW9kdWppOVJQbmk5d0JzIn19.eyJqdGkiOiJvcmRlci1qdGktMDAyOCIsImh0bSI6IkdFVCIsImh0dSI6Imh0dHBzOi8vYXBpLmV4YW1wbGUuY29tL3YxL2FjY291bnRzIiwiaWF0IjoxODAwMDAwMDAwfQ.iWaF3ccfq9LGDWjqdvB6BTLbTSayA7C0GU2iygq7GzFseIkdaiNieRGA0lPvf3m2f3rfGJGBUDA9w2xrfem4dQ"
+      ],
+      "method": "GET",
+      "htu": "https://api.example.com/v1/accounts"
+     },
+     "expect": {
+      "jkt": "G9ol8e9mtK3hkxTRXx85tzx5jag3GduPbyBk7I8g62c",
+      "ok": true
+     }
+    },
+    {
+     "request": {
+      "dpop": [
+       "eyJ0eXAiOiJKV1QiLCJhbGciOiJFUzI1NiIsImp3ayI6eyJrdHkiOiJFQyIsImNydiI6IlAtMjU2IiwieCI6IlNiRmhpeVgydllPTUlYb3I5SnlKdFl0WFViWkx2VkF5ejlNNEpqQ0ZmTFkiLCJ5IjoiRjhWbFcyeVZDYk1CYUlwbnNqOFI0Wl9JZU4xdGlvZHVqaTlSUG5pOXdCcyJ9fQ.eyJqdGkiOiJvcmRlci1qdGktMDAyOCIsImh0bSI6IkdFVCIsImh0dSI6Imh0dHBzOi8vYXBpLmV4YW1wbGUuY29tL3YxL2FjY291bnRzIiwiaWF0IjoxODAwMDAwMDAwfQ.ToUON1JV6Vg9y2X4-uPTJ3ygZEsrWguTS3JhzO9dnDeW1L9kIk9exxUMOUCDZ_zZCdoDmDP3j6N_lz643xTc0w"
+      ],
+      "method": "GET",
+      "htu": "https://api.example.com/v1/accounts"
+     },
+     "expect": {
+      "ok": false,
+      "reason": "TYP"
+     }
+    }
+   ]
+  },
+  {
+   "id": "order-alg+jwk",
+   "kind": "validator",
+   "description": "Falhas ao mesmo tempo: alg, jwk",
+   "config": {
+    "now": 1800000000,
+    "maxAge": 300,
+    "skew": 60,
+    "requireNonce": false,
+    "nonces": []
+   },
+   "steps": [
+    {
+     "request": {
+      "dpop": [
+       "eyJ0eXAiOiJkcG9wK2p3dCIsImFsZyI6IkhTMjU2IiwiandrIjp7Imt0eSI6IkVDIiwiY3J2IjoiUC0yNTYiLCJ4IjoiU2JGaGl5WDJ2WU9NSVhvcjlKeUp0WXRYVWJaTHZWQXl6OU00SmpDRmZMWSIsInkiOiJGOFZsVzJ5VkNiTUJhSXBuc2o4UjRaX0llTjF0aW9kdWppOVJQbmk5d0JzIiwiZCI6IjRXS2YxRlRjNEpxZHRwMEhWREk2U1poSmZEVzI1VFhqRWVMamdIM0VIS28ifX0.eyJqdGkiOiJvcmRlci1qdGktMDAyOSIsImh0bSI6IkdFVCIsImh0dSI6Imh0dHBzOi8vYXBpLmV4YW1wbGUuY29tL3YxL2FjY291bnRzIiwiaWF0IjoxODAwMDAwMDAwfQ.S2La_I0b2FGmM2eQAO7wS-LsusGO1J0zk79MECcAKMZOVuaQelHqNQ86BCrZz7_Q9pP8UFirAnlIAWO9s_kw7A"
+      ],
+      "method": "GET",
+      "htu": "https://api.example.com/v1/accounts"
+     },
+     "expect": {
+      "ok": false,
+      "reason": "ALG"
+     }
+    }
+   ]
+  },
+  {
+   "id": "order-alg+sig",
+   "kind": "validator",
+   "description": "Falhas ao mesmo tempo: alg, sig",
+   "config": {
+    "now": 1800000000,
+    "maxAge": 300,
+    "skew": 60,
+    "requireNonce": false,
+    "nonces": []
+   },
+   "steps": [
+    {
+     "request": {
+      "dpop": [
+       "eyJ0eXAiOiJkcG9wK2p3dCIsImFsZyI6IkhTMjU2IiwiandrIjp7Imt0eSI6IkVDIiwiY3J2IjoiUC0yNTYiLCJ4IjoiU2JGaGl5WDJ2WU9NSVhvcjlKeUp0WXRYVWJaTHZWQXl6OU00SmpDRmZMWSIsInkiOiJGOFZsVzJ5VkNiTUJhSXBuc2o4UjRaX0llTjF0aW9kdWppOVJQbmk5d0JzIn19.eyJqdGkiOiJvcmRlci1qdGktMDAzMCIsImh0bSI6IkdFVCIsImh0dSI6Imh0dHBzOi8vYXBpLmV4YW1wbGUuY29tL3YxL2FjY291bnRzIiwiaWF0IjoxODAwMDAwMDAwfQ.ZkGrG0Uhp10gR6ZL7k4aNrq65NTfFGZQ20pzjpHoS5EcX9IhuT97edSQE8RPs0uV9_L0Dj88OWwTitMrgYx7bQ"
+      ],
+      "method": "GET",
+      "htu": "https://api.example.com/v1/accounts"
+     },
+     "expect": {
+      "ok": false,
+      "reason": "ALG"
+     }
+    }
+   ]
+  },
+  {
+   "id": "order-alg+htm",
+   "kind": "validator",
+   "description": "Falhas ao mesmo tempo: alg, htm",
+   "config": {
+    "now": 1800000000,
+    "maxAge": 300,
+    "skew": 60,
+    "requireNonce": false,
+    "nonces": []
+   },
+   "steps": [
+    {
+     "request": {
+      "dpop": [
+       "eyJ0eXAiOiJkcG9wK2p3dCIsImFsZyI6IkhTMjU2IiwiandrIjp7Imt0eSI6IkVDIiwiY3J2IjoiUC0yNTYiLCJ4IjoiU2JGaGl5WDJ2WU9NSVhvcjlKeUp0WXRYVWJaTHZWQXl6OU00SmpDRmZMWSIsInkiOiJGOFZsVzJ5VkNiTUJhSXBuc2o4UjRaX0llTjF0aW9kdWppOVJQbmk5d0JzIn19.eyJqdGkiOiJvcmRlci1qdGktMDAzMSIsImh0bSI6IkdFVCIsImh0dSI6Imh0dHBzOi8vYXBpLmV4YW1wbGUuY29tL3YxL2FjY291bnRzIiwiaWF0IjoxODAwMDAwMDAwfQ.q0idbOUtgcd0v4r1qd3L_iaWUU30uTxVppqO8dZYKD2rIHmJfp-ARrnnkD5h17CDrGXOGx72h9itI4j2QVKnFQ"
+      ],
+      "method": "POST",
+      "htu": "https://api.example.com/v1/accounts"
+     },
+     "expect": {
+      "ok": false,
+      "reason": "ALG"
+     }
+    }
+   ]
+  },
+  {
+   "id": "order-alg+htu",
+   "kind": "validator",
+   "description": "Falhas ao mesmo tempo: alg, htu",
+   "config": {
+    "now": 1800000000,
+    "maxAge": 300,
+    "skew": 60,
+    "requireNonce": false,
+    "nonces": []
+   },
+   "steps": [
+    {
+     "request": {
+      "dpop": [
+       "eyJ0eXAiOiJkcG9wK2p3dCIsImFsZyI6IkhTMjU2IiwiandrIjp7Imt0eSI6IkVDIiwiY3J2IjoiUC0yNTYiLCJ4IjoiU2JGaGl5WDJ2WU9NSVhvcjlKeUp0WXRYVWJaTHZWQXl6OU00SmpDRmZMWSIsInkiOiJGOFZsVzJ5VkNiTUJhSXBuc2o4UjRaX0llTjF0aW9kdWppOVJQbmk5d0JzIn19.eyJqdGkiOiJvcmRlci1qdGktMDAzMiIsImh0bSI6IkdFVCIsImh0dSI6Imh0dHBzOi8vYXBpLmV4YW1wbGUuY29tL3YxL2FjY291bnRzIiwiaWF0IjoxODAwMDAwMDAwfQ.ssTo8H4qfPNBFW17pJn3sJtZ5-dTfmdoKYTCTmQkSM2LrhutxfAiolkJEP4FZ4ibAENlog9tF9avQnL2C1SwvA"
+      ],
+      "method": "GET",
+      "htu": "https://api.example.com/v1/other"
+     },
+     "expect": {
+      "ok": false,
+      "reason": "ALG"
+     }
+    }
+   ]
+  },
+  {
+   "id": "order-alg+iat-old",
+   "kind": "validator",
+   "description": "Falhas ao mesmo tempo: alg, iat-old",
+   "config": {
+    "now": 1800000000,
+    "maxAge": 300,
+    "skew": 60,
+    "requireNonce": false,
+    "nonces": []
+   },
+   "steps": [
+    {
+     "request": {
+      "dpop": [
+       "eyJ0eXAiOiJkcG9wK2p3dCIsImFsZyI6IkhTMjU2IiwiandrIjp7Imt0eSI6IkVDIiwiY3J2IjoiUC0yNTYiLCJ4IjoiU2JGaGl5WDJ2WU9NSVhvcjlKeUp0WXRYVWJaTHZWQXl6OU00SmpDRmZMWSIsInkiOiJGOFZsVzJ5VkNiTUJhSXBuc2o4UjRaX0llTjF0aW9kdWppOVJQbmk5d0JzIn19.eyJqdGkiOiJvcmRlci1qdGktMDAzMyIsImh0bSI6IkdFVCIsImh0dSI6Imh0dHBzOi8vYXBpLmV4YW1wbGUuY29tL3YxL2FjY291bnRzIiwiaWF0IjoxNzk5OTk5Njk5fQ.imI0IX9tmsAYsujjCLnz4UoioI-4qFyRLBa84ocDyq2k7DSKhgh75nmbeqDcDpSezObSZLuehWlTprvWO0RO-Q"
+      ],
+      "method": "GET",
+      "htu": "https://api.example.com/v1/accounts"
+     },
+     "expect": {
+      "ok": false,
+      "reason": "ALG"
+     }
+    }
+   ]
+  },
+  {
+   "id": "order-alg+iat-future",
+   "kind": "validator",
+   "description": "Falhas ao mesmo tempo: alg, iat-future",
+   "config": {
+    "now": 1800000000,
+    "maxAge": 300,
+    "skew": 60,
+    "requireNonce": false,
+    "nonces": []
+   },
+   "steps": [
+    {
+     "request": {
+      "dpop": [
+       "eyJ0eXAiOiJkcG9wK2p3dCIsImFsZyI6IkhTMjU2IiwiandrIjp7Imt0eSI6IkVDIiwiY3J2IjoiUC0yNTYiLCJ4IjoiU2JGaGl5WDJ2WU9NSVhvcjlKeUp0WXRYVWJaTHZWQXl6OU00SmpDRmZMWSIsInkiOiJGOFZsVzJ5VkNiTUJhSXBuc2o4UjRaX0llTjF0aW9kdWppOVJQbmk5d0JzIn19.eyJqdGkiOiJvcmRlci1qdGktMDAzNCIsImh0bSI6IkdFVCIsImh0dSI6Imh0dHBzOi8vYXBpLmV4YW1wbGUuY29tL3YxL2FjY291bnRzIiwiaWF0IjoxODAwMDAwMDYxfQ.JdMvW-aS4-IJjYgEs6GNtU8sPCn6UJtwLauytO7jeQYwbViLj0vuOSwlIHVQYkIy96na1kabfXUt5lbpa9w2Tw"
+      ],
+      "method": "GET",
+      "htu": "https://api.example.com/v1/accounts"
+     },
+     "expect": {
+      "ok": false,
+      "reason": "ALG"
+     }
+    }
+   ]
+  },
+  {
+   "id": "order-alg+nonce-missing",
+   "kind": "validator",
+   "description": "Falhas ao mesmo tempo: alg, nonce-missing",
+   "config": {
+    "now": 1800000000,
+    "maxAge": 300,
+    "skew": 60,
+    "requireNonce": true,
+    "nonces": [
+     "n-1"
+    ]
+   },
+   "steps": [
+    {
+     "request": {
+      "dpop": [
+       "eyJ0eXAiOiJkcG9wK2p3dCIsImFsZyI6IkhTMjU2IiwiandrIjp7Imt0eSI6IkVDIiwiY3J2IjoiUC0yNTYiLCJ4IjoiU2JGaGl5WDJ2WU9NSVhvcjlKeUp0WXRYVWJaTHZWQXl6OU00SmpDRmZMWSIsInkiOiJGOFZsVzJ5VkNiTUJhSXBuc2o4UjRaX0llTjF0aW9kdWppOVJQbmk5d0JzIn19.eyJqdGkiOiJvcmRlci1qdGktMDAzNSIsImh0bSI6IkdFVCIsImh0dSI6Imh0dHBzOi8vYXBpLmV4YW1wbGUuY29tL3YxL2FjY291bnRzIiwiaWF0IjoxODAwMDAwMDAwfQ.gYAB24jBwv-QjAwpLmhAWC-d7rhF6Y0IQ5jac3w-sKw9v3OFsh7nQkhuHw37yiYrSAjBKYG5fj8iyRI2K4fVjg"
+      ],
+      "method": "GET",
+      "htu": "https://api.example.com/v1/accounts"
+     },
+     "expect": {
+      "ok": false,
+      "reason": "ALG"
+     }
+    }
+   ]
+  },
+  {
+   "id": "order-alg+nonce-wrong",
+   "kind": "validator",
+   "description": "Falhas ao mesmo tempo: alg, nonce-wrong",
+   "config": {
+    "now": 1800000000,
+    "maxAge": 300,
+    "skew": 60,
+    "requireNonce": true,
+    "nonces": [
+     "n-1"
+    ]
+   },
+   "steps": [
+    {
+     "request": {
+      "dpop": [
+       "eyJ0eXAiOiJkcG9wK2p3dCIsImFsZyI6IkhTMjU2IiwiandrIjp7Imt0eSI6IkVDIiwiY3J2IjoiUC0yNTYiLCJ4IjoiU2JGaGl5WDJ2WU9NSVhvcjlKeUp0WXRYVWJaTHZWQXl6OU00SmpDRmZMWSIsInkiOiJGOFZsVzJ5VkNiTUJhSXBuc2o4UjRaX0llTjF0aW9kdWppOVJQbmk5d0JzIn19.eyJqdGkiOiJvcmRlci1qdGktMDAzNiIsImh0bSI6IkdFVCIsImh0dSI6Imh0dHBzOi8vYXBpLmV4YW1wbGUuY29tL3YxL2FjY291bnRzIiwiaWF0IjoxODAwMDAwMDAwLCJub25jZSI6Im4teCJ9.UElzKn1lAuhw12aXuxNO4mQ5Izo3gYbcF4jX5vdIN45Z07NQflo-527faF1WgaV5YQrl8d_jdXypLkNkXFtD9g"
+      ],
+      "method": "GET",
+      "htu": "https://api.example.com/v1/accounts"
+     },
+     "expect": {
+      "ok": false,
+      "reason": "ALG"
+     }
+    }
+   ]
+  },
+  {
+   "id": "order-alg+jti-short",
+   "kind": "validator",
+   "description": "Falhas ao mesmo tempo: alg, jti-short",
+   "config": {
+    "now": 1800000000,
+    "maxAge": 300,
+    "skew": 60,
+    "requireNonce": false,
+    "nonces": []
+   },
+   "steps": [
+    {
+     "request": {
+      "dpop": [
+       "eyJ0eXAiOiJkcG9wK2p3dCIsImFsZyI6IkhTMjU2IiwiandrIjp7Imt0eSI6IkVDIiwiY3J2IjoiUC0yNTYiLCJ4IjoiU2JGaGl5WDJ2WU9NSVhvcjlKeUp0WXRYVWJaTHZWQXl6OU00SmpDRmZMWSIsInkiOiJGOFZsVzJ5VkNiTUJhSXBuc2o4UjRaX0llTjF0aW9kdWppOVJQbmk5d0JzIn19.eyJqdGkiOiJhYmMiLCJodG0iOiJHRVQiLCJodHUiOiJodHRwczovL2FwaS5leGFtcGxlLmNvbS92MS9hY2NvdW50cyIsImlhdCI6MTgwMDAwMDAwMH0.ieDoCDX9b_ZiPMqxEucaggsz1JDANnRmZiLOHvDkc6FCQVAh0iSAaRTxph_sMyxJE9MzYGcQ3qUDQ7G8jaDQzw"
+      ],
+      "method": "GET",
+      "htu": "https://api.example.com/v1/accounts"
+     },
+     "expect": {
+      "ok": false,
+      "reason": "ALG"
+     }
+    }
+   ]
+  },
+  {
+   "id": "order-alg+ath-wrong",
+   "kind": "validator",
+   "description": "Falhas ao mesmo tempo: alg, ath-wrong",
+   "config": {
+    "now": 1800000000,
+    "maxAge": 300,
+    "skew": 60,
+    "requireNonce": false,
+    "nonces": []
+   },
+   "steps": [
+    {
+     "request": {
+      "dpop": [
+       "eyJ0eXAiOiJkcG9wK2p3dCIsImFsZyI6IkhTMjU2IiwiandrIjp7Imt0eSI6IkVDIiwiY3J2IjoiUC0yNTYiLCJ4IjoiU2JGaGl5WDJ2WU9NSVhvcjlKeUp0WXRYVWJaTHZWQXl6OU00SmpDRmZMWSIsInkiOiJGOFZsVzJ5VkNiTUJhSXBuc2o4UjRaX0llTjF0aW9kdWppOVJQbmk5d0JzIn19.eyJqdGkiOiJvcmRlci1qdGktMDAzNyIsImh0bSI6IkdFVCIsImh0dSI6Imh0dHBzOi8vYXBpLmV4YW1wbGUuY29tL3YxL2FjY291bnRzIiwiaWF0IjoxODAwMDAwMDAwLCJhdGgiOiJpSTl1bG5xQ25ja1h6Wm1QRjZINzNVVXR3YndtTE5vcEY0UFRlc1VfdktZIn0.Bu4E7MGIaYDYbKtjfW_QsSUqm7HoVEolp7hgbpWO0iT4Z0jPIUIfLnPnxkxCyJVjk4l6HXMO0XeeZp3blFOq0A"
+      ],
+      "method": "GET",
+      "htu": "https://api.example.com/v1/accounts",
+      "accessToken": "access-token-example"
+     },
+     "expect": {
+      "ok": false,
+      "reason": "ALG"
+     }
+    }
+   ]
+  },
+  {
+   "id": "order-alg+ath-missing",
+   "kind": "validator",
+   "description": "Falhas ao mesmo tempo: alg, ath-missing",
+   "config": {
+    "now": 1800000000,
+    "maxAge": 300,
+    "skew": 60,
+    "requireNonce": false,
+    "nonces": []
+   },
+   "steps": [
+    {
+     "request": {
+      "dpop": [
+       "eyJ0eXAiOiJkcG9wK2p3dCIsImFsZyI6IkhTMjU2IiwiandrIjp7Imt0eSI6IkVDIiwiY3J2IjoiUC0yNTYiLCJ4IjoiU2JGaGl5WDJ2WU9NSVhvcjlKeUp0WXRYVWJaTHZWQXl6OU00SmpDRmZMWSIsInkiOiJGOFZsVzJ5VkNiTUJhSXBuc2o4UjRaX0llTjF0aW9kdWppOVJQbmk5d0JzIn19.eyJqdGkiOiJvcmRlci1qdGktMDAzOCIsImh0bSI6IkdFVCIsImh0dSI6Imh0dHBzOi8vYXBpLmV4YW1wbGUuY29tL3YxL2FjY291bnRzIiwiaWF0IjoxODAwMDAwMDAwfQ.BEbYBIUrNptNf3YGKiVsJ2wmHYE71MlAk8e7r7D1gRa5auO0qkfTk8OF8MM0ip_jEQYau7s6oOb3yj9r1Tbggg"
+      ],
+      "method": "GET",
+      "htu": "https://api.example.com/v1/accounts",
+      "accessToken": "access-token-example"
+     },
+     "expect": {
+      "ok": false,
+      "reason": "ALG"
+     }
+    }
+   ]
+  },
+  {
+   "id": "order-alg+jkt-other",
+   "kind": "validator",
+   "description": "Falhas ao mesmo tempo: alg, jkt-other",
+   "config": {
+    "now": 1800000000,
+    "maxAge": 300,
+    "skew": 60,
+    "requireNonce": false,
+    "nonces": []
+   },
+   "steps": [
+    {
+     "request": {
+      "dpop": [
+       "eyJ0eXAiOiJkcG9wK2p3dCIsImFsZyI6IkhTMjU2IiwiandrIjp7Imt0eSI6IkVDIiwiY3J2IjoiUC0yNTYiLCJ4IjoiU2JGaGl5WDJ2WU9NSVhvcjlKeUp0WXRYVWJaTHZWQXl6OU00SmpDRmZMWSIsInkiOiJGOFZsVzJ5VkNiTUJhSXBuc2o4UjRaX0llTjF0aW9kdWppOVJQbmk5d0JzIn19.eyJqdGkiOiJvcmRlci1qdGktMDAzOSIsImh0bSI6IkdFVCIsImh0dSI6Imh0dHBzOi8vYXBpLmV4YW1wbGUuY29tL3YxL2FjY291bnRzIiwiaWF0IjoxODAwMDAwMDAwfQ.mgO0reV5ivWWSVhaqfJoizM5UZ9-BOYmBNl5TNl8-7MnCfha1VqRB34Wj0hhezZeQGyDlV1ETgaVPKcLsy6dzg"
+      ],
+      "method": "GET",
+      "htu": "https://api.example.com/v1/accounts",
+      "expectedJkt": "cXfxZtpY3VlQ200x7eoWi2xrKKR7rAN5IPVVVFItZ1Y"
+     },
+     "expect": {
+      "ok": false,
+      "reason": "ALG"
+     }
+    }
+   ]
+  },
+  {
+   "id": "order-alg+replay",
+   "kind": "validator",
+   "description": "Falhas ao mesmo tempo: alg, replay",
+   "config": {
+    "now": 1800000000,
+    "maxAge": 300,
+    "skew": 60,
+    "requireNonce": false,
+    "nonces": []
+   },
+   "steps": [
+    {
+     "request": {
+      "dpop": [
+       "eyJ0eXAiOiJkcG9wK2p3dCIsImFsZyI6IkVTMjU2IiwiandrIjp7Imt0eSI6IkVDIiwiY3J2IjoiUC0yNTYiLCJ4IjoiU2JGaGl5WDJ2WU9NSVhvcjlKeUp0WXRYVWJaTHZWQXl6OU00SmpDRmZMWSIsInkiOiJGOFZsVzJ5VkNiTUJhSXBuc2o4UjRaX0llTjF0aW9kdWppOVJQbmk5d0JzIn19.eyJqdGkiOiJvcmRlci1qdGktMDA0MCIsImh0bSI6IkdFVCIsImh0dSI6Imh0dHBzOi8vYXBpLmV4YW1wbGUuY29tL3YxL2FjY291bnRzIiwiaWF0IjoxODAwMDAwMDAwfQ.ybVZtgUwotX3qkjCVyfdjVi3k2DsGb1nzz8K2BOjvEcxtKJlvNGYc2bxgv-nZ_eh5myqAs-4GncEp2BYOrh8ng"
+      ],
+      "method": "GET",
+      "htu": "https://api.example.com/v1/accounts"
+     },
+     "expect": {
+      "jkt": "G9ol8e9mtK3hkxTRXx85tzx5jag3GduPbyBk7I8g62c",
+      "ok": true
+     }
+    },
+    {
+     "request": {
+      "dpop": [
+       "eyJ0eXAiOiJkcG9wK2p3dCIsImFsZyI6IkhTMjU2IiwiandrIjp7Imt0eSI6IkVDIiwiY3J2IjoiUC0yNTYiLCJ4IjoiU2JGaGl5WDJ2WU9NSVhvcjlKeUp0WXRYVWJaTHZWQXl6OU00SmpDRmZMWSIsInkiOiJGOFZsVzJ5VkNiTUJhSXBuc2o4UjRaX0llTjF0aW9kdWppOVJQbmk5d0JzIn19.eyJqdGkiOiJvcmRlci1qdGktMDA0MCIsImh0bSI6IkdFVCIsImh0dSI6Imh0dHBzOi8vYXBpLmV4YW1wbGUuY29tL3YxL2FjY291bnRzIiwiaWF0IjoxODAwMDAwMDAwfQ.OCCVYv0ZXxhT9N6qdwGcmV_hCNpbYwFCLK7FpK_POt70uf9OsiMgLDocTOqXFW3CE5KSzOFEUi7WVS3qUF2ozQ"
+      ],
+      "method": "GET",
+      "htu": "https://api.example.com/v1/accounts"
+     },
+     "expect": {
+      "ok": false,
+      "reason": "ALG"
+     }
+    }
+   ]
+  },
+  {
+   "id": "order-jwk+sig",
+   "kind": "validator",
+   "description": "Falhas ao mesmo tempo: jwk, sig",
+   "config": {
+    "now": 1800000000,
+    "maxAge": 300,
+    "skew": 60,
+    "requireNonce": false,
+    "nonces": []
+   },
+   "steps": [
+    {
+     "request": {
+      "dpop": [
+       "eyJ0eXAiOiJkcG9wK2p3dCIsImFsZyI6IkVTMjU2IiwiandrIjp7Imt0eSI6IkVDIiwiY3J2IjoiUC0yNTYiLCJ4IjoiU2JGaGl5WDJ2WU9NSVhvcjlKeUp0WXRYVWJaTHZWQXl6OU00SmpDRmZMWSIsInkiOiJGOFZsVzJ5VkNiTUJhSXBuc2o4UjRaX0llTjF0aW9kdWppOVJQbmk5d0JzIiwiZCI6IjRXS2YxRlRjNEpxZHRwMEhWREk2U1poSmZEVzI1VFhqRWVMamdIM0VIS28ifX0.eyJqdGkiOiJvcmRlci1qdGktMDA0MSIsImh0bSI6IkdFVCIsImh0dSI6Imh0dHBzOi8vYXBpLmV4YW1wbGUuY29tL3YxL2FjY291bnRzIiwiaWF0IjoxODAwMDAwMDAwfQ.sIZsLyZNUEBjVsm9Q94GB1nne57ibVThwk90a6agxPNlmPbA3VFvBa_12gB2573DUE0Vhu95-PzqvsCcHkCxzw"
+      ],
+      "method": "GET",
+      "htu": "https://api.example.com/v1/accounts"
+     },
+     "expect": {
+      "ok": false,
+      "reason": "JWK"
+     }
+    }
+   ]
+  },
+  {
+   "id": "order-jwk+htm",
+   "kind": "validator",
+   "description": "Falhas ao mesmo tempo: jwk, htm",
+   "config": {
+    "now": 1800000000,
+    "maxAge": 300,
+    "skew": 60,
+    "requireNonce": false,
+    "nonces": []
+   },
+   "steps": [
+    {
+     "request": {
+      "dpop": [
+       "eyJ0eXAiOiJkcG9wK2p3dCIsImFsZyI6IkVTMjU2IiwiandrIjp7Imt0eSI6IkVDIiwiY3J2IjoiUC0yNTYiLCJ4IjoiU2JGaGl5WDJ2WU9NSVhvcjlKeUp0WXRYVWJaTHZWQXl6OU00SmpDRmZMWSIsInkiOiJGOFZsVzJ5VkNiTUJhSXBuc2o4UjRaX0llTjF0aW9kdWppOVJQbmk5d0JzIiwiZCI6IjRXS2YxRlRjNEpxZHRwMEhWREk2U1poSmZEVzI1VFhqRWVMamdIM0VIS28ifX0.eyJqdGkiOiJvcmRlci1qdGktMDA0MiIsImh0bSI6IkdFVCIsImh0dSI6Imh0dHBzOi8vYXBpLmV4YW1wbGUuY29tL3YxL2FjY291bnRzIiwiaWF0IjoxODAwMDAwMDAwfQ.D0-UyDmnYUHS4vLy6D6qfvCxDxMCAe3a-A8xDkktJgS4yJ2-9ymHiQ899OJJQRqLljWbn_Yvlg7FAaih5-RC-g"
+      ],
+      "method": "POST",
+      "htu": "https://api.example.com/v1/accounts"
+     },
+     "expect": {
+      "ok": false,
+      "reason": "JWK"
+     }
+    }
+   ]
+  },
+  {
+   "id": "order-jwk+htu",
+   "kind": "validator",
+   "description": "Falhas ao mesmo tempo: jwk, htu",
+   "config": {
+    "now": 1800000000,
+    "maxAge": 300,
+    "skew": 60,
+    "requireNonce": false,
+    "nonces": []
+   },
+   "steps": [
+    {
+     "request": {
+      "dpop": [
+       "eyJ0eXAiOiJkcG9wK2p3dCIsImFsZyI6IkVTMjU2IiwiandrIjp7Imt0eSI6IkVDIiwiY3J2IjoiUC0yNTYiLCJ4IjoiU2JGaGl5WDJ2WU9NSVhvcjlKeUp0WXRYVWJaTHZWQXl6OU00SmpDRmZMWSIsInkiOiJGOFZsVzJ5VkNiTUJhSXBuc2o4UjRaX0llTjF0aW9kdWppOVJQbmk5d0JzIiwiZCI6IjRXS2YxRlRjNEpxZHRwMEhWREk2U1poSmZEVzI1VFhqRWVMamdIM0VIS28ifX0.eyJqdGkiOiJvcmRlci1qdGktMDA0MyIsImh0bSI6IkdFVCIsImh0dSI6Imh0dHBzOi8vYXBpLmV4YW1wbGUuY29tL3YxL2FjY291bnRzIiwiaWF0IjoxODAwMDAwMDAwfQ.87Dj4WSoWQx4oxVKLKlh8X7hUaRWBMuGeMovkYPiXdFiYJCB01x4efgLeBPhPqut42G3zSlLPOzp9t19chP4jw"
+      ],
+      "method": "GET",
+      "htu": "https://api.example.com/v1/other"
+     },
+     "expect": {
+      "ok": false,
+      "reason": "JWK"
+     }
+    }
+   ]
+  },
+  {
+   "id": "order-jwk+iat-old",
+   "kind": "validator",
+   "description": "Falhas ao mesmo tempo: jwk, iat-old",
+   "config": {
+    "now": 1800000000,
+    "maxAge": 300,
+    "skew": 60,
+    "requireNonce": false,
+    "nonces": []
+   },
+   "steps": [
+    {
+     "request": {
+      "dpop": [
+       "eyJ0eXAiOiJkcG9wK2p3dCIsImFsZyI6IkVTMjU2IiwiandrIjp7Imt0eSI6IkVDIiwiY3J2IjoiUC0yNTYiLCJ4IjoiU2JGaGl5WDJ2WU9NSVhvcjlKeUp0WXRYVWJaTHZWQXl6OU00SmpDRmZMWSIsInkiOiJGOFZsVzJ5VkNiTUJhSXBuc2o4UjRaX0llTjF0aW9kdWppOVJQbmk5d0JzIiwiZCI6IjRXS2YxRlRjNEpxZHRwMEhWREk2U1poSmZEVzI1VFhqRWVMamdIM0VIS28ifX0.eyJqdGkiOiJvcmRlci1qdGktMDA0NCIsImh0bSI6IkdFVCIsImh0dSI6Imh0dHBzOi8vYXBpLmV4YW1wbGUuY29tL3YxL2FjY291bnRzIiwiaWF0IjoxNzk5OTk5Njk5fQ.7zRyjgtW_mP9opr3skN6UO2WJtDZoxSTVaSgYIQdyc8MNARSyZerip2VesgA_8gYlZnIpipn150MYkayhYYpuw"
+      ],
+      "method": "GET",
+      "htu": "https://api.example.com/v1/accounts"
+     },
+     "expect": {
+      "ok": false,
+      "reason": "JWK"
+     }
+    }
+   ]
+  },
+  {
+   "id": "order-jwk+iat-future",
+   "kind": "validator",
+   "description": "Falhas ao mesmo tempo: jwk, iat-future",
+   "config": {
+    "now": 1800000000,
+    "maxAge": 300,
+    "skew": 60,
+    "requireNonce": false,
+    "nonces": []
+   },
+   "steps": [
+    {
+     "request": {
+      "dpop": [
+       "eyJ0eXAiOiJkcG9wK2p3dCIsImFsZyI6IkVTMjU2IiwiandrIjp7Imt0eSI6IkVDIiwiY3J2IjoiUC0yNTYiLCJ4IjoiU2JGaGl5WDJ2WU9NSVhvcjlKeUp0WXRYVWJaTHZWQXl6OU00SmpDRmZMWSIsInkiOiJGOFZsVzJ5VkNiTUJhSXBuc2o4UjRaX0llTjF0aW9kdWppOVJQbmk5d0JzIiwiZCI6IjRXS2YxRlRjNEpxZHRwMEhWREk2U1poSmZEVzI1VFhqRWVMamdIM0VIS28ifX0.eyJqdGkiOiJvcmRlci1qdGktMDA0NSIsImh0bSI6IkdFVCIsImh0dSI6Imh0dHBzOi8vYXBpLmV4YW1wbGUuY29tL3YxL2FjY291bnRzIiwiaWF0IjoxODAwMDAwMDYxfQ.miOOVcgCp6sI1BVzUZKX6t6DfobSQ1QvbxisJaHk5z1WxhsbjyuCRH8ujORKDshEPXcJ1xXWymKivYHxvStdpg"
+      ],
+      "method": "GET",
+      "htu": "https://api.example.com/v1/accounts"
+     },
+     "expect": {
+      "ok": false,
+      "reason": "JWK"
+     }
+    }
+   ]
+  },
+  {
+   "id": "order-jwk+nonce-missing",
+   "kind": "validator",
+   "description": "Falhas ao mesmo tempo: jwk, nonce-missing",
+   "config": {
+    "now": 1800000000,
+    "maxAge": 300,
+    "skew": 60,
+    "requireNonce": true,
+    "nonces": [
+     "n-1"
+    ]
+   },
+   "steps": [
+    {
+     "request": {
+      "dpop": [
+       "eyJ0eXAiOiJkcG9wK2p3dCIsImFsZyI6IkVTMjU2IiwiandrIjp7Imt0eSI6IkVDIiwiY3J2IjoiUC0yNTYiLCJ4IjoiU2JGaGl5WDJ2WU9NSVhvcjlKeUp0WXRYVWJaTHZWQXl6OU00SmpDRmZMWSIsInkiOiJGOFZsVzJ5VkNiTUJhSXBuc2o4UjRaX0llTjF0aW9kdWppOVJQbmk5d0JzIiwiZCI6IjRXS2YxRlRjNEpxZHRwMEhWREk2U1poSmZEVzI1VFhqRWVMamdIM0VIS28ifX0.eyJqdGkiOiJvcmRlci1qdGktMDA0NiIsImh0bSI6IkdFVCIsImh0dSI6Imh0dHBzOi8vYXBpLmV4YW1wbGUuY29tL3YxL2FjY291bnRzIiwiaWF0IjoxODAwMDAwMDAwfQ.0yqma-_xekp6zdoRit11N8jUE598d8pDI97E79YkHcKtkJ7PQOAvFHTDMaMTCHm21waFfB2fD6MLoIWahUgPYA"
+      ],
+      "method": "GET",
+      "htu": "https://api.example.com/v1/accounts"
+     },
+     "expect": {
+      "ok": false,
+      "reason": "JWK"
+     }
+    }
+   ]
+  },
+  {
+   "id": "order-jwk+nonce-wrong",
+   "kind": "validator",
+   "description": "Falhas ao mesmo tempo: jwk, nonce-wrong",
+   "config": {
+    "now": 1800000000,
+    "maxAge": 300,
+    "skew": 60,
+    "requireNonce": true,
+    "nonces": [
+     "n-1"
+    ]
+   },
+   "steps": [
+    {
+     "request": {
+      "dpop": [
+       "eyJ0eXAiOiJkcG9wK2p3dCIsImFsZyI6IkVTMjU2IiwiandrIjp7Imt0eSI6IkVDIiwiY3J2IjoiUC0yNTYiLCJ4IjoiU2JGaGl5WDJ2WU9NSVhvcjlKeUp0WXRYVWJaTHZWQXl6OU00SmpDRmZMWSIsInkiOiJGOFZsVzJ5VkNiTUJhSXBuc2o4UjRaX0llTjF0aW9kdWppOVJQbmk5d0JzIiwiZCI6IjRXS2YxRlRjNEpxZHRwMEhWREk2U1poSmZEVzI1VFhqRWVMamdIM0VIS28ifX0.eyJqdGkiOiJvcmRlci1qdGktMDA0NyIsImh0bSI6IkdFVCIsImh0dSI6Imh0dHBzOi8vYXBpLmV4YW1wbGUuY29tL3YxL2FjY291bnRzIiwiaWF0IjoxODAwMDAwMDAwLCJub25jZSI6Im4teCJ9.i4b2QDF9JBO0r96wc645PLuJRskwebsT7uiH0pxHz7GW65PqcSM-Ojod1ZJE96L0vRHkWyvJj7WgOomeERVaog"
+      ],
+      "method": "GET",
+      "htu": "https://api.example.com/v1/accounts"
+     },
+     "expect": {
+      "ok": false,
+      "reason": "JWK"
+     }
+    }
+   ]
+  },
+  {
+   "id": "order-jwk+jti-short",
+   "kind": "validator",
+   "description": "Falhas ao mesmo tempo: jwk, jti-short",
+   "config": {
+    "now": 1800000000,
+    "maxAge": 300,
+    "skew": 60,
+    "requireNonce": false,
+    "nonces": []
+   },
+   "steps": [
+    {
+     "request": {
+      "dpop": [
+       "eyJ0eXAiOiJkcG9wK2p3dCIsImFsZyI6IkVTMjU2IiwiandrIjp7Imt0eSI6IkVDIiwiY3J2IjoiUC0yNTYiLCJ4IjoiU2JGaGl5WDJ2WU9NSVhvcjlKeUp0WXRYVWJaTHZWQXl6OU00SmpDRmZMWSIsInkiOiJGOFZsVzJ5VkNiTUJhSXBuc2o4UjRaX0llTjF0aW9kdWppOVJQbmk5d0JzIiwiZCI6IjRXS2YxRlRjNEpxZHRwMEhWREk2U1poSmZEVzI1VFhqRWVMamdIM0VIS28ifX0.eyJqdGkiOiJhYmMiLCJodG0iOiJHRVQiLCJodHUiOiJodHRwczovL2FwaS5leGFtcGxlLmNvbS92MS9hY2NvdW50cyIsImlhdCI6MTgwMDAwMDAwMH0.Qje_PEEjFrinsZbCBQcQobtxnfULjwsGISfKsuvQ63huwBfCN_r7-a005pzO7TAVsseLb3CyUC6u0qxmpo1aqw"
+      ],
+      "method": "GET",
+      "htu": "https://api.example.com/v1/accounts"
+     },
+     "expect": {
+      "ok": false,
+      "reason": "JWK"
+     }
+    }
+   ]
+  },
+  {
+   "id": "order-jwk+ath-wrong",
+   "kind": "validator",
+   "description": "Falhas ao mesmo tempo: jwk, ath-wrong",
+   "config": {
+    "now": 1800000000,
+    "maxAge": 300,
+    "skew": 60,
+    "requireNonce": false,
+    "nonces": []
+   },
+   "steps": [
+    {
+     "request": {
+      "dpop": [
+       "eyJ0eXAiOiJkcG9wK2p3dCIsImFsZyI6IkVTMjU2IiwiandrIjp7Imt0eSI6IkVDIiwiY3J2IjoiUC0yNTYiLCJ4IjoiU2JGaGl5WDJ2WU9NSVhvcjlKeUp0WXRYVWJaTHZWQXl6OU00SmpDRmZMWSIsInkiOiJGOFZsVzJ5VkNiTUJhSXBuc2o4UjRaX0llTjF0aW9kdWppOVJQbmk5d0JzIiwiZCI6IjRXS2YxRlRjNEpxZHRwMEhWREk2U1poSmZEVzI1VFhqRWVMamdIM0VIS28ifX0.eyJqdGkiOiJvcmRlci1qdGktMDA0OCIsImh0bSI6IkdFVCIsImh0dSI6Imh0dHBzOi8vYXBpLmV4YW1wbGUuY29tL3YxL2FjY291bnRzIiwiaWF0IjoxODAwMDAwMDAwLCJhdGgiOiJpSTl1bG5xQ25ja1h6Wm1QRjZINzNVVXR3YndtTE5vcEY0UFRlc1VfdktZIn0.Edt7umyscnoZfH9QVuvSG1D39FFpTrMmZpzJETLU8a-L18oUFReOrhpFBLIgFu4OumoPBzTLY0x_wy4UGDaH3A"
+      ],
+      "method": "GET",
+      "htu": "https://api.example.com/v1/accounts",
+      "accessToken": "access-token-example"
+     },
+     "expect": {
+      "ok": false,
+      "reason": "JWK"
+     }
+    }
+   ]
+  },
+  {
+   "id": "order-jwk+ath-missing",
+   "kind": "validator",
+   "description": "Falhas ao mesmo tempo: jwk, ath-missing",
+   "config": {
+    "now": 1800000000,
+    "maxAge": 300,
+    "skew": 60,
+    "requireNonce": false,
+    "nonces": []
+   },
+   "steps": [
+    {
+     "request": {
+      "dpop": [
+       "eyJ0eXAiOiJkcG9wK2p3dCIsImFsZyI6IkVTMjU2IiwiandrIjp7Imt0eSI6IkVDIiwiY3J2IjoiUC0yNTYiLCJ4IjoiU2JGaGl5WDJ2WU9NSVhvcjlKeUp0WXRYVWJaTHZWQXl6OU00SmpDRmZMWSIsInkiOiJGOFZsVzJ5VkNiTUJhSXBuc2o4UjRaX0llTjF0aW9kdWppOVJQbmk5d0JzIiwiZCI6IjRXS2YxRlRjNEpxZHRwMEhWREk2U1poSmZEVzI1VFhqRWVMamdIM0VIS28ifX0.eyJqdGkiOiJvcmRlci1qdGktMDA0OSIsImh0bSI6IkdFVCIsImh0dSI6Imh0dHBzOi8vYXBpLmV4YW1wbGUuY29tL3YxL2FjY291bnRzIiwiaWF0IjoxODAwMDAwMDAwfQ.SXjp6pFvpMv37zyjBxCZFTTW5CUaQP8dxWrhizW7YWF0nfFjOm46KleEJmvCP7eWKswUN0oK7WRzZkekUSIUKA"
+      ],
+      "method": "GET",
+      "htu": "https://api.example.com/v1/accounts",
+      "accessToken": "access-token-example"
+     },
+     "expect": {
+      "ok": false,
+      "reason": "JWK"
+     }
+    }
+   ]
+  },
+  {
+   "id": "order-jwk+jkt-other",
+   "kind": "validator",
+   "description": "Falhas ao mesmo tempo: jwk, jkt-other",
+   "config": {
+    "now": 1800000000,
+    "maxAge": 300,
+    "skew": 60,
+    "requireNonce": false,
+    "nonces": []
+   },
+   "steps": [
+    {
+     "request": {
+      "dpop": [
+       "eyJ0eXAiOiJkcG9wK2p3dCIsImFsZyI6IkVTMjU2IiwiandrIjp7Imt0eSI6IkVDIiwiY3J2IjoiUC0yNTYiLCJ4IjoiU2JGaGl5WDJ2WU9NSVhvcjlKeUp0WXRYVWJaTHZWQXl6OU00SmpDRmZMWSIsInkiOiJGOFZsVzJ5VkNiTUJhSXBuc2o4UjRaX0llTjF0aW9kdWppOVJQbmk5d0JzIiwiZCI6IjRXS2YxRlRjNEpxZHRwMEhWREk2U1poSmZEVzI1VFhqRWVMamdIM0VIS28ifX0.eyJqdGkiOiJvcmRlci1qdGktMDA1MCIsImh0bSI6IkdFVCIsImh0dSI6Imh0dHBzOi8vYXBpLmV4YW1wbGUuY29tL3YxL2FjY291bnRzIiwiaWF0IjoxODAwMDAwMDAwfQ.uzWy6ZGM4dR4DeHFk5Lap8z8mAVVJlklqAtgg1G5GhxA_AMYMG0prKC_Ej-UI_P7uLWDr5H44qpkrvCha9TGLg"
+      ],
+      "method": "GET",
+      "htu": "https://api.example.com/v1/accounts",
+      "expectedJkt": "cXfxZtpY3VlQ200x7eoWi2xrKKR7rAN5IPVVVFItZ1Y"
+     },
+     "expect": {
+      "ok": false,
+      "reason": "JWK"
+     }
+    }
+   ]
+  },
+  {
+   "id": "order-jwk+replay",
+   "kind": "validator",
+   "description": "Falhas ao mesmo tempo: jwk, replay",
+   "config": {
+    "now": 1800000000,
+    "maxAge": 300,
+    "skew": 60,
+    "requireNonce": false,
+    "nonces": []
+   },
+   "steps": [
+    {
+     "request": {
+      "dpop": [
+       "eyJ0eXAiOiJkcG9wK2p3dCIsImFsZyI6IkVTMjU2IiwiandrIjp7Imt0eSI6IkVDIiwiY3J2IjoiUC0yNTYiLCJ4IjoiU2JGaGl5WDJ2WU9NSVhvcjlKeUp0WXRYVWJaTHZWQXl6OU00SmpDRmZMWSIsInkiOiJGOFZsVzJ5VkNiTUJhSXBuc2o4UjRaX0llTjF0aW9kdWppOVJQbmk5d0JzIn19.eyJqdGkiOiJvcmRlci1qdGktMDA1MSIsImh0bSI6IkdFVCIsImh0dSI6Imh0dHBzOi8vYXBpLmV4YW1wbGUuY29tL3YxL2FjY291bnRzIiwiaWF0IjoxODAwMDAwMDAwfQ._Q0oRC7Z3lvrDV5abhvm-H_NRmFGrkIf8BaMSlxRttgoW-vRDV4r49nWXxQuokK-cNYP9R_NDrBmTvJN5zAZeA"
+      ],
+      "method": "GET",
+      "htu": "https://api.example.com/v1/accounts"
+     },
+     "expect": {
+      "jkt": "G9ol8e9mtK3hkxTRXx85tzx5jag3GduPbyBk7I8g62c",
+      "ok": true
+     }
+    },
+    {
+     "request": {
+      "dpop": [
+       "eyJ0eXAiOiJkcG9wK2p3dCIsImFsZyI6IkVTMjU2IiwiandrIjp7Imt0eSI6IkVDIiwiY3J2IjoiUC0yNTYiLCJ4IjoiU2JGaGl5WDJ2WU9NSVhvcjlKeUp0WXRYVWJaTHZWQXl6OU00SmpDRmZMWSIsInkiOiJGOFZsVzJ5VkNiTUJhSXBuc2o4UjRaX0llTjF0aW9kdWppOVJQbmk5d0JzIiwiZCI6IjRXS2YxRlRjNEpxZHRwMEhWREk2U1poSmZEVzI1VFhqRWVMamdIM0VIS28ifX0.eyJqdGkiOiJvcmRlci1qdGktMDA1MSIsImh0bSI6IkdFVCIsImh0dSI6Imh0dHBzOi8vYXBpLmV4YW1wbGUuY29tL3YxL2FjY291bnRzIiwiaWF0IjoxODAwMDAwMDAwfQ.Cod-PylwUWOI8V6-NDRixHXuXwaxJxajILVSflL1tb3SAPq1PT3DnUe8mYCmqu1wwMXxQD1gT9bP7Led_AV9vQ"
+      ],
+      "method": "GET",
+      "htu": "https://api.example.com/v1/accounts"
+     },
+     "expect": {
+      "ok": false,
+      "reason": "JWK"
+     }
+    }
+   ]
+  },
+  {
+   "id": "order-sig+htm",
+   "kind": "validator",
+   "description": "Falhas ao mesmo tempo: sig, htm",
+   "config": {
+    "now": 1800000000,
+    "maxAge": 300,
+    "skew": 60,
+    "requireNonce": false,
+    "nonces": []
+   },
+   "steps": [
+    {
+     "request": {
+      "dpop": [
+       "eyJ0eXAiOiJkcG9wK2p3dCIsImFsZyI6IkVTMjU2IiwiandrIjp7Imt0eSI6IkVDIiwiY3J2IjoiUC0yNTYiLCJ4IjoiU2JGaGl5WDJ2WU9NSVhvcjlKeUp0WXRYVWJaTHZWQXl6OU00SmpDRmZMWSIsInkiOiJGOFZsVzJ5VkNiTUJhSXBuc2o4UjRaX0llTjF0aW9kdWppOVJQbmk5d0JzIn19.eyJqdGkiOiJvcmRlci1qdGktMDA1MiIsImh0bSI6IkdFVCIsImh0dSI6Imh0dHBzOi8vYXBpLmV4YW1wbGUuY29tL3YxL2FjY291bnRzIiwiaWF0IjoxODAwMDAwMDAwfQ.rYl3sTJUYysWGv7lZtwhwdzuxiq9bIoZZdWfQN60514SM2JaK0SAGa0PbACVwhjt9UUn3tsfMnliwVXA68BJ8g"
+      ],
+      "method": "POST",
+      "htu": "https://api.example.com/v1/accounts"
+     },
+     "expect": {
+      "ok": false,
+      "reason": "SIGNATURE"
+     }
+    }
+   ]
+  },
+  {
+   "id": "order-sig+htu",
+   "kind": "validator",
+   "description": "Falhas ao mesmo tempo: sig, htu",
+   "config": {
+    "now": 1800000000,
+    "maxAge": 300,
+    "skew": 60,
+    "requireNonce": false,
+    "nonces": []
+   },
+   "steps": [
+    {
+     "request": {
+      "dpop": [
+       "eyJ0eXAiOiJkcG9wK2p3dCIsImFsZyI6IkVTMjU2IiwiandrIjp7Imt0eSI6IkVDIiwiY3J2IjoiUC0yNTYiLCJ4IjoiU2JGaGl5WDJ2WU9NSVhvcjlKeUp0WXRYVWJaTHZWQXl6OU00SmpDRmZMWSIsInkiOiJGOFZsVzJ5VkNiTUJhSXBuc2o4UjRaX0llTjF0aW9kdWppOVJQbmk5d0JzIn19.eyJqdGkiOiJvcmRlci1qdGktMDA1MyIsImh0bSI6IkdFVCIsImh0dSI6Imh0dHBzOi8vYXBpLmV4YW1wbGUuY29tL3YxL2FjY291bnRzIiwiaWF0IjoxODAwMDAwMDAwfQ.V9vXQgZmC34Ouo9k_S9BmIubsq-3piaXF3Ie2ttIPVrT9sueu7g-W_FCOFeP8NZVvJWBptnfUYzPSZAkJbehZw"
+      ],
+      "method": "GET",
+      "htu": "https://api.example.com/v1/other"
+     },
+     "expect": {
+      "ok": false,
+      "reason": "SIGNATURE"
+     }
+    }
+   ]
+  },
+  {
+   "id": "order-sig+iat-old",
+   "kind": "validator",
+   "description": "Falhas ao mesmo tempo: sig, iat-old",
+   "config": {
+    "now": 1800000000,
+    "maxAge": 300,
+    "skew": 60,
+    "requireNonce": false,
+    "nonces": []
+   },
+   "steps": [
+    {
+     "request": {
+      "dpop": [
+       "eyJ0eXAiOiJkcG9wK2p3dCIsImFsZyI6IkVTMjU2IiwiandrIjp7Imt0eSI6IkVDIiwiY3J2IjoiUC0yNTYiLCJ4IjoiU2JGaGl5WDJ2WU9NSVhvcjlKeUp0WXRYVWJaTHZWQXl6OU00SmpDRmZMWSIsInkiOiJGOFZsVzJ5VkNiTUJhSXBuc2o4UjRaX0llTjF0aW9kdWppOVJQbmk5d0JzIn19.eyJqdGkiOiJvcmRlci1qdGktMDA1NCIsImh0bSI6IkdFVCIsImh0dSI6Imh0dHBzOi8vYXBpLmV4YW1wbGUuY29tL3YxL2FjY291bnRzIiwiaWF0IjoxNzk5OTk5Njk5fQ.h08eD3O8JKb2aXncZ5FiId51wgTSLQvvZDIo7wj0Tf4TPNfVpWzVlZfxet11GpRPvSy_quVYIdp9OiV514Gzbw"
+      ],
+      "method": "GET",
+      "htu": "https://api.example.com/v1/accounts"
+     },
+     "expect": {
+      "ok": false,
+      "reason": "SIGNATURE"
+     }
+    }
+   ]
+  },
+  {
+   "id": "order-sig+iat-future",
+   "kind": "validator",
+   "description": "Falhas ao mesmo tempo: sig, iat-future",
+   "config": {
+    "now": 1800000000,
+    "maxAge": 300,
+    "skew": 60,
+    "requireNonce": false,
+    "nonces": []
+   },
+   "steps": [
+    {
+     "request": {
+      "dpop": [
+       "eyJ0eXAiOiJkcG9wK2p3dCIsImFsZyI6IkVTMjU2IiwiandrIjp7Imt0eSI6IkVDIiwiY3J2IjoiUC0yNTYiLCJ4IjoiU2JGaGl5WDJ2WU9NSVhvcjlKeUp0WXRYVWJaTHZWQXl6OU00SmpDRmZMWSIsInkiOiJGOFZsVzJ5VkNiTUJhSXBuc2o4UjRaX0llTjF0aW9kdWppOVJQbmk5d0JzIn19.eyJqdGkiOiJvcmRlci1qdGktMDA1NSIsImh0bSI6IkdFVCIsImh0dSI6Imh0dHBzOi8vYXBpLmV4YW1wbGUuY29tL3YxL2FjY291bnRzIiwiaWF0IjoxODAwMDAwMDYxfQ.TOR6qFxRSBFggsNDp5_HRSPilovNy2-zx3SdcvZBsmI9fAbL2mskHK53v93KBubHtKPOSFVemQLgzkKEcQksNw"
+      ],
+      "method": "GET",
+      "htu": "https://api.example.com/v1/accounts"
+     },
+     "expect": {
+      "ok": false,
+      "reason": "SIGNATURE"
+     }
+    }
+   ]
+  },
+  {
+   "id": "order-sig+nonce-missing",
+   "kind": "validator",
+   "description": "Falhas ao mesmo tempo: sig, nonce-missing",
+   "config": {
+    "now": 1800000000,
+    "maxAge": 300,
+    "skew": 60,
+    "requireNonce": true,
+    "nonces": [
+     "n-1"
+    ]
+   },
+   "steps": [
+    {
+     "request": {
+      "dpop": [
+       "eyJ0eXAiOiJkcG9wK2p3dCIsImFsZyI6IkVTMjU2IiwiandrIjp7Imt0eSI6IkVDIiwiY3J2IjoiUC0yNTYiLCJ4IjoiU2JGaGl5WDJ2WU9NSVhvcjlKeUp0WXRYVWJaTHZWQXl6OU00SmpDRmZMWSIsInkiOiJGOFZsVzJ5VkNiTUJhSXBuc2o4UjRaX0llTjF0aW9kdWppOVJQbmk5d0JzIn19.eyJqdGkiOiJvcmRlci1qdGktMDA1NiIsImh0bSI6IkdFVCIsImh0dSI6Imh0dHBzOi8vYXBpLmV4YW1wbGUuY29tL3YxL2FjY291bnRzIiwiaWF0IjoxODAwMDAwMDAwfQ.Y2-xsewFofBRNOH_-0L3iaofhtny0l6sm7VVDYxubSs7FGcgO4CWDXRXOUOaAMrdWCu-sVEvNJ3yrv_LJ6KXOg"
+      ],
+      "method": "GET",
+      "htu": "https://api.example.com/v1/accounts"
+     },
+     "expect": {
+      "ok": false,
+      "reason": "SIGNATURE"
+     }
+    }
+   ]
+  },
+  {
+   "id": "order-sig+nonce-wrong",
+   "kind": "validator",
+   "description": "Falhas ao mesmo tempo: sig, nonce-wrong",
+   "config": {
+    "now": 1800000000,
+    "maxAge": 300,
+    "skew": 60,
+    "requireNonce": true,
+    "nonces": [
+     "n-1"
+    ]
+   },
+   "steps": [
+    {
+     "request": {
+      "dpop": [
+       "eyJ0eXAiOiJkcG9wK2p3dCIsImFsZyI6IkVTMjU2IiwiandrIjp7Imt0eSI6IkVDIiwiY3J2IjoiUC0yNTYiLCJ4IjoiU2JGaGl5WDJ2WU9NSVhvcjlKeUp0WXRYVWJaTHZWQXl6OU00SmpDRmZMWSIsInkiOiJGOFZsVzJ5VkNiTUJhSXBuc2o4UjRaX0llTjF0aW9kdWppOVJQbmk5d0JzIn19.eyJqdGkiOiJvcmRlci1qdGktMDA1NyIsImh0bSI6IkdFVCIsImh0dSI6Imh0dHBzOi8vYXBpLmV4YW1wbGUuY29tL3YxL2FjY291bnRzIiwiaWF0IjoxODAwMDAwMDAwLCJub25jZSI6Im4teCJ9.E6s_MmdhXkxGKS0XYAYSVDLYVsuiP8rVorMi-wVrlHQUcVCHj3ViPtY1OuewOXAksuQ1_BzCZJ2x4g9VQIFGUA"
+      ],
+      "method": "GET",
+      "htu": "https://api.example.com/v1/accounts"
+     },
+     "expect": {
+      "ok": false,
+      "reason": "SIGNATURE"
+     }
+    }
+   ]
+  },
+  {
+   "id": "order-sig+jti-short",
+   "kind": "validator",
+   "description": "Falhas ao mesmo tempo: sig, jti-short",
+   "config": {
+    "now": 1800000000,
+    "maxAge": 300,
+    "skew": 60,
+    "requireNonce": false,
+    "nonces": []
+   },
+   "steps": [
+    {
+     "request": {
+      "dpop": [
+       "eyJ0eXAiOiJkcG9wK2p3dCIsImFsZyI6IkVTMjU2IiwiandrIjp7Imt0eSI6IkVDIiwiY3J2IjoiUC0yNTYiLCJ4IjoiU2JGaGl5WDJ2WU9NSVhvcjlKeUp0WXRYVWJaTHZWQXl6OU00SmpDRmZMWSIsInkiOiJGOFZsVzJ5VkNiTUJhSXBuc2o4UjRaX0llTjF0aW9kdWppOVJQbmk5d0JzIn19.eyJqdGkiOiJhYmMiLCJodG0iOiJHRVQiLCJodHUiOiJodHRwczovL2FwaS5leGFtcGxlLmNvbS92MS9hY2NvdW50cyIsImlhdCI6MTgwMDAwMDAwMH0.tZbbQ0tmPZ7e9NE76x1Tv0KKtAo_5gKpO6TwBhPLRDjKbQyUGjB9_jR2ikAFfdkPlbM9iaqHtB84RXR_RwZ1ZA"
+      ],
+      "method": "GET",
+      "htu": "https://api.example.com/v1/accounts"
+     },
+     "expect": {
+      "ok": false,
+      "reason": "SIGNATURE"
+     }
+    }
+   ]
+  },
+  {
+   "id": "order-sig+ath-wrong",
+   "kind": "validator",
+   "description": "Falhas ao mesmo tempo: sig, ath-wrong",
+   "config": {
+    "now": 1800000000,
+    "maxAge": 300,
+    "skew": 60,
+    "requireNonce": false,
+    "nonces": []
+   },
+   "steps": [
+    {
+     "request": {
+      "dpop": [
+       "eyJ0eXAiOiJkcG9wK2p3dCIsImFsZyI6IkVTMjU2IiwiandrIjp7Imt0eSI6IkVDIiwiY3J2IjoiUC0yNTYiLCJ4IjoiU2JGaGl5WDJ2WU9NSVhvcjlKeUp0WXRYVWJaTHZWQXl6OU00SmpDRmZMWSIsInkiOiJGOFZsVzJ5VkNiTUJhSXBuc2o4UjRaX0llTjF0aW9kdWppOVJQbmk5d0JzIn19.eyJqdGkiOiJvcmRlci1qdGktMDA1OCIsImh0bSI6IkdFVCIsImh0dSI6Imh0dHBzOi8vYXBpLmV4YW1wbGUuY29tL3YxL2FjY291bnRzIiwiaWF0IjoxODAwMDAwMDAwLCJhdGgiOiJpSTl1bG5xQ25ja1h6Wm1QRjZINzNVVXR3YndtTE5vcEY0UFRlc1VfdktZIn0.-YQkDc2WFd59TZBMwN04G04IGQJgMbnxxg7eCNVmGcODv4SNXeX0keTVYbZfeyebBbP2iol2rY8Q_-Ei4RSkvQ"
+      ],
+      "method": "GET",
+      "htu": "https://api.example.com/v1/accounts",
+      "accessToken": "access-token-example"
+     },
+     "expect": {
+      "ok": false,
+      "reason": "SIGNATURE"
+     }
+    }
+   ]
+  },
+  {
+   "id": "order-sig+ath-missing",
+   "kind": "validator",
+   "description": "Falhas ao mesmo tempo: sig, ath-missing",
+   "config": {
+    "now": 1800000000,
+    "maxAge": 300,
+    "skew": 60,
+    "requireNonce": false,
+    "nonces": []
+   },
+   "steps": [
+    {
+     "request": {
+      "dpop": [
+       "eyJ0eXAiOiJkcG9wK2p3dCIsImFsZyI6IkVTMjU2IiwiandrIjp7Imt0eSI6IkVDIiwiY3J2IjoiUC0yNTYiLCJ4IjoiU2JGaGl5WDJ2WU9NSVhvcjlKeUp0WXRYVWJaTHZWQXl6OU00SmpDRmZMWSIsInkiOiJGOFZsVzJ5VkNiTUJhSXBuc2o4UjRaX0llTjF0aW9kdWppOVJQbmk5d0JzIn19.eyJqdGkiOiJvcmRlci1qdGktMDA1OSIsImh0bSI6IkdFVCIsImh0dSI6Imh0dHBzOi8vYXBpLmV4YW1wbGUuY29tL3YxL2FjY291bnRzIiwiaWF0IjoxODAwMDAwMDAwfQ.B3-W0lh5P05uPtkKBgqPcja4h2sgcX6DIZuVkkUqaLEKWU1AngFzdOYPpCEOgAjYx2PApe0vSQzjckec4SVj1Q"
+      ],
+      "method": "GET",
+      "htu": "https://api.example.com/v1/accounts",
+      "accessToken": "access-token-example"
+     },
+     "expect": {
+      "ok": false,
+      "reason": "SIGNATURE"
+     }
+    }
+   ]
+  },
+  {
+   "id": "order-sig+jkt-other",
+   "kind": "validator",
+   "description": "Falhas ao mesmo tempo: sig, jkt-other",
+   "config": {
+    "now": 1800000000,
+    "maxAge": 300,
+    "skew": 60,
+    "requireNonce": false,
+    "nonces": []
+   },
+   "steps": [
+    {
+     "request": {
+      "dpop": [
+       "eyJ0eXAiOiJkcG9wK2p3dCIsImFsZyI6IkVTMjU2IiwiandrIjp7Imt0eSI6IkVDIiwiY3J2IjoiUC0yNTYiLCJ4IjoiU2JGaGl5WDJ2WU9NSVhvcjlKeUp0WXRYVWJaTHZWQXl6OU00SmpDRmZMWSIsInkiOiJGOFZsVzJ5VkNiTUJhSXBuc2o4UjRaX0llTjF0aW9kdWppOVJQbmk5d0JzIn19.eyJqdGkiOiJvcmRlci1qdGktMDA2MCIsImh0bSI6IkdFVCIsImh0dSI6Imh0dHBzOi8vYXBpLmV4YW1wbGUuY29tL3YxL2FjY291bnRzIiwiaWF0IjoxODAwMDAwMDAwfQ.A9ZYu9kdiHbTNG9nrbqpbYJdyqiM1owbCuXfssRzcJl3903wvYdWbO7RQB2mxtKnKw-ggUIgyxJ0rrCP33UV7w"
+      ],
+      "method": "GET",
+      "htu": "https://api.example.com/v1/accounts",
+      "expectedJkt": "cXfxZtpY3VlQ200x7eoWi2xrKKR7rAN5IPVVVFItZ1Y"
+     },
+     "expect": {
+      "ok": false,
+      "reason": "SIGNATURE"
+     }
+    }
+   ]
+  },
+  {
+   "id": "order-sig+replay",
+   "kind": "validator",
+   "description": "Falhas ao mesmo tempo: sig, replay",
+   "config": {
+    "now": 1800000000,
+    "maxAge": 300,
+    "skew": 60,
+    "requireNonce": false,
+    "nonces": []
+   },
+   "steps": [
+    {
+     "request": {
+      "dpop": [
+       "eyJ0eXAiOiJkcG9wK2p3dCIsImFsZyI6IkVTMjU2IiwiandrIjp7Imt0eSI6IkVDIiwiY3J2IjoiUC0yNTYiLCJ4IjoiU2JGaGl5WDJ2WU9NSVhvcjlKeUp0WXRYVWJaTHZWQXl6OU00SmpDRmZMWSIsInkiOiJGOFZsVzJ5VkNiTUJhSXBuc2o4UjRaX0llTjF0aW9kdWppOVJQbmk5d0JzIn19.eyJqdGkiOiJvcmRlci1qdGktMDA2MSIsImh0bSI6IkdFVCIsImh0dSI6Imh0dHBzOi8vYXBpLmV4YW1wbGUuY29tL3YxL2FjY291bnRzIiwiaWF0IjoxODAwMDAwMDAwfQ.wi-B1OnohqWQokyavzWu7dySngmfMMG2zaiyjYuzT7fFYIvKIj4vviiu1_OrJO_1v0V1E5AerSr6sN91aHhcKA"
+      ],
+      "method": "GET",
+      "htu": "https://api.example.com/v1/accounts"
+     },
+     "expect": {
+      "jkt": "G9ol8e9mtK3hkxTRXx85tzx5jag3GduPbyBk7I8g62c",
+      "ok": true
+     }
+    },
+    {
+     "request": {
+      "dpop": [
+       "eyJ0eXAiOiJkcG9wK2p3dCIsImFsZyI6IkVTMjU2IiwiandrIjp7Imt0eSI6IkVDIiwiY3J2IjoiUC0yNTYiLCJ4IjoiU2JGaGl5WDJ2WU9NSVhvcjlKeUp0WXRYVWJaTHZWQXl6OU00SmpDRmZMWSIsInkiOiJGOFZsVzJ5VkNiTUJhSXBuc2o4UjRaX0llTjF0aW9kdWppOVJQbmk5d0JzIn19.eyJqdGkiOiJvcmRlci1qdGktMDA2MSIsImh0bSI6IkdFVCIsImh0dSI6Imh0dHBzOi8vYXBpLmV4YW1wbGUuY29tL3YxL2FjY291bnRzIiwiaWF0IjoxODAwMDAwMDAwfQ.PYI3G2yQMbyLAq4ZKaN2AuY6x2aMl7JTWYgtxxtKrkqL224GxL06s9WBg3bG6MQvfdt0whj38TKmf_XCQ3Jyyw"
+      ],
+      "method": "GET",
+      "htu": "https://api.example.com/v1/accounts"
+     },
+     "expect": {
+      "ok": false,
+      "reason": "SIGNATURE"
+     }
+    }
+   ]
+  },
+  {
+   "id": "order-htm+htu",
+   "kind": "validator",
+   "description": "Falhas ao mesmo tempo: htm, htu",
+   "config": {
+    "now": 1800000000,
+    "maxAge": 300,
+    "skew": 60,
+    "requireNonce": false,
+    "nonces": []
+   },
+   "steps": [
+    {
+     "request": {
+      "dpop": [
+       "eyJ0eXAiOiJkcG9wK2p3dCIsImFsZyI6IkVTMjU2IiwiandrIjp7Imt0eSI6IkVDIiwiY3J2IjoiUC0yNTYiLCJ4IjoiU2JGaGl5WDJ2WU9NSVhvcjlKeUp0WXRYVWJaTHZWQXl6OU00SmpDRmZMWSIsInkiOiJGOFZsVzJ5VkNiTUJhSXBuc2o4UjRaX0llTjF0aW9kdWppOVJQbmk5d0JzIn19.eyJqdGkiOiJvcmRlci1qdGktMDA2MiIsImh0bSI6IkdFVCIsImh0dSI6Imh0dHBzOi8vYXBpLmV4YW1wbGUuY29tL3YxL2FjY291bnRzIiwiaWF0IjoxODAwMDAwMDAwfQ.lCUSyUo7qUhr1HQidYfAw46pFbK0Hq7JdfwD0HoU1nzj2ydiCzKAYbcJ_cgH7_h2pRIlWwK0cPMWRLrn--v4dA"
+      ],
+      "method": "POST",
+      "htu": "https://api.example.com/v1/other"
+     },
+     "expect": {
+      "ok": false,
+      "reason": "HTM"
+     }
+    }
+   ]
+  },
+  {
+   "id": "order-htm+iat-old",
+   "kind": "validator",
+   "description": "Falhas ao mesmo tempo: htm, iat-old",
+   "config": {
+    "now": 1800000000,
+    "maxAge": 300,
+    "skew": 60,
+    "requireNonce": false,
+    "nonces": []
+   },
+   "steps": [
+    {
+     "request": {
+      "dpop": [
+       "eyJ0eXAiOiJkcG9wK2p3dCIsImFsZyI6IkVTMjU2IiwiandrIjp7Imt0eSI6IkVDIiwiY3J2IjoiUC0yNTYiLCJ4IjoiU2JGaGl5WDJ2WU9NSVhvcjlKeUp0WXRYVWJaTHZWQXl6OU00SmpDRmZMWSIsInkiOiJGOFZsVzJ5VkNiTUJhSXBuc2o4UjRaX0llTjF0aW9kdWppOVJQbmk5d0JzIn19.eyJqdGkiOiJvcmRlci1qdGktMDA2MyIsImh0bSI6IkdFVCIsImh0dSI6Imh0dHBzOi8vYXBpLmV4YW1wbGUuY29tL3YxL2FjY291bnRzIiwiaWF0IjoxNzk5OTk5Njk5fQ.JXnbzxIENaMwqqxrePKFODDmV3MxcFzB1Xqs8mnVKEWwdLOkslzxV7i1qldRPYeVqGDRyOcmy546dyk_UnDTGg"
+      ],
+      "method": "POST",
+      "htu": "https://api.example.com/v1/accounts"
+     },
+     "expect": {
+      "ok": false,
+      "reason": "HTM"
+     }
+    }
+   ]
+  },
+  {
+   "id": "order-htm+iat-future",
+   "kind": "validator",
+   "description": "Falhas ao mesmo tempo: htm, iat-future",
+   "config": {
+    "now": 1800000000,
+    "maxAge": 300,
+    "skew": 60,
+    "requireNonce": false,
+    "nonces": []
+   },
+   "steps": [
+    {
+     "request": {
+      "dpop": [
+       "eyJ0eXAiOiJkcG9wK2p3dCIsImFsZyI6IkVTMjU2IiwiandrIjp7Imt0eSI6IkVDIiwiY3J2IjoiUC0yNTYiLCJ4IjoiU2JGaGl5WDJ2WU9NSVhvcjlKeUp0WXRYVWJaTHZWQXl6OU00SmpDRmZMWSIsInkiOiJGOFZsVzJ5VkNiTUJhSXBuc2o4UjRaX0llTjF0aW9kdWppOVJQbmk5d0JzIn19.eyJqdGkiOiJvcmRlci1qdGktMDA2NCIsImh0bSI6IkdFVCIsImh0dSI6Imh0dHBzOi8vYXBpLmV4YW1wbGUuY29tL3YxL2FjY291bnRzIiwiaWF0IjoxODAwMDAwMDYxfQ.0ZsVouA1JNl60nq55kAuTvUFgQCtsC1IGimcrJRB7fjfExFK-08pUi15Le2nA4HzjbeB-1MVjJ9L3mBzTriRXg"
+      ],
+      "method": "POST",
+      "htu": "https://api.example.com/v1/accounts"
+     },
+     "expect": {
+      "ok": false,
+      "reason": "HTM"
+     }
+    }
+   ]
+  },
+  {
+   "id": "order-htm+nonce-missing",
+   "kind": "validator",
+   "description": "Falhas ao mesmo tempo: htm, nonce-missing",
+   "config": {
+    "now": 1800000000,
+    "maxAge": 300,
+    "skew": 60,
+    "requireNonce": true,
+    "nonces": [
+     "n-1"
+    ]
+   },
+   "steps": [
+    {
+     "request": {
+      "dpop": [
+       "eyJ0eXAiOiJkcG9wK2p3dCIsImFsZyI6IkVTMjU2IiwiandrIjp7Imt0eSI6IkVDIiwiY3J2IjoiUC0yNTYiLCJ4IjoiU2JGaGl5WDJ2WU9NSVhvcjlKeUp0WXRYVWJaTHZWQXl6OU00SmpDRmZMWSIsInkiOiJGOFZsVzJ5VkNiTUJhSXBuc2o4UjRaX0llTjF0aW9kdWppOVJQbmk5d0JzIn19.eyJqdGkiOiJvcmRlci1qdGktMDA2NSIsImh0bSI6IkdFVCIsImh0dSI6Imh0dHBzOi8vYXBpLmV4YW1wbGUuY29tL3YxL2FjY291bnRzIiwiaWF0IjoxODAwMDAwMDAwfQ.cDGs509ym118-G183Y9f3hhE6F6PHoRV5QrZRvJrJaylGE24LVisnGjRLyUDRv3yqb71409O5a4bUweWXp3KXg"
+      ],
+      "method": "POST",
+      "htu": "https://api.example.com/v1/accounts"
+     },
+     "expect": {
+      "ok": false,
+      "reason": "HTM"
+     }
+    }
+   ]
+  },
+  {
+   "id": "order-htm+nonce-wrong",
+   "kind": "validator",
+   "description": "Falhas ao mesmo tempo: htm, nonce-wrong",
+   "config": {
+    "now": 1800000000,
+    "maxAge": 300,
+    "skew": 60,
+    "requireNonce": true,
+    "nonces": [
+     "n-1"
+    ]
+   },
+   "steps": [
+    {
+     "request": {
+      "dpop": [
+       "eyJ0eXAiOiJkcG9wK2p3dCIsImFsZyI6IkVTMjU2IiwiandrIjp7Imt0eSI6IkVDIiwiY3J2IjoiUC0yNTYiLCJ4IjoiU2JGaGl5WDJ2WU9NSVhvcjlKeUp0WXRYVWJaTHZWQXl6OU00SmpDRmZMWSIsInkiOiJGOFZsVzJ5VkNiTUJhSXBuc2o4UjRaX0llTjF0aW9kdWppOVJQbmk5d0JzIn19.eyJqdGkiOiJvcmRlci1qdGktMDA2NiIsImh0bSI6IkdFVCIsImh0dSI6Imh0dHBzOi8vYXBpLmV4YW1wbGUuY29tL3YxL2FjY291bnRzIiwiaWF0IjoxODAwMDAwMDAwLCJub25jZSI6Im4teCJ9.YsOWW_sEH1qlllSRyerbvuQFDOxA5vkh_BMmst7L7giDGaeq4_W1t2Jf41w9TTq-5NaFf7YU45VZeWaKu5EyVQ"
+      ],
+      "method": "POST",
+      "htu": "https://api.example.com/v1/accounts"
+     },
+     "expect": {
+      "ok": false,
+      "reason": "HTM"
+     }
+    }
+   ]
+  },
+  {
+   "id": "order-htm+jti-short",
+   "kind": "validator",
+   "description": "Falhas ao mesmo tempo: htm, jti-short",
+   "config": {
+    "now": 1800000000,
+    "maxAge": 300,
+    "skew": 60,
+    "requireNonce": false,
+    "nonces": []
+   },
+   "steps": [
+    {
+     "request": {
+      "dpop": [
+       "eyJ0eXAiOiJkcG9wK2p3dCIsImFsZyI6IkVTMjU2IiwiandrIjp7Imt0eSI6IkVDIiwiY3J2IjoiUC0yNTYiLCJ4IjoiU2JGaGl5WDJ2WU9NSVhvcjlKeUp0WXRYVWJaTHZWQXl6OU00SmpDRmZMWSIsInkiOiJGOFZsVzJ5VkNiTUJhSXBuc2o4UjRaX0llTjF0aW9kdWppOVJQbmk5d0JzIn19.eyJqdGkiOiJhYmMiLCJodG0iOiJHRVQiLCJodHUiOiJodHRwczovL2FwaS5leGFtcGxlLmNvbS92MS9hY2NvdW50cyIsImlhdCI6MTgwMDAwMDAwMH0.V24dMQNwRnDU75OfqHuub55TPajFi5r2HhN3Kn6MD7kg9T6s_x-E_0n5vduoDrzy4fhiKCxj-6ZpE82xBCGFGA"
+      ],
+      "method": "POST",
+      "htu": "https://api.example.com/v1/accounts"
+     },
+     "expect": {
+      "ok": false,
+      "reason": "HTM"
+     }
+    }
+   ]
+  },
+  {
+   "id": "order-htm+ath-wrong",
+   "kind": "validator",
+   "description": "Falhas ao mesmo tempo: htm, ath-wrong",
+   "config": {
+    "now": 1800000000,
+    "maxAge": 300,
+    "skew": 60,
+    "requireNonce": false,
+    "nonces": []
+   },
+   "steps": [
+    {
+     "request": {
+      "dpop": [
+       "eyJ0eXAiOiJkcG9wK2p3dCIsImFsZyI6IkVTMjU2IiwiandrIjp7Imt0eSI6IkVDIiwiY3J2IjoiUC0yNTYiLCJ4IjoiU2JGaGl5WDJ2WU9NSVhvcjlKeUp0WXRYVWJaTHZWQXl6OU00SmpDRmZMWSIsInkiOiJGOFZsVzJ5VkNiTUJhSXBuc2o4UjRaX0llTjF0aW9kdWppOVJQbmk5d0JzIn19.eyJqdGkiOiJvcmRlci1qdGktMDA2NyIsImh0bSI6IkdFVCIsImh0dSI6Imh0dHBzOi8vYXBpLmV4YW1wbGUuY29tL3YxL2FjY291bnRzIiwiaWF0IjoxODAwMDAwMDAwLCJhdGgiOiJpSTl1bG5xQ25ja1h6Wm1QRjZINzNVVXR3YndtTE5vcEY0UFRlc1VfdktZIn0.duk2sTg0CK51SWhFMDcO0IwjGNKF5hjX99SgsmT2C1NWKJzavcXFyOUTEY2i2wHyaQXjYPlQsDlz-bKPyXkaVQ"
+      ],
+      "method": "POST",
+      "htu": "https://api.example.com/v1/accounts",
+      "accessToken": "access-token-example"
+     },
+     "expect": {
+      "ok": false,
+      "reason": "HTM"
+     }
+    }
+   ]
+  },
+  {
+   "id": "order-htm+ath-missing",
+   "kind": "validator",
+   "description": "Falhas ao mesmo tempo: htm, ath-missing",
+   "config": {
+    "now": 1800000000,
+    "maxAge": 300,
+    "skew": 60,
+    "requireNonce": false,
+    "nonces": []
+   },
+   "steps": [
+    {
+     "request": {
+      "dpop": [
+       "eyJ0eXAiOiJkcG9wK2p3dCIsImFsZyI6IkVTMjU2IiwiandrIjp7Imt0eSI6IkVDIiwiY3J2IjoiUC0yNTYiLCJ4IjoiU2JGaGl5WDJ2WU9NSVhvcjlKeUp0WXRYVWJaTHZWQXl6OU00SmpDRmZMWSIsInkiOiJGOFZsVzJ5VkNiTUJhSXBuc2o4UjRaX0llTjF0aW9kdWppOVJQbmk5d0JzIn19.eyJqdGkiOiJvcmRlci1qdGktMDA2OCIsImh0bSI6IkdFVCIsImh0dSI6Imh0dHBzOi8vYXBpLmV4YW1wbGUuY29tL3YxL2FjY291bnRzIiwiaWF0IjoxODAwMDAwMDAwfQ.V8OvHTWPpZ1_7eT-k3aOs3PDfq6MPuVFCEJuIZ5qh6uBkPtU4RUUyUiZA601Tme5-4OjxCbOFCrhx8921bHZLA"
+      ],
+      "method": "POST",
+      "htu": "https://api.example.com/v1/accounts",
+      "accessToken": "access-token-example"
+     },
+     "expect": {
+      "ok": false,
+      "reason": "HTM"
+     }
+    }
+   ]
+  },
+  {
+   "id": "order-htm+jkt-other",
+   "kind": "validator",
+   "description": "Falhas ao mesmo tempo: htm, jkt-other",
+   "config": {
+    "now": 1800000000,
+    "maxAge": 300,
+    "skew": 60,
+    "requireNonce": false,
+    "nonces": []
+   },
+   "steps": [
+    {
+     "request": {
+      "dpop": [
+       "eyJ0eXAiOiJkcG9wK2p3dCIsImFsZyI6IkVTMjU2IiwiandrIjp7Imt0eSI6IkVDIiwiY3J2IjoiUC0yNTYiLCJ4IjoiU2JGaGl5WDJ2WU9NSVhvcjlKeUp0WXRYVWJaTHZWQXl6OU00SmpDRmZMWSIsInkiOiJGOFZsVzJ5VkNiTUJhSXBuc2o4UjRaX0llTjF0aW9kdWppOVJQbmk5d0JzIn19.eyJqdGkiOiJvcmRlci1qdGktMDA2OSIsImh0bSI6IkdFVCIsImh0dSI6Imh0dHBzOi8vYXBpLmV4YW1wbGUuY29tL3YxL2FjY291bnRzIiwiaWF0IjoxODAwMDAwMDAwfQ.Wcty1_lZgZH3bX1xBYv8bHYYGCFTH2NXFFAyZ7hpbl4X05qkLpgR91E1x-BrD9xyNTywfHfkNpB57yqfLYo9Yg"
+      ],
+      "method": "POST",
+      "htu": "https://api.example.com/v1/accounts",
+      "expectedJkt": "cXfxZtpY3VlQ200x7eoWi2xrKKR7rAN5IPVVVFItZ1Y"
+     },
+     "expect": {
+      "ok": false,
+      "reason": "HTM"
+     }
+    }
+   ]
+  },
+  {
+   "id": "order-htm+replay",
+   "kind": "validator",
+   "description": "Falhas ao mesmo tempo: htm, replay",
+   "config": {
+    "now": 1800000000,
+    "maxAge": 300,
+    "skew": 60,
+    "requireNonce": false,
+    "nonces": []
+   },
+   "steps": [
+    {
+     "request": {
+      "dpop": [
+       "eyJ0eXAiOiJkcG9wK2p3dCIsImFsZyI6IkVTMjU2IiwiandrIjp7Imt0eSI6IkVDIiwiY3J2IjoiUC0yNTYiLCJ4IjoiU2JGaGl5WDJ2WU9NSVhvcjlKeUp0WXRYVWJaTHZWQXl6OU00SmpDRmZMWSIsInkiOiJGOFZsVzJ5VkNiTUJhSXBuc2o4UjRaX0llTjF0aW9kdWppOVJQbmk5d0JzIn19.eyJqdGkiOiJvcmRlci1qdGktMDA3MCIsImh0bSI6IkdFVCIsImh0dSI6Imh0dHBzOi8vYXBpLmV4YW1wbGUuY29tL3YxL2FjY291bnRzIiwiaWF0IjoxODAwMDAwMDAwfQ.G85XjmTlk_z3ulXj8XJ3dCKs95hiy7-D0NgChmETOyQ1nG3LO1Kq1wk-Wqw-lPvj--dgEY1TbFpOdS4ERnFT5A"
+      ],
+      "method": "GET",
+      "htu": "https://api.example.com/v1/accounts"
+     },
+     "expect": {
+      "jkt": "G9ol8e9mtK3hkxTRXx85tzx5jag3GduPbyBk7I8g62c",
+      "ok": true
+     }
+    },
+    {
+     "request": {
+      "dpop": [
+       "eyJ0eXAiOiJkcG9wK2p3dCIsImFsZyI6IkVTMjU2IiwiandrIjp7Imt0eSI6IkVDIiwiY3J2IjoiUC0yNTYiLCJ4IjoiU2JGaGl5WDJ2WU9NSVhvcjlKeUp0WXRYVWJaTHZWQXl6OU00SmpDRmZMWSIsInkiOiJGOFZsVzJ5VkNiTUJhSXBuc2o4UjRaX0llTjF0aW9kdWppOVJQbmk5d0JzIn19.eyJqdGkiOiJvcmRlci1qdGktMDA3MCIsImh0bSI6IkdFVCIsImh0dSI6Imh0dHBzOi8vYXBpLmV4YW1wbGUuY29tL3YxL2FjY291bnRzIiwiaWF0IjoxODAwMDAwMDAwfQ.G85XjmTlk_z3ulXj8XJ3dCKs95hiy7-D0NgChmETOyQ1nG3LO1Kq1wk-Wqw-lPvj--dgEY1TbFpOdS4ERnFT5A"
+      ],
+      "method": "POST",
+      "htu": "https://api.example.com/v1/accounts"
+     },
+     "expect": {
+      "ok": false,
+      "reason": "HTM"
+     }
+    }
+   ]
+  },
+  {
+   "id": "order-htu+iat-old",
+   "kind": "validator",
+   "description": "Falhas ao mesmo tempo: htu, iat-old",
+   "config": {
+    "now": 1800000000,
+    "maxAge": 300,
+    "skew": 60,
+    "requireNonce": false,
+    "nonces": []
+   },
+   "steps": [
+    {
+     "request": {
+      "dpop": [
+       "eyJ0eXAiOiJkcG9wK2p3dCIsImFsZyI6IkVTMjU2IiwiandrIjp7Imt0eSI6IkVDIiwiY3J2IjoiUC0yNTYiLCJ4IjoiU2JGaGl5WDJ2WU9NSVhvcjlKeUp0WXRYVWJaTHZWQXl6OU00SmpDRmZMWSIsInkiOiJGOFZsVzJ5VkNiTUJhSXBuc2o4UjRaX0llTjF0aW9kdWppOVJQbmk5d0JzIn19.eyJqdGkiOiJvcmRlci1qdGktMDA3MSIsImh0bSI6IkdFVCIsImh0dSI6Imh0dHBzOi8vYXBpLmV4YW1wbGUuY29tL3YxL2FjY291bnRzIiwiaWF0IjoxNzk5OTk5Njk5fQ.QrRPbBewyPXPtZ_kHqPlIsv_U5Q76h5dZ__8vYAu0o1n4OCah-hWNkxWGhpZMFcLOGE-sOSmGZ7Fc4ofdZPLAw"
+      ],
+      "method": "GET",
+      "htu": "https://api.example.com/v1/other"
+     },
+     "expect": {
+      "ok": false,
+      "reason": "HTU"
+     }
+    }
+   ]
+  },
+  {
+   "id": "order-htu+iat-future",
+   "kind": "validator",
+   "description": "Falhas ao mesmo tempo: htu, iat-future",
+   "config": {
+    "now": 1800000000,
+    "maxAge": 300,
+    "skew": 60,
+    "requireNonce": false,
+    "nonces": []
+   },
+   "steps": [
+    {
+     "request": {
+      "dpop": [
+       "eyJ0eXAiOiJkcG9wK2p3dCIsImFsZyI6IkVTMjU2IiwiandrIjp7Imt0eSI6IkVDIiwiY3J2IjoiUC0yNTYiLCJ4IjoiU2JGaGl5WDJ2WU9NSVhvcjlKeUp0WXRYVWJaTHZWQXl6OU00SmpDRmZMWSIsInkiOiJGOFZsVzJ5VkNiTUJhSXBuc2o4UjRaX0llTjF0aW9kdWppOVJQbmk5d0JzIn19.eyJqdGkiOiJvcmRlci1qdGktMDA3MiIsImh0bSI6IkdFVCIsImh0dSI6Imh0dHBzOi8vYXBpLmV4YW1wbGUuY29tL3YxL2FjY291bnRzIiwiaWF0IjoxODAwMDAwMDYxfQ.WgBjKDygrL0LT2fP4S6rawHKvtEY3CzzZnF2GZTVR_95_XCzxLl5AkqmDuKaNlLqLRMPNyzn7XM2rJXHHpJUAQ"
+      ],
+      "method": "GET",
+      "htu": "https://api.example.com/v1/other"
+     },
+     "expect": {
+      "ok": false,
+      "reason": "HTU"
+     }
+    }
+   ]
+  },
+  {
+   "id": "order-htu+nonce-missing",
+   "kind": "validator",
+   "description": "Falhas ao mesmo tempo: htu, nonce-missing",
+   "config": {
+    "now": 1800000000,
+    "maxAge": 300,
+    "skew": 60,
+    "requireNonce": true,
+    "nonces": [
+     "n-1"
+    ]
+   },
+   "steps": [
+    {
+     "request": {
+      "dpop": [
+       "eyJ0eXAiOiJkcG9wK2p3dCIsImFsZyI6IkVTMjU2IiwiandrIjp7Imt0eSI6IkVDIiwiY3J2IjoiUC0yNTYiLCJ4IjoiU2JGaGl5WDJ2WU9NSVhvcjlKeUp0WXRYVWJaTHZWQXl6OU00SmpDRmZMWSIsInkiOiJGOFZsVzJ5VkNiTUJhSXBuc2o4UjRaX0llTjF0aW9kdWppOVJQbmk5d0JzIn19.eyJqdGkiOiJvcmRlci1qdGktMDA3MyIsImh0bSI6IkdFVCIsImh0dSI6Imh0dHBzOi8vYXBpLmV4YW1wbGUuY29tL3YxL2FjY291bnRzIiwiaWF0IjoxODAwMDAwMDAwfQ.KKLsiOZtOgIFcn8zbwxwgo7ol22mbsoDKmCqh3DzOI7JTKYPLNV5MlBEgr2R-seR_YRD5GZZ5LSOg3QhErzSeA"
+      ],
+      "method": "GET",
+      "htu": "https://api.example.com/v1/other"
+     },
+     "expect": {
+      "ok": false,
+      "reason": "HTU"
+     }
+    }
+   ]
+  },
+  {
+   "id": "order-htu+nonce-wrong",
+   "kind": "validator",
+   "description": "Falhas ao mesmo tempo: htu, nonce-wrong",
+   "config": {
+    "now": 1800000000,
+    "maxAge": 300,
+    "skew": 60,
+    "requireNonce": true,
+    "nonces": [
+     "n-1"
+    ]
+   },
+   "steps": [
+    {
+     "request": {
+      "dpop": [
+       "eyJ0eXAiOiJkcG9wK2p3dCIsImFsZyI6IkVTMjU2IiwiandrIjp7Imt0eSI6IkVDIiwiY3J2IjoiUC0yNTYiLCJ4IjoiU2JGaGl5WDJ2WU9NSVhvcjlKeUp0WXRYVWJaTHZWQXl6OU00SmpDRmZMWSIsInkiOiJGOFZsVzJ5VkNiTUJhSXBuc2o4UjRaX0llTjF0aW9kdWppOVJQbmk5d0JzIn19.eyJqdGkiOiJvcmRlci1qdGktMDA3NCIsImh0bSI6IkdFVCIsImh0dSI6Imh0dHBzOi8vYXBpLmV4YW1wbGUuY29tL3YxL2FjY291bnRzIiwiaWF0IjoxODAwMDAwMDAwLCJub25jZSI6Im4teCJ9.HM0uvJWCAa37_f3Cner8nXBpN9xtQz4fWxv6NBwtfNXv9V3VYMo7TN0DPj_nnCDlwnsniitbA3ZfyaMmlSORrQ"
+      ],
+      "method": "GET",
+      "htu": "https://api.example.com/v1/other"
+     },
+     "expect": {
+      "ok": false,
+      "reason": "HTU"
+     }
+    }
+   ]
+  },
+  {
+   "id": "order-htu+jti-short",
+   "kind": "validator",
+   "description": "Falhas ao mesmo tempo: htu, jti-short",
+   "config": {
+    "now": 1800000000,
+    "maxAge": 300,
+    "skew": 60,
+    "requireNonce": false,
+    "nonces": []
+   },
+   "steps": [
+    {
+     "request": {
+      "dpop": [
+       "eyJ0eXAiOiJkcG9wK2p3dCIsImFsZyI6IkVTMjU2IiwiandrIjp7Imt0eSI6IkVDIiwiY3J2IjoiUC0yNTYiLCJ4IjoiU2JGaGl5WDJ2WU9NSVhvcjlKeUp0WXRYVWJaTHZWQXl6OU00SmpDRmZMWSIsInkiOiJGOFZsVzJ5VkNiTUJhSXBuc2o4UjRaX0llTjF0aW9kdWppOVJQbmk5d0JzIn19.eyJqdGkiOiJhYmMiLCJodG0iOiJHRVQiLCJodHUiOiJodHRwczovL2FwaS5leGFtcGxlLmNvbS92MS9hY2NvdW50cyIsImlhdCI6MTgwMDAwMDAwMH0.V24dMQNwRnDU75OfqHuub55TPajFi5r2HhN3Kn6MD7kg9T6s_x-E_0n5vduoDrzy4fhiKCxj-6ZpE82xBCGFGA"
+      ],
+      "method": "GET",
+      "htu": "https://api.example.com/v1/other"
+     },
+     "expect": {
+      "ok": false,
+      "reason": "HTU"
+     }
+    }
+   ]
+  },
+  {
+   "id": "order-htu+ath-wrong",
+   "kind": "validator",
+   "description": "Falhas ao mesmo tempo: htu, ath-wrong",
+   "config": {
+    "now": 1800000000,
+    "maxAge": 300,
+    "skew": 60,
+    "requireNonce": false,
+    "nonces": []
+   },
+   "steps": [
+    {
+     "request": {
+      "dpop": [
+       "eyJ0eXAiOiJkcG9wK2p3dCIsImFsZyI6IkVTMjU2IiwiandrIjp7Imt0eSI6IkVDIiwiY3J2IjoiUC0yNTYiLCJ4IjoiU2JGaGl5WDJ2WU9NSVhvcjlKeUp0WXRYVWJaTHZWQXl6OU00SmpDRmZMWSIsInkiOiJGOFZsVzJ5VkNiTUJhSXBuc2o4UjRaX0llTjF0aW9kdWppOVJQbmk5d0JzIn19.eyJqdGkiOiJvcmRlci1qdGktMDA3NSIsImh0bSI6IkdFVCIsImh0dSI6Imh0dHBzOi8vYXBpLmV4YW1wbGUuY29tL3YxL2FjY291bnRzIiwiaWF0IjoxODAwMDAwMDAwLCJhdGgiOiJpSTl1bG5xQ25ja1h6Wm1QRjZINzNVVXR3YndtTE5vcEY0UFRlc1VfdktZIn0.yeiaiHqrApPN84AvbWEONPbZvCBTcxl3A3UTf0cIEy1-A7rljigkvBzHdYXb1mhC7BqQXhtEzHPAybDWNA2QxQ"
+      ],
+      "method": "GET",
+      "htu": "https://api.example.com/v1/other",
+      "accessToken": "access-token-example"
+     },
+     "expect": {
+      "ok": false,
+      "reason": "HTU"
+     }
+    }
+   ]
+  },
+  {
+   "id": "order-htu+ath-missing",
+   "kind": "validator",
+   "description": "Falhas ao mesmo tempo: htu, ath-missing",
+   "config": {
+    "now": 1800000000,
+    "maxAge": 300,
+    "skew": 60,
+    "requireNonce": false,
+    "nonces": []
+   },
+   "steps": [
+    {
+     "request": {
+      "dpop": [
+       "eyJ0eXAiOiJkcG9wK2p3dCIsImFsZyI6IkVTMjU2IiwiandrIjp7Imt0eSI6IkVDIiwiY3J2IjoiUC0yNTYiLCJ4IjoiU2JGaGl5WDJ2WU9NSVhvcjlKeUp0WXRYVWJaTHZWQXl6OU00SmpDRmZMWSIsInkiOiJGOFZsVzJ5VkNiTUJhSXBuc2o4UjRaX0llTjF0aW9kdWppOVJQbmk5d0JzIn19.eyJqdGkiOiJvcmRlci1qdGktMDA3NiIsImh0bSI6IkdFVCIsImh0dSI6Imh0dHBzOi8vYXBpLmV4YW1wbGUuY29tL3YxL2FjY291bnRzIiwiaWF0IjoxODAwMDAwMDAwfQ.3Y55aULt6hm7vfHzigRuvTDHc7WG6E1uNRVsGDT_sBUKIeyewbBL4LqzQPMAs-s0HVDoMPL-fjhwIDzjr0w4Aw"
+      ],
+      "method": "GET",
+      "htu": "https://api.example.com/v1/other",
+      "accessToken": "access-token-example"
+     },
+     "expect": {
+      "ok": false,
+      "reason": "HTU"
+     }
+    }
+   ]
+  },
+  {
+   "id": "order-htu+jkt-other",
+   "kind": "validator",
+   "description": "Falhas ao mesmo tempo: htu, jkt-other",
+   "config": {
+    "now": 1800000000,
+    "maxAge": 300,
+    "skew": 60,
+    "requireNonce": false,
+    "nonces": []
+   },
+   "steps": [
+    {
+     "request": {
+      "dpop": [
+       "eyJ0eXAiOiJkcG9wK2p3dCIsImFsZyI6IkVTMjU2IiwiandrIjp7Imt0eSI6IkVDIiwiY3J2IjoiUC0yNTYiLCJ4IjoiU2JGaGl5WDJ2WU9NSVhvcjlKeUp0WXRYVWJaTHZWQXl6OU00SmpDRmZMWSIsInkiOiJGOFZsVzJ5VkNiTUJhSXBuc2o4UjRaX0llTjF0aW9kdWppOVJQbmk5d0JzIn19.eyJqdGkiOiJvcmRlci1qdGktMDA3NyIsImh0bSI6IkdFVCIsImh0dSI6Imh0dHBzOi8vYXBpLmV4YW1wbGUuY29tL3YxL2FjY291bnRzIiwiaWF0IjoxODAwMDAwMDAwfQ.FfSbFJwTF8qF1YSwjpQ0sjrqiKMWuG66OGw2hl3WK30dTesqALpFt5-4XGIXLjpxHIlF-IFs5OSehSAQMinHIQ"
+      ],
+      "method": "GET",
+      "htu": "https://api.example.com/v1/other",
+      "expectedJkt": "cXfxZtpY3VlQ200x7eoWi2xrKKR7rAN5IPVVVFItZ1Y"
+     },
+     "expect": {
+      "ok": false,
+      "reason": "HTU"
+     }
+    }
+   ]
+  },
+  {
+   "id": "order-htu+replay",
+   "kind": "validator",
+   "description": "Falhas ao mesmo tempo: htu, replay",
+   "config": {
+    "now": 1800000000,
+    "maxAge": 300,
+    "skew": 60,
+    "requireNonce": false,
+    "nonces": []
+   },
+   "steps": [
+    {
+     "request": {
+      "dpop": [
+       "eyJ0eXAiOiJkcG9wK2p3dCIsImFsZyI6IkVTMjU2IiwiandrIjp7Imt0eSI6IkVDIiwiY3J2IjoiUC0yNTYiLCJ4IjoiU2JGaGl5WDJ2WU9NSVhvcjlKeUp0WXRYVWJaTHZWQXl6OU00SmpDRmZMWSIsInkiOiJGOFZsVzJ5VkNiTUJhSXBuc2o4UjRaX0llTjF0aW9kdWppOVJQbmk5d0JzIn19.eyJqdGkiOiJvcmRlci1qdGktMDA3OCIsImh0bSI6IkdFVCIsImh0dSI6Imh0dHBzOi8vYXBpLmV4YW1wbGUuY29tL3YxL2FjY291bnRzIiwiaWF0IjoxODAwMDAwMDAwfQ.34tfl5IeZNFYDBbHAhROkylV3WsfXtCFvvsdHouDwr_y2H2FmNEg-Wx2JPQ_RkLNy1vjGq4cQJVuFF1Y0_iatQ"
+      ],
+      "method": "GET",
+      "htu": "https://api.example.com/v1/accounts"
+     },
+     "expect": {
+      "jkt": "G9ol8e9mtK3hkxTRXx85tzx5jag3GduPbyBk7I8g62c",
+      "ok": true
+     }
+    },
+    {
+     "request": {
+      "dpop": [
+       "eyJ0eXAiOiJkcG9wK2p3dCIsImFsZyI6IkVTMjU2IiwiandrIjp7Imt0eSI6IkVDIiwiY3J2IjoiUC0yNTYiLCJ4IjoiU2JGaGl5WDJ2WU9NSVhvcjlKeUp0WXRYVWJaTHZWQXl6OU00SmpDRmZMWSIsInkiOiJGOFZsVzJ5VkNiTUJhSXBuc2o4UjRaX0llTjF0aW9kdWppOVJQbmk5d0JzIn19.eyJqdGkiOiJvcmRlci1qdGktMDA3OCIsImh0bSI6IkdFVCIsImh0dSI6Imh0dHBzOi8vYXBpLmV4YW1wbGUuY29tL3YxL2FjY291bnRzIiwiaWF0IjoxODAwMDAwMDAwfQ.34tfl5IeZNFYDBbHAhROkylV3WsfXtCFvvsdHouDwr_y2H2FmNEg-Wx2JPQ_RkLNy1vjGq4cQJVuFF1Y0_iatQ"
+      ],
+      "method": "GET",
+      "htu": "https://api.example.com/v1/other"
+     },
+     "expect": {
+      "ok": false,
+      "reason": "HTU"
+     }
+    }
+   ]
+  },
+  {
+   "id": "order-iat-old+nonce-missing",
+   "kind": "validator",
+   "description": "Falhas ao mesmo tempo: iat-old, nonce-missing",
+   "config": {
+    "now": 1800000000,
+    "maxAge": 300,
+    "skew": 60,
+    "requireNonce": true,
+    "nonces": [
+     "n-1"
+    ]
+   },
+   "steps": [
+    {
+     "request": {
+      "dpop": [
+       "eyJ0eXAiOiJkcG9wK2p3dCIsImFsZyI6IkVTMjU2IiwiandrIjp7Imt0eSI6IkVDIiwiY3J2IjoiUC0yNTYiLCJ4IjoiU2JGaGl5WDJ2WU9NSVhvcjlKeUp0WXRYVWJaTHZWQXl6OU00SmpDRmZMWSIsInkiOiJGOFZsVzJ5VkNiTUJhSXBuc2o4UjRaX0llTjF0aW9kdWppOVJQbmk5d0JzIn19.eyJqdGkiOiJvcmRlci1qdGktMDA3OSIsImh0bSI6IkdFVCIsImh0dSI6Imh0dHBzOi8vYXBpLmV4YW1wbGUuY29tL3YxL2FjY291bnRzIiwiaWF0IjoxNzk5OTk5Njk5fQ.aIuZcY4C4r4D0kHyClmlu742xZ_JJbBzMOYFB6u5PaLIvRW7guRUMG0Uyvhgc3YIV11q_wdRgmwR9ndBPTG4Pg"
+      ],
+      "method": "GET",
+      "htu": "https://api.example.com/v1/accounts"
+     },
+     "expect": {
+      "ok": false,
+      "reason": "IAT"
+     }
+    }
+   ]
+  },
+  {
+   "id": "order-iat-old+nonce-wrong",
+   "kind": "validator",
+   "description": "Falhas ao mesmo tempo: iat-old, nonce-wrong",
+   "config": {
+    "now": 1800000000,
+    "maxAge": 300,
+    "skew": 60,
+    "requireNonce": true,
+    "nonces": [
+     "n-1"
+    ]
+   },
+   "steps": [
+    {
+     "request": {
+      "dpop": [
+       "eyJ0eXAiOiJkcG9wK2p3dCIsImFsZyI6IkVTMjU2IiwiandrIjp7Imt0eSI6IkVDIiwiY3J2IjoiUC0yNTYiLCJ4IjoiU2JGaGl5WDJ2WU9NSVhvcjlKeUp0WXRYVWJaTHZWQXl6OU00SmpDRmZMWSIsInkiOiJGOFZsVzJ5VkNiTUJhSXBuc2o4UjRaX0llTjF0aW9kdWppOVJQbmk5d0JzIn19.eyJqdGkiOiJvcmRlci1qdGktMDA4MCIsImh0bSI6IkdFVCIsImh0dSI6Imh0dHBzOi8vYXBpLmV4YW1wbGUuY29tL3YxL2FjY291bnRzIiwiaWF0IjoxNzk5OTk5Njk5LCJub25jZSI6Im4teCJ9.Zf7cs_5_pU8ceyeqXIJTWmPzDxcECCWsH82jk5TTU0o7ve597QYRdSGlXzJE3XkKNCatRWQYWmECvYn-15C4sg"
+      ],
+      "method": "GET",
+      "htu": "https://api.example.com/v1/accounts"
+     },
+     "expect": {
+      "ok": false,
+      "reason": "IAT"
+     }
+    }
+   ]
+  },
+  {
+   "id": "order-iat-old+jti-short",
+   "kind": "validator",
+   "description": "Falhas ao mesmo tempo: iat-old, jti-short",
+   "config": {
+    "now": 1800000000,
+    "maxAge": 300,
+    "skew": 60,
+    "requireNonce": false,
+    "nonces": []
+   },
+   "steps": [
+    {
+     "request": {
+      "dpop": [
+       "eyJ0eXAiOiJkcG9wK2p3dCIsImFsZyI6IkVTMjU2IiwiandrIjp7Imt0eSI6IkVDIiwiY3J2IjoiUC0yNTYiLCJ4IjoiU2JGaGl5WDJ2WU9NSVhvcjlKeUp0WXRYVWJaTHZWQXl6OU00SmpDRmZMWSIsInkiOiJGOFZsVzJ5VkNiTUJhSXBuc2o4UjRaX0llTjF0aW9kdWppOVJQbmk5d0JzIn19.eyJqdGkiOiJhYmMiLCJodG0iOiJHRVQiLCJodHUiOiJodHRwczovL2FwaS5leGFtcGxlLmNvbS92MS9hY2NvdW50cyIsImlhdCI6MTc5OTk5OTY5OX0.OHThO4WNH9LRVzacA3s1n1JIyQ1YAfaLH1YaF8sv5NRDbCFB3xJz0QuH6e-Z1k2-61n3bvKORw_bq0kABMts4g"
+      ],
+      "method": "GET",
+      "htu": "https://api.example.com/v1/accounts"
+     },
+     "expect": {
+      "ok": false,
+      "reason": "IAT"
+     }
+    }
+   ]
+  },
+  {
+   "id": "order-iat-old+ath-wrong",
+   "kind": "validator",
+   "description": "Falhas ao mesmo tempo: iat-old, ath-wrong",
+   "config": {
+    "now": 1800000000,
+    "maxAge": 300,
+    "skew": 60,
+    "requireNonce": false,
+    "nonces": []
+   },
+   "steps": [
+    {
+     "request": {
+      "dpop": [
+       "eyJ0eXAiOiJkcG9wK2p3dCIsImFsZyI6IkVTMjU2IiwiandrIjp7Imt0eSI6IkVDIiwiY3J2IjoiUC0yNTYiLCJ4IjoiU2JGaGl5WDJ2WU9NSVhvcjlKeUp0WXRYVWJaTHZWQXl6OU00SmpDRmZMWSIsInkiOiJGOFZsVzJ5VkNiTUJhSXBuc2o4UjRaX0llTjF0aW9kdWppOVJQbmk5d0JzIn19.eyJqdGkiOiJvcmRlci1qdGktMDA4MSIsImh0bSI6IkdFVCIsImh0dSI6Imh0dHBzOi8vYXBpLmV4YW1wbGUuY29tL3YxL2FjY291bnRzIiwiaWF0IjoxNzk5OTk5Njk5LCJhdGgiOiJpSTl1bG5xQ25ja1h6Wm1QRjZINzNVVXR3YndtTE5vcEY0UFRlc1VfdktZIn0.Y325SODrraC4ceo4nganjZdBLtyZZ8uAZiG1t-zwL4kJaoc6J0cQim1tGXnyxVZ_-gB8otpJyJTV10e_hB6yHg"
+      ],
+      "method": "GET",
+      "htu": "https://api.example.com/v1/accounts",
+      "accessToken": "access-token-example"
+     },
+     "expect": {
+      "ok": false,
+      "reason": "IAT"
+     }
+    }
+   ]
+  },
+  {
+   "id": "order-iat-old+ath-missing",
+   "kind": "validator",
+   "description": "Falhas ao mesmo tempo: iat-old, ath-missing",
+   "config": {
+    "now": 1800000000,
+    "maxAge": 300,
+    "skew": 60,
+    "requireNonce": false,
+    "nonces": []
+   },
+   "steps": [
+    {
+     "request": {
+      "dpop": [
+       "eyJ0eXAiOiJkcG9wK2p3dCIsImFsZyI6IkVTMjU2IiwiandrIjp7Imt0eSI6IkVDIiwiY3J2IjoiUC0yNTYiLCJ4IjoiU2JGaGl5WDJ2WU9NSVhvcjlKeUp0WXRYVWJaTHZWQXl6OU00SmpDRmZMWSIsInkiOiJGOFZsVzJ5VkNiTUJhSXBuc2o4UjRaX0llTjF0aW9kdWppOVJQbmk5d0JzIn19.eyJqdGkiOiJvcmRlci1qdGktMDA4MiIsImh0bSI6IkdFVCIsImh0dSI6Imh0dHBzOi8vYXBpLmV4YW1wbGUuY29tL3YxL2FjY291bnRzIiwiaWF0IjoxNzk5OTk5Njk5fQ.IoApt-QAxeAsizeWju1AS2TmrQZSMhC6EdxitheRnnQcoMmEoViYul9Lt-_uQpRrBVjuzO-DwkYvu6mQgHJ10w"
+      ],
+      "method": "GET",
+      "htu": "https://api.example.com/v1/accounts",
+      "accessToken": "access-token-example"
+     },
+     "expect": {
+      "ok": false,
+      "reason": "IAT"
+     }
+    }
+   ]
+  },
+  {
+   "id": "order-iat-old+jkt-other",
+   "kind": "validator",
+   "description": "Falhas ao mesmo tempo: iat-old, jkt-other",
+   "config": {
+    "now": 1800000000,
+    "maxAge": 300,
+    "skew": 60,
+    "requireNonce": false,
+    "nonces": []
+   },
+   "steps": [
+    {
+     "request": {
+      "dpop": [
+       "eyJ0eXAiOiJkcG9wK2p3dCIsImFsZyI6IkVTMjU2IiwiandrIjp7Imt0eSI6IkVDIiwiY3J2IjoiUC0yNTYiLCJ4IjoiU2JGaGl5WDJ2WU9NSVhvcjlKeUp0WXRYVWJaTHZWQXl6OU00SmpDRmZMWSIsInkiOiJGOFZsVzJ5VkNiTUJhSXBuc2o4UjRaX0llTjF0aW9kdWppOVJQbmk5d0JzIn19.eyJqdGkiOiJvcmRlci1qdGktMDA4MyIsImh0bSI6IkdFVCIsImh0dSI6Imh0dHBzOi8vYXBpLmV4YW1wbGUuY29tL3YxL2FjY291bnRzIiwiaWF0IjoxNzk5OTk5Njk5fQ.s64JC87ugttS0IbmI1ji11PBQpUukk70dLOsCk1nq-ma-Cpvzs1ewU8HLckLmRTKV9uThTKQoJeCs0jlUBENuA"
+      ],
+      "method": "GET",
+      "htu": "https://api.example.com/v1/accounts",
+      "expectedJkt": "cXfxZtpY3VlQ200x7eoWi2xrKKR7rAN5IPVVVFItZ1Y"
+     },
+     "expect": {
+      "ok": false,
+      "reason": "IAT"
+     }
+    }
+   ]
+  },
+  {
+   "id": "order-iat-old+replay",
+   "kind": "validator",
+   "description": "Falhas ao mesmo tempo: iat-old, replay",
+   "config": {
+    "now": 1800000000,
+    "maxAge": 300,
+    "skew": 60,
+    "requireNonce": false,
+    "nonces": []
+   },
+   "steps": [
+    {
+     "request": {
+      "dpop": [
+       "eyJ0eXAiOiJkcG9wK2p3dCIsImFsZyI6IkVTMjU2IiwiandrIjp7Imt0eSI6IkVDIiwiY3J2IjoiUC0yNTYiLCJ4IjoiU2JGaGl5WDJ2WU9NSVhvcjlKeUp0WXRYVWJaTHZWQXl6OU00SmpDRmZMWSIsInkiOiJGOFZsVzJ5VkNiTUJhSXBuc2o4UjRaX0llTjF0aW9kdWppOVJQbmk5d0JzIn19.eyJqdGkiOiJvcmRlci1qdGktMDA4NCIsImh0bSI6IkdFVCIsImh0dSI6Imh0dHBzOi8vYXBpLmV4YW1wbGUuY29tL3YxL2FjY291bnRzIiwiaWF0IjoxODAwMDAwMDAwfQ.T-4gulCVmaogiPDpcyzVKbz4rz42176sRB6GLrLJKcfXTZwLuodtdGGz-fNgExX8ltp227sIdPP8REvohIl8gw"
+      ],
+      "method": "GET",
+      "htu": "https://api.example.com/v1/accounts"
+     },
+     "expect": {
+      "jkt": "G9ol8e9mtK3hkxTRXx85tzx5jag3GduPbyBk7I8g62c",
+      "ok": true
+     }
+    },
+    {
+     "request": {
+      "dpop": [
+       "eyJ0eXAiOiJkcG9wK2p3dCIsImFsZyI6IkVTMjU2IiwiandrIjp7Imt0eSI6IkVDIiwiY3J2IjoiUC0yNTYiLCJ4IjoiU2JGaGl5WDJ2WU9NSVhvcjlKeUp0WXRYVWJaTHZWQXl6OU00SmpDRmZMWSIsInkiOiJGOFZsVzJ5VkNiTUJhSXBuc2o4UjRaX0llTjF0aW9kdWppOVJQbmk5d0JzIn19.eyJqdGkiOiJvcmRlci1qdGktMDA4NCIsImh0bSI6IkdFVCIsImh0dSI6Imh0dHBzOi8vYXBpLmV4YW1wbGUuY29tL3YxL2FjY291bnRzIiwiaWF0IjoxNzk5OTk5Njk5fQ.mP8nA_hu9pReSYNoJRE3tHNFUvaxpIrhAx2WBBIpRpGbub-bGtFx8jUAKE1eh4aQi0NnZoV_b69L8DqGSonWRg"
+      ],
+      "method": "GET",
+      "htu": "https://api.example.com/v1/accounts"
+     },
+     "expect": {
+      "ok": false,
+      "reason": "IAT"
+     }
+    }
+   ]
+  },
+  {
+   "id": "order-iat-future+nonce-missing",
+   "kind": "validator",
+   "description": "Falhas ao mesmo tempo: iat-future, nonce-missing",
+   "config": {
+    "now": 1800000000,
+    "maxAge": 300,
+    "skew": 60,
+    "requireNonce": true,
+    "nonces": [
+     "n-1"
+    ]
+   },
+   "steps": [
+    {
+     "request": {
+      "dpop": [
+       "eyJ0eXAiOiJkcG9wK2p3dCIsImFsZyI6IkVTMjU2IiwiandrIjp7Imt0eSI6IkVDIiwiY3J2IjoiUC0yNTYiLCJ4IjoiU2JGaGl5WDJ2WU9NSVhvcjlKeUp0WXRYVWJaTHZWQXl6OU00SmpDRmZMWSIsInkiOiJGOFZsVzJ5VkNiTUJhSXBuc2o4UjRaX0llTjF0aW9kdWppOVJQbmk5d0JzIn19.eyJqdGkiOiJvcmRlci1qdGktMDA4NSIsImh0bSI6IkdFVCIsImh0dSI6Imh0dHBzOi8vYXBpLmV4YW1wbGUuY29tL3YxL2FjY291bnRzIiwiaWF0IjoxODAwMDAwMDYxfQ.uTg4xM5Ci_syum6rP0-pbqr0u71U5A9zD0F72KFEBfzDDyQ6dlefm6fCwF-j_QCy6_M8pzjRT13O-orPo0iUTQ"
+      ],
+      "method": "GET",
+      "htu": "https://api.example.com/v1/accounts"
+     },
+     "expect": {
+      "ok": false,
+      "reason": "IAT"
+     }
+    }
+   ]
+  },
+  {
+   "id": "order-iat-future+nonce-wrong",
+   "kind": "validator",
+   "description": "Falhas ao mesmo tempo: iat-future, nonce-wrong",
+   "config": {
+    "now": 1800000000,
+    "maxAge": 300,
+    "skew": 60,
+    "requireNonce": true,
+    "nonces": [
+     "n-1"
+    ]
+   },
+   "steps": [
+    {
+     "request": {
+      "dpop": [
+       "eyJ0eXAiOiJkcG9wK2p3dCIsImFsZyI6IkVTMjU2IiwiandrIjp7Imt0eSI6IkVDIiwiY3J2IjoiUC0yNTYiLCJ4IjoiU2JGaGl5WDJ2WU9NSVhvcjlKeUp0WXRYVWJaTHZWQXl6OU00SmpDRmZMWSIsInkiOiJGOFZsVzJ5VkNiTUJhSXBuc2o4UjRaX0llTjF0aW9kdWppOVJQbmk5d0JzIn19.eyJqdGkiOiJvcmRlci1qdGktMDA4NiIsImh0bSI6IkdFVCIsImh0dSI6Imh0dHBzOi8vYXBpLmV4YW1wbGUuY29tL3YxL2FjY291bnRzIiwiaWF0IjoxODAwMDAwMDYxLCJub25jZSI6Im4teCJ9.tlrKEhiMc1qzC8aKtmPJUY2Nma77j3zQFMdc3uhJitNTi3vUNzhKYzF0Wy5G1JLuGG150Gf3EYdnXolyyibu_Q"
+      ],
+      "method": "GET",
+      "htu": "https://api.example.com/v1/accounts"
+     },
+     "expect": {
+      "ok": false,
+      "reason": "IAT"
+     }
+    }
+   ]
+  },
+  {
+   "id": "order-iat-future+jti-short",
+   "kind": "validator",
+   "description": "Falhas ao mesmo tempo: iat-future, jti-short",
+   "config": {
+    "now": 1800000000,
+    "maxAge": 300,
+    "skew": 60,
+    "requireNonce": false,
+    "nonces": []
+   },
+   "steps": [
+    {
+     "request": {
+      "dpop": [
+       "eyJ0eXAiOiJkcG9wK2p3dCIsImFsZyI6IkVTMjU2IiwiandrIjp7Imt0eSI6IkVDIiwiY3J2IjoiUC0yNTYiLCJ4IjoiU2JGaGl5WDJ2WU9NSVhvcjlKeUp0WXRYVWJaTHZWQXl6OU00SmpDRmZMWSIsInkiOiJGOFZsVzJ5VkNiTUJhSXBuc2o4UjRaX0llTjF0aW9kdWppOVJQbmk5d0JzIn19.eyJqdGkiOiJhYmMiLCJodG0iOiJHRVQiLCJodHUiOiJodHRwczovL2FwaS5leGFtcGxlLmNvbS92MS9hY2NvdW50cyIsImlhdCI6MTgwMDAwMDA2MX0.DrFSJit096jO9TdzBDopB_7jpSe4yb5DtpMz6wSYHxLK96BzN2CAQT9tAqqXfLtwRwl38wZNfwmdJlVFcGMonQ"
+      ],
+      "method": "GET",
+      "htu": "https://api.example.com/v1/accounts"
+     },
+     "expect": {
+      "ok": false,
+      "reason": "IAT"
+     }
+    }
+   ]
+  },
+  {
+   "id": "order-iat-future+ath-wrong",
+   "kind": "validator",
+   "description": "Falhas ao mesmo tempo: iat-future, ath-wrong",
+   "config": {
+    "now": 1800000000,
+    "maxAge": 300,
+    "skew": 60,
+    "requireNonce": false,
+    "nonces": []
+   },
+   "steps": [
+    {
+     "request": {
+      "dpop": [
+       "eyJ0eXAiOiJkcG9wK2p3dCIsImFsZyI6IkVTMjU2IiwiandrIjp7Imt0eSI6IkVDIiwiY3J2IjoiUC0yNTYiLCJ4IjoiU2JGaGl5WDJ2WU9NSVhvcjlKeUp0WXRYVWJaTHZWQXl6OU00SmpDRmZMWSIsInkiOiJGOFZsVzJ5VkNiTUJhSXBuc2o4UjRaX0llTjF0aW9kdWppOVJQbmk5d0JzIn19.eyJqdGkiOiJvcmRlci1qdGktMDA4NyIsImh0bSI6IkdFVCIsImh0dSI6Imh0dHBzOi8vYXBpLmV4YW1wbGUuY29tL3YxL2FjY291bnRzIiwiaWF0IjoxODAwMDAwMDYxLCJhdGgiOiJpSTl1bG5xQ25ja1h6Wm1QRjZINzNVVXR3YndtTE5vcEY0UFRlc1VfdktZIn0.NtmQL_V2zsFLlrd79LtDSN5khRE_dYdqcSdlbGTWE3TggiK-G9Q8gsi3rm-0cNfATJBtxmf1G6yUwG5MluEpbw"
+      ],
+      "method": "GET",
+      "htu": "https://api.example.com/v1/accounts",
+      "accessToken": "access-token-example"
+     },
+     "expect": {
+      "ok": false,
+      "reason": "IAT"
+     }
+    }
+   ]
+  },
+  {
+   "id": "order-iat-future+ath-missing",
+   "kind": "validator",
+   "description": "Falhas ao mesmo tempo: iat-future, ath-missing",
+   "config": {
+    "now": 1800000000,
+    "maxAge": 300,
+    "skew": 60,
+    "requireNonce": false,
+    "nonces": []
+   },
+   "steps": [
+    {
+     "request": {
+      "dpop": [
+       "eyJ0eXAiOiJkcG9wK2p3dCIsImFsZyI6IkVTMjU2IiwiandrIjp7Imt0eSI6IkVDIiwiY3J2IjoiUC0yNTYiLCJ4IjoiU2JGaGl5WDJ2WU9NSVhvcjlKeUp0WXRYVWJaTHZWQXl6OU00SmpDRmZMWSIsInkiOiJGOFZsVzJ5VkNiTUJhSXBuc2o4UjRaX0llTjF0aW9kdWppOVJQbmk5d0JzIn19.eyJqdGkiOiJvcmRlci1qdGktMDA4OCIsImh0bSI6IkdFVCIsImh0dSI6Imh0dHBzOi8vYXBpLmV4YW1wbGUuY29tL3YxL2FjY291bnRzIiwiaWF0IjoxODAwMDAwMDYxfQ.Nm40B_IyeGD7fODjOi4A1UF77pMkEUY_-CHvaUzd-XAOBkRb8bc4ik7SJlpY5lOa4boqg-B9l6ixSmVMjjeamQ"
+      ],
+      "method": "GET",
+      "htu": "https://api.example.com/v1/accounts",
+      "accessToken": "access-token-example"
+     },
+     "expect": {
+      "ok": false,
+      "reason": "IAT"
+     }
+    }
+   ]
+  },
+  {
+   "id": "order-iat-future+jkt-other",
+   "kind": "validator",
+   "description": "Falhas ao mesmo tempo: iat-future, jkt-other",
+   "config": {
+    "now": 1800000000,
+    "maxAge": 300,
+    "skew": 60,
+    "requireNonce": false,
+    "nonces": []
+   },
+   "steps": [
+    {
+     "request": {
+      "dpop": [
+       "eyJ0eXAiOiJkcG9wK2p3dCIsImFsZyI6IkVTMjU2IiwiandrIjp7Imt0eSI6IkVDIiwiY3J2IjoiUC0yNTYiLCJ4IjoiU2JGaGl5WDJ2WU9NSVhvcjlKeUp0WXRYVWJaTHZWQXl6OU00SmpDRmZMWSIsInkiOiJGOFZsVzJ5VkNiTUJhSXBuc2o4UjRaX0llTjF0aW9kdWppOVJQbmk5d0JzIn19.eyJqdGkiOiJvcmRlci1qdGktMDA4OSIsImh0bSI6IkdFVCIsImh0dSI6Imh0dHBzOi8vYXBpLmV4YW1wbGUuY29tL3YxL2FjY291bnRzIiwiaWF0IjoxODAwMDAwMDYxfQ.iihVXx5oAU8671T5954OxfykmhJkXrfN87K5AhhcFfmBEySunviLlGUr53lt47gKdFcZxcX0fVXoAA9ZU62nog"
+      ],
+      "method": "GET",
+      "htu": "https://api.example.com/v1/accounts",
+      "expectedJkt": "cXfxZtpY3VlQ200x7eoWi2xrKKR7rAN5IPVVVFItZ1Y"
+     },
+     "expect": {
+      "ok": false,
+      "reason": "IAT"
+     }
+    }
+   ]
+  },
+  {
+   "id": "order-iat-future+replay",
+   "kind": "validator",
+   "description": "Falhas ao mesmo tempo: iat-future, replay",
+   "config": {
+    "now": 1800000000,
+    "maxAge": 300,
+    "skew": 60,
+    "requireNonce": false,
+    "nonces": []
+   },
+   "steps": [
+    {
+     "request": {
+      "dpop": [
+       "eyJ0eXAiOiJkcG9wK2p3dCIsImFsZyI6IkVTMjU2IiwiandrIjp7Imt0eSI6IkVDIiwiY3J2IjoiUC0yNTYiLCJ4IjoiU2JGaGl5WDJ2WU9NSVhvcjlKeUp0WXRYVWJaTHZWQXl6OU00SmpDRmZMWSIsInkiOiJGOFZsVzJ5VkNiTUJhSXBuc2o4UjRaX0llTjF0aW9kdWppOVJQbmk5d0JzIn19.eyJqdGkiOiJvcmRlci1qdGktMDA5MCIsImh0bSI6IkdFVCIsImh0dSI6Imh0dHBzOi8vYXBpLmV4YW1wbGUuY29tL3YxL2FjY291bnRzIiwiaWF0IjoxODAwMDAwMDAwfQ.8dFhuFUwIYdln9aVN-yVGNAcc-ksJ0BJE3Ih_0CYWPhuqPCUwV_yWIfXJ8Kz3K2cET_vXLqydgYPMQIsLmWY1w"
+      ],
+      "method": "GET",
+      "htu": "https://api.example.com/v1/accounts"
+     },
+     "expect": {
+      "jkt": "G9ol8e9mtK3hkxTRXx85tzx5jag3GduPbyBk7I8g62c",
+      "ok": true
+     }
+    },
+    {
+     "request": {
+      "dpop": [
+       "eyJ0eXAiOiJkcG9wK2p3dCIsImFsZyI6IkVTMjU2IiwiandrIjp7Imt0eSI6IkVDIiwiY3J2IjoiUC0yNTYiLCJ4IjoiU2JGaGl5WDJ2WU9NSVhvcjlKeUp0WXRYVWJaTHZWQXl6OU00SmpDRmZMWSIsInkiOiJGOFZsVzJ5VkNiTUJhSXBuc2o4UjRaX0llTjF0aW9kdWppOVJQbmk5d0JzIn19.eyJqdGkiOiJvcmRlci1qdGktMDA5MCIsImh0bSI6IkdFVCIsImh0dSI6Imh0dHBzOi8vYXBpLmV4YW1wbGUuY29tL3YxL2FjY291bnRzIiwiaWF0IjoxODAwMDAwMDYxfQ.g54bO3cJLXadKC3jHQDUjPWcw8zt0f3vsy8MWMWihzod_UXDMpRDmzl2qX15Nlc6CBVzVzFGCf-AwSFezm2eIQ"
+      ],
+      "method": "GET",
+      "htu": "https://api.example.com/v1/accounts"
+     },
+     "expect": {
+      "ok": false,
+      "reason": "IAT"
+     }
+    }
+   ]
+  },
+  {
+   "id": "order-nonce-missing+jti-short",
+   "kind": "validator",
+   "description": "Falhas ao mesmo tempo: nonce-missing, jti-short",
+   "config": {
+    "now": 1800000000,
+    "maxAge": 300,
+    "skew": 60,
+    "requireNonce": true,
+    "nonces": [
+     "n-1"
+    ]
+   },
+   "steps": [
+    {
+     "request": {
+      "dpop": [
+       "eyJ0eXAiOiJkcG9wK2p3dCIsImFsZyI6IkVTMjU2IiwiandrIjp7Imt0eSI6IkVDIiwiY3J2IjoiUC0yNTYiLCJ4IjoiU2JGaGl5WDJ2WU9NSVhvcjlKeUp0WXRYVWJaTHZWQXl6OU00SmpDRmZMWSIsInkiOiJGOFZsVzJ5VkNiTUJhSXBuc2o4UjRaX0llTjF0aW9kdWppOVJQbmk5d0JzIn19.eyJqdGkiOiJhYmMiLCJodG0iOiJHRVQiLCJodHUiOiJodHRwczovL2FwaS5leGFtcGxlLmNvbS92MS9hY2NvdW50cyIsImlhdCI6MTgwMDAwMDAwMH0.V24dMQNwRnDU75OfqHuub55TPajFi5r2HhN3Kn6MD7kg9T6s_x-E_0n5vduoDrzy4fhiKCxj-6ZpE82xBCGFGA"
+      ],
+      "method": "GET",
+      "htu": "https://api.example.com/v1/accounts"
+     },
+     "expect": {
+      "ok": false,
+      "reason": "NONCE"
+     }
+    }
+   ]
+  },
+  {
+   "id": "order-nonce-missing+ath-wrong",
+   "kind": "validator",
+   "description": "Falhas ao mesmo tempo: nonce-missing, ath-wrong",
+   "config": {
+    "now": 1800000000,
+    "maxAge": 300,
+    "skew": 60,
+    "requireNonce": true,
+    "nonces": [
+     "n-1"
+    ]
+   },
+   "steps": [
+    {
+     "request": {
+      "dpop": [
+       "eyJ0eXAiOiJkcG9wK2p3dCIsImFsZyI6IkVTMjU2IiwiandrIjp7Imt0eSI6IkVDIiwiY3J2IjoiUC0yNTYiLCJ4IjoiU2JGaGl5WDJ2WU9NSVhvcjlKeUp0WXRYVWJaTHZWQXl6OU00SmpDRmZMWSIsInkiOiJGOFZsVzJ5VkNiTUJhSXBuc2o4UjRaX0llTjF0aW9kdWppOVJQbmk5d0JzIn19.eyJqdGkiOiJvcmRlci1qdGktMDA5MSIsImh0bSI6IkdFVCIsImh0dSI6Imh0dHBzOi8vYXBpLmV4YW1wbGUuY29tL3YxL2FjY291bnRzIiwiaWF0IjoxODAwMDAwMDAwLCJhdGgiOiJpSTl1bG5xQ25ja1h6Wm1QRjZINzNVVXR3YndtTE5vcEY0UFRlc1VfdktZIn0.d4dvUPWDaKvTlo8F-dOEaGXg5CzEpCmVX2Voy5R3-zN6BB2hdCuBKg4vTSY8JO7T6iYCX8mJqlOdn5dZy7ohfg"
+      ],
+      "method": "GET",
+      "htu": "https://api.example.com/v1/accounts",
+      "accessToken": "access-token-example"
+     },
+     "expect": {
+      "ok": false,
+      "reason": "NONCE"
+     }
+    }
+   ]
+  },
+  {
+   "id": "order-nonce-missing+ath-missing",
+   "kind": "validator",
+   "description": "Falhas ao mesmo tempo: nonce-missing, ath-missing",
+   "config": {
+    "now": 1800000000,
+    "maxAge": 300,
+    "skew": 60,
+    "requireNonce": true,
+    "nonces": [
+     "n-1"
+    ]
+   },
+   "steps": [
+    {
+     "request": {
+      "dpop": [
+       "eyJ0eXAiOiJkcG9wK2p3dCIsImFsZyI6IkVTMjU2IiwiandrIjp7Imt0eSI6IkVDIiwiY3J2IjoiUC0yNTYiLCJ4IjoiU2JGaGl5WDJ2WU9NSVhvcjlKeUp0WXRYVWJaTHZWQXl6OU00SmpDRmZMWSIsInkiOiJGOFZsVzJ5VkNiTUJhSXBuc2o4UjRaX0llTjF0aW9kdWppOVJQbmk5d0JzIn19.eyJqdGkiOiJvcmRlci1qdGktMDA5MiIsImh0bSI6IkdFVCIsImh0dSI6Imh0dHBzOi8vYXBpLmV4YW1wbGUuY29tL3YxL2FjY291bnRzIiwiaWF0IjoxODAwMDAwMDAwfQ.LlWJRXuvuOSJM-EfhxYj8Unpquq8yo3j9wss_3yQG0VLP9T74urJe7ytIOj-MdoJZBDTRZFEEAo_O9VjQs4Zgw"
+      ],
+      "method": "GET",
+      "htu": "https://api.example.com/v1/accounts",
+      "accessToken": "access-token-example"
+     },
+     "expect": {
+      "ok": false,
+      "reason": "NONCE"
+     }
+    }
+   ]
+  },
+  {
+   "id": "order-nonce-missing+jkt-other",
+   "kind": "validator",
+   "description": "Falhas ao mesmo tempo: nonce-missing, jkt-other",
+   "config": {
+    "now": 1800000000,
+    "maxAge": 300,
+    "skew": 60,
+    "requireNonce": true,
+    "nonces": [
+     "n-1"
+    ]
+   },
+   "steps": [
+    {
+     "request": {
+      "dpop": [
+       "eyJ0eXAiOiJkcG9wK2p3dCIsImFsZyI6IkVTMjU2IiwiandrIjp7Imt0eSI6IkVDIiwiY3J2IjoiUC0yNTYiLCJ4IjoiU2JGaGl5WDJ2WU9NSVhvcjlKeUp0WXRYVWJaTHZWQXl6OU00SmpDRmZMWSIsInkiOiJGOFZsVzJ5VkNiTUJhSXBuc2o4UjRaX0llTjF0aW9kdWppOVJQbmk5d0JzIn19.eyJqdGkiOiJvcmRlci1qdGktMDA5MyIsImh0bSI6IkdFVCIsImh0dSI6Imh0dHBzOi8vYXBpLmV4YW1wbGUuY29tL3YxL2FjY291bnRzIiwiaWF0IjoxODAwMDAwMDAwfQ.li9OsVry5PcqSGvy6yhwu6SaDX816mDUDzavRLeUmNgKLPkUul9V4fLZ-hpZGQQormXoVSUpGjScbNShFZYWwg"
+      ],
+      "method": "GET",
+      "htu": "https://api.example.com/v1/accounts",
+      "expectedJkt": "cXfxZtpY3VlQ200x7eoWi2xrKKR7rAN5IPVVVFItZ1Y"
+     },
+     "expect": {
+      "ok": false,
+      "reason": "NONCE"
+     }
+    }
+   ]
+  },
+  {
+   "id": "order-nonce-missing+replay",
+   "kind": "validator",
+   "description": "Falhas ao mesmo tempo: nonce-missing, replay",
+   "config": {
+    "now": 1800000000,
+    "maxAge": 300,
+    "skew": 60,
+    "requireNonce": true,
+    "nonces": [
+     "n-1"
+    ]
+   },
+   "steps": [
+    {
+     "request": {
+      "dpop": [
+       "eyJ0eXAiOiJkcG9wK2p3dCIsImFsZyI6IkVTMjU2IiwiandrIjp7Imt0eSI6IkVDIiwiY3J2IjoiUC0yNTYiLCJ4IjoiU2JGaGl5WDJ2WU9NSVhvcjlKeUp0WXRYVWJaTHZWQXl6OU00SmpDRmZMWSIsInkiOiJGOFZsVzJ5VkNiTUJhSXBuc2o4UjRaX0llTjF0aW9kdWppOVJQbmk5d0JzIn19.eyJqdGkiOiJvcmRlci1qdGktMDA5NCIsImh0bSI6IkdFVCIsImh0dSI6Imh0dHBzOi8vYXBpLmV4YW1wbGUuY29tL3YxL2FjY291bnRzIiwiaWF0IjoxODAwMDAwMDAwLCJub25jZSI6Im4tMSJ9.fvuLXt9WWiSF-zWPZbsKdJ4o89Y0qPryONLZbaeeuzh3c0O0qB98DLIhLwSDmjqXcd63EMtgNnzhnz-64230yQ"
+      ],
+      "method": "GET",
+      "htu": "https://api.example.com/v1/accounts"
+     },
+     "expect": {
+      "jkt": "G9ol8e9mtK3hkxTRXx85tzx5jag3GduPbyBk7I8g62c",
+      "ok": true
+     }
+    },
+    {
+     "request": {
+      "dpop": [
+       "eyJ0eXAiOiJkcG9wK2p3dCIsImFsZyI6IkVTMjU2IiwiandrIjp7Imt0eSI6IkVDIiwiY3J2IjoiUC0yNTYiLCJ4IjoiU2JGaGl5WDJ2WU9NSVhvcjlKeUp0WXRYVWJaTHZWQXl6OU00SmpDRmZMWSIsInkiOiJGOFZsVzJ5VkNiTUJhSXBuc2o4UjRaX0llTjF0aW9kdWppOVJQbmk5d0JzIn19.eyJqdGkiOiJvcmRlci1qdGktMDA5NCIsImh0bSI6IkdFVCIsImh0dSI6Imh0dHBzOi8vYXBpLmV4YW1wbGUuY29tL3YxL2FjY291bnRzIiwiaWF0IjoxODAwMDAwMDAwfQ.uZmy0YuR2TB1jgaIU5zSfr3gQwK43GxVVpnrulvOiR9ynsd7IbLjOqTcxE0GqETci6_ZTWRL6_UqD4TCa_Q_iA"
+      ],
+      "method": "GET",
+      "htu": "https://api.example.com/v1/accounts"
+     },
+     "expect": {
+      "ok": false,
+      "reason": "NONCE"
+     }
+    }
+   ]
+  },
+  {
+   "id": "order-nonce-wrong+jti-short",
+   "kind": "validator",
+   "description": "Falhas ao mesmo tempo: nonce-wrong, jti-short",
+   "config": {
+    "now": 1800000000,
+    "maxAge": 300,
+    "skew": 60,
+    "requireNonce": true,
+    "nonces": [
+     "n-1"
+    ]
+   },
+   "steps": [
+    {
+     "request": {
+      "dpop": [
+       "eyJ0eXAiOiJkcG9wK2p3dCIsImFsZyI6IkVTMjU2IiwiandrIjp7Imt0eSI6IkVDIiwiY3J2IjoiUC0yNTYiLCJ4IjoiU2JGaGl5WDJ2WU9NSVhvcjlKeUp0WXRYVWJaTHZWQXl6OU00SmpDRmZMWSIsInkiOiJGOFZsVzJ5VkNiTUJhSXBuc2o4UjRaX0llTjF0aW9kdWppOVJQbmk5d0JzIn19.eyJqdGkiOiJhYmMiLCJodG0iOiJHRVQiLCJodHUiOiJodHRwczovL2FwaS5leGFtcGxlLmNvbS92MS9hY2NvdW50cyIsImlhdCI6MTgwMDAwMDAwMCwibm9uY2UiOiJuLXgifQ.yDf1Nk3kktEwLKLj36HYwvE788vUPM7PYDOB3e_KR2APZ9FAYj9cLF7yTPyKEY40swZuzETvTYJyCDLfZihlOg"
+      ],
+      "method": "GET",
+      "htu": "https://api.example.com/v1/accounts"
+     },
+     "expect": {
+      "ok": false,
+      "reason": "NONCE"
+     }
+    }
+   ]
+  },
+  {
+   "id": "order-nonce-wrong+ath-wrong",
+   "kind": "validator",
+   "description": "Falhas ao mesmo tempo: nonce-wrong, ath-wrong",
+   "config": {
+    "now": 1800000000,
+    "maxAge": 300,
+    "skew": 60,
+    "requireNonce": true,
+    "nonces": [
+     "n-1"
+    ]
+   },
+   "steps": [
+    {
+     "request": {
+      "dpop": [
+       "eyJ0eXAiOiJkcG9wK2p3dCIsImFsZyI6IkVTMjU2IiwiandrIjp7Imt0eSI6IkVDIiwiY3J2IjoiUC0yNTYiLCJ4IjoiU2JGaGl5WDJ2WU9NSVhvcjlKeUp0WXRYVWJaTHZWQXl6OU00SmpDRmZMWSIsInkiOiJGOFZsVzJ5VkNiTUJhSXBuc2o4UjRaX0llTjF0aW9kdWppOVJQbmk5d0JzIn19.eyJqdGkiOiJvcmRlci1qdGktMDA5NSIsImh0bSI6IkdFVCIsImh0dSI6Imh0dHBzOi8vYXBpLmV4YW1wbGUuY29tL3YxL2FjY291bnRzIiwiaWF0IjoxODAwMDAwMDAwLCJub25jZSI6Im4teCIsImF0aCI6ImlJOXVsbnFDbmNrWHpabVBGNkg3M1VVdHdid21MTm9wRjRQVGVzVV92S1kifQ.mZxcjOn2Zdy-lv1ElT48gx9bgk0IyHKy4Nh-S6zbWS6YkRYVe6Ul_N-pVGAlHLPMMMyeXSX7yHIqhVDD8IoSFg"
+      ],
+      "method": "GET",
+      "htu": "https://api.example.com/v1/accounts",
+      "accessToken": "access-token-example"
+     },
+     "expect": {
+      "ok": false,
+      "reason": "NONCE"
+     }
+    }
+   ]
+  },
+  {
+   "id": "order-nonce-wrong+ath-missing",
+   "kind": "validator",
+   "description": "Falhas ao mesmo tempo: nonce-wrong, ath-missing",
+   "config": {
+    "now": 1800000000,
+    "maxAge": 300,
+    "skew": 60,
+    "requireNonce": true,
+    "nonces": [
+     "n-1"
+    ]
+   },
+   "steps": [
+    {
+     "request": {
+      "dpop": [
+       "eyJ0eXAiOiJkcG9wK2p3dCIsImFsZyI6IkVTMjU2IiwiandrIjp7Imt0eSI6IkVDIiwiY3J2IjoiUC0yNTYiLCJ4IjoiU2JGaGl5WDJ2WU9NSVhvcjlKeUp0WXRYVWJaTHZWQXl6OU00SmpDRmZMWSIsInkiOiJGOFZsVzJ5VkNiTUJhSXBuc2o4UjRaX0llTjF0aW9kdWppOVJQbmk5d0JzIn19.eyJqdGkiOiJvcmRlci1qdGktMDA5NiIsImh0bSI6IkdFVCIsImh0dSI6Imh0dHBzOi8vYXBpLmV4YW1wbGUuY29tL3YxL2FjY291bnRzIiwiaWF0IjoxODAwMDAwMDAwLCJub25jZSI6Im4teCJ9.AX29IWOTqOropKpnzhxZeyDARSqD6k9bQ-rK4re0pYK-6dk7Qw2fzS-tim0P61KaZIHLItk1J956_H-4iLQmcg"
+      ],
+      "method": "GET",
+      "htu": "https://api.example.com/v1/accounts",
+      "accessToken": "access-token-example"
+     },
+     "expect": {
+      "ok": false,
+      "reason": "NONCE"
+     }
+    }
+   ]
+  },
+  {
+   "id": "order-nonce-wrong+jkt-other",
+   "kind": "validator",
+   "description": "Falhas ao mesmo tempo: nonce-wrong, jkt-other",
+   "config": {
+    "now": 1800000000,
+    "maxAge": 300,
+    "skew": 60,
+    "requireNonce": true,
+    "nonces": [
+     "n-1"
+    ]
+   },
+   "steps": [
+    {
+     "request": {
+      "dpop": [
+       "eyJ0eXAiOiJkcG9wK2p3dCIsImFsZyI6IkVTMjU2IiwiandrIjp7Imt0eSI6IkVDIiwiY3J2IjoiUC0yNTYiLCJ4IjoiU2JGaGl5WDJ2WU9NSVhvcjlKeUp0WXRYVWJaTHZWQXl6OU00SmpDRmZMWSIsInkiOiJGOFZsVzJ5VkNiTUJhSXBuc2o4UjRaX0llTjF0aW9kdWppOVJQbmk5d0JzIn19.eyJqdGkiOiJvcmRlci1qdGktMDA5NyIsImh0bSI6IkdFVCIsImh0dSI6Imh0dHBzOi8vYXBpLmV4YW1wbGUuY29tL3YxL2FjY291bnRzIiwiaWF0IjoxODAwMDAwMDAwLCJub25jZSI6Im4teCJ9.CiO9UBmpo6-6vpVZPZSg_CCE4hT_-YzMN1njlRwUgA4Wru6mmXOwWIHfmZb07qkwO0Ec0jtN0eGwmhIRelHn9w"
+      ],
+      "method": "GET",
+      "htu": "https://api.example.com/v1/accounts",
+      "expectedJkt": "cXfxZtpY3VlQ200x7eoWi2xrKKR7rAN5IPVVVFItZ1Y"
+     },
+     "expect": {
+      "ok": false,
+      "reason": "NONCE"
+     }
+    }
+   ]
+  },
+  {
+   "id": "order-nonce-wrong+replay",
+   "kind": "validator",
+   "description": "Falhas ao mesmo tempo: nonce-wrong, replay",
+   "config": {
+    "now": 1800000000,
+    "maxAge": 300,
+    "skew": 60,
+    "requireNonce": true,
+    "nonces": [
+     "n-1"
+    ]
+   },
+   "steps": [
+    {
+     "request": {
+      "dpop": [
+       "eyJ0eXAiOiJkcG9wK2p3dCIsImFsZyI6IkVTMjU2IiwiandrIjp7Imt0eSI6IkVDIiwiY3J2IjoiUC0yNTYiLCJ4IjoiU2JGaGl5WDJ2WU9NSVhvcjlKeUp0WXRYVWJaTHZWQXl6OU00SmpDRmZMWSIsInkiOiJGOFZsVzJ5VkNiTUJhSXBuc2o4UjRaX0llTjF0aW9kdWppOVJQbmk5d0JzIn19.eyJqdGkiOiJvcmRlci1qdGktMDA5OCIsImh0bSI6IkdFVCIsImh0dSI6Imh0dHBzOi8vYXBpLmV4YW1wbGUuY29tL3YxL2FjY291bnRzIiwiaWF0IjoxODAwMDAwMDAwLCJub25jZSI6Im4tMSJ9.-rITb3MJL4N77vzOI2bF8A2gN2yVP0UnRrUbAl6Bvqw0iac8OwzFRhMhhoB7Hh-7v2IMpR83i4e5_ywAfxbUMA"
+      ],
+      "method": "GET",
+      "htu": "https://api.example.com/v1/accounts"
+     },
+     "expect": {
+      "jkt": "G9ol8e9mtK3hkxTRXx85tzx5jag3GduPbyBk7I8g62c",
+      "ok": true
+     }
+    },
+    {
+     "request": {
+      "dpop": [
+       "eyJ0eXAiOiJkcG9wK2p3dCIsImFsZyI6IkVTMjU2IiwiandrIjp7Imt0eSI6IkVDIiwiY3J2IjoiUC0yNTYiLCJ4IjoiU2JGaGl5WDJ2WU9NSVhvcjlKeUp0WXRYVWJaTHZWQXl6OU00SmpDRmZMWSIsInkiOiJGOFZsVzJ5VkNiTUJhSXBuc2o4UjRaX0llTjF0aW9kdWppOVJQbmk5d0JzIn19.eyJqdGkiOiJvcmRlci1qdGktMDA5OCIsImh0bSI6IkdFVCIsImh0dSI6Imh0dHBzOi8vYXBpLmV4YW1wbGUuY29tL3YxL2FjY291bnRzIiwiaWF0IjoxODAwMDAwMDAwLCJub25jZSI6Im4teCJ9.0fv7pV_1-kmUiy8ORlwidezBlAx2v0a5sjNF0N0Lv8YyYGnhmGT3PE0xoOdDonoRgSvIhjYV3VHFmt-9e2botg"
+      ],
+      "method": "GET",
+      "htu": "https://api.example.com/v1/accounts"
+     },
+     "expect": {
+      "ok": false,
+      "reason": "NONCE"
+     }
+    }
+   ]
+  },
+  {
+   "id": "order-jti-short+ath-wrong",
+   "kind": "validator",
+   "description": "Falhas ao mesmo tempo: jti-short, ath-wrong",
+   "config": {
+    "now": 1800000000,
+    "maxAge": 300,
+    "skew": 60,
+    "requireNonce": false,
+    "nonces": []
+   },
+   "steps": [
+    {
+     "request": {
+      "dpop": [
+       "eyJ0eXAiOiJkcG9wK2p3dCIsImFsZyI6IkVTMjU2IiwiandrIjp7Imt0eSI6IkVDIiwiY3J2IjoiUC0yNTYiLCJ4IjoiU2JGaGl5WDJ2WU9NSVhvcjlKeUp0WXRYVWJaTHZWQXl6OU00SmpDRmZMWSIsInkiOiJGOFZsVzJ5VkNiTUJhSXBuc2o4UjRaX0llTjF0aW9kdWppOVJQbmk5d0JzIn19.eyJqdGkiOiJhYmMiLCJodG0iOiJHRVQiLCJodHUiOiJodHRwczovL2FwaS5leGFtcGxlLmNvbS92MS9hY2NvdW50cyIsImlhdCI6MTgwMDAwMDAwMCwiYXRoIjoiaUk5dWxucUNuY2tYelptUEY2SDczVVV0d2J3bUxOb3BGNFBUZXNVX3ZLWSJ9.0bm1tNF4DBLsnxYV_wQUph3SIzR2wpTX4Sy7PA6lvhqDVPoClKCaIh-HV6G5QFXHOVSolPTItX7EPiKfYVe4ww"
+      ],
+      "method": "GET",
+      "htu": "https://api.example.com/v1/accounts",
+      "accessToken": "access-token-example"
+     },
+     "expect": {
+      "ok": false,
+      "reason": "MALFORMED"
+     }
+    }
+   ]
+  },
+  {
+   "id": "order-jti-short+ath-missing",
+   "kind": "validator",
+   "description": "Falhas ao mesmo tempo: jti-short, ath-missing",
+   "config": {
+    "now": 1800000000,
+    "maxAge": 300,
+    "skew": 60,
+    "requireNonce": false,
+    "nonces": []
+   },
+   "steps": [
+    {
+     "request": {
+      "dpop": [
+       "eyJ0eXAiOiJkcG9wK2p3dCIsImFsZyI6IkVTMjU2IiwiandrIjp7Imt0eSI6IkVDIiwiY3J2IjoiUC0yNTYiLCJ4IjoiU2JGaGl5WDJ2WU9NSVhvcjlKeUp0WXRYVWJaTHZWQXl6OU00SmpDRmZMWSIsInkiOiJGOFZsVzJ5VkNiTUJhSXBuc2o4UjRaX0llTjF0aW9kdWppOVJQbmk5d0JzIn19.eyJqdGkiOiJhYmMiLCJodG0iOiJHRVQiLCJodHUiOiJodHRwczovL2FwaS5leGFtcGxlLmNvbS92MS9hY2NvdW50cyIsImlhdCI6MTgwMDAwMDAwMH0.V24dMQNwRnDU75OfqHuub55TPajFi5r2HhN3Kn6MD7kg9T6s_x-E_0n5vduoDrzy4fhiKCxj-6ZpE82xBCGFGA"
+      ],
+      "method": "GET",
+      "htu": "https://api.example.com/v1/accounts",
+      "accessToken": "access-token-example"
+     },
+     "expect": {
+      "ok": false,
+      "reason": "MALFORMED"
+     }
+    }
+   ]
+  },
+  {
+   "id": "order-jti-short+jkt-other",
+   "kind": "validator",
+   "description": "Falhas ao mesmo tempo: jti-short, jkt-other",
+   "config": {
+    "now": 1800000000,
+    "maxAge": 300,
+    "skew": 60,
+    "requireNonce": false,
+    "nonces": []
+   },
+   "steps": [
+    {
+     "request": {
+      "dpop": [
+       "eyJ0eXAiOiJkcG9wK2p3dCIsImFsZyI6IkVTMjU2IiwiandrIjp7Imt0eSI6IkVDIiwiY3J2IjoiUC0yNTYiLCJ4IjoiU2JGaGl5WDJ2WU9NSVhvcjlKeUp0WXRYVWJaTHZWQXl6OU00SmpDRmZMWSIsInkiOiJGOFZsVzJ5VkNiTUJhSXBuc2o4UjRaX0llTjF0aW9kdWppOVJQbmk5d0JzIn19.eyJqdGkiOiJhYmMiLCJodG0iOiJHRVQiLCJodHUiOiJodHRwczovL2FwaS5leGFtcGxlLmNvbS92MS9hY2NvdW50cyIsImlhdCI6MTgwMDAwMDAwMH0.V24dMQNwRnDU75OfqHuub55TPajFi5r2HhN3Kn6MD7kg9T6s_x-E_0n5vduoDrzy4fhiKCxj-6ZpE82xBCGFGA"
+      ],
+      "method": "GET",
+      "htu": "https://api.example.com/v1/accounts",
+      "expectedJkt": "cXfxZtpY3VlQ200x7eoWi2xrKKR7rAN5IPVVVFItZ1Y"
+     },
+     "expect": {
+      "ok": false,
+      "reason": "MALFORMED"
+     }
+    }
+   ]
+  },
+  {
+   "id": "order-ath-wrong+jkt-other",
+   "kind": "validator",
+   "description": "Falhas ao mesmo tempo: ath-wrong, jkt-other",
+   "config": {
+    "now": 1800000000,
+    "maxAge": 300,
+    "skew": 60,
+    "requireNonce": false,
+    "nonces": []
+   },
+   "steps": [
+    {
+     "request": {
+      "dpop": [
+       "eyJ0eXAiOiJkcG9wK2p3dCIsImFsZyI6IkVTMjU2IiwiandrIjp7Imt0eSI6IkVDIiwiY3J2IjoiUC0yNTYiLCJ4IjoiU2JGaGl5WDJ2WU9NSVhvcjlKeUp0WXRYVWJaTHZWQXl6OU00SmpDRmZMWSIsInkiOiJGOFZsVzJ5VkNiTUJhSXBuc2o4UjRaX0llTjF0aW9kdWppOVJQbmk5d0JzIn19.eyJqdGkiOiJvcmRlci1qdGktMDA5OSIsImh0bSI6IkdFVCIsImh0dSI6Imh0dHBzOi8vYXBpLmV4YW1wbGUuY29tL3YxL2FjY291bnRzIiwiaWF0IjoxODAwMDAwMDAwLCJhdGgiOiJpSTl1bG5xQ25ja1h6Wm1QRjZINzNVVXR3YndtTE5vcEY0UFRlc1VfdktZIn0.ODZXvpnORUwU4qgSc6jptjSVQoUb_s4gh18VIe8A1WVGOgHe67YSlbebZQQG2Ec9I9IsUO13xostv85OYB3Vgg"
+      ],
+      "method": "GET",
+      "htu": "https://api.example.com/v1/accounts",
+      "accessToken": "access-token-example",
+      "expectedJkt": "cXfxZtpY3VlQ200x7eoWi2xrKKR7rAN5IPVVVFItZ1Y"
+     },
+     "expect": {
+      "ok": false,
+      "reason": "ATH"
+     }
+    }
+   ]
+  },
+  {
+   "id": "order-ath-wrong+replay",
+   "kind": "validator",
+   "description": "Falhas ao mesmo tempo: ath-wrong, replay",
+   "config": {
+    "now": 1800000000,
+    "maxAge": 300,
+    "skew": 60,
+    "requireNonce": false,
+    "nonces": []
+   },
+   "steps": [
+    {
+     "request": {
+      "dpop": [
+       "eyJ0eXAiOiJkcG9wK2p3dCIsImFsZyI6IkVTMjU2IiwiandrIjp7Imt0eSI6IkVDIiwiY3J2IjoiUC0yNTYiLCJ4IjoiU2JGaGl5WDJ2WU9NSVhvcjlKeUp0WXRYVWJaTHZWQXl6OU00SmpDRmZMWSIsInkiOiJGOFZsVzJ5VkNiTUJhSXBuc2o4UjRaX0llTjF0aW9kdWppOVJQbmk5d0JzIn19.eyJqdGkiOiJvcmRlci1qdGktMDEwMCIsImh0bSI6IkdFVCIsImh0dSI6Imh0dHBzOi8vYXBpLmV4YW1wbGUuY29tL3YxL2FjY291bnRzIiwiaWF0IjoxODAwMDAwMDAwLCJhdGgiOiJEdDhOWEk1eDZTdkNuSlBTQnpZMmlLRkR3THF5eDFvVk5XOEFhTVg0UjJzIn0.SHDWyBfLHM-D9mocYwjEBQT--BOSSQBpvhC5CxAzbc3JhD7lFxlS0tY2IQaMhYQmkTu8wMhwKvq3S4l5TkpOIQ"
+      ],
+      "method": "GET",
+      "htu": "https://api.example.com/v1/accounts",
+      "accessToken": "access-token-example"
+     },
+     "expect": {
+      "jkt": "G9ol8e9mtK3hkxTRXx85tzx5jag3GduPbyBk7I8g62c",
+      "ok": true
+     }
+    },
+    {
+     "request": {
+      "dpop": [
+       "eyJ0eXAiOiJkcG9wK2p3dCIsImFsZyI6IkVTMjU2IiwiandrIjp7Imt0eSI6IkVDIiwiY3J2IjoiUC0yNTYiLCJ4IjoiU2JGaGl5WDJ2WU9NSVhvcjlKeUp0WXRYVWJaTHZWQXl6OU00SmpDRmZMWSIsInkiOiJGOFZsVzJ5VkNiTUJhSXBuc2o4UjRaX0llTjF0aW9kdWppOVJQbmk5d0JzIn19.eyJqdGkiOiJvcmRlci1qdGktMDEwMCIsImh0bSI6IkdFVCIsImh0dSI6Imh0dHBzOi8vYXBpLmV4YW1wbGUuY29tL3YxL2FjY291bnRzIiwiaWF0IjoxODAwMDAwMDAwLCJhdGgiOiJpSTl1bG5xQ25ja1h6Wm1QRjZINzNVVXR3YndtTE5vcEY0UFRlc1VfdktZIn0.KwgGz6OLpx3JUnU-1vbqUNBIWHKzySDO5y2vSOBat8uXMKVmcQ567rqoYwnc93MGPfc2EW4jas2VYkVYAZsQrA"
+      ],
+      "method": "GET",
+      "htu": "https://api.example.com/v1/accounts",
+      "accessToken": "access-token-example"
+     },
+     "expect": {
+      "ok": false,
+      "reason": "ATH"
+     }
+    }
+   ]
+  },
+  {
+   "id": "order-ath-missing+jkt-other",
+   "kind": "validator",
+   "description": "Falhas ao mesmo tempo: ath-missing, jkt-other",
+   "config": {
+    "now": 1800000000,
+    "maxAge": 300,
+    "skew": 60,
+    "requireNonce": false,
+    "nonces": []
+   },
+   "steps": [
+    {
+     "request": {
+      "dpop": [
+       "eyJ0eXAiOiJkcG9wK2p3dCIsImFsZyI6IkVTMjU2IiwiandrIjp7Imt0eSI6IkVDIiwiY3J2IjoiUC0yNTYiLCJ4IjoiU2JGaGl5WDJ2WU9NSVhvcjlKeUp0WXRYVWJaTHZWQXl6OU00SmpDRmZMWSIsInkiOiJGOFZsVzJ5VkNiTUJhSXBuc2o4UjRaX0llTjF0aW9kdWppOVJQbmk5d0JzIn19.eyJqdGkiOiJvcmRlci1qdGktMDEwMSIsImh0bSI6IkdFVCIsImh0dSI6Imh0dHBzOi8vYXBpLmV4YW1wbGUuY29tL3YxL2FjY291bnRzIiwiaWF0IjoxODAwMDAwMDAwfQ.6VjHLz64SVyD43IT77NQ0p1v1OfYWaqJhdTuT6N-zM-MYUR6eZiOsd2aswqgMMgOpflPm-5_t4MnylyzaIszYw"
+      ],
+      "method": "GET",
+      "htu": "https://api.example.com/v1/accounts",
+      "accessToken": "access-token-example",
+      "expectedJkt": "cXfxZtpY3VlQ200x7eoWi2xrKKR7rAN5IPVVVFItZ1Y"
+     },
+     "expect": {
+      "ok": false,
+      "reason": "ATH"
+     }
+    }
+   ]
+  },
+  {
+   "id": "order-ath-missing+replay",
+   "kind": "validator",
+   "description": "Falhas ao mesmo tempo: ath-missing, replay",
+   "config": {
+    "now": 1800000000,
+    "maxAge": 300,
+    "skew": 60,
+    "requireNonce": false,
+    "nonces": []
+   },
+   "steps": [
+    {
+     "request": {
+      "dpop": [
+       "eyJ0eXAiOiJkcG9wK2p3dCIsImFsZyI6IkVTMjU2IiwiandrIjp7Imt0eSI6IkVDIiwiY3J2IjoiUC0yNTYiLCJ4IjoiU2JGaGl5WDJ2WU9NSVhvcjlKeUp0WXRYVWJaTHZWQXl6OU00SmpDRmZMWSIsInkiOiJGOFZsVzJ5VkNiTUJhSXBuc2o4UjRaX0llTjF0aW9kdWppOVJQbmk5d0JzIn19.eyJqdGkiOiJvcmRlci1qdGktMDEwMiIsImh0bSI6IkdFVCIsImh0dSI6Imh0dHBzOi8vYXBpLmV4YW1wbGUuY29tL3YxL2FjY291bnRzIiwiaWF0IjoxODAwMDAwMDAwLCJhdGgiOiJEdDhOWEk1eDZTdkNuSlBTQnpZMmlLRkR3THF5eDFvVk5XOEFhTVg0UjJzIn0.ADHj9v3iZDdG4xPbBM2o2oskXlXByIqU0ZSrtcvp3Qt44wNbAKE8hNHRry3zst4VUP99fROe7hwxpCgCTwg0vw"
+      ],
+      "method": "GET",
+      "htu": "https://api.example.com/v1/accounts",
+      "accessToken": "access-token-example"
+     },
+     "expect": {
+      "jkt": "G9ol8e9mtK3hkxTRXx85tzx5jag3GduPbyBk7I8g62c",
+      "ok": true
+     }
+    },
+    {
+     "request": {
+      "dpop": [
+       "eyJ0eXAiOiJkcG9wK2p3dCIsImFsZyI6IkVTMjU2IiwiandrIjp7Imt0eSI6IkVDIiwiY3J2IjoiUC0yNTYiLCJ4IjoiU2JGaGl5WDJ2WU9NSVhvcjlKeUp0WXRYVWJaTHZWQXl6OU00SmpDRmZMWSIsInkiOiJGOFZsVzJ5VkNiTUJhSXBuc2o4UjRaX0llTjF0aW9kdWppOVJQbmk5d0JzIn19.eyJqdGkiOiJvcmRlci1qdGktMDEwMiIsImh0bSI6IkdFVCIsImh0dSI6Imh0dHBzOi8vYXBpLmV4YW1wbGUuY29tL3YxL2FjY291bnRzIiwiaWF0IjoxODAwMDAwMDAwfQ.YZrO-rJsUkEubBMI_SWAM2qIPxq6uOLk0-E30j11bN3q6XKU6pMcPV5-JTy4VkM7teCGuQikX1rKbSchmTLtPw"
+      ],
+      "method": "GET",
+      "htu": "https://api.example.com/v1/accounts",
+      "accessToken": "access-token-example"
+     },
+     "expect": {
+      "ok": false,
+      "reason": "ATH"
+     }
+    }
+   ]
+  },
+  {
+   "id": "order-jkt-other+replay",
+   "kind": "validator",
+   "description": "Falhas ao mesmo tempo: jkt-other, replay",
+   "config": {
+    "now": 1800000000,
+    "maxAge": 300,
+    "skew": 60,
+    "requireNonce": false,
+    "nonces": []
+   },
+   "steps": [
+    {
+     "request": {
+      "dpop": [
+       "eyJ0eXAiOiJkcG9wK2p3dCIsImFsZyI6IkVTMjU2IiwiandrIjp7Imt0eSI6IkVDIiwiY3J2IjoiUC0yNTYiLCJ4IjoiU2JGaGl5WDJ2WU9NSVhvcjlKeUp0WXRYVWJaTHZWQXl6OU00SmpDRmZMWSIsInkiOiJGOFZsVzJ5VkNiTUJhSXBuc2o4UjRaX0llTjF0aW9kdWppOVJQbmk5d0JzIn19.eyJqdGkiOiJvcmRlci1qdGktMDEwMyIsImh0bSI6IkdFVCIsImh0dSI6Imh0dHBzOi8vYXBpLmV4YW1wbGUuY29tL3YxL2FjY291bnRzIiwiaWF0IjoxODAwMDAwMDAwfQ.ok--JzXJseeCAbUwe9Qa7QFiOxjpK3L5cZcw5Oa8xg61b_hQqrp6bsmJag-DOJpc_pKvn9TiYaclUwC80OoSRw"
+      ],
+      "method": "GET",
+      "htu": "https://api.example.com/v1/accounts"
+     },
+     "expect": {
+      "jkt": "G9ol8e9mtK3hkxTRXx85tzx5jag3GduPbyBk7I8g62c",
+      "ok": true
+     }
+    },
+    {
+     "request": {
+      "dpop": [
+       "eyJ0eXAiOiJkcG9wK2p3dCIsImFsZyI6IkVTMjU2IiwiandrIjp7Imt0eSI6IkVDIiwiY3J2IjoiUC0yNTYiLCJ4IjoiU2JGaGl5WDJ2WU9NSVhvcjlKeUp0WXRYVWJaTHZWQXl6OU00SmpDRmZMWSIsInkiOiJGOFZsVzJ5VkNiTUJhSXBuc2o4UjRaX0llTjF0aW9kdWppOVJQbmk5d0JzIn19.eyJqdGkiOiJvcmRlci1qdGktMDEwMyIsImh0bSI6IkdFVCIsImh0dSI6Imh0dHBzOi8vYXBpLmV4YW1wbGUuY29tL3YxL2FjY291bnRzIiwiaWF0IjoxODAwMDAwMDAwfQ.ok--JzXJseeCAbUwe9Qa7QFiOxjpK3L5cZcw5Oa8xg61b_hQqrp6bsmJag-DOJpc_pKvn9TiYaclUwC80OoSRw"
+      ],
+      "method": "GET",
+      "htu": "https://api.example.com/v1/accounts",
+      "expectedJkt": "cXfxZtpY3VlQ200x7eoWi2xrKKR7rAN5IPVVVFItZ1Y"
+     },
+     "expect": {
+      "ok": false,
+      "reason": "JKT_MISMATCH"
+     }
+    }
+   ]
+  },
+  {
+   "id": "order-nonce-wrong-not-required",
+   "kind": "validator",
+   "description": "Nonce desconhecido com nonce não exigido e verificador configurado",
+   "config": {
+    "now": 1800000000,
+    "maxAge": 300,
+    "skew": 60,
+    "requireNonce": false,
+    "nonces": [
+     "n-1"
+    ]
+   },
+   "steps": [
+    {
+     "request": {
+      "dpop": [
+       "eyJ0eXAiOiJkcG9wK2p3dCIsImFsZyI6IkVTMjU2IiwiandrIjp7Imt0eSI6IkVDIiwiY3J2IjoiUC0yNTYiLCJ4IjoiU2JGaGl5WDJ2WU9NSVhvcjlKeUp0WXRYVWJaTHZWQXl6OU00SmpDRmZMWSIsInkiOiJGOFZsVzJ5VkNiTUJhSXBuc2o4UjRaX0llTjF0aW9kdWppOVJQbmk5d0JzIn19.eyJqdGkiOiJvcmRlci1qdGktMDEwNCIsImh0bSI6IkdFVCIsImh0dSI6Imh0dHBzOi8vYXBpLmV4YW1wbGUuY29tL3YxL2FjY291bnRzIiwiaWF0IjoxODAwMDAwMDAwLCJub25jZSI6Im4teCJ9.G5klZdwfJ1YgiKT1sOjuhjRcC295jlUqdAtqPziYIoEgG6ugI6YXNCIMvpbCIW48shaVDXxcp98hYLb_rrUfcQ"
+      ],
+      "method": "GET",
+      "htu": "https://api.example.com/v1/accounts"
+     },
+     "expect": {
+      "ok": false,
+      "reason": "NONCE"
+     }
+    }
+   ]
+  }
+ ]
+}

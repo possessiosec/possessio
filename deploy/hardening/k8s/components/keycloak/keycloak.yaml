@@ -1,0 +1,86 @@
+# Copyright 2026 Under Protection
+# SPDX-License-Identifier: AGPL-3.0-only
+# Keycloak com o possessio-keycloak (imagem da suíte, JRE sem shell). data/ e /tmp em memória.
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: possessio-keycloak
+  labels: { possessio.component: keycloak }
+automountServiceAccountToken: false
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: possessio-keycloak
+  labels: { app.kubernetes.io/name: possessio-keycloak, app.kubernetes.io/part-of: possessio, possessio.component: keycloak }
+spec:
+  replicas: 2
+  revisionHistoryLimit: 3
+  selector:
+    matchLabels: { possessio.component: keycloak }
+  template:
+    metadata:
+      labels: { app.kubernetes.io/name: possessio-keycloak, app.kubernetes.io/part-of: possessio, possessio.component: keycloak }
+    spec:
+      serviceAccountName: possessio-keycloak
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      # BK-H32: nós separados da carga legada quando a plataforma permitir.
+      nodeSelector: { possessio/pool: tier0 }
+      tolerations: [{ key: possessio/pool, operator: Equal, value: tier0, effect: NoSchedule }]
+      topologySpreadConstraints:
+        - { maxSkew: 1, topologyKey: kubernetes.io/hostname, whenUnsatisfiable: ScheduleAnyway, labelSelector: { matchLabels: { possessio.component: keycloak } } }
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        fsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+        appArmorProfile:
+          type: RuntimeDefault
+      containers:
+        - name: keycloak
+          image: registry.example.com/possessio/keycloak@sha256:0000000000000000000000000000000000000000000000000000000000000000
+          env:
+            - { name: KC_DB_URL, value: "jdbc:postgresql://postgres.possessio-data.svc:5432/keycloak?sslmode=verify-full" }
+            - { name: KC_HOSTNAME, value: https://login.example.com }
+            - { name: KC_HTTP_ENABLED, value: "false" }
+            - { name: KC_HTTPS_CERTIFICATE_FILE, value: /etc/possessio/tls/tls.crt }
+            - { name: KC_HTTPS_CERTIFICATE_KEY_FILE, value: /etc/possessio/tls/tls.key }
+            - { name: KC_CONFIG_KEYSTORE, value: /run/secrets/keycloak/config.p12 }
+            - { name: KC_CONFIG_KEYSTORE_PASSWORD_FILE, value: /run/secrets/keycloak/config-password }
+          securityContext:
+            readOnlyRootFilesystem: true
+            allowPrivilegeEscalation: false
+            privileged: false
+            capabilities:
+              drop: ["ALL"]
+          ports:
+            - { name: https, containerPort: 8443 }
+            - { name: management, containerPort: 9000 }
+          readinessProbe: { httpGet: { path: /health/ready, port: 9000, scheme: HTTPS }, periodSeconds: 10 }
+          resources:
+            requests: { cpu: 250m, memory: 128Mi }
+            limits: { cpu: "2", memory: 512Mi }
+          volumeMounts:
+            - { name: tls, mountPath: /etc/possessio/tls, readOnly: true }
+            - { name: kc-secrets, mountPath: /run/secrets/keycloak, readOnly: true }
+            - { name: data, mountPath: /opt/keycloak/data }
+            - { name: tmp, mountPath: /tmp }
+      volumes:
+        - { name: tls, secret: { secretName: possessio-keycloak-tls, defaultMode: 0400 } }
+        - { name: kc-secrets, secret: { secretName: possessio-keycloak, defaultMode: 0400 } }
+        - { name: data, emptyDir: { medium: Memory, sizeLimit: 256Mi } }
+        - { name: tmp, emptyDir: { medium: Memory, sizeLimit: 128Mi } }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: possessio-keycloak
+  labels: { possessio.component: keycloak }
+spec:
+  selector: { possessio.component: keycloak }
+  ports:
+    - { name: https, port: 8443, targetPort: 8443 }

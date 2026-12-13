@@ -1,0 +1,192 @@
+# Copyright 2026 Under Protection
+# SPDX-License-Identifier: AGPL-3.0-only
+#
+# CI no forge (S-0020). Cada job chama a mesma lane que roda no laboratório: tools/ci/ci.sh.
+# O check obrigatório da proteção de branch e da merge queue é só um: "ci-gate".
+# Sem remote ainda: nada dispara até o repositório existir no forge.
+name: ci
+
+on:
+  pull_request:
+  merge_group:
+  push:
+    branches: [main]
+  schedule:
+    - cron: '17 6 * * *'   # diário: todas as lanes, histórico inteiro no gitleaks, bases de CVE novas
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Pull request: grupo por ref, e o run antigo cai quando chega commit novo. Push na main (cada merge publicado) e o
+# agendado: grupo por SHA, então cada commit tem o próprio run completo (o GitHub não troca um run na espera por outro).
+concurrency:
+  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      linux: ${{ steps.plan.outputs.linux }}
+      macos: ${{ steps.plan.outputs.macos }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with: { fetch-depth: 0, persist-credentials: false }
+      - id: plan
+        env:
+          EVENT: ${{ github.event_name }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          MQ_BASE: ${{ github.event.merge_group.base_sha }}
+          BEFORE: ${{ github.event.before }}
+        run: |
+          base=${PR_BASE:-${MQ_BASE:-$BEFORE}}
+          # Sem base útil todas as lanes rodam: push que cria a branch (before com zeros), base igual a HEAD ou fora do
+          # histórico (push forçado que troca o histórico). Nunca um diff vazio por falta de base.
+          all=0
+          case "$base" in ''|0000000000000000000000000000000000000000) all=1 ;; esac
+          if [ "$all" = 0 ]; then
+            if ! git cat-file -e "$base^{commit}" 2>/dev/null || ! git merge-base --is-ancestor "$base" HEAD \
+              || [ "$(git rev-parse "$base")" = "$(git rev-parse HEAD)" ]; then all=1; fi
+          fi
+          if [ "$EVENT" = schedule ] || [ "$EVENT" = workflow_dispatch ] || [ "$all" = 1 ]; then
+            lanes="policy secrets sast deps go fuzz jvm contract vectors formal web rn flutter swift android hardening"
+          else
+            lanes=$(tools/ci/ci.sh lanes --base "$base" | tr '\n' ' ')
+          fi
+          echo "lanes: $lanes"
+          linux=$(printf '%s\n' $lanes | grep -vx swift | jq -R . | jq -sc .)
+          macos=$(printf '%s\n' $lanes | grep -qx swift && echo true || echo false)
+          echo "linux=$linux" >> "$GITHUB_OUTPUT"
+          echo "macos=$macos" >> "$GITHUB_OUTPUT"
+
+  lane:
+    needs: plan
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        lane: ${{ fromJSON(needs.plan.outputs.linux) }}
+    env:
+      CI_FULL_HISTORY: ${{ github.event_name == 'schedule' && '1' || '0' }}
+      CI_BASE: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || 'origin/main' }}
+      STRICT: '1'
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with: { fetch-depth: 0, persist-credentials: false }
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
+        with: { go-version: '1.27.5', cache-dependency-path: '**/go.sum' }   # = GO_TOOLCHAIN de tools/ci/versions.env
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+      - if: contains(fromJSON('["jvm","android","contract","hardening"]'), matrix.lane)
+        uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        with: { distribution: temurin, java-version: "17\n21" }   # módulos pedem toolchain 17 e 21
+      - if: contains(fromJSON('["jvm","android","contract","hardening"]'), matrix.lane)
+        uses: gradle/actions/setup-gradle@4c125117fe7c5aed11272ec4213f602f012f89f2 # v5
+      - if: matrix.lane == 'contract'
+        run: rustup toolchain install stable --profile minimal -c clippy && rustup default stable
+      - if: matrix.lane == 'formal'
+        uses: leanprover/lean-action@ba3fdfe5c4476c925da13bf11a005ddb47e47aee # v1
+        with: { lake-package-directory: formal, build: false, test: false }
+      - if: matrix.lane == 'flutter'
+        uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
+        with: { channel: stable }
+      - name: Ferramentas fixadas (tools/ci/versions.env)
+        if: contains(fromJSON('["policy","go","sast","secrets","deps"]'), matrix.lane)
+        run: tools/ci/ci.sh tools
+      - name: Lane ${{ matrix.lane }}
+        env:
+          POSSESSIO_PRIVATE_TERMS_CONTENT: ${{ secrets.POSSESSIO_PRIVATE_TERMS }}
+          POSSESSIO_IDENTITY: ${{ vars.POSSESSIO_IDENTITY }}   # identidade única de autor e Signed-off-by (não é segredo)
+        run: |
+          if [ -n "$POSSESSIO_PRIVATE_TERMS_CONTENT" ]; then
+            printf '%s\n' "$POSSESSIO_PRIVATE_TERMS_CONTENT" > "$RUNNER_TEMP/terms"
+            export POSSESSIO_PRIVATE_TERMS="$RUNNER_TEMP/terms"
+          fi
+          tools/ci/ci.sh lane ${{ matrix.lane }}
+          bash tools/ci/verify-forge.sh summary ${{ matrix.lane }} .ci/summary.tsv
+      - if: always()
+        uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
+        with:
+          name: lane-${{ matrix.lane }}
+          path: .ci/
+          retention-days: 14
+
+  swift:
+    needs: plan
+    if: needs.plan.outputs.macos == 'true'
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with: { persist-credentials: false }
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+      - run: |
+          STRICT=1 tools/ci/ci.sh lane swift
+          bash tools/ci/verify-forge.sh summary swift .ci/summary.tsv
+
+  # CodeQL no repositório privado exige GitHub Code Security; no público é gratuito.
+  codeql:
+    needs: plan
+    if: github.event_name != 'merge_group'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read            # o analyze consulta o próprio run
+      security-events: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { language: go, build-mode: manual }
+          - { language: java-kotlin, build-mode: none }
+          - { language: javascript-typescript, build-mode: none }
+          - { language: actions, build-mode: none }
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with: { persist-credentials: false }
+      - if: matrix.language == 'go'
+        uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
+        with: { go-version: '1.27.5', cache-dependency-path: '**/go.sum' }   # = GO_TOOLCHAIN de tools/ci/versions.env
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+      - uses: github/codeql-action/init@bf58c2ac1f8060aa73f1225f461c80391348076a # v4
+        with:
+          languages: ${{ matrix.language }}
+          build-mode: ${{ matrix.build-mode }}
+          queries: security-extended
+      - if: matrix.language == 'go'
+        run: |
+          (cd go && go build ./...)
+          (cd go/sensor && go build ./...)
+      # O envio ao code scanning exige repositório público ou GitHub Code Security. Sem envio, o portão abaixo
+      # continua valendo: o SARIF é lido aqui e o job falha com achado médio ou maior fora dos aceites.
+      - uses: github/codeql-action/analyze@bf58c2ac1f8060aa73f1225f461c80391348076a # v4
+        with:
+          output: sarif
+          upload: ${{ github.event.repository.private && 'never' || 'always' }}
+          # O envio da base é independente do SARIF e também exige Code Security.
+          upload-database: ${{ !github.event.repository.private }}
+      - name: Portão do SARIF (média ou maior fora de tools/release/codeql-accepted.json reprova)
+        run: |
+          shopt -s nullglob
+          files=(sarif/*.sarif)
+          [ ${#files[@]} -gt 0 ] || { echo "nenhum SARIF gerado"; exit 1; }
+          rc=0
+          for f in "${files[@]}"; do bun tools/release/codeql-gate.ts gate . . "$f" --min-severity medium || rc=1; done
+          exit "$rc"
+      - if: always()
+        uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
+        with: { name: "codeql-${{ matrix.language }}", path: sarif/, retention-days: 14 }
+
+  ci-gate:
+    needs: [plan, lane, swift, codeql]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with: { persist-credentials: false }
+      - run: bash tools/ci/test/verify-forge.test.sh
+      - env:
+          RESULTS: ${{ toJSON(needs) }}
+          EVENT: ${{ github.event_name }}
+        run: |
+          printf '%s\n' "$RESULTS" | jq -r 'to_entries[] | "\(.key): \(.value.result)"'
+          printf '%s\n' "$RESULTS" | bash tools/ci/verify-forge.sh jobs "$EVENT"

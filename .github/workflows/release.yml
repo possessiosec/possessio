@@ -1,0 +1,140 @@
+# Copyright 2026 Under Protection
+# SPDX-License-Identifier: AGPL-3.0-only
+#
+# Liberação (S-0011 BK-H20, S-0012 BK-U10, S-0020 §5, S-0040 BK-CD30/CD68): artefatos reprodutíveis, SBOM,
+# assinatura cosign keyless com a identidade deste workflow e proveniência SLSA. O updater (S-0012) e o comando de
+# entrada (deploy/container/bootstrap.sh) só aceitam o que verifica contra essa identidade. Publicação no Maven
+# Central continua manual. Actions fixadas por SHA (a tag ao lado é só leitura).
+name: release
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write        # identidade OIDC para cosign keyless e attestations
+      attestations: write
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with: { persist-credentials: false }
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
+        with: { go-version: '1.27.5', cache: false }   # = GO_TOOLCHAIN de tools/ci/versions.env
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5.7.0
+        with: { distribution: temurin, java-version: "17\n21" }   # módulos pedem toolchain 17 e 21
+      - uses: gradle/actions/setup-gradle@0723195856401067f7a2779048b490ace7a47d7c # v5.0.2
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+      - name: CI completa antes de liberar
+        run: tools/ci/ci.sh tools && STRICT=1 tools/ci/ci.sh run --all
+      - name: Artefatos reprodutíveis
+        run: |
+          mkdir -p dist
+          (cd go && CGO_ENABLED=0 go build -trimpath -ldflags=-buildid= -o ../dist/ ./cmd/possessio-gate)
+          ./gradlew :possessio-server:jar --console=plain
+          cp java/server/build/libs/*.jar dist/
+          (cd dist && sha256sum * > SHA256SUMS)
+      - name: SBOM
+        run: |
+          "$HOME/.cache/possessio-ci/bin/syft" scan dir:. -q -o cyclonedx-json=dist/sbom.cdx.json -o spdx-json=dist/sbom.spdx.json
+      - name: Assinatura keyless
+        run: |
+          for f in dist/*; do
+            "$HOME/.cache/possessio-ci/bin/cosign" sign-blob --yes --bundle "$f.sigstore.json" "$f"
+          done
+      - uses: actions/attest-build-provenance@96278af6caaf10aea03fd8d33a09a777ca52d62f # v3.2.0
+        with: { subject-path: 'dist/*' }
+      - uses: actions/attest-sbom@4651f806c01d8637787e274ac3bdf724ef169f34 # v3.0.0
+        with: { subject-path: 'dist/possessio-gate', sbom-path: dist/sbom.spdx.json }
+      - uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5.0.0
+        with: { name: dist, path: dist/ }
+
+  # Comando de entrada e pacote do operador (README "Install", deploy/container/bootstrap.sh). Os nomes publicados são
+  # exatamente os que o README e o bootstrap.sh baixam:
+  #   possessio-install.sh, possessio-install.sh.sha256, possessio-install.sh.sigstore.json,
+  #   possessio-stack-<versão>.tar.gz, possessio-stack-<versão>.tar.gz.sigstore.json
+  # Só numa tag v* e depois da CI completa do job build.
+  stack:
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write        # gh release create
+      id-token: write        # cosign keyless (imagens, pacote e comando de entrada)
+      packages: write        # imagens da suíte no ghcr.io
+    env:
+      # A mesma regex que o README e o bootstrap.sh passam ao cosign verify-blob.
+      IDENTITY: '^https://github\.com/possessiosec/possessio/\.github/workflows/release\.yml@refs/tags/v'
+      ISSUER: https://token.actions.githubusercontent.com
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with: { persist-credentials: false }
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
+        with: { go-version: '1.27.5', cache: false }   # = GO_TOOLCHAIN de tools/ci/versions.env
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
+      - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3.7.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      - name: Ferramentas fixadas (tools/ci/versions.env)
+        run: tools/ci/ci.sh tools
+      - name: Versão a partir da tag
+        run: |
+          v=${GITHUB_REF_NAME#v}
+          case "$v" in ""|*[!A-Za-z0-9._-]*) echo "tag inválida: $GITHUB_REF_NAME" >&2; exit 1 ;; esac
+          echo "V=$v" >> "$GITHUB_ENV"
+      - name: Imagens multi-plataforma por digest (release.env)
+        run: deploy/container/build.sh --registry "ghcr.io/${GITHUB_REPOSITORY,,}" --push --version "$V"
+      - name: Assinatura, SBOM e proveniência das imagens
+        env:
+          POSSESSIO_BUILDER_ID: ${{ github.server_url }}/${{ github.repository }}/.github/workflows/release.yml
+          POSSESSIO_BUILD_INVOCATION: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          mapfile -t refs < <(sed -n 's/^POSSESSIO_[A-Z]*_IMAGE=//p' release.env)
+          [ "${#refs[@]}" -gt 0 ] || { echo "release.env sem imagens" >&2; exit 1; }
+          deploy/hardening/sign.sh --out dist/images "${refs[@]}"
+      - name: Pacote do operador e comando de entrada
+        run: |
+          deploy/container/bundle.sh --release-env release.env --out dist
+          cp deploy/container/bootstrap.sh dist/possessio-install.sh
+          (cd dist && sha256sum possessio-install.sh > possessio-install.sh.sha256)
+          cosign="$HOME/.cache/possessio-ci/bin/cosign"
+          for f in dist/possessio-install.sh "dist/possessio-stack-$V.tar.gz"; do
+            "$cosign" sign-blob --yes --bundle "$f.sigstore.json" "$f"
+            # Ensaio do que o operador roda: a assinatura tem de casar com a identidade publicada no README.
+            "$cosign" verify-blob --bundle "$f.sigstore.json" --certificate-identity-regexp "$IDENTITY" \
+              --certificate-oidc-issuer "$ISSUER" "$f"
+          done
+      - name: Release no GitHub
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" --verify-tag --title "Possessio $V" \
+            --notes "Instalação: veja a seção Install do README. Verifique possessio-install.sh com cosign verify-blob antes de rodar." \
+            dist/possessio-install.sh dist/possessio-install.sh.sha256 dist/possessio-install.sh.sigstore.json \
+            "dist/possessio-stack-$V.tar.gz" "dist/possessio-stack-$V.tar.gz.sigstore.json"
+
+  maven-central:
+    needs: build
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    environment: release
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with: { persist-credentials: false }
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5.7.0
+        with: { distribution: temurin, java-version: "17\n21" }   # módulos pedem toolchain 17 e 21
+      - uses: gradle/actions/setup-gradle@0723195856401067f7a2779048b490ace7a47d7c # v5.0.2
+      - run: ./gradlew test publishToMavenCentral --no-configuration-cache --console=plain
+        env:
+          ORG_GRADLE_PROJECT_mavenCentralUsername: ${{ secrets.MAVEN_CENTRAL_USERNAME }}
+          ORG_GRADLE_PROJECT_mavenCentralPassword: ${{ secrets.MAVEN_CENTRAL_PASSWORD }}
+          ORG_GRADLE_PROJECT_signingInMemoryKey: ${{ secrets.SIGNING_KEY }}
+          ORG_GRADLE_PROJECT_signingInMemoryKeyPassword: ${{ secrets.SIGNING_KEY_PASSWORD }}

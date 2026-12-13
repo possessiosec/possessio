@@ -1,0 +1,29 @@
+# Copyright 2026 Under Protection
+# SPDX-License-Identifier: AGPL-3.0-only
+# Optional and privileged (spec/suite/sensor-learn.md, S-0051). The service
+# only reads: the audit log (CAP_DAC_READ_SEARCH) and the executable of the
+# application's processes (CAP_SYS_PTRACE, for readlink of /proc/<pid>/exe).
+# learn-start, learn-stop, enforce and rollback are run by an administrator
+# as root on the terminal, never by this service.
+[Unit]
+Description=Possessio tracer (learning of the application's profile)
+After=network-online.target auditd.service
+
+[Service]
+User=root
+ExecStart=/usr/sbin/possessio-tracer run --config /etc/possessio-tracer/tracer.json
+Restart=on-failure
+RestartSec=30
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=/var/lib/possessio-tracer
+ProtectHome=yes
+PrivateTmp=yes
+CapabilityBoundingSet=CAP_DAC_READ_SEARCH CAP_SYS_PTRACE
+AmbientCapabilities=
+MemoryMax=128M
+Nice=19
+IOSchedulingClass=idle
+
+[Install]
+WantedBy=multi-user.target

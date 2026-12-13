@@ -1,0 +1,98 @@
+// Copyright 2026 Under Protection
+// SPDX-License-Identifier: AGPL-3.0-only
+
+package server
+
+import (
+	"crypto/ecdh"
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"errors"
+	"strings"
+)
+
+var errJWK = errors.New("jwk inválido")
+
+// Thumbprint é o JWK Thumbprint SHA-256 (RFC 7638) para EC, RSA e OKP.
+func Thumbprint(jwk map[string]any) (string, error) {
+	var members []string
+	switch jwk["kty"] {
+	case "EC":
+		members = []string{"crv", "kty", "x", "y"}
+	case "RSA":
+		members = []string{"e", "kty", "n"}
+	case "OKP":
+		members = []string{"crv", "kty", "x"}
+	default:
+		return "", errJWK
+	}
+	var sb strings.Builder
+	sb.WriteByte('{')
+	for i, m := range members {
+		v, ok := jwk[m].(string)
+		if !ok {
+			return "", errJWK
+		}
+		if i > 0 {
+			sb.WriteByte(',')
+		}
+		sb.WriteByte('"')
+		sb.WriteString(m)
+		sb.WriteString(`":"`)
+		sb.WriteString(strings.ReplaceAll(strings.ReplaceAll(v, `\`, `\\`), `"`, `\"`))
+		sb.WriteByte('"')
+	}
+	sb.WriteByte('}')
+	return b64(sha256Sum([]byte(sb.String()))), nil
+}
+
+// canonicalCoordinate: 43 caracteres base64url, sem padding, bits finais em zero (achado do Reversa).
+func canonicalCoordinate(s string) ([]byte, error) {
+	if len(s) != 43 {
+		return nil, errJWK
+	}
+	b, err := decodeStrictAlphabet(s)
+	if err != nil || len(b) != 32 || b64(b) != s {
+		return nil, errJWK
+	}
+	return b, nil
+}
+
+// P256PublicKey importa uma chave pública EC P-256 de um JWK. Recusa membros privados, tamanhos errados e
+// pontos fora da curva.
+func P256PublicKey(value any) (*ecdsa.PublicKey, error) {
+	jwk, ok := value.(map[string]any)
+	if !ok {
+		return nil, errJWK
+	}
+	if _, has := jwk["d"]; has {
+		return nil, errJWK
+	}
+	if jwk["kty"] != "EC" || jwk["crv"] != "P-256" {
+		return nil, errJWK
+	}
+	xs, ok1 := jwk["x"].(string)
+	ys, ok2 := jwk["y"].(string)
+	if !ok1 || !ok2 {
+		return nil, errJWK
+	}
+	xb, err := canonicalCoordinate(xs)
+	if err != nil {
+		return nil, err
+	}
+	yb, err := canonicalCoordinate(ys)
+	if err != nil {
+		return nil, err
+	}
+	// ecdh.NewPublicKey confere coordenadas < p e o ponto na curva.
+	point := make([]byte, 0, 65)
+	point = append(append(append(point, 4), xb...), yb...)
+	if _, err := ecdh.P256().NewPublicKey(point); err != nil {
+		return nil, errJWK
+	}
+	pub, err := ecdsa.ParseUncompressedPublicKey(elliptic.P256(), point)
+	if err != nil {
+		return nil, errJWK
+	}
+	return pub, nil
+}

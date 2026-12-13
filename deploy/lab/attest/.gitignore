@@ -1,0 +1,6 @@
+# Copyright 2026 Under Protection
+# SPDX-License-Identifier: AGPL-3.0-only
+#
+# O objeto de atestação traz o App ID (Team ID da Apple + bundle) no recibo e no certificado: fica só na máquina
+# de quem rodou o lab. O resumo da verificação (*.verify.json) não traz o time e pode ser versionado.
+results/*.attest.json

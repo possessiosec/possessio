@@ -1,0 +1,71 @@
+#!/usr/bin/env bash
+# Copyright 2026 Under Protection
+# SPDX-License-Identifier: AGPL-3.0-only
+# Critério 2 do hardening §4: o perfil de produção não sobe imagem por tag nem sem assinatura válida.
+. "$(dirname "$0")/lib.sh"
+h_sandbox
+S="$H_DIR/compose/start.sh"
+SUITE=registry.example.com/possessio/gate@sha256:1111111111111111111111111111111111111111111111111111111111111111
+export POSSESSIO_SIGNER_ISSUER=https://token.actions.githubusercontent.com
+export POSSESSIO_SIGNER_IDENTITY='^https://github\.com/example/possessio/.*$'
+export STUB_DOCKER_IMAGES="$H_TMP/images"
+
+printf '%s\nredis:7.4\n' "$SUITE" >"$H_TMP/images"
+h_run "$S"; h_expect "imagem por tag impede a subida" 1 "redis:7.4"
+h_not_called "nada sobe com tag" "up"
+
+printf '%s\n' "$SUITE" >"$H_TMP/images"
+STUB_COSIGN_UNSIGNED="$SUITE" h_run "$S"; h_expect "imagem sem assinatura impede a subida" 1 "assinatura"
+h_not_called "nada sobe sem assinatura" " up "
+
+: >"$STUB_LOG"
+h_run "$S"; h_expect "imagens fixadas e assinadas sobem" 0
+h_called "baixa por digest antes de subir" "compose.production.yaml pull"
+h_called "sobe sem build nem pull implícito" "up -d --no-build --pull never"
+
+# S-0040 BK-CD25: host.env do install.sh decide Compose e LSM; só chaves conhecidas; o ambiente prevalece.
+HE="$H_TMP/host.env"
+printf '%s\n' "POSSESSIO_COMPOSE=docker-compose" "POSSESSIO_SECOPT_ENVOY=label=type:container_t" "EVIL_KEY=1" >"$HE"
+: >"$STUB_LOG"
+POSSESSIO_HOST_ENV=$HE h_run "$S"; h_expect "host.env com docker-compose (Podman) sobe" 0 "chave ignorada"
+h_called "usa docker-compose do host.env" "docker-compose -f"
+printf '%s\n' "POSSESSIO_SECOPT_WAF=apparmor=unconfined" >"$HE"
+: >"$STUB_LOG"
+POSSESSIO_HOST_ENV=$HE h_run "$S"; h_expect "LSM fora dos perfis da suíte é recusado" 1 "não é um perfil da suíte"
+h_not_called "nada sobe com LSM desconhecido" " up "
+printf '%s\n' "POSSESSIO_SECOPT_DEFAULT=no-new-privileges:true" >"$HE"
+POSSESSIO_HOST_ENV=$HE h_run "$S"; h_expect "sem LSM só com o aceite registrado" 1 "POSSESSIO_ACCEPT_NO_LSM"
+printf '%s\n' "DOCKER_HOST=tcp://10.0.0.1:2375" >"$HE"
+POSSESSIO_HOST_ENV=$HE h_run "$S"; h_expect "DOCKER_HOST por TCP é recusado" 1 "socket unix"
+printf '%s\n' "POSSESSIO_COMPOSE=docker-compose" >"$HE"
+POSSESSIO_COMPOSE="docker compose" POSSESSIO_HOST_ENV=$HE h_run "$S"; h_expect "ambiente prevalece sobre host.env" 0
+: >"$STUB_LOG"
+POSSESSIO_HOST_ENV=$HE h_run "$S" --down; h_expect "--down para a pilha" 0
+h_called "--down chama compose down" "docker-compose -f"
+grep -q " down" "$STUB_LOG" && h_pass "down sem verificar imagens" || h_failed "down"
+
+# S-0053 BK-PB08: host.env do instalador sem base registrada não sobe; provisória em monitor sobe com aviso.
+printf '%s\n' "POSSESSIO_HOST_ENV_VERSION=1" >"$HE"
+: >"$STUB_LOG"
+POSSESSIO_HOST_ENV=$HE h_run "$S"; h_expect "host.env sem base protegida é recusado" 1 "sem base protegida"
+h_not_called "nada sobe sem base" " up "
+printf '%s\n' "POSSESSIO_HOST_ENV_VERSION=1" "POSSESSIO_BASE=provisoria" "POSSESSIO_BASE_MODE=monitor" >"$HE"
+POSSESSIO_HOST_ENV=$HE h_run "$S"; h_expect "base provisória em monitor sobe com aviso" 0 "só é registrado, não barrado"
+printf '%s\n' "POSSESSIO_HOST_ENV_VERSION=1" "POSSESSIO_BASE=shirudo" >"$HE"
+POSSESSIO_HOST_ENV=$HE h_run "$S"; h_expect "base completa sobe" 0
+printf '%s\n' "POSSESSIO_HOST_ENV_VERSION=1" "POSSESSIO_BASE=nenhuma" >"$HE"
+POSSESSIO_HOST_ENV=$HE h_run "$S"; h_expect "base desconhecida é recusada" 1 "sem base protegida"
+
+# Login: sem IdP por padrão; Keycloak só com POSSESSIO_IDP=keycloak, somando o compose.keycloak.yaml.
+: >"$STUB_LOG"
+h_run "$S"; h_expect "padrão sobe sem Keycloak" 0
+grep -q "compose.keycloak.yaml" "$STUB_LOG" && h_failed "padrão não soma o Keycloak" "$(cat "$STUB_LOG")" || h_pass "padrão não soma o Keycloak"
+awk '/^services:/{f=1} /^networks:/{f=0} f && /^  [a-z]/' "$H_DIR/compose/compose.production.yaml" | grep -q '^  keycloak:' \
+  && h_failed "perfil padrão sem serviço Keycloak" || h_pass "perfil padrão sem serviço Keycloak"
+printf '%s\n' "POSSESSIO_IDP=keycloak" >"$HE"
+: >"$STUB_LOG"
+POSSESSIO_HOST_ENV=$HE h_run "$S"; h_expect "Keycloak escolhido no host.env sobe" 0
+h_called "soma o compose.keycloak.yaml" "compose.keycloak.yaml up -d"
+grep -q '^  keycloak:' "$H_DIR/compose/compose.keycloak.yaml" && h_pass "compose.keycloak.yaml traz o serviço" || h_failed "compose.keycloak.yaml traz o serviço"
+POSSESSIO_IDP=outro h_run "$S"; h_expect "IdP desconhecido é recusado" 1 "POSSESSIO_IDP desconhecido"
+h_done

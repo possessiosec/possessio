@@ -1,0 +1,242 @@
+# Copyright 2026 Under Protection
+# SPDX-License-Identifier: AGPL-3.0-only
+#
+# Perfil de produção de referência em Compose (BK-H11, BK-H12, BK-H21, BK-H22, BK-H41, BK-H50). Suba SEMPRE por
+# compose/start.sh: ele recusa tag, verifica assinatura e atestações e só então sobe sem build nem pull implícito.
+#
+#   POSSESSIO_GATE_IMAGE=registry.example.com/possessio/gate@sha256:... \
+#   POSSESSIO_WAF_IMAGE=registry.example.com/possessio/waf@sha256:... \
+#   POSSESSIO_SIGNER_ISSUER=... POSSESSIO_SIGNER_IDENTITY=... deploy/hardening/compose/start.sh
+#
+# Login: o padrão não sobe IdP. A passkey é verificada pelo gate e o aparelho pelo possessio-enroll; o token vem do
+# provedor de login do cliente, e o gate prende o aparelho em toda chamada (S-0018 1A, BK-S5). O Keycloak com o
+# possessio-keycloak é opcional: POSSESSIO_IDP=keycloak no host.env (install.sh apply --idp keycloak) faz o start.sh
+# somar compose.keycloak.yaml, que traz o serviço, a rede identity e os segredos dele.
+#
+# Segredos: nenhum em variável de ambiente, imagem, Compose ou Git. Os arquivos em ${POSSESSIO_SECRETS_DIR} são
+# escritos no host pelo Vault Agent (deploy/hardening/secrets/vault-agent.hcl), de vida curta; aqui só o caminho.
+# Certificados internos: SPIRE (deploy/hardening/spire) ou a CA de infraestrutura do lab (mtls/lab-ca.sh).
+# LSM: deploy/container/install.sh apply (S-0040) lê o host e grava em /etc/possessio/host.env, lido pelo start.sh,
+# POSSESSIO_SECOPT_{DEFAULT,ENVOY,WAF}: AppArmor carrega possessio-{default,envoy,waf} e usa apparmor=<perfil>;
+# SELinux usa label=type:container_t. Sem host.env vale o padrão AppArmor abaixo. seccomp da borda: instale deploy/hardening/seccomp/*.json
+# em ${POSSESSIO_SECCOMP_DIR:-/etc/possessio/seccomp} (o Docker lê o arquivo no host ao criar o contêiner).
+
+x-hardening: &hardening
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true", "${POSSESSIO_SECOPT_DEFAULT:-apparmor=possessio-default}"]
+  restart: unless-stopped
+  logging: { driver: json-file, options: { max-size: "10m", max-file: "5" } }
+
+services:
+  # Borda (BK-EX30..EX34): perfis seccomp e AppArmor próprios (a lista substitui a da âncora, por isso o
+  # no-new-privileges se repete); só nas redes public e edge, nunca em core nem kms. --disable-hot-restart: sem
+  # memória compartilhada nem socket abstrato, que os perfis não liberam.
+  envoy:
+    <<: *hardening
+    image: envoyproxy/envoy:distroless-v1.36.13@sha256:bf82460da76ebdbcec9671ea3d4751d442edcc0632488e9087a1df9dfe0c324e
+    user: "65532:65532"
+    group_add: ["1729"]
+    labels: { possessio.component: envoy }
+    security_opt: ["no-new-privileges:true", "seccomp=${POSSESSIO_SECCOMP_DIR:-/etc/possessio/seccomp}/envoy.json", "${POSSESSIO_SECOPT_ENVOY:-apparmor=possessio-envoy}"]
+    command: ["-c", "/etc/envoy/envoy.yaml", "--log-level", "warn", "--disable-hot-restart"]
+    ports: ["8443:8443"]
+    networks: [public, edge]
+    volumes:
+      - ${POSSESSIO_ENVOY_CONFIG:-../mtls/envoy-production.yaml}:/etc/envoy/envoy.yaml:ro
+      # Camada de runtime do L7 (BK-L7-22): escrita pelo gate (65532), lida pelo Envoy pelo grupo possessio-l7 (1729);
+      # raiz 2750 com setgid, criada pelo install.sh apply.
+      - ${POSSESSIO_DATA_DIR:-/srv/possessio}/envoy-runtime:/etc/envoy/runtime:ro
+      - ${POSSESSIO_PKI_DIR:-/etc/possessio/pki}/envoy:/etc/possessio/tls:ro
+      # Recusas da borda (S-0052): uma linha por 403/413, lida pelo fail2ban do host (deploy/container/ban.sh).
+      - ${POSSESSIO_LOG_DIR:-/var/log/possessio}/edge:/var/log/possessio
+    tmpfs: ["/tmp:size=16m,noexec,nosuid,nodev"]
+    deploy: { resources: { limits: { cpus: "2", memory: 512M, pids: 256 } } }
+    depends_on: [gate, waf]
+
+  # possessio-waf (S-0021): ext_proc do Envoy, só na rede interna edge (sem saída nenhuma). Escuta em todas as
+  # interfaces do contêiner porque o Envoy está em outro; o arquivo de modo vem do plano de controle.
+  waf:
+    <<: *hardening
+    image: ${POSSESSIO_WAF_IMAGE:?referência registry/possessio/waf@sha256:... assinada}
+    user: "65532:65532"
+    labels: { possessio.component: waf }
+    security_opt: ["no-new-privileges:true", "seccomp=${POSSESSIO_SECCOMP_DIR:-/etc/possessio/seccomp}/possessio-waf.json", "${POSSESSIO_SECOPT_WAF:-apparmor=possessio-waf}"]
+    # ext_proc só em mTLS, e só para o SPIFFE ID do Envoy (BK-H50, S-0028); certificado relido quando renovado.
+    entrypoint: ["/possessio-waf", "serve", "-listen", "0.0.0.0:9192", "-health", "0.0.0.0:9004", "-mode-file", "/etc/possessio/possessio-waf.json", "-tls-cert", "/etc/possessio/tls/waf.crt", "-tls-key", "/etc/possessio/tls/waf.key", "-tls-client-ca", "/etc/possessio/tls/ca.crt", "-tls-callers", "spiffe://example.org/possessio/envoy"]
+    networks: [edge]
+    volumes:
+      - ${POSSESSIO_CONFIG_DIR:-/etc/possessio}/possessio-waf.json:/etc/possessio/possessio-waf.json:ro
+      - ${POSSESSIO_PKI_DIR:-/etc/possessio/pki}/waf:/etc/possessio/tls:ro
+    deploy: { resources: { limits: { cpus: "2", memory: 256M, pids: 128 } } }
+
+  gate:
+    <<: *hardening
+    image: ${POSSESSIO_GATE_IMAGE:?referência registry/possessio/gate@sha256:... assinada}
+    user: "65532:65532"
+    labels: { possessio.component: gate }
+    # Uma perna na edge (ext_authz do Envoy), outra na core (dados) e a saída para o KMS.
+    networks: [edge, core, kms]
+    environment:
+      POSSESSIO_GATE_PROFILE: production
+      # Log de decisão em arquivo só de acréscimo (0600): a telemetria e a console o leem, só leitura.
+      POSSESSIO_DECISION_LOG_FILE: /var/log/possessio-gate/decisions.log
+      POSSESSIO_GATE_CONFIG: /etc/possessio/possessio-gate.json
+      POSSESSIO_GATE_LISTEN: 0.0.0.0
+      # Referência à chave no KMS, não a chave (BK-H40). Credencial do Vault em arquivo, escrita pelo Vault Agent.
+      # POSSESSIO_GATE_ASSERTION_KEY no host.env troca o destino (awskms, gcpkms, azurekv, ocikms; softkms só com o
+      # aceite de risco em /etc/possessio/risk, S-0045).
+      POSSESSIO_GATE_ASSERTION_KEY: ${POSSESSIO_GATE_ASSERTION_KEY:-vault-transit:addr=https://vault.example.com:8200;key=possessio-gate-assertion;token-file=/run/secrets/vault-token;ca-file=/etc/possessio/tls/ca.crt}
+      POSSESSIO_GATE_TLS_CERT_FILE: /etc/possessio/tls/gate.crt
+      POSSESSIO_GATE_TLS_KEY_FILE: /run/secrets/gate-tls-key
+      POSSESSIO_GATE_TLS_CLIENT_CA_FILE: /etc/possessio/tls/ca.crt
+      POSSESSIO_GATE_TLS_CALLERS: spiffe://example.org/possessio/envoy=edge-envoy
+      # S-0057 (BK-PQ04): só TLS 1.3 com troca de chaves híbrida; o Envoy usa os mesmos tls_params no cluster possessio_gate
+      POSSESSIO_GATE_TLS_PQ: strict
+      POSSESSIO_REDIS_URL: rediss://possessio-gate@redis:6379
+      POSSESSIO_REDIS_PASSWORD_FILE: /run/secrets/redis-gate-password
+      POSSESSIO_REDIS_TLS_CA_FILE: /etc/possessio/tls/ca.crt
+      POSSESSIO_REDIS_TLS_CERT_FILE: /etc/possessio/tls/gate.crt
+      POSSESSIO_REDIS_TLS_KEY_FILE: /run/secrets/gate-tls-key
+      POSSESSIO_REGISTRY_JDBC_URL: jdbc:postgresql://postgres:5432/possessio?user=possessio_gate&sslmode=verify-full&sslrootcert=/etc/possessio/tls/ca.crt&sslcert=/etc/possessio/tls/gate.crt&sslkey=/run/secrets/gate-tls-key
+      POSSESSIO_REGISTRY_PASSWORD_FILE: /run/secrets/postgres-gate-password
+      # Segredo do Turnstile ou do reCAPTCHA (BK-CH41), gravado por apps.sh challenge-secret; vazio com o desafio nativo.
+      POSSESSIO_CHALLENGE_SECRET_FILE: /run/secrets/challenge-secret
+    secrets: [vault-token, gate-tls-key, redis-gate-password, postgres-gate-password, challenge-secret]
+    volumes:
+      - ${POSSESSIO_CONFIG_DIR:-/etc/possessio}/possessio-gate.json:/etc/possessio/possessio-gate.json:ro
+      # KMS virtual (S-0045): chaves cifradas e aceite de risco, só leitura; vazios quando a chave está num KMS.
+      - ${POSSESSIO_CONFIG_DIR:-/etc/possessio}/keys:/etc/possessio/keys:ro
+      - ${POSSESSIO_CONFIG_DIR:-/etc/possessio}/risk:/etc/possessio/risk:ro
+      # Escritor da camada de runtime do L7 (postura normal/paranoia; challenge.postureRuntimeRoot = /etc/envoy/runtime).
+      - ${POSSESSIO_DATA_DIR:-/srv/possessio}/envoy-runtime:/etc/envoy/runtime
+      - ${POSSESSIO_DATA_DIR:-/srv/possessio}/gate-log:/var/log/possessio-gate
+      - ${POSSESSIO_PKI_DIR:-/etc/possessio/pki}/gate:/etc/possessio/tls:ro
+    healthcheck:
+      test: ["CMD", "/possessio-gate", "healthcheck"]
+      interval: 10s
+      timeout: 2s
+      retries: 3
+    deploy: { resources: { limits: { cpus: "2", memory: 256M, pids: 256 } } }
+    depends_on:
+      redis: { condition: service_healthy }
+      postgres: { condition: service_healthy }
+
+  redis:
+    <<: *hardening
+    image: cgr.dev/chainguard/redis:latest@sha256:f9ce934733ccaf963938af2cd835dc7046939ca00e07d03cd656b1eab3fc1369
+    user: "65532:65532"
+    labels: { possessio.component: redis }
+    networks: [core]
+    entrypoint: ["redis-server", "/etc/redis/redis.conf"]
+    volumes:
+      - ../mtls/redis.conf:/etc/redis/redis.conf:ro
+      - ${POSSESSIO_PKI_DIR:-/etc/possessio/pki}/redis:/etc/possessio/tls:ro
+    secrets: [redis-acl, redis-tls-key]
+    tmpfs: ["/data:size=64m,noexec,nosuid,nodev"]
+    healthcheck:
+      # Usuário health da ACL (só ping, mtls/redis.conf); TLS com o certificado do próprio Redis.
+      test: ["CMD", "redis-cli", "--tls", "--cacert", "/etc/possessio/tls/ca.crt", "--cert", "/etc/possessio/tls/redis.crt", "--key", "/run/secrets/redis-tls-key", "--user", "health", "--pass", "x", "--no-auth-warning", "ping"]
+      interval: 5s
+      retries: 10
+    deploy: { resources: { limits: { cpus: "1", memory: 512M, pids: 256 } } }
+
+  postgres:
+    <<: *hardening
+    image: cgr.dev/chainguard/postgres:latest@sha256:2925585236f328b696d7bb0e12d70e82c0b7a0143fb6af0b268ba71bf42ccd79
+    # 70 = postgres na imagem Chainguard. O diretório de dados no host é criado antes com dono 70
+    # (install -d -o 70 -g 70 -m 700 ${POSSESSIO_DATA_DIR}/postgres); sem CHOWN nem SETUID no contêiner.
+    user: "70:70"
+    labels: { possessio.component: postgres }
+    networks: [core]
+    # A imagem já tem ENTRYPOINT [docker-entrypoint.sh, postgres]: aqui só os argumentos (achado da homologação S-0040).
+    command: ["-c", "config_file=/etc/postgresql/postgresql.conf", "-c", "hba_file=/etc/postgresql/pg_hba.conf"]
+    environment:
+      PGDATA: /var/lib/postgresql/data/pgdata
+      PGHOST: /var/run/postgresql
+      POSTGRES_DB: possessio
+      POSTGRES_PASSWORD_FILE: /run/secrets/postgres-admin-password
+    secrets: [postgres-admin-password, postgres-tls-key]
+    volumes:
+      - ${POSSESSIO_DATA_DIR:-/srv/possessio}/postgres:/var/lib/postgresql/data
+      - ../mtls/postgresql.conf:/etc/postgresql/postgresql.conf:ro
+      - ../mtls/pg_hba.conf:/etc/postgresql/pg_hba.conf:ro
+      - ${POSSESSIO_PKI_DIR:-/etc/possessio/pki}/postgres:/etc/possessio/tls:ro
+    tmpfs: ["/var/run/postgresql:size=1m,uid=70,gid=70", "/tmp:size=64m,noexec,nosuid,nodev"]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "/var/run/postgresql", "-d", "possessio"]
+      interval: 5s
+      retries: 20
+    deploy: { resources: { limits: { cpus: "2", memory: 2G, pids: 256 } } }
+
+  # Coletor dos sensores dos servidores legados (S-0016) e console de gerenciamento (S-0041). Mesmo usuário 65532:
+  # o coletor grava o JSONL com 0600 e a console só o lê. A console fica só no loopback do host (abra por túnel SSH;
+  # passkey exige o endereço exato http://localhost:9440). O coletor recebe os sensores na porta 9443 (mTLS, chave
+  # do sensor fixada em sensor-keys.json); as cabeças das cadeias sobrevivem a reinício (-chain-state).
+  collector:
+    <<: *hardening
+    image: ${POSSESSIO_COLLECTOR_IMAGE:?referência registry/possessio/collector@sha256:... assinada}
+    user: "65532:65532"
+    labels: { possessio.component: collector }
+    networks: [ops]
+    ports: ["9443:8443"]
+    command: ["-listen", "0.0.0.0:8443", "-cert", "/etc/possessio/tls/collector.crt", "-key", "/run/secrets/collector-tls-key", "-client-ca", "/etc/possessio/tls/ca.crt", "-keys", "/etc/possessio/sensor-keys.json", "-heartbeat", "60s", "-out", "/var/log/possessio/collector.jsonl", "-chain-state", "/var/log/possessio/chains.json", "-fence-dir", "/var/lib/possessio/fence"]
+    secrets: [collector-tls-key]
+    volumes:
+      - ${POSSESSIO_PKI_DIR:-/etc/possessio/pki}/collector:/etc/possessio/tls:ro
+      - ${POSSESSIO_CONFIG_DIR:-/etc/possessio}/sensor-keys.json:/etc/possessio/sensor-keys.json:ro
+      - ${POSSESSIO_DATA_DIR:-/srv/possessio}/collector:/var/log/possessio
+      - ${POSSESSIO_DATA_DIR:-/srv/possessio}/fence-commands:/var/lib/possessio/fence:ro
+    deploy: { resources: { limits: { cpus: "1", memory: 128M, pids: 128 } } }
+
+  console:
+    <<: *hardening
+    image: ${POSSESSIO_CONSOLE_IMAGE:?referência registry/possessio/console@sha256:... assinada}
+    user: "65532:65532"
+    labels: { possessio.component: console }
+    networks: [console]
+    ports: ["127.0.0.1:9440:9440"]
+    volumes:
+      - ${POSSESSIO_DATA_DIR:-/srv/possessio}/collector:/var/log/possessio:ro
+      - ${POSSESSIO_DATA_DIR:-/srv/possessio}/console:/var/lib/possessio-console
+      - ${POSSESSIO_DATA_DIR:-/srv/possessio}/gate-log:/var/log/possessio-gate:ro
+      - ${POSSESSIO_DATA_DIR:-/srv/possessio}/envoy-runtime:/etc/envoy/runtime:ro
+      - ${POSSESSIO_CONFIG_DIR:-/etc/possessio}/apps.env:/etc/possessio/apps.env:ro
+      - ${POSSESSIO_CONFIG_DIR:-/etc/possessio}/possessio-gate.json:/etc/possessio/possessio-gate.json:ro
+      # Bloqueio de atacantes (S-0052): só leitura; o ban.sh reescreve no mesmo inode, então a console vê na hora.
+      - ${POSSESSIO_CONFIG_DIR:-/etc/possessio}/ban.env:/etc/possessio/ban.env:ro
+      # Proteção na frente: lista do fornecedor e situação da última atualização (provider.sh), só leitura.
+      - ${POSSESSIO_CONFIG_DIR:-/etc/possessio}/providers:/etc/possessio/providers:ro
+      # Só o aceite de risco do KMS virtual (S-0045), nunca as chaves: o banner fixa enquanto houver chave em software.
+      - ${POSSESSIO_CONFIG_DIR:-/etc/possessio}/risk:/etc/possessio/risk:ro
+    command: ["-listen", "0.0.0.0:9440", "-origin", "http://localhost:9440", "-collector-log", "/var/log/possessio/collector.jsonl", "-state", "/var/lib/possessio-console", "-heartbeat", "60s", "-gate-log", "/var/log/possessio-gate/decisions.log", "-gate-config", "/etc/possessio/possessio-gate.json", "-apps-file", "/etc/possessio/apps.env", "-ban-file", "/etc/possessio/ban.env", "-providers-dir", "/etc/possessio/providers", "-posture-root", "/etc/envoy/runtime", "-keys-risk", "/etc/possessio/risk/software-risk.json"]
+    deploy: { resources: { limits: { cpus: "1", memory: 128M, pids: 128 } } }
+    depends_on: [collector]
+
+# Zonas (BK-EX34, conferidas por deploy/hardening/check-edge-isolation.sh): public = entrada da internet e saída
+# para o backend (envoy; keycloak só com compose.keycloak.yaml); edge = interna, só envoy, waf e a perna do gate; core = interna, gate, Redis e
+# PostgreSQL (CA e Vault/KMS ficam fora do Compose e só o gate os alcança, pela kms). Envoy e waf nunca em core
+# nem kms: exploit na borda não tem rota até dados, CA ou chave.
+networks:
+  public: {}
+  edge: { internal: true }
+  core: { internal: true }
+  # Só o caminho até o KMS (Vault, AWS KMS) por um proxy de saída do operador; nada mais sai do gate.
+  kms: {}
+  # Coletor (entrada dos sensores) e console (porta só no loopback): sem rota para core, edge, kms. Rede interna não
+  # publica porta, por isso nenhuma das duas é internal.
+  ops: {}
+  console: {}
+
+# Arquivos escritos pelo Vault Agent no host (vida curta, rotacionados); nunca versionados.
+secrets:
+  vault-token: { file: "${POSSESSIO_SECRETS_DIR:-/run/possessio-secrets}/vault-token" }
+  gate-tls-key: { file: "${POSSESSIO_SECRETS_DIR:-/run/possessio-secrets}/gate-tls.key" }
+  redis-gate-password: { file: "${POSSESSIO_SECRETS_DIR:-/run/possessio-secrets}/redis-gate-password" }
+  collector-tls-key: { file: "${POSSESSIO_SECRETS_DIR:-/run/possessio-secrets}/collector-tls.key" }
+  postgres-gate-password: { file: "${POSSESSIO_SECRETS_DIR:-/run/possessio-secrets}/postgres-gate-password" }
+  challenge-secret: { file: "${POSSESSIO_SECRETS_DIR:-/run/possessio-secrets}/challenge-secret" }
+  redis-acl: { file: "${POSSESSIO_SECRETS_DIR:-/run/possessio-secrets}/redis-users.acl" }
+  redis-tls-key: { file: "${POSSESSIO_SECRETS_DIR:-/run/possessio-secrets}/redis-tls.key" }
+  postgres-admin-password: { file: "${POSSESSIO_SECRETS_DIR:-/run/possessio-secrets}/postgres-admin-password" }
+  postgres-tls-key: { file: "${POSSESSIO_SECRETS_DIR:-/run/possessio-secrets}/postgres-tls.key" }

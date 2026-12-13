@@ -1,0 +1,26 @@
+# Copyright 2026 Under Protection
+# SPDX-License-Identifier: Apache-2.0
+name: possessio_flutter
+description: Possessio for Flutter. DPoP, mTLS, attestation and passkeys through the native Swift and Kotlin SDKs; the key never reaches Dart.
+version: 0.1.0
+publish_to: none
+environment:
+  sdk: ">=3.5.0 <4.0.0"
+  flutter: ">=3.24.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+
+flutter:
+  plugin:
+    platforms:
+      android:
+        package: dev.possessio.flutter
+        pluginClass: PossessioPlugin
+      ios:
+        pluginClass: PossessioPlugin

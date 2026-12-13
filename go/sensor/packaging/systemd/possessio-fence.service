@@ -1,0 +1,25 @@
+# Copyright 2026 Under Protection
+# SPDX-License-Identifier: AGPL-3.0-only
+# Optional and privileged (spec/suite/fence.md, BK-N110). Install only when
+# the customer wants the control panel to be able to fence the application
+# port. It needs CAP_NET_ADMIN for the firewall and nothing else.
+[Unit]
+Description=Possessio fence (firewall rule ordered by signed commands)
+After=network-online.target
+
+[Service]
+User=root
+ExecStart=/usr/sbin/possessio-fence run --config /etc/possessio-fence/fence.json
+Restart=on-failure
+RestartSec=30
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+ReadWritePaths=/var/lib/possessio-fence /run
+PrivateTmp=yes
+CapabilityBoundingSet=CAP_NET_ADMIN CAP_NET_RAW
+AmbientCapabilities=
+MemoryMax=64M
+
+[Install]
+WantedBy=multi-user.target

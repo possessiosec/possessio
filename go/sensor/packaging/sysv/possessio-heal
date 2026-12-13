@@ -1,0 +1,40 @@
+#!/bin/sh
+# Copyright 2026 Under Protection
+# SPDX-License-Identifier: AGPL-3.0-only
+#
+# SysV init script for possessio-heal on hosts without systemd (CentOS 6).
+# Optional and privileged (host-containment.md). "thaw" is the local
+# break-glass of BK-N242.
+#
+# chkconfig: 345 97 03
+# description: Possessio heal (web root that heals while frozen)
+### BEGIN INIT INFO
+# Provides:          possessio-heal
+# Required-Start:    $network $remote_fs
+# Required-Stop:     $network $remote_fs
+# Default-Start:     3 4 5
+# Default-Stop:      0 1 6
+# Short-Description: Possessio heal
+### END INIT INFO
+
+BIN=/usr/sbin/possessio-heal
+CONF=/etc/possessio-heal/heal.json
+PIDFILE=/var/lib/possessio-heal/heal.pid
+
+start() {
+  [ -f "$PIDFILE" ] && kill -0 "$(cat "$PIDFILE")" 2>/dev/null && return 0
+  nohup "$BIN" run --config "$CONF" >/dev/null 2>&1 &
+  echo $! > "$PIDFILE"
+}
+stop() {
+  [ -f "$PIDFILE" ] && kill "$(cat "$PIDFILE")" 2>/dev/null
+  rm -f "$PIDFILE"
+}
+case "$1" in
+  start) start ;;
+  stop) stop ;;
+  restart) stop; sleep 1; start ;;
+  thaw) "$BIN" thaw --config "$CONF" ;;
+  status) [ -f "$PIDFILE" ] && kill -0 "$(cat "$PIDFILE")" 2>/dev/null && echo running || { echo stopped; exit 3; } ;;
+  *) echo "usage: $0 {start|stop|restart|thaw|status}"; exit 2 ;;
+esac

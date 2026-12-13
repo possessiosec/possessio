@@ -1,0 +1,8 @@
+# Copyright 2026 Under Protection
+# SPDX-License-Identifier: AGPL-3.0-only
+services:
+  svc:
+    image: example@sha256:1
+    user: "65532"
+    read_only: true
+    security_opt: ["no-new-privileges:true"]

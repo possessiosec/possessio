@@ -1,0 +1,10 @@
+# S-0041 · Management console: passkey sign-in, no operator key, reads what components publish
+
+**English** · [Português (Brasil)](S-0041-console.pt-BR.md)
+
+- Status: **proposed** 2026-11-29 (the maintainer chose to build the full console of the design, starting with sign-in and the sensors screen for the homologation environment); awaiting the maintainer's acceptance
+- Context: the design (study page, "Console" view) has about 24 screens over the suite's components, but the console had no code. The homologation environment needs operators to see the legacy-server sensors in a browser.
+- Decision: [console.md](../console.md), `BK-CO01..CO22`. (1) A separate process, `possessio-console`, standard library only; (2) passkey sign-in with user verification, verified in-house (`go/console/webauthn`, ES256 and EdDSA, attestation `none`), first operator through a single-use link printed at start; (3) the console holds no operator signing key: orders and loosening changes stay signed by operators elsewhere and verified by each component; (4) it reads components read-only, starting with the possessio-collector `-out` file; (5) a screen whose component is not wired shows as unavailable, with no data.
+- Rejected alternatives: a WebAuthn library (new dependency for a narrow use; the in-house verifier is about 300 lines with a software-authenticator test per refusal); password plus TOTP (phishable, against the design); the console embedding the collector (mixes the hardened ingest host with the administrative plane); an HTTP status API on the collector (a second listener on the ingest host; the file is enough).
+- Consequences: the collector gains `-out` (fsync, rotation, SIGHUP), heartbeat metadata and the claimed sensor on refusals. Passkeys need a domain name: homologation opens the console as `http://localhost:9440` through a port forward. Threats ST-370 to ST-382.
+- Residual risk: whoever writes the collector file can show false data; company sign-in (OIDC), when configured, makes the provider as strong as the passkey for the accounts that linked it (ST-423).

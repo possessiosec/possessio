@@ -1,0 +1,49 @@
+# Copyright 2026 Under Protection
+# SPDX-License-Identifier: AGPL-3.0-only
+# possessio-decoy in the edge filter chain (page-insertion.md §10). Not validated against a running Envoy yet:
+# the behaviour it relies on is reproduced by possessio-decoylab. Fragment: put the filter right after
+# possessio.deceive_lookup and before possessio-waf, and add the cluster. Request path: lookup, decoy, WAF, gate.
+# Response path (reverse order): output guard, gate, WAF, decoy, so the guard counts only backend bytes.
+http_filters:
+- name: possessio.decoy
+  typed_config:
+    "@type": type.googleapis.com/envoy.extensions.filters.http.ext_proc.v3.ExternalProcessor
+    grpc_service:
+      envoy_grpc: { cluster_name: possessio_decoy }
+      timeout: 0.25s
+    # Like the lookup, the decoy filter can only add decoys or send to the zone: a failure passes the exchange as is.
+    failure_mode_allow: true
+    message_timeout: 0.2s
+    processing_mode:
+      request_header_mode: SEND
+      response_header_mode: SKIP
+      request_body_mode: NONE
+      response_body_mode: NONE
+      request_trailer_mode: SKIP
+      response_trailer_mode: SKIP
+    allow_mode_override: true
+    allowed_override_modes:
+    # ModeForm: a URL-encoded form (decoy field check and removal)
+    - { request_header_mode: SEND, response_header_mode: SKIP, request_body_mode: BUFFERED, response_body_mode: NONE, request_trailer_mode: SKIP, response_trailer_mode: SKIP }
+    # ModeWatch: the response headers of a page candidate
+    - { request_header_mode: SEND, response_header_mode: SEND, request_body_mode: NONE, response_body_mode: NONE, request_trailer_mode: SKIP, response_trailer_mode: SKIP }
+    # ModeInsert: the body of an HTML page with a known length
+    - { request_header_mode: SEND, response_header_mode: SEND, request_body_mode: NONE, response_body_mode: BUFFERED, request_trailer_mode: SKIP, response_trailer_mode: SKIP }
+    mutation_rules:
+      # only the divert headers, the length of a changed body and the cache headers of a changed page
+      allow_expression: { regex: "^(possessio-deceive-divert|possessio-deceive-decoy|content-length|etag|cache-control)$" }
+      disallow_is_error: { value: true }
+
+clusters:
+- name: possessio_decoy
+  type: STATIC
+  connect_timeout: 0.25s
+  typed_extension_protocol_options:
+    envoy.extensions.upstreams.http.v3.HttpProtocolOptions:
+      "@type": type.googleapis.com/envoy.extensions.upstreams.http.v3.HttpProtocolOptions
+      explicit_http_config: { http2_protocol_options: {} }
+  load_assignment:
+    cluster_name: possessio_decoy
+    endpoints:
+    - lb_endpoints:
+      - endpoint: { address: { socket_address: { address: 127.0.0.1, port_value: 9194 } } }

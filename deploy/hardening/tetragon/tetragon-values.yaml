@@ -1,0 +1,16 @@
+# Copyright 2026 Under Protection
+# SPDX-License-Identifier: AGPL-3.0-only
+#
+# Valores do chart oficial do Tetragon (helm install tetragon cilium/tetragon -n kube-system -f ...) para a suíte:
+# export JSON padrão em /var/run/cilium/tetragon/tetragon.log, com process_exec e process_kprobe do namespace
+# possessio (a coleta para o SIEM é de outra frente e lê este arquivo).
+tetragon:
+  exportFilename: tetragon.log
+  exportFileMaxSizeMB: 50
+  exportFileMaxBackups: 5
+  exportAllowList: |-
+    {"event_set":["PROCESS_EXEC","PROCESS_EXIT","PROCESS_KPROBE"],"namespace":["possessio","possessio-data"]}
+  exportDenyList: ""
+  enablePolicyFilter: true
+  enableProcessCred: true
+  enableProcessNs: true

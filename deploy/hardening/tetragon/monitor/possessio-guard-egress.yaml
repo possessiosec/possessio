@@ -1,0 +1,43 @@
+# Gerado por deploy/hardening/tetragon/generate.sh; não edite à mão.
+# Copyright 2026 Under Protection
+# SPDX-License-Identifier: AGPL-3.0-only
+apiVersion: cilium.io/v1alpha1
+kind: TracingPolicy
+metadata:
+  name: possessio-guard-egress
+  labels:
+    possessio.component: guard
+    possessio.reason: egress
+    possessio.mode: monitor
+spec:
+  podSelector:
+    matchLabels:
+      possessio.component: guard
+  containerSelector:
+    matchExpressions:
+      - key: name
+        operator: NotIn
+        values: ["spiffe-helper", "vault-agent"]
+  kprobes:
+    - call: tcp_connect
+      syscall: false
+      args:
+        - index: 0
+          type: sock
+      selectors:
+        - matchArgs:
+            - index: 0
+              operator: NotDAddr
+              values:
+                - "127.0.0.0/8"
+                - "10.96.0.0/12"
+          matchActions:
+            - action: Post
+        - matchArgs:
+            - index: 0
+              operator: NotDPort
+              values:
+                - "53"
+                - "9191"
+          matchActions:
+            - action: Post

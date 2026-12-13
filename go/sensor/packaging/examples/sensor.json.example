@@ -1,0 +1,14 @@
+{
+  "sensor_id": "web-01",
+  "state_dir": "/var/lib/possessio-sensor",
+  "key_file": "/etc/possessio-sensor/sensor.key",
+  "collector": {
+    "url": "https://collector.example.invalid:8443/v1/envelopes",
+    "pin_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+    "client_cert": "/etc/possessio-sensor/client.crt",
+    "client_key": "/etc/possessio-sensor/client.key"
+  },
+  "roots": [{"path": "/var/www/html", "docroot": true}],
+  "logs": ["/var/log/nginx/access.log"],
+  "egress": {"learn": false, "firewall_logs": []}
+}

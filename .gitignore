@@ -1,0 +1,20 @@
+# Swift
+.build/
+.swiftpm/
+*.xcodeproj/xcuserdata/
+DerivedData/
+# Gradle / Android / JVM
+.gradle/
+build/
+local.properties
+*.iml
+.idea/
+.kotlin/
+# Segredos de publicação nunca entram no repositório
+gradle-secrets.properties
+*.gpg
+*.p12
+*.jks
+# Sistema
+.DS_Store
+.ci/

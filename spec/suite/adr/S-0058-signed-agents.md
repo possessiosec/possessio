@@ -1,0 +1,10 @@
+# S-0058 · Signed AI agents in the gate (Web Bot Auth)
+
+**English** · [Português (Brasil)](S-0058-signed-agents.pt-BR.md)
+
+- Status: **proposed**
+- Context: AI agents that act on behalf of people already reach protected applications and say who they are only in the `User-Agent`. The IETF Web Bot Auth draft lets the agent operator sign each request with HTTP Message Signatures (RFC 9421) and publish its keys in a well-known directory; large edge providers check it. Details: [bot-auth.md](../bot-auth.md).
+- Decision: a new `agents` block in the gate, off by default. (1) `go/botauth` checks the signature against a local key directory file, by the pair (agent address, thumbprint), with a closed list of covered components, a 5 minute cap and single use through the gate's replay store (BK-WBA02..WBA06, BK-WBA08). (2) `observe` tags the decision and the decision log; `enforce` also refuses agents in the routes the operator lists; the check runs after the core and never loosens (BK-WBA01, BK-WBA10). (3) Keys are fetched outside the gate by `possessio-agents fetch`, only for approved addresses, only HTTPS to public addresses, without redirects; the gate never touches the network for this (BK-WBA07).
+- Rejected alternatives: letting a verified agent skip the challenge or the possession proof (turns a name into a credential; one stolen agent key would open every route); fetching keys from the gate on demand (network on the request path, SSRF, and an attacker could make the gate fetch); trusting the `User-Agent` or published IP ranges (copied or shared by anyone); refusing every agent by default (breaks agents customers already use).
+- Consequences: two new fields in decision log lines that have an agent signature, none in the others; one more binary in the gate image (`possessio-agents`); the operator keeps the approved list. Agents that do not sign are not found by this; the challenge, the risk score and the path signal stay as they are.
+- Open question for the maintainer: none for this change. A later change can let the deception zone use the verified agent name (S-0060).

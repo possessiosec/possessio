@@ -1,0 +1,10 @@
+# S-0058 · Agentes de IA assinados no gate (Web Bot Auth)
+
+[English](S-0058-signed-agents.md) · **Português (Brasil)**
+
+- Situação: **proposta**
+- Contexto: agentes de IA que agem em nome de pessoas já chegam às aplicações protegidas e só dizem quem são no `User-Agent`. O rascunho Web Bot Auth da IETF permite ao dono do agente assinar cada pedido com HTTP Message Signatures (RFC 9421) e publicar as chaves num diretório conhecido; grandes provedores de borda já conferem. Detalhes: [bot-auth.pt-BR.md](../bot-auth.pt-BR.md).
+- Decisão: bloco novo `agents` no gate, desligado por padrão. (1) `go/botauth` confere a assinatura contra um arquivo local de chaves, pelo par (endereço do agente, impressão), com lista fechada de componentes, teto de 5 minutos e uso único pelo cache de reuso do gate (BK-WBA02..WBA06, BK-WBA08). (2) `observe` marca a decisão e o log de decisão; `enforce` também recusa agentes nas rotas que o operador lista; a conferência roda depois do núcleo e nunca afrouxa (BK-WBA01, BK-WBA10). (3) As chaves são buscadas fora do gate por `possessio-agents fetch`, só para endereços aprovados, só HTTPS para endereço público, sem redirecionamento; o gate nunca usa a rede para isso (BK-WBA07).
+- Alternativas recusadas: deixar agente conferido pular o desafio ou a prova de posse (vira credencial; uma chave de agente roubada abriria todas as rotas); buscar chave pelo gate na hora (rede no caminho do pedido, SSRF, e o atacante faria o gate buscar); confiar no `User-Agent` ou em faixas de IP publicadas (qualquer um copia ou divide); recusar todo agente por padrão (quebra agentes que os clientes já usam).
+- Consequências: dois campos novos nas linhas do log de decisão com assinatura de agente, nenhum nas outras; um binário a mais na imagem do gate (`possessio-agents`); o operador mantém a lista aprovada. Agente que não assina não é achado por aqui; desafio, pontuação de risco e sinal de caminho seguem como estão.
+- Questão aberta ao mantenedor: nenhuma nesta mudança. Uma mudança futura pode deixar a zona de engano usar o nome do agente conferido (S-0060).

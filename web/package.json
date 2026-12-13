@@ -1,0 +1,27 @@
+{
+  "name": "@possessio/web",
+  "version": "0.1.0",
+  "description": "Possessio for the browser: DPoP proofs with a non-extractable WebCrypto key, and passkey helpers.",
+  "license": "Apache-2.0",
+  "type": "module",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist",
+    "README*.md",
+    "LICENSE"
+  ],
+  "sideEffects": false,
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "test": "bun test",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test:browser": "bun test/browser/check.mjs"
+  }
+}

@@ -1,0 +1,133 @@
+{
+  "host_name": "protecao-01",
+  "data_dir": "/var/lib/possessio",
+  "capacity_conf": "/opt/possessio/deploy/hardening/capacity.conf",
+  "compose": [
+    "/opt/possessio/deploy/hardening/compose/compose.production.yaml"
+  ],
+  "kinds": {
+    "trail": {
+      "dir": "/var/lib/possessio/telemetry/trail",
+      "pattern": "*.jsonl"
+    },
+    "transactions": {
+      "dir": "/var/log/possessio/gate",
+      "pattern": "decisions.jsonl*"
+    },
+    "waf": {
+      "dir": "/var/log/possessio/waf"
+    },
+    "logs": {
+      "dir": "/var/log/possessio/components"
+    },
+    "pcap": {
+      "dir": "/var/lib/possessio/pcap",
+      "pattern": "*.pcap*"
+    },
+    "history": {
+      "dir": "/var/lib/possessio/history"
+    },
+    "deceive": {
+      "dir": "/var/lib/possessio/deceive"
+    },
+    "collector": {
+      "dir": "/var/log/possessio/collector"
+    }
+  },
+  "pause_flag": "/var/lib/possessio/pcap/.paused",
+  "state_dir": "/var/lib/possessio/ops",
+  "interval": "1m",
+  "probes": [
+    {
+      "name": "app-principal",
+      "role": "app",
+      "side": "stable",
+      "url": "https://app.empresa.example/healthz"
+    },
+    {
+      "name": "gate",
+      "role": "gate",
+      "side": "stable",
+      "url": "https://127.0.0.1:8443/healthz",
+      "service": "gate"
+    },
+    {
+      "name": "borda",
+      "role": "edge",
+      "side": "stable",
+      "url": "http://127.0.0.1:9901/ready",
+      "service": "envoy"
+    },
+    {
+      "name": "app-canario",
+      "role": "app",
+      "side": "canary",
+      "url": "https://127.0.0.1:18443/healthz"
+    }
+  ],
+  "probe_ca": "/etc/possessio/pki/ca.pem",
+  "thresholds": {
+    "latency_p99_warn_ms": 500,
+    "latency_p99_crit_ms": 2000
+  },
+  "smtp": {
+    "host": "smtp.empresa.example",
+    "port": 587,
+    "mode": "starttls",
+    "from": "possessio@empresa.example",
+    "to": [
+      "noc@empresa.example"
+    ],
+    "username": "possessio",
+    "password_file": "/run/possessio-secrets/smtp-password",
+    "repeat_hours": 6,
+    "max_per_hour": 12,
+    "report_hour_utc": 11
+  },
+  "update": {
+    "dir": "/var/lib/possessio/update",
+    "switch_dir": "/var/lib/possessio/update/switch",
+    "current": {
+      "version": "0.4.0",
+      "digest": "sha256:0000000000000000000000000000000000000000000000000000000000000000"
+    },
+    "stage_min": "30m",
+    "observe": "48h"
+  },
+  "longevity": {
+    "watch": [
+      {
+        "name": "gate-tls",
+        "path": "/etc/possessio/pki/gate/tls.crt",
+        "owner": "infraestrutura"
+      },
+      {
+        "name": "ca-intermediaria",
+        "path": "/etc/possessio/pki/ca/intermediate.pem",
+        "owner": "pki"
+      },
+      {
+        "name": "crl",
+        "path": "/var/lib/possessio/pki/current.crl",
+        "kind": "crl",
+        "owner": "pki"
+      }
+    ],
+    "os_release": "/host/etc/os-release",
+    "os_support": "/opt/possessio/deploy/hardening/os-support.txt",
+    "stale_version_days": 90,
+    "clock_skew_warn": "30s",
+    "clock_skew_crit": "2m",
+    "inode_free_warn_pct": 10,
+    "inode_free_crit_pct": 5,
+    "database": {
+      "url_file": "/run/possessio-secrets/maint-db-url",
+      "observation_days": 90,
+      "every": "24h"
+    },
+    "auto_restart": {
+      "after": "5m",
+      "max_per_hour": 3
+    }
+  }
+}

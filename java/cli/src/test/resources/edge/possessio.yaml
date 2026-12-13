@@ -1,0 +1,31 @@
+# Copyright 2026 Under Protection
+# SPDX-License-Identifier: AGPL-3.0-only
+# Fixture of possessio edge render (EdgeTest).
+version: 1
+profile: production
+layout: l1
+routes:
+  - host: api.example.com
+    path: /v1/accounts
+    upstream: https://accounts.internal.example.com:8443
+    policy: dpop+device
+    mode: enforce
+  - host: api.example.com
+    path: /v1/payments
+    upstream: https://payments.internal.example.com
+    policy: dpop+device+mtls
+    mode: monitor
+    owner: team-payments
+    expires: 2026-12-10
+  - host: mtls.example.com
+    path: /
+    upstream: http://legacy.internal.example.com:8080
+    policy: dpop+device+mtls
+edge:
+  certificateHeader: x-client-cert
+  gate:
+    host: gate.internal.example.com
+  f5xc:
+    namespace: possessio
+    originHost: edge-proxy.internal.example.com
+    originClientSan: xc-hop.internal.example.com

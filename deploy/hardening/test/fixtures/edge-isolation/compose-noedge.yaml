@@ -1,0 +1,9 @@
+# Copyright 2026 Under Protection
+# SPDX-License-Identifier: AGPL-3.0-only
+# Fixture ruim: compose sem serviço de borda (renomeado não pode passar calado) (BK-EX37)
+services:
+  gate:
+    image: example@sha256:3
+    networks: [core]
+networks:
+  core: { internal: true }
