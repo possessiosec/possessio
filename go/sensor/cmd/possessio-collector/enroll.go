@@ -24,7 +24,7 @@ import (
 // check: a request without a verified client certificate is refused on any
 // path, existing or not, except /v1/enroll when enrollment is on (S-0042,
 // BK-AE07). The TLS layer also requires the certificate when enrollment is off.
-func serverHandler(v *collector.Verifier, sink collector.Sink, fenceDir, healDir string, enrollH http.Handler) http.Handler {
+func serverHandler(v *collector.Verifier, sink collector.Sink, fenceDir, healDir string, enrollH, renewH http.Handler) http.Handler {
 	mux := http.NewServeMux()
 	mux.Handle("/v1/envelopes", collector.Handler(v, sink))
 	if fenceDir != "" {
@@ -38,6 +38,9 @@ func serverHandler(v *collector.Verifier, sink collector.Sink, fenceDir, healDir
 	if enrollH != nil {
 		mux.Handle(enrollPath, enrollH)
 		exempt = enrollPath
+	}
+	if renewH != nil { // renewal needs the certificate it renews: it stays behind the check (BK-AE09)
+		mux.Handle(enroll.RenewPath, renewH)
 	}
 	return requireClientCertExcept(exempt, mux)
 }

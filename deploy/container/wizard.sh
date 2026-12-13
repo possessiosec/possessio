@@ -49,7 +49,7 @@ die() { ui_err "$1"; ui_info "registro completo: $UI_LOG"; exit "${2:-1}"; }
 TOTAL=9
 
 # Respostas: só chaves conhecidas, sem executar o arquivo (BK-CD67). Valem também as salvas de uma rodada anterior.
-ANS_KEYS='POSSESSIO_(APPS|APP_[1-9]_(NAME|HOST|UPSTREAM|PREFIX)|TLS|TLS_CERT|TLS_KEY|MODE_OWNER|MODE_DAYS|KMS|KMS_REF|ACCEPT_SOFTWARE_KEY|RISK_BY|IDP|SSH_PORT|AUTO_REBOOT|SIGNER_ISSUER|SIGNER_IDENTITY|TRUST_POLICY|ACCEPT_NO_LSM|DECEIVE_LANGS)'
+ANS_KEYS='POSSESSIO_(APPS|APP_[1-9]_(NAME|HOST|UPSTREAM|PREFIX)|TLS|TLS_CERT|TLS_KEY|MODE_OWNER|MODE_DAYS|KMS|KMS_REF|ACCEPT_SOFTWARE_KEY|RISK_BY|IDP|SSH_PORT|AUTO_REBOOT|SIGNER_ISSUER|SIGNER_IDENTITY|TRUST_POLICY|ACCEPT_NO_LSM|DECEIVE_LANGS|COLLECTOR_URL)'
 load_answers() {
   [ -f "$1" ] || return 0
   while IFS= read -r l || [ -n "$l" ]; do
@@ -241,6 +241,11 @@ printf 'user default off\nuser health on nopass -@all +ping\nuser possessio-gate
 w 0400 65532 gate-tls.key <"$CA/gate/gate.key"; w 0400 65532 redis-tls.key <"$CA/redis/redis.key"
 w 0400 65532 collector-tls.key <"$CA/collector/collector.key"; w 0600 70 postgres-tls.key <"$CA/postgres/postgres.key"
 ui_ok "segredos em $SEC (0400, dono de cada serviço); CA interna em $CA"
+# Matrícula de servidores pela console (agent-enrollment.md): CA mínima, diretório dividido e endereço do coletor
+# visto dos servidores legados (POSSESSIO_COLLECTOR_URL; sem ele, o IP desta máquina na porta 9443).
+grep -q '^POSSESSIO_SECRETS_DIR=' /etc/possessio/host.env 2>/dev/null || echo "POSSESSIO_SECRETS_DIR=$SEC" >>/etc/possessio/host.env
+ui_run "matrícula de servidores pela console" sh "$HERE/enroll.sh" setup ${POSSESSIO_COLLECTOR_URL:+--collector-url "$POSSESSIO_COLLECTOR_URL"} \
+  || die "matrícula de servidores falhou (veja o registro)"
 
 # Aplicações: o apps.env (sem segredo) é a fonte; apps.sh gera o gate (uma rota por aplicação, em monitor com dono
 # e prazo) e a borda (um host virtual e um destino por aplicação). Mudanças depois: console prepara, apps.sh apply aplica.
@@ -356,7 +361,7 @@ else
   ui_line "    ssh -L 9440:127.0.0.1:9440 ${SUDO_USER:-root}@${ip:-este-host}"
   ui_line "    ${link:-http://localhost:9440 (já há administrador)}"
 fi
-ui_info "Sensores dos servidores legados: entram pela porta 9443 deste host (pacotes deb, rpm, apk e tar do possessio-sensor)."
+ui_info "Sensores dos servidores legados: entram pela porta 9443 deste host. Na console, Cadastrar servidores legados > Novo código mostra a linha que instala e matricula cada um."
 ui_info "Link vencido? sudo docker restart \$(sudo docker ps -q --filter label=possessio.component=console)"
 mark finished
 exit 0

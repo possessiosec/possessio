@@ -544,7 +544,7 @@ func main() {
 		}
 	}()
 	clientAuth := tls.RequireAndVerifyClientCert
-	var enrollH http.Handler
+	var enrollH, renewH http.Handler
 	if *enrollDir != "" {
 		clientAuth = tls.VerifyClientCertIfGiven
 		d := enroll.Dir{Root: *enrollDir}
@@ -560,6 +560,10 @@ func main() {
 				os.Exit(1)
 			}
 			ec.CA = c
+			// The minimal CA is its own root (the infrastructure CA may forbid intermediates): sensors it issued
+			// are verified against it, beside -client-ca; renewal only for its own certificates (BK-AE05, BK-AE09).
+			pool.AddCert(c.Cert)
+			renewH = ec.RenewHandler()
 		}
 		enrollH = ec.Handler()
 		go func() {
@@ -570,7 +574,7 @@ func main() {
 	}
 	srv := &http.Server{
 		Addr:              *listen,
-		Handler:           serverHandler(v, sink, *fenceDir, *healDir, enrollH),
+		Handler:           serverHandler(v, sink, *fenceDir, *healDir, enrollH, renewH),
 		ReadHeaderTimeout: 10 * time.Second,
 		ReadTimeout:       60 * time.Second,
 		MaxHeaderBytes:    16 << 10,

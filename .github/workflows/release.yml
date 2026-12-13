@@ -32,6 +32,8 @@ jobs:
       - uses: gradle/actions/setup-gradle@0723195856401067f7a2779048b490ace7a47d7c # v5.0.2
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
       - name: CI completa antes de liberar
+        env:
+          POSSESSIO_IDENTITY: ${{ vars.POSSESSIO_IDENTITY }}   # a lane policy reprova sem a identidade única (ci.yml)
         run: tools/ci/ci.sh tools && STRICT=1 tools/ci/ci.sh run --all
       - name: Artefatos reprodutíveis
         run: |
@@ -70,7 +72,8 @@ jobs:
       packages: write        # imagens da suíte no ghcr.io
     env:
       # A mesma regex que o README e o bootstrap.sh passam ao cosign verify-blob.
-      IDENTITY: '^https://github\.com/possessiosec/possessio/\.github/workflows/release\.yml@refs/tags/v'
+      # O repositório onde o workflow roda (o oficial ou o de ensaio); no oficial dá a regex do README e do bootstrap.sh.
+      IDENTITY: '^https://github\.com/${{ github.repository }}/\.github/workflows/release\.yml@refs/tags/v'
       ISSUER: https://token.actions.githubusercontent.com
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
@@ -102,7 +105,12 @@ jobs:
           deploy/hardening/sign.sh --out dist/images "${refs[@]}"
       - name: Pacote do operador e comando de entrada
         run: |
-          deploy/container/bundle.sh --release-env release.env --out dist
+          mkdir -p dist/bin
+          for a in amd64 arm64; do
+            (cd go && CGO_ENABLED=0 GOOS=linux GOARCH=$a go build -trimpath -ldflags='-s -w -buildid=' \
+              -o "../dist/bin/possessio-ops-linux-$a" ./cmd/possessio-ops)
+          done
+          deploy/container/bundle.sh --release-env release.env --out dist --bin dist/bin
           cp deploy/container/bootstrap.sh dist/possessio-install.sh
           (cd dist && sha256sum possessio-install.sh > possessio-install.sh.sha256)
           cosign="$HOME/.cache/possessio-ci/bin/cosign"
@@ -120,6 +128,64 @@ jobs:
             --notes "Instalação: veja a seção Install do README. Verifique possessio-install.sh com cosign verify-blob antes de rodar." \
             dist/possessio-install.sh dist/possessio-install.sh.sha256 dist/possessio-install.sh.sigstore.json \
             "dist/possessio-stack-$V.tar.gz" "dist/possessio-stack-$V.tar.gz.sigstore.json"
+
+  # Sensor do servidor legado (BK-N17, BK-N18): pacotes deb, rpm, apk e tar.gz de cada CPU e camada, binários
+  # Windows e o instalador de um comando (possessio-sensor-install.sh, com o SHA-256 de cada pacote embutido).
+  # Instruções em go/sensor/INSTALL.md. Sobe na mesma Release que o job stack cria.
+  sensor:
+    needs: [build, stack]
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    # Ambiente com o mantenedor como revisor obrigatório: a chave que assina a lista de pacotes (segredo do ambiente)
+    # só é usada depois da aprovação dele nesta release.
+    environment: release
+    permissions:
+      contents: write        # gh release upload
+      id-token: write        # cosign keyless
+    env:
+      IDENTITY: '^https://github\.com/${{ github.repository }}/\.github/workflows/release\.yml@refs/tags/v'
+      ISSUER: https://token.actions.githubusercontent.com
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with: { persist-credentials: false }
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
+        with: { go-version: '1.27.5', cache: false }   # build.sh baixa as toolchains antigas por GOTOOLCHAIN
+      - name: Ferramentas fixadas (tools/ci/versions.env)
+        run: tools/ci/ci.sh tools
+      - name: Pacotes, instalador e assinaturas
+        env:
+          SIGNING_KEY: ${{ secrets.POSSESSIO_SENSOR_SIGNING_KEY }}
+        run: |
+          v=${GITHUB_REF_NAME#v}
+          printf '%s\n' "$v" | grep -Eqx '[0-9]{1,6}\.[0-9]{1,6}\.[0-9]{1,6}' || { echo "tag inválida: $GITHUB_REF_NAME" >&2; exit 1; }
+          out="$PWD/dist-sensor"
+          (cd go/sensor && VERSION="$v" OUT="$out" sh build.sh)
+          mv "$out/SHA256SUMS" "$out/possessio-sensor-SHA256SUMS"
+          go/sensor/render-installer.sh "$v" "$GITHUB_REPOSITORY" "$out/possessio-sensor-SHA256SUMS" >"$out/possessio-sensor-install.sh"
+          (cd "$out" && sha256sum possessio-sensor-install.sh >possessio-sensor-install.sh.sha256)
+          # Lista assinada com a chave da release (ECDSA P-256, chave pública fixada em go/sensor/keys/ e no
+          # instalador); o instalador recusa sem ela. A chave privada só existe no segredo do ambiente release.
+          [ -n "$SIGNING_KEY" ] || { echo "falta o segredo POSSESSIO_SENSOR_SIGNING_KEY do ambiente release" >&2; exit 1; }
+          umask 077; printf '%s\n' "$SIGNING_KEY" >"$RUNNER_TEMP/k.pem"
+          openssl dgst -sha256 -sign "$RUNNER_TEMP/k.pem" -out "$out/possessio-sensor-SHA256SUMS.sig" "$out/possessio-sensor-SHA256SUMS"
+          rm -f "$RUNNER_TEMP/k.pem"
+          openssl dgst -sha256 -verify go/sensor/keys/release-signing.pub.pem -signature "$out/possessio-sensor-SHA256SUMS.sig" \
+            "$out/possessio-sensor-SHA256SUMS"
+          cosign="$HOME/.cache/possessio-ci/bin/cosign"
+          for f in "$out/possessio-sensor-install.sh" "$out/possessio-sensor-SHA256SUMS"; do
+            "$cosign" sign-blob --yes --bundle "$f.sigstore.json" "$f"
+            "$cosign" verify-blob --bundle "$f.sigstore.json" --certificate-identity-regexp "$IDENTITY" \
+              --certificate-oidc-issuer "$ISSUER" "$f"
+          done
+      - name: Anexa à Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release upload "$GITHUB_REF_NAME" --clobber dist-sensor/packages/* dist-sensor/bin/*.exe \
+            dist-sensor/possessio-sensor-install.sh dist-sensor/possessio-sensor-install.sh.sha256 \
+            dist-sensor/possessio-sensor-install.sh.sigstore.json \
+            dist-sensor/possessio-sensor-SHA256SUMS dist-sensor/possessio-sensor-SHA256SUMS.sig \
+            dist-sensor/possessio-sensor-SHA256SUMS.sigstore.json
 
   maven-central:
     needs: build

@@ -17,10 +17,21 @@ done
 echo "== installer.test.sh"
 bash "$here/installer.test.sh" | grep -v "^  ok" || true
 bash "$here/installer.test.sh" >/dev/null 2>&1 || status=1
+# Ensaio da atualização automática (update.sh + possessio-ops reais, GitHub simulado local).
+if command -v cosign >/dev/null 2>&1 && command -v go >/dev/null 2>&1 && command -v openssl >/dev/null 2>&1 && command -v python3 >/dev/null 2>&1; then
+  echo "== update.e2e.sh"
+  out=$(bash "$here/update.e2e.sh" 2>&1) || status=1
+  printf '%s
+' "$out" | grep -Ev '^  ok|^grep:' || true
+else
+  # Sem as ferramentas o ensaio não roda, e isso conta como falha: a CI (lane hardening) põe cosign no PATH.
+  echo "== update.e2e.sh: FALHOU, faltam ferramentas (cosign, go, openssl e python3 no PATH)"
+  status=1
+fi
 if command -v shellcheck >/dev/null 2>&1; then
-  shellcheck -s sh "$here/../install.sh" "$here/../host-prepare.sh" "$here/../bootstrap.sh" "$here/../apps.sh" "$here/../ban.sh" "$here/../cloudflare.sh" "$here/../provider.sh" "$here/stub" || status=1
+  shellcheck -s sh "$here/../install.sh" "$here/../host-prepare.sh" "$here/../bootstrap.sh" "$here/../apps.sh" "$here/../ban.sh" "$here/../cloudflare.sh" "$here/../provider.sh" "$here/../update.sh" "$here/../enroll.sh" "$here/stub" || status=1
   shellcheck -s sh -S warning "$here/../wizard.sh" "$here/../lib/ui.sh" || status=1
-  shellcheck "$here/../build.sh" "$here/../bundle.sh" "$here/../vault-local.sh" || status=1
+  shellcheck "$here/../build.sh" "$here/../bundle.sh" "$here/../vault-local.sh" "$here/update.e2e.sh" || status=1
 fi
 [ "$status" -eq 0 ] && echo "container: todos os testes passaram" || echo "container: há falhas"
 exit "$status"

@@ -6,11 +6,11 @@
 
 A tabela é uma busca por identificadores. **Atacada pela bateria**: um caso da bateria cita a ameaça. **Citada por testes**: algum teste cita a ameaça. **Testes das regras dela**: algum teste cita ao menos uma das regras que a mitigam. **Só no modelo formal**: só o Lean a cita. **Sem teste automatizado**: nada a cita; é lacuna de cobertura, não falha conhecida. Um teste que cita uma ameaça mostra que alguém escreveu um teste com ela em mente, não que o teste basta. Parte das ameaças foi escrita depois do caso de bateria que as cita.
 
-**618 ameaças** definidas em tabela, 316 delas com nota de risco antes da mitigação.
+**622 ameaças** definidas em tabela, 316 delas com nota de risco antes da mitigação.
 
 | | atacada pela bateria | citada por testes | testes das regras dela | só no modelo formal | sem teste automatizado |
 |---|---|---|---|---|---|
-| Todas | 69 | 183 | 211 | 4 | 151 |
+| Todas | 69 | 187 | 212 | 4 | 150 |
 | Com nota de risco | 61 | 80 | 132 | 4 | 39 |
 
 | ST | Ameaça | Risco | Regras | Bateria | Testes que citam | Regras com teste | Lean | Estado |
@@ -344,7 +344,7 @@ A tabela é uma busca por identificadores. **Atacada pela bateria**: um caso da 
 | ST-383 | Código vazado matricula um sensor do atacante | — | 3 | — | — | 0/3 | — | sem teste automatizado |
 | ST-384 | Console tomada aprova um sensor do atacante | — | 2 | — | — | 0/2 | — | sem teste automatizado |
 | ST-385 | Alguém troca o pedido pendente por outra chave antes da aprovação | — | 1 | — | — | 0/1 | — | sem teste automatizado |
-| ST-386 | A chave da CA mínima vaza | — | 1 | — | — | 0/1 | — | sem teste automatizado |
+| ST-386 | A chave da CA mínima vaza | — | 2 | — | — | 1/2 | — | testes das regras dela |
 | ST-387 | O endpoint de matrícula sem autenticação é usado para encher o diretório | — | 1 | — | — | 0/1 | — | sem teste automatizado |
 | ST-388 | O TLS "verifica se houver" deixa um sensor sem certificado mandar envelopes | — | 1 | — | — | 1/1 | — | testes das regras dela |
 | ST-389 | Um intermediário responde ao comando de matrícula | — | 2 | — | — | 0/2 | — | sem teste automatizado |
@@ -633,3 +633,7 @@ A tabela é uma busca por identificadores. **Atacada pela bateria**: um caso da 
 | ST-834 | Falhas passageiras do receptor perdem uma revogação | Medium | 1 | — | 1 | 1/1 | — | citada por testes |
 | ST-835 | Um redirecionamento manda os SETs (com o token do receptor) para outro host | Medium | 1 | — | 1 | 1/1 | — | citada por testes |
 | ST-836 | Um SET antigo repetido faz o IdP agir de novo | Low | 1 | — | 1 | 1/1 | — | citada por testes |
+| ST-1080 | Um certificado de cliente roubado é mantido vivo para sempre pela renovação | — | 1 | — | 1 | 1/1 | — | citada por testes |
+| ST-1081 | Um certificado de outra CA vira certificado da CA mínima pela renovação | — | 1 | — | 1 | 1/1 | — | citada por testes |
+| ST-1082 | A linha única é alterada ou seus valores carregam código de shell | — | 1 | — | 2 | 1/1 | — | citada por testes |
+| ST-1083 | A console mostra endereço ou pin velhos do coletor e servidores se matriculam no coletor errado | — | 1 | — | 1 | 1/1 | — | citada por testes |

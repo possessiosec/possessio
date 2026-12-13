@@ -172,6 +172,18 @@ ST-527 to ST-529 stay reserved for this work.
 
 ## 10. Still to do
 
-- The switch executor for compose (reads `request-SEQ.json`, starts the canary alongside, sets Envoy weights, promotes or rolls back and writes `result-SEQ.json`) and the `possessio-ops` service in compose and in the installer belong with the container installer work.
-- The component that fetches and verifies the signed manifest and writes `offer.json`.
+- A side-by-side canary for compose (starts the new version alongside and sets Envoy weights). Today the executor is in-place (below).
+- `possessio-ops` running on the protection host through the installer (binary in the signed bundle, service and `ops.json` written by the wizard).
+
+## 11. Release fetch and switch executor (`deploy/container/update.sh`)
+
+| ID | Rule |
+|---|---|
+| BK-OP50 | `update.sh fetch` (systemd timer, every 6 h with random delay) finds the newest release through the channel's `/releases/latest` redirect (`POSSESSIO_UPDATE_REPO`, the public repository by default), HTTPS only, no API and no token. A version equal to or older than the running one is not offered. |
+| BK-OP51 | The bundle is stored and offered only after `cosign verify-blob` checks the signature: keyless with the release workflow identity (the same regex as the entry command) or, on isolated networks and in the rehearsal, a pinned key (`POSSESSIO_UPDATE_KEY`). Then it checks the tar layout, the inner `SHA256SUMS` and that `POSSESSIO_VERSION` equals the tag. Any failure stores nothing and offers nothing. |
+| BK-OP52 | The approved version goes to `/opt/possessio/<version>` with `.release-digest` (SHA-256 of the signed bundle); the offer to the guard is `offer.json` with version and that digest, written atomically, 0600, owned by the guard directory's owner. |
+| BK-OP53 | `update.sh exec` (systemd path on the switch directory) serves the guard's requests. In-place strategy: `canary` points `current` at the new version and starts it with its own `start.sh` (which only starts signed and attested images); if it fails, it restores the link, starts the previous one and answers failure. `rollback` does the same for the requested version. It only switches to a stored version with the checked digest; `weight` only accepts 100 %. |
+| BK-OP54 | With `update.strategy: in-place` the guard uses a single 100 % stage and judges the new version on the stable-side probes against the reference measured before the switch; a rollback during the canary really switches the stack back. |
+
+End-to-end rehearsal without publishing anything: `deploy/container/test/update.e2e.sh` (local HTTPS fake GitHub, `bundle.sh` packages signed with a test key, real `update.sh` and `possessio-ops`): N → N+1 on its own, signature from another key refused, tampered package refused, a version that takes the application down rolls back on its own and is marked bad, the same version offered again is refused, an older version is not offered.
 - The pcap writer does not exist in the stack yet; when it does, it must honour the pause file.

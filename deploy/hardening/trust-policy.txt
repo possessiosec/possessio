@@ -9,6 +9,8 @@
 # O mesmo conjunto está na ClusterPolicy do Kyverno (k8s/base/kyverno-verify-images.yaml).
 
 registry.example.com/possessio/   keyless  @suite  @suite  cyclonedx,spdxjson,slsaprovenance1
+# Imagens da release pública (release.yml publica em ghcr.io/<dono>/<repositório>, em minúsculas).
+ghcr.io/possessiosec/possessio/   keyless  @suite  @suite  cyclonedx,spdxjson,slsaprovenance1
 cgr.dev/chainguard/               keyless  https://token.actions.githubusercontent.com  ^https://github\.com/chainguard-images/images/\.github/workflows/release\.yaml@refs/heads/main$  -
 docker.io/envoyproxy/envoy        digest-pinned
 quay.io/keycloak/keycloak         digest-pinned

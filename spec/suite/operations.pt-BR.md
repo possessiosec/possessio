@@ -172,6 +172,18 @@ ST-527 a ST-529 ficam reservadas para esta frente.
 
 ## 10. O que ainda falta
 
-- O executor das trocas para o compose (lê `request-SEQ.json`, sobe o canário ao lado, ajusta os pesos no Envoy, promove ou volta e escreve `result-SEQ.json`) e o serviço `possessio-ops` no compose e no instalador ficam com a frente do instalador em contêiner.
-- O componente que busca e verifica o manifesto assinado e escreve `offer.json`.
+- O canário lado a lado no compose (sobe a versão nova ao lado e ajusta os pesos no Envoy). Hoje o executor é in-place (abaixo).
+- O `possessio-ops` rodando na máquina da proteção pelo instalador (binário no pacote assinado, serviço e `ops.json` gerados pelo assistente).
+
+## 11. Busca da versão e executor das trocas (`deploy/container/update.sh`)
+
+| ID | Regra |
+|---|---|
+| BK-OP50 | `update.sh fetch` (timer do systemd, a cada 6 h com atraso aleatório) descobre a release mais nova pelo redirecionamento de `/releases/latest` do canal (`POSSESSIO_UPDATE_REPO`, padrão o repositório público), só por HTTPS, sem API nem token. Versão igual ou mais velha que a em execução não é oferecida. |
+| BK-OP51 | O pacote só é guardado e oferecido depois de `cosign verify-blob` conferir a assinatura: keyless com a identidade do workflow de release (a mesma regex do comando de entrada) ou, em rede isolada e no ensaio, uma chave fixada (`POSSESSIO_UPDATE_KEY`). Depois confere estrutura do tar, `SHA256SUMS` interno e `POSSESSIO_VERSION` igual à tag. Qualquer falha não guarda nada e não oferece nada. |
+| BK-OP52 | A versão aprovada fica em `/opt/possessio/<versão>` com `.release-digest` (o SHA-256 do pacote assinado); a oferta à guarda é `offer.json` com versão e esse digest, gravado de forma atômica, 0600, com o dono do diretório da guarda. |
+| BK-OP53 | `update.sh exec` (path do systemd no diretório de trocas) atende os pedidos da guarda. Estratégia in-place: `canary` aponta `current` para a versão nova e sobe pelo `start.sh` dela (que só sobe imagem assinada e atestada); se não subir, volta o link e sobe a anterior e responde falha. `rollback` faz o mesmo para a versão pedida. Só troca para versão guardada com o digest conferido; `weight` só aceita 100 %. |
+| BK-OP54 | Com `update.strategy: in-place` a guarda usa um degrau de 100 % e julga a versão nova nas sondas do lado estável contra a referência medida antes da troca; a volta durante o canário troca a pilha de volta de verdade. |
+
+Ensaio de ponta a ponta sem publicar nada: `deploy/container/test/update.e2e.sh` (GitHub simulado por HTTPS local, pacotes do `bundle.sh` assinados com chave de teste, `update.sh` e `possessio-ops` reais): N → N+1 sozinho, assinatura de outra chave recusada, pacote adulterado recusado, versão que derruba a aplicação volta sozinha e fica marcada ruim, a mesma versão oferecida de novo é recusada, versão velha não é oferecida.
 - O gravador de pcap ainda não existe na pilha; quando existir, precisa respeitar o arquivo de pausa.

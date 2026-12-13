@@ -15,6 +15,7 @@
 #                    [--trust-policy ARQ]   # política própria (ex.: key-offline em rede isolada), copiada para /etc/possessio
 #                    [--idp none|keycloak]   # login: none (padrão, passkey no gate) ou Keycloak opcional
 #                    [--deceive auto|on|off] # engano ativo: auto liga quando cabe (padrão); on exige; off desliga
+#                    [--auto-update]         # timer que busca a release assinada e executor das trocas (update.sh)
 #
 # Ordem: prepare (pode pedir reinício: saída 3; reinicie e rode prepare de novo) -> check -> apply -> start.sh.
 # apply só libera com o SO atualizado, sem reinício pendente e com a linha de base de hardening em vigor (BK-CD40).
@@ -44,7 +45,7 @@ if [ "$cmd" = prepare ]; then
   [ "$rc" = 0 ] || exit "$rc"
   "$(cd "$(dirname "$0")" && pwd)/host-prepare.sh" harden "$@"; exit $?
 fi
-json=0 dry=0 want_runtime="" accept_no_lsm=0 aa_mode=enforce install_cosign=0 tetragon="" systemd=0 egress_allow=""
+json=0 dry=0 want_runtime="" accept_no_lsm=0 aa_mode=enforce install_cosign=0 tetragon="" systemd=0 egress_allow="" auto_update=0
 signer_issuer=${POSSESSIO_SIGNER_ISSUER:-} signer_identity=${POSSESSIO_SIGNER_IDENTITY:-} trust_policy="" idp=${POSSESSIO_IDP:-none}
 deceive=${POSSESSIO_DECEIVE_MODE:-auto} DECEIVE=off
 while [ $# -gt 0 ]; do
@@ -57,13 +58,14 @@ while [ $# -gt 0 ]; do
     --install-cosign) install_cosign=1 ;;
     --tetragon) tetragon=${2:-}; shift ;;
     --systemd) systemd=1 ;;
+    --auto-update) auto_update=1 ;;
     --egress-allow) egress_allow=${2:-}; shift ;;
     --signer-issuer) signer_issuer=${2:-}; shift ;;
     --signer-identity) signer_identity=${2:-}; shift ;;
     --trust-policy) trust_policy=${2:-}; shift ;;
     --idp) idp=${2:-}; shift ;;
     --deceive) deceive=${2:-}; shift ;;
-    -h|--help) sed -n '5,18p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h|--help) sed -n '5,19p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) echo "install: argumento desconhecido: $1" >&2; exit 2 ;;
   esac
   shift
@@ -567,7 +569,12 @@ apply_bundle() { # cópia do pacote em /opt/possessio/<versão> e o link current
   case "$ver" in *[!A-Za-z0-9._-]*) echo "install: POSSESSIO_VERSION inválida em release.env" >&2; FAILED=1; return ;; esac
   dst="/opt/possessio/$ver"
   if [ "$(cd "$BUNDLE" && pwd -P)" != "$(cd "$ROOT$dst" 2>/dev/null && pwd -P)" ]; then
-    act "copia o pacote para $dst" sh -c 'rm -rf "$2.tmp" && mkdir -p "$2.tmp" && cd "$1" && for p in deploy/hardening deploy/container tools/ci/versions.env release.env; do [ -e "$p" ] && mkdir -p "$2.tmp/$(dirname "$p")" && cp -R "$p" "$2.tmp/$p"; done; "$3" -R 0:0 "$2.tmp" && chmod -R go-w "$2.tmp" && rm -rf "$2" && mv "$2.tmp" "$2"' _ "$BUNDLE" "$ROOT$dst" "$OWN"
+    act "copia o pacote para $dst" sh -c 'rm -rf "$2.tmp" && mkdir -p "$2.tmp" && cd "$1" && for p in deploy/hardening deploy/container tools/ci/versions.env release.env bin; do [ -e "$p" ] && mkdir -p "$2.tmp/$(dirname "$p")" && cp -R "$p" "$2.tmp/$p"; done; "$3" -R 0:0 "$2.tmp" && chmod -R go-w "$2.tmp" && rm -rf "$2" && mv "$2.tmp" "$2"' _ "$BUNDLE" "$ROOT$dst" "$OWN"
+  fi
+  # Digest do pacote conferido pelo comando de entrada (bootstrap.sh): a guarda e o executor das trocas (update.sh)
+  # só voltam para uma versão guardada com o digest que a assinatura cobriu.
+  if printf '%s\n' "${POSSESSIO_RELEASE_DIGEST:-}" | grep -Eqx 'sha256:[0-9a-f]{64}'; then
+    act "digest conferido de $ver" sh -c 'printf "%s\n" "$1" >"$2/.release-digest"' _ "$POSSESSIO_RELEASE_DIGEST" "$ROOT$dst"
   fi
   act "link /opt/possessio/current -> $ver" ln -sfn "$ver" "$ROOT/opt/possessio/current"
 }
@@ -667,6 +674,94 @@ EOF
   act "systemctl daemon-reload e enable possessio-stack" sh -c 'systemctl daemon-reload && systemctl enable possessio-stack.service'
 }
 
+apply_auto_update() { # S-0012, S-0047 §5: busca assinada + executor das trocas; quem decide é a guarda do possessio-ops
+  [ "$auto_update" = 1 ] || return 0
+  mkd 0700 0:0 /var/lib/possessio/update
+  mkd 0700 0:0 /var/lib/possessio/ops
+  # Guarda de saúde (possessio-ops run): binário do pacote assinado; configuração gerada uma vez do apps.env.
+  opsbin="$BUNDLE/bin/possessio-ops-linux-$ARCH"
+  if [ -f "$opsbin" ]; then
+    put 0755 "$opsbin" /usr/local/bin/possessio-ops
+  else
+    echo "install: aviso, pacote sem bin/possessio-ops-linux-$ARCH: a guarda não roda e nenhuma versão é trocada" >&2
+  fi
+  act "configuração da guarda em /etc/possessio/ops.json (só se não existir)" \
+    sh -c 'POSSESSIO_INSTALL_ROOT="$1/opt/possessio" sh "$2/deploy/container/update.sh" ops-config "$1/etc/possessio/ops.json"' _ "$ROOT" "$BUNDLE"
+  write 0644 /etc/systemd/system/possessio-ops.service <<'UNIT'
+# Gerado por deploy/container/install.sh (S-0047). Guarda de saúde e de atualização: decide, o executor troca.
+[Unit]
+Description=Possessio: guarda de saúde, capacidade e atualização
+ConditionPathExists=/etc/possessio/ops.json
+ConditionPathExists=/usr/local/bin/possessio-ops
+After=possessio-stack.service
+
+[Service]
+ExecStart=/usr/local/bin/possessio-ops run -config /etc/possessio/ops.json
+Restart=on-failure
+RestartSec=30
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+ReadWritePaths=/var/lib/possessio/update /var/lib/possessio/ops
+
+[Install]
+WantedBy=multi-user.target
+UNIT
+  write 0644 /etc/systemd/system/possessio-update-fetch.service <<'UNIT'
+# Gerado por deploy/container/install.sh (S-0012). Busca a release mais nova, confere a assinatura e oferece à guarda.
+[Unit]
+Description=Possessio: busca e verifica a release mais nova
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+Environment=POSSESSIO_HOST_ENV=/etc/possessio/host.env
+ExecStart=/opt/possessio/current/deploy/container/update.sh fetch
+UNIT
+  write 0644 /etc/systemd/system/possessio-update-fetch.timer <<'UNIT'
+# Gerado por deploy/container/install.sh (S-0012).
+[Unit]
+Description=Possessio: procura versão nova a cada 6 horas
+
+[Timer]
+OnBootSec=15min
+OnUnitActiveSec=6h
+RandomizedDelaySec=30min
+Persistent=true
+
+[Install]
+WantedBy=timers.target
+UNIT
+  write 0644 /etc/systemd/system/possessio-update-exec.service <<'UNIT'
+# Gerado por deploy/container/install.sh (S-0047 BK-OP35). Executa as trocas pedidas pela guarda e responde.
+[Unit]
+Description=Possessio: executor das trocas de versão
+
+[Service]
+Type=oneshot
+Environment=POSSESSIO_HOST_ENV=/etc/possessio/host.env
+ExecStart=/opt/possessio/current/deploy/container/update.sh exec
+TimeoutStartSec=900
+UNIT
+  write 0644 /etc/systemd/system/possessio-update-exec.path <<'UNIT'
+# Gerado por deploy/container/install.sh (S-0047 BK-OP35).
+[Unit]
+Description=Possessio: pedidos de troca da guarda
+
+[Path]
+DirectoryNotEmpty=/var/lib/possessio/update/switch
+MakeDirectory=yes
+DirectoryMode=0700
+
+[Install]
+WantedBy=paths.target
+UNIT
+  act "systemctl enable possessio-update-fetch.timer e possessio-update-exec.path" sh -c 'systemctl daemon-reload && systemctl enable --now possessio-update-fetch.timer possessio-update-exec.path && systemctl enable possessio-ops.service'
+}
+
 # ------------------------------------------------------------------ principal
 
 run_checks
@@ -693,6 +788,7 @@ apply_host_env
 apply_cosign
 apply_tetragon
 apply_systemd
+apply_auto_update
 if [ "$FAILED" = 1 ]; then echo "install: terminou com falhas" >&2; exit 1; fi
 [ "$dry" = 1 ] && echo "dry-run: nada foi alterado" || echo "pronto: suba com /opt/possessio/current/deploy/hardening/compose/start.sh"
 exit 0

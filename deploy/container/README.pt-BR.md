@@ -17,6 +17,8 @@ token vem do IdP do cliente. No servidor legado entra só o `possessio-sensor` (
 | `host-prepare.sh` | `status`, `update`, `harden`, só para a máquina da proteção (BK-CD40..CD52) |
 | `images/go-service.Dockerfile` | Serviços Go para `linux/amd64` e `linux/arm64` por compilação cruzada; alvos `gate`, `waf`, `telemetry`, `console`, `collector` |
 | `build.sh` | `--check-bases` (toda base com as duas CPUs), build e push multiplataforma, `release.env` com digests |
+| `enroll.sh` | Cadastro de servidores pela console: `setup` cria a CA mínima de matrícula (chave só no segredo do coletor), o diretório dividido entre coletor e console e o endereço do coletor no `host.env`; o `start.sh` então soma o `compose.enroll.yaml`. `status` mostra o endereço e o pin que a console exibe. O wizard roda o `setup`. |
+| `update.sh` | Atualização automática: `fetch` busca a release mais nova, confere a assinatura e oferece à guarda do `possessio-ops`; `exec` executa as trocas pedidas pela guarda (in-place, com volta); `status`. Timer e path do systemd com `install.sh apply --auto-update` |
 | `bundle.sh` | Pacote determinístico do operador a partir de um commit, com `SHA256SUMS`; assinado com `cosign sign-blob` na release |
 | `test/` | `run.sh`: 92 casos contra hosts falsos (raiz num diretório, stubs), em `sh` e `dash`, mais shellcheck |
 

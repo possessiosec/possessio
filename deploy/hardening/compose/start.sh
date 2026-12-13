@@ -36,7 +36,7 @@ load_env() {
   done <"$1"
 }
 load_env "${POSSESSIO_HOST_ENV:-/etc/possessio/host.env}" \
-  'POSSESSIO_(HOST_ENV_VERSION|ARCH|RUNTIME|COMPOSE|LSM|APPARMOR_MODE|SECOPT_(DEFAULT|ENVOY|WAF|RELAY)|SECCOMP_DIR|ACCEPT_NO_LSM|TETRAGON|BASE|BASE_MODE|IDP|SIGNER_ISSUER|SIGNER_IDENTITY|TRUST_POLICY|ENVOY_CONFIG|SECRETS_DIR|PKI_DIR|CONFIG_DIR|DATA_DIR|LOCAL_VAULT|GATE_ASSERTION_KEY)|DOCKER_HOST'
+  'POSSESSIO_(HOST_ENV_VERSION|ARCH|RUNTIME|COMPOSE|LSM|APPARMOR_MODE|SECOPT_(DEFAULT|ENVOY|WAF|RELAY)|SECCOMP_DIR|ACCEPT_NO_LSM|TETRAGON|BASE|BASE_MODE|IDP|SIGNER_ISSUER|SIGNER_IDENTITY|TRUST_POLICY|ENVOY_CONFIG|SECRETS_DIR|PKI_DIR|CONFIG_DIR|DATA_DIR|LOCAL_VAULT|GATE_ASSERTION_KEY|ENROLL|COLLECTOR_URL)|DOCKER_HOST'
 load_env "${POSSESSIO_RELEASE_ENV:-$bundle/release.env}" 'POSSESSIO_(VERSION|[A-Z]+_IMAGE)'
 # LSM por zona: só os valores que install.sh escreve; nada de unconfined nem label=disable.
 for k in POSSESSIO_SECOPT_DEFAULT POSSESSIO_SECOPT_ENVOY POSSESSIO_SECOPT_WAF POSSESSIO_SECOPT_RELAY; do
@@ -67,6 +67,19 @@ esac
 # aplicação tem relay; o arquivo é do root e só tem os serviços relay-<nome> e a rede deles.
 relay_compose="${POSSESSIO_CONFIG_DIR:-/etc/possessio}/compose.relay.yaml"
 [ -f "$relay_compose" ] && files+=(-f "$relay_compose")
+# Matrícula de servidores pela console (agent-enrollment.md): só com POSSESSIO_ENROLL=1 (deploy/container/enroll.sh
+# setup). O pin vem sempre do certificado do coletor em uso, para a console nunca mostrar um pin velho.
+if [ "${POSSESSIO_ENROLL:-}" = 1 ]; then
+  ccrt="${POSSESSIO_PKI_DIR:-/etc/possessio/pki}/collector/collector.crt"
+  if [ -z "${POSSESSIO_COLLECTOR_PIN:-}" ] && [ -f "$ccrt" ]; then
+    POSSESSIO_COLLECTOR_PIN=$(set -o pipefail; openssl x509 -in "$ccrt" -pubkey -noout 2>/dev/null | openssl pkey -pubin -outform der 2>/dev/null \
+      | openssl dgst -sha256 -r | cut -d' ' -f1)
+    export POSSESSIO_COLLECTOR_PIN
+  fi
+  printf '%s' "${POSSESSIO_COLLECTOR_PIN:-}" | grep -Eqx '[0-9a-f]{64}' || { echo "start: recusado, pin do coletor ilegível ($ccrt)" >&2; exit 1; }
+  case "${POSSESSIO_COLLECTOR_URL:-}" in https://*) ;; *) echo "start: recusado, POSSESSIO_COLLECTOR_URL ausente (rode enroll.sh setup)" >&2; exit 1 ;; esac
+  files+=(-f "$here/compose.enroll.yaml")
+fi
 case "${DOCKER_HOST:-unix://}" in unix://*) ;; *) echo "start: recusado, DOCKER_HOST só por socket unix local" >&2; exit 1 ;; esac
 
 # Comando do Compose: "docker compose" (padrão) ou "docker-compose" (Podman via podman.socket).

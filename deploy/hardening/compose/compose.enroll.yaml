@@ -1,0 +1,43 @@
+# Copyright 2026 Under Protection
+# SPDX-License-Identifier: AGPL-3.0-only
+#
+# Matrícula de servidores pela console (agent-enrollment.md, S-0042), em produção. O start.sh só soma este arquivo ao
+# compose.production.yaml quando POSSESSIO_ENROLL=1 no host.env, o que deploy/container/enroll.sh setup grava junto
+# com o endereço do coletor (POSSESSIO_COLLECTOR_URL); o pin (POSSESSIO_COLLECTOR_PIN) o start.sh calcula do
+# certificado do coletor a cada subida. Sem este arquivo, a pilha sobe como antes e a tela de agentes diz que a
+# matrícula não está configurada.
+#
+# - Coletor e console dividem só o diretório de matrícula (códigos, pedidos, decisões). A chave da CA mínima, que
+#   assina os certificados de cliente dos sensores (30 dias, renovados pelo próprio sensor), fica num segredo só do
+#   coletor, nunca no diretório dividido.
+# - O mapa de chaves dos sensores sai de /etc (só leitura) para um diretório do coletor, porque cada aprovação o
+#   regrava. enroll.sh setup copia o arquivo antigo na primeira vez.
+# - Os comandos repetem os do compose.production.yaml e somam as opções de matrícula (o Compose troca o comando
+#   inteiro); deploy/hardening/test/enroll-compose.test.sh confere que continuam iguais no começo.
+
+x-hardening: &hardening
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true", "${POSSESSIO_SECOPT_DEFAULT:-apparmor=possessio-default}"]
+  restart: unless-stopped
+  logging: { driver: json-file, options: { max-size: "10m", max-file: "5" } }
+
+services:
+  collector:
+    <<: *hardening
+    user: "65532:65532"
+    command: ["-listen", "0.0.0.0:8443", "-cert", "/etc/possessio/tls/collector.crt", "-key", "/run/secrets/collector-tls-key", "-client-ca", "/etc/possessio/tls/ca.crt", "-keys", "/var/lib/possessio/keys/sensor-keys.json", "-heartbeat", "60s", "-out", "/var/log/possessio/collector.jsonl", "-chain-state", "/var/log/possessio/chains.json", "-fence-dir", "/var/lib/possessio/fence", "-enroll-dir", "/var/lib/possessio/enroll", "-enroll-ca-cert", "/etc/possessio/tls/enroll-ca.crt", "-enroll-ca-key", "/run/secrets/collector-enroll-ca-key"]
+    secrets: [collector-tls-key, collector-enroll-ca-key]
+    volumes:
+      - ${POSSESSIO_DATA_DIR:-/srv/possessio}/enroll:/var/lib/possessio/enroll
+      - ${POSSESSIO_DATA_DIR:-/srv/possessio}/collector-keys:/var/lib/possessio/keys
+
+  console:
+    <<: *hardening
+    user: "65532:65532"
+    command: ["-listen", "0.0.0.0:9440", "-origin", "http://localhost:9440", "-collector-log", "/var/log/possessio/collector.jsonl", "-state", "/var/lib/possessio-console", "-heartbeat", "60s", "-gate-log", "/var/log/possessio-gate/decisions.log", "-gate-config", "/etc/possessio/possessio-gate.json", "-apps-file", "/etc/possessio/apps.env", "-ban-file", "/etc/possessio/ban.env", "-providers-dir", "/etc/possessio/providers", "-posture-root", "/etc/envoy/runtime", "-keys-risk", "/etc/possessio/risk/software-risk.json", "-enroll-dir", "/var/lib/possessio/enroll", "-collector-url", "${POSSESSIO_COLLECTOR_URL:?endereço do coletor visto dos servidores (enroll.sh setup)}", "-collector-pin", "${POSSESSIO_COLLECTOR_PIN:?pin do coletor (start.sh calcula do certificado)}"]
+    volumes:
+      - ${POSSESSIO_DATA_DIR:-/srv/possessio}/enroll:/var/lib/possessio/enroll
+
+secrets:
+  collector-enroll-ca-key: { file: "${POSSESSIO_SECRETS_DIR:-/run/possessio-secrets}/collector-enroll-ca.key" }

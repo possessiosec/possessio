@@ -70,13 +70,15 @@ type Config struct {
 	GateSources []netip.Prefix // the gate's addresses: peers in them are drawn as the gate
 	// Agent enrollment (S-0042): directory shared with the collector, its URL and key pin for the command, packages.
 	EnrollDir, CollectorURL, CollectorPin, PackagesDir string
-	Traffic                                            *traffic.Stats // gate decision log and WAF log; nil = not configured
-	SyncBundle                                         string         // the gate's applied bundle.json, read-only (policy in force)
-	Telemetry                                          *Telemetry     // SIEM destinations API; nil = the SIEM screen says not configured
-	OIDC                                               *OIDC          // company sign-in; nil = passkeys only
-	AppsFile                                           string         // the installer's apps.env, read-only (protected applications)
-	BanFile                                            string         // the server's ban.env, read-only (attacker blocking, S-0052)
-	ProvidersDir                                       string         // provider lists and status kept by provider.sh, read-only (protection in front)
+	// InstallURL is the one-command sensor installer shown with an enroll code (empty: only the enroll command).
+	InstallURL   string
+	Traffic      *traffic.Stats // gate decision log and WAF log; nil = not configured
+	SyncBundle   string         // the gate's applied bundle.json, read-only (policy in force)
+	Telemetry    *Telemetry     // SIEM destinations API; nil = the SIEM screen says not configured
+	OIDC         *OIDC          // company sign-in; nil = passkeys only
+	AppsFile     string         // the installer's apps.env, read-only (protected applications)
+	BanFile      string         // the server's ban.env, read-only (attacker blocking, S-0052)
+	ProvidersDir string         // provider lists and status kept by provider.sh, read-only (protection in front)
 	// Device history (S-0043): possessio-history directory read-only, its public key, the requests directory
 	// (default <dir>/requests) where admins ask for freezes.
 	HistoryDir, HistoryRequests string

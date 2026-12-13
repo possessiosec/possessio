@@ -93,6 +93,11 @@ type Update struct {
 	Current   rollout.Release `json:"current"`    // only for the very first run
 	StageMin  string          `json:"stage_min,omitempty"`
 	Observe   string          `json:"observe,omitempty"`
+	// Strategy: "canary" (default; the executor runs both versions and
+	// splits traffic) or "in-place" (single-host Compose: the executor
+	// replaces the stack at once and the guard judges the new version
+	// against the baseline measured before the switch).
+	Strategy string `json:"strategy,omitempty"`
 }
 
 // Config is ops.json.
@@ -226,6 +231,11 @@ func (c *Config) validate() error {
 		}
 		if _, err := dur(u.Observe, 48*time.Hour); err != nil {
 			return err
+		}
+		switch u.Strategy {
+		case "", rollout.StrategyCanary, rollout.StrategyInPlace:
+		default:
+			return fmt.Errorf("ops: update.strategy %q inválida (canary ou in-place)", u.Strategy)
 		}
 	}
 	return nil

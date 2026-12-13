@@ -107,6 +107,7 @@ rm -rf "${DEST:?}/$top"; mv "$DEST/$top.new" "$DEST/$top"
 [ -n "$key" ] && install -m 0644 "$key" /etc/possessio-install-key.pub 2>/dev/null || true
 say "pacote verificado em $DEST/$top; iniciando o assistente"
 case " $* " in *" --answers "*|*" --plain "*) ;; *) [ -t 1 ] || set -- --plain "$@" ;; esac
+POSSESSIO_RELEASE_DIGEST="sha256:$(sha256sum "$bundle" | cut -d' ' -f1)"; export POSSESSIO_RELEASE_DIGEST
 [ -n "$identity" ] && export POSSESSIO_SIGNER_IDENTITY="$identity"
 [ -n "$issuer" ] && export POSSESSIO_SIGNER_ISSUER="$issuer"
 exec sh "$DEST/$top/deploy/container/wizard.sh" "$@"

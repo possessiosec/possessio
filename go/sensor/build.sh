@@ -51,10 +51,7 @@ for arch in amd64 386 arm64 armv7; do
   build possessio-tracer "$MODERN" modern linux $arch ""
   package possessio-tracer modern $arch
 done
-for arch in amd64 386; do
-  build possessio-tracer "$LEGACY_LINUX" legacy-linux linux $arch ""
-  package possessio-tracer legacy-linux $arch
-done
+# No legacy-linux tracer: it reads through os.Root (Go 1.24+), which the 2.6.32 toolchain does not have.
 for arch in amd64 386 arm64 armv7; do
   build possessio-heal "$MODERN" modern linux $arch ""
   package possessio-heal modern $arch

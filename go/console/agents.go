@@ -123,7 +123,7 @@ func listAgents(root *os.Root, sub string) []AgentRequest {
 }
 
 func (s *Server) agents(w http.ResponseWriter, r *http.Request, _ string) {
-	out := map[string]interface{}{"configured": s.cfg.EnrollDir != "", "collector_url": s.cfg.CollectorURL, "collector_pin": s.cfg.CollectorPin}
+	out := map[string]interface{}{"configured": s.cfg.EnrollDir != "", "collector_url": s.cfg.CollectorURL, "collector_pin": s.cfg.CollectorPin, "install_url": s.cfg.InstallURL}
 	if root, err := s.enrollRoot(); err == nil {
 		out["pending"], out["enrolled"] = listAgents(root, "pending"), listAgents(root, "enrolled")
 		_ = root.Close() // só leitura

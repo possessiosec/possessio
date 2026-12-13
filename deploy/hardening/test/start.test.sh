@@ -68,4 +68,20 @@ POSSESSIO_HOST_ENV=$HE h_run "$S"; h_expect "Keycloak escolhido no host.env sobe
 h_called "soma o compose.keycloak.yaml" "compose.keycloak.yaml up -d"
 grep -q '^  keycloak:' "$H_DIR/compose/compose.keycloak.yaml" && h_pass "compose.keycloak.yaml traz o serviço" || h_failed "compose.keycloak.yaml traz o serviço"
 POSSESSIO_IDP=outro h_run "$S"; h_expect "IdP desconhecido é recusado" 1 "POSSESSIO_IDP desconhecido"
+
+# Matrícula de servidores pela console: só com POSSESSIO_ENROLL=1; o pin vem do certificado do coletor em uso.
+: >"$STUB_LOG"
+h_run "$S"; h_expect "padrão sobe sem matrícula" 0
+grep -q "compose.enroll.yaml" "$STUB_LOG" && h_failed "padrão não soma a matrícula" || h_pass "padrão não soma a matrícula"
+PK="$H_TMP/pki"; mkdir -p "$PK/collector"
+openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -days 1 -subj /CN=collector -keyout "$PK/collector/k" -out "$PK/collector/collector.crt" 2>/dev/null
+printf '%s\n' "POSSESSIO_ENROLL=1" "POSSESSIO_PKI_DIR=$PK" >"$HE"
+POSSESSIO_HOST_ENV=$HE h_run "$S"; h_expect "matrícula sem endereço do coletor é recusada" 1 "POSSESSIO_COLLECTOR_URL"
+printf '%s\n' "POSSESSIO_ENROLL=1" "POSSESSIO_PKI_DIR=$H_TMP/nada" "POSSESSIO_COLLECTOR_URL=https://10.0.0.5:9443" >"$HE"
+POSSESSIO_HOST_ENV=$HE h_run "$S"; h_expect "matrícula sem certificado do coletor é recusada" 1 "pin do coletor"
+printf '%s\n' "POSSESSIO_ENROLL=1" "POSSESSIO_PKI_DIR=$PK" "POSSESSIO_COLLECTOR_URL=https://10.0.0.5:9443" >"$HE"
+: >"$STUB_LOG"
+POSSESSIO_HOST_ENV=$HE h_run "$S"; h_expect "matrícula ligada sobe" 0
+h_called "soma o compose.enroll.yaml" "compose.enroll.yaml up -d"
+
 h_done

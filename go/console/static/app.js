@@ -919,16 +919,23 @@
       api('/api/agents/code', { fence: false }).then(function (r) {
         if (r.status !== 200) { say(false, r.status === 403 ? t('ag.onlyadmin') : t('ag.fail')); return; }
         var id = el('input', { type: 'text', value: '', placeholder: 'web-01', spellcheck: 'false' });
-        var cmd = el('pre', { 'class': 'cmd' });
+        var cmd = el('pre', { 'class': 'cmd' }), cmd2 = el('pre', { 'class': 'cmd' });
         function draw() {
           var v = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/.test(id.value.trim()) ? id.value.trim() : '<server-id>';
-          cmd.textContent = 'sudo -u possessio-sensor possessio-sensor enroll --collector ' + (info.collector_url || '<https://collector:8443>') +
-            ' --pin ' + (info.collector_pin || '<collector-pin>') + ' --code ' + r.body.code + ' --id ' + v;
+          var args = '--collector ' + (info.collector_url || '<https://collector:9443>') + ' --pin ' + (info.collector_pin || '<collector-pin>') +
+            ' --code ' + r.body.code + ' --id ' + v;
+          // one line: download the signed installer, check the signature, install, enroll, wait for approval, start
+          cmd.textContent = info.install_url ? 'curl -fsSL ' + info.install_url + ' | sudo sh -s -- ' + args + ' --start' : '';
+          cmd2.textContent = 'sudo -u possessio-sensor possessio-sensor enroll ' + args;
         }
         id.addEventListener('input', draw); draw();
-        clear(codeBox).appendChild(el('div', { 'class': 'box attackbox' }, el('h3', { text: t('ag.code') }),
+        var box = el('div', { 'class': 'box attackbox' }, el('h3', { text: t('ag.code') }),
           el('p', null, el('code', { text: r.body.code }), ' · ' + t('ag.until', { t: when(r.body.expires) })),
-          el('label', { 'class': 'fl' }, t('ag.id'), id), el('p', null, t('ag.run')), cmd, el('p', { 'class': 'note', text: t('ag.once') })));
+          el('label', { 'class': 'fl' }, t('ag.id'), id));
+        if (info.install_url) { box.appendChild(el('p', null, t('ag.run1'))); box.appendChild(cmd); }
+        box.appendChild(el('p', null, t(info.install_url ? 'ag.run2' : 'ag.run'))); box.appendChild(cmd2);
+        box.appendChild(el('p', { 'class': 'note', text: t('ag.once') }));
+        clear(codeBox).appendChild(box);
         say(true, t('ag.created'));
       });
     }

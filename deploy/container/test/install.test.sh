@@ -226,6 +226,17 @@ grep -qx 'POSSESSIO_SECOPT_ENVOY=label=type:container_t' "$R/etc/possessio/host.
 [ "$(grep -c '^semanage fcontext' "$STUB_LOG")" -ge 4 ] && grep -q "^restorecon -R $R/srv/possessio" "$STUB_LOG" && h_pass "contextos persistentes e restorecon" || h_failed "semanage" "$(cat "$STUB_LOG")"
 grep -q apparmor_parser "$STUB_LOG" && h_failed "SELinux não chama apparmor_parser" || h_pass "SELinux não chama apparmor_parser"
 grep -q 'Requires=docker.service' "$R/etc/systemd/system/possessio-stack.service" && grep -q '^systemctl daemon-reload' "$STUB_LOG" && h_pass "unidade systemd instalada e habilitada" || h_failed "systemd"
+# Atualização automática (S-0012, S-0047 §5, BK-OP50..54): timer da busca, path do executor, guarda e ops.json.
+printf 'POSSESSIO_APPS=1\nPOSSESSIO_APP_1_HOST=app1.example.com\n' >"$R/etc/possessio/apps.env"; : >"$STUB_LOG"
+STUBENV="$DOCKER STUB_DOCKER_SECOPTS=[\"name=seccomp\",\"name=selinux\"]" run "$(bin uname docker cosign timedatectl ss semanage restorecon systemctl)" apply --systemd --auto-update
+h_expect "apply --auto-update conclui (pacote sem binário avisa)" 0 "sem bin/possessio-ops"
+U="$R/etc/systemd/system"
+grep -q 'update.sh fetch' "$U/possessio-update-fetch.service" && grep -q 'OnUnitActiveSec=6h' "$U/possessio-update-fetch.timer" \
+  && grep -q 'update.sh exec' "$U/possessio-update-exec.service" && grep -q 'DirectoryNotEmpty=/var/lib/possessio/update/switch' "$U/possessio-update-exec.path" \
+  && grep -q 'possessio-ops run -config /etc/possessio/ops.json' "$U/possessio-ops.service" && h_pass "units da busca, do executor e da guarda" || h_failed "units do auto-update"
+grep -q 'enable --now possessio-update-fetch.timer possessio-update-exec.path' "$STUB_LOG" && h_pass "timer e path habilitados" || h_failed "enable auto-update" "$(cat "$STUB_LOG")"
+grep -q '"url":"https://app1.example.com/"' "$R/etc/possessio/ops.json" && grep -q '"strategy": "in-place"' "$R/etc/possessio/ops.json" \
+  && h_pass "ops.json com a sonda da aplicação pelo caminho real e estratégia in-place" || h_failed "ops.json" "$(cat "$R/etc/possessio/ops.json" 2>&1)"
 host "$R" rocky 9.4 selinux; : >"$STUB_LOG"
 STUBENV="$DOCKER STUB_DOCKER_SECOPTS=[\"name=seccomp\",\"name=selinux\"]" run "$(bin uname docker cosign timedatectl ss chcon systemctl)" apply
 h_expect "SELinux sem semanage usa chcon com aviso" 0 "sem semanage"

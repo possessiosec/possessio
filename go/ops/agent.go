@@ -157,7 +157,7 @@ func New(cfg *Config) (*Agent, error) {
 		}
 		stage, _ := dur(u.StageMin, 30*time.Minute)
 		obs, _ := dur(u.Observe, 48*time.Hour)
-		if a.guard, err = rollout.Open(u.Dir, rollout.Policy{StageMin: stage, Observe: obs}, rollout.FileSwitcher{Dir: u.SwitchDir}, u.Current); err != nil {
+		if a.guard, err = rollout.Open(u.Dir, rollout.Policy{StageMin: stage, Observe: obs, InPlace: u.Strategy == rollout.StrategyInPlace}, rollout.FileSwitcher{Dir: u.SwitchDir}, u.Current); err != nil {
 			return nil, err
 		}
 	}

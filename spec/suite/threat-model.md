@@ -344,7 +344,7 @@ Threats ST-273 to ST-282 are in [bot-score.md §7](bot-score.md#7-threats) (S-00
 Threats ST-340 to ST-348 are in [output-content.md §7](output-content.md#7-threats) (S-0038).
 Threats ST-349 to ST-351 are in [conformance.md §4](conformance.md#4-threats) (S-0039).
 Threats ST-370 to ST-382 and ST-420 to ST-429 are in [console.md §5](console.md#5-threats) (S-0041).
-Threats ST-383 to ST-389 are in [agent-enrollment.md §3](agent-enrollment.md#3-threats) (S-0042).
+Threats ST-383 to ST-389 and ST-1080 to ST-1083 are in [agent-enrollment.md §3](agent-enrollment.md#3-threats) (S-0042).
 Threats ST-390 to ST-397 and ST-700 to ST-707 are in [flow-path.md §6](flow-path.md#6-threats) (S-0030).
 Threats ST-510 to ST-525 are in [operations.md §8](operations.md#8-threats) (S-0047).
 Threats ST-660 to ST-673 are in [longevity.md §5](longevity.md#5-threats) (S-0055).

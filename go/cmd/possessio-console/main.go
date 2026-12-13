@@ -39,19 +39,19 @@ import (
 )
 
 type options struct {
-	listen, origin, collectorLog, state, cert, key, auditDirs    string
-	telURL, telCert, telKey, telCA, postureRoot                  string
-	gateConfig, gateSources                                      string
-	enrollDir, collectorURL, collectorPin, packagesDir           string
-	gateLog, wafLog, syncBundle, appsFile, banFile, providersDir string
-	historyDir, historyPub, historyRequests                      string
-	cspDir, cspEvents, cspState                                  string
-	keysRisk, keysDir                                            string
-	opsStatus                                                    string
-	oidcIssuer, oidcClient, oidcSecretFile, oidcACR, oidcLabel   string
-	heartbeat, poll                                              time.Duration
-	learnWindow, learnQuiet                                      int
-	tracerConfig                                                 string
+	listen, origin, collectorLog, state, cert, key, auditDirs      string
+	telURL, telCert, telKey, telCA, postureRoot                    string
+	gateConfig, gateSources                                        string
+	enrollDir, collectorURL, collectorPin, packagesDir, installURL string
+	gateLog, wafLog, syncBundle, appsFile, banFile, providersDir   string
+	historyDir, historyPub, historyRequests                        string
+	cspDir, cspEvents, cspState                                    string
+	keysRisk, keysDir                                              string
+	opsStatus                                                      string
+	oidcIssuer, oidcClient, oidcSecretFile, oidcACR, oidcLabel     string
+	heartbeat, poll                                                time.Duration
+	learnWindow, learnQuiet                                        int
+	tracerConfig                                                   string
 }
 
 func parse(args []string, stderr io.Writer) (options, error) {
@@ -77,6 +77,7 @@ func parse(args []string, stderr io.Writer) (options, error) {
 	fs.StringVar(&o.enrollDir, "enroll-dir", "", "directory shared with possessio-collector -enroll-dir for agent enrollment (S-0042)")
 	fs.StringVar(&o.collectorURL, "collector-url", "", "collector URL the servers reach, shown in the enroll command (https://host:port)")
 	fs.StringVar(&o.collectorPin, "collector-pin", "", "SHA-256 of the collector's public key, hex, shown in the enroll command")
+	fs.StringVar(&o.installURL, "sensor-install-url", defaultInstallURL, "one-command sensor installer (signed release asset) shown with the enroll code; https")
 	fs.StringVar(&o.packagesDir, "packages-dir", "", "folder of sensor and fence packages offered for download (read-only)")
 	fs.StringVar(&o.gateConfig, "gate-config", "", "possessio-gate.json (read-only): protected applications on the map")
 	fs.StringVar(&o.gateSources, "gate-sources", "", "the gate's addresses as CIDRs, comma separated: peers in them are drawn as the gate on the map")
@@ -133,6 +134,9 @@ func parse(args []string, stderr io.Writer) (options, error) {
 			return o, errors.New("-collector-url must be https://host:port")
 		}
 	}
+	if iu, err := url.Parse(o.installURL); o.installURL != "" && (err != nil || iu.Scheme != "https" || iu.Host == "" || strings.ContainsAny(o.installURL, " '\"\\$`;|&<>")) {
+		return o, errors.New("-sensor-install-url must be an https URL without shell characters")
+	}
 	if (o.oidcIssuer == "") != (o.oidcClient == "") || (o.oidcIssuer == "") != (o.oidcSecretFile == "") {
 		return o, errors.New("-oidc-issuer, -oidc-client-id and -oidc-client-secret-file go together")
 	}
@@ -172,7 +176,7 @@ func main() {
 	srv, err := console.New(console.Config{Origin: o.origin, StateDir: o.state, Store: store, Source: tail, Heartbeat: o.heartbeat, Log: os.Stderr,
 		AuditDirs: splitList(o.auditDirs), Telemetry: tel, PostureRoot: o.postureRoot,
 		SyncBundle: o.syncBundle, AppsFile: o.appsFile, BanFile: o.banFile, ProvidersDir: o.providersDir, GateConfig: o.gateConfig, GateSources: prefixes(o.gateSources),
-		Traffic: tr, EnrollDir: o.enrollDir, CollectorURL: o.collectorURL, CollectorPin: strings.ToLower(o.collectorPin), PackagesDir: o.packagesDir, OIDC: oidc,
+		Traffic: tr, EnrollDir: o.enrollDir, CollectorURL: o.collectorURL, CollectorPin: strings.ToLower(o.collectorPin), InstallURL: o.installURL, PackagesDir: o.packagesDir, OIDC: oidc,
 		HistoryDir: o.historyDir, HistoryRequests: o.historyRequests, HistoryPub: hpub, KeysRisk: o.keysRisk, KeysDir: o.keysDir, OpsStatus: o.opsStatus,
 		LearnWindowDays: o.learnWindow, LearnQuietDays: o.learnQuiet, TracerConfig: o.tracerConfig,
 		CSPDir: o.cspDir, CSPEvents: o.cspEvents, CSPState: o.cspState})
@@ -283,6 +287,9 @@ func prefixes(s string) []netip.Prefix {
 }
 
 var pinRe = regexp.MustCompile(`^[0-9a-fA-F]{64}$`)
+
+// defaultInstallURL is the signed one-command installer of the latest release (go/sensor/install.sh, INSTALL.md).
+const defaultInstallURL = "https://github.com/possessiosec/possessio/releases/latest/download/possessio-sensor-install.sh"
 
 // oidcConfig reads the client secret from its file, which must not be readable by group or others.
 func oidcConfig(o options) (*console.OIDC, error) {

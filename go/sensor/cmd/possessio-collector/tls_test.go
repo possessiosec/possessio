@@ -58,12 +58,13 @@ func pki(t *testing.T) (*x509.CertPool, tls.Certificate) {
 func start(t *testing.T, pool *x509.CertPool, enroll bool) *httptest.Server {
 	t.Helper()
 	auth := tls.RequireAndVerifyClientCert
-	var enrollH http.Handler
+	var enrollH, renewH http.Handler
 	if enroll {
 		auth = tls.VerifyClientCertIfGiven
 		enrollH = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(http.StatusTeapot) })
+		renewH = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(http.StatusAccepted) })
 	}
-	srv := httptest.NewUnstartedServer(serverHandler(collector.NewVerifier(), nopSink{}, t.TempDir(), "", enrollH))
+	srv := httptest.NewUnstartedServer(serverHandler(collector.NewVerifier(), nopSink{}, t.TempDir(), "", enrollH, renewH))
 	srv.TLS = &tls.Config{MinVersion: tls.VersionTLS12, ClientAuth: auth, ClientCAs: pool}
 	srv.StartTLS()
 	t.Cleanup(srv.Close)
@@ -128,6 +129,13 @@ func TestClientCertificateDenyByDefault(t *testing.T) {
 	withCert := client(on, &cert)
 	if c := status(t, withCert, "POST", on.URL+"/v1/envelopes"); c != http.StatusUnprocessableEntity {
 		t.Errorf("enrollment on, with certificate: %d", c)
+	}
+	// Renewal (BK-AE09) stays behind the check: it needs the certificate it renews.
+	if c := status(t, anon, "POST", on.URL+"/v1/enroll/renew"); c != http.StatusUnauthorized {
+		t.Errorf("enrollment on, no certificate, /v1/enroll/renew: %d, want 401", c)
+	}
+	if c := status(t, withCert, "POST", on.URL+"/v1/enroll/renew"); c != http.StatusAccepted {
+		t.Errorf("enrollment on, with certificate, /v1/enroll/renew: %d", c)
 	}
 }
 

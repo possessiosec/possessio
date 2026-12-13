@@ -18,6 +18,8 @@ server only gets `possessio-sensor` (and optionally the fence), from the package
 | `host-prepare.sh` | `status`, `update`, `harden` for the protection machine only (BK-CD40..CD52) |
 | `images/go-service.Dockerfile` | Go services for `linux/amd64` and `linux/arm64` by cross-compilation; targets `gate`, `waf`, `telemetry`, `console`, `collector` |
 | `build.sh` | `--check-bases` (every base has both CPUs), multi-platform build and push, `release.env` with digests |
+| `enroll.sh` | Server enrollment from the console: `setup` creates the minimal enrollment CA (key only in the collector's secret), the directory shared by collector and console and the collector address in `host.env`; `start.sh` then adds `compose.enroll.yaml`. `status` prints the address and pin the console shows. The wizard runs `setup`. |
+| `update.sh` | Automatic update: `fetch` finds the newest release, checks the signature and offers it to the `possessio-ops` guard; `exec` runs the switches the guard asks for (in-place, with rollback); `status`. systemd timer and path with `install.sh apply --auto-update` |
 | `bundle.sh` | Deterministic operator bundle from a commit, with `SHA256SUMS`; signed with `cosign sign-blob` in the release |
 | `test/` | `run.sh`: 92 cases against fake hosts (root in a directory, stubs), in `sh` and `dash`, plus shellcheck |
 

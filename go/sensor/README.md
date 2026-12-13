@@ -28,6 +28,8 @@ Read-only host sensor for legacy servers. Specification: [spec/suite/sensor.md](
 | `cmd/possessio-fence` | Optional, privileged binary of [fence.md](../../spec/suite/fence.md): `run`, `clear`, `sign` (also `--egress-file`), `add-signature`, `keygen` | BK-N110..N125, BK-N210..N219 |
 | `internal/pkg`, `cmd/possessio-pkg` | deb, rpm, apk and tar.gz writers, standard library only, deterministic (build time only) | BK-N17 |
 | `internal/selfcheck` | Guard that sensor, fence and heal stay self-contained: no process, cgo or plugin; static ELF; system DLLs only | BK-N16 |
+| `install.sh`, `render-installer.sh` | One-command install on the legacy server: detects CPU, kernel tier and package format, checks each package against the SHA-256 embedded at release time, installs with the native tool ([INSTALL.md](INSTALL.md)) | BK-N17, BK-N18 |
+| `test/one-command.sh` | The one-command installer in clean containers (deb, rpm, apk, tar, el6 with a 2.6.32 kernel stub) and a tampered package refused | BK-N18 |
 | `test/distros.sh`, `test/distros.txt` | Install, run and remove in clean containers of each distribution and CPU; empty file system run | BK-N18 |
 | `test/egress.sh`, `test/dnsstub` | Egress on real `iptables` 1.4.7 in `centos:6`, with the reference collector and a laboratory resolver | NT-90..NT-93 |
 | `test/heal.sh` | `possessio-heal` and the `LinuxFS` tests as root in `centos:6`, with the reference collector | NT-94..NT-98 |

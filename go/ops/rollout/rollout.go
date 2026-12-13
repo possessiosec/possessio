@@ -85,10 +85,25 @@ type Policy struct {
 	P99Ratio       float64       // canary p99 above stable p99 times this rolls back...
 	P99Floor       time.Duration // ...and above stable p99 plus this (ignores tiny absolute changes)
 	SwitchTimeout  time.Duration
+	// InPlace: the executor cannot run two versions side by side (one
+	// Compose host), so the candidate replaces the stack in one step
+	// (stages become [100]) and is judged, on the stable-side probes,
+	// against the baseline recorded just before the switch. Rollback
+	// during the canary therefore really switches back.
+	InPlace bool
 }
+
+// Update strategies (ops.json update.strategy).
+const (
+	StrategyCanary  = "canary"
+	StrategyInPlace = "in-place"
+)
 
 // Defaults returns the policy with every zero value filled.
 func (p Policy) Defaults() Policy {
+	if p.InPlace {
+		p.Stages = []int{100}
+	}
 	if len(p.Stages) == 0 {
 		p.Stages = []int{1, 5, 25, 50, 100}
 	}
@@ -442,7 +457,11 @@ func (g *Guard) Judge(stats []Stats, side string) Verdict {
 	for role, b := range g.st.Baseline {
 		ref[role] = b
 	}
-	if side == SideCanary {
+	if side == SideCanary && p.InPlace {
+		// One stack: the stable-side probes now reach the candidate, and
+		// the only fair reference is the baseline taken before the switch.
+		side = SideStable
+	} else if side == SideCanary {
 		for role, b := range baselineOf(stats) {
 			ref[role] = b // live stable side wins over the snapshot
 		}

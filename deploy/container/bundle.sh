@@ -6,7 +6,11 @@
 # perfis e scripts do hardening, o instalador, images.lock, versions.env, release.env e SHA256SUMS. Entradas em
 # ordem, dono 0, data do commit, gzip -n: o mesmo commit e o mesmo release.env dão os mesmos bytes.
 #
-#   deploy/container/bundle.sh --release-env release.env [--commit HEAD] [--out dist]
+#   deploy/container/bundle.sh --release-env release.env [--commit HEAD] [--out dist] [--bin DIR]
+#
+# --bin DIR: os binários estáticos possessio-ops-linux-amd64 e -arm64 (guarda de atualização, S-0047) vão para bin/
+# do pacote, cobertos pelo SHA256SUMS e pela assinatura do pacote. Compilados com -trimpath e sem buildid, o mesmo
+# commit dá os mesmos bytes.
 #
 # A release assina o arquivo (cosign sign-blob, keyless) e publica o .sig e o certificado. O operador confere
 # antes de extrair e de rodar qualquer coisa como root:
@@ -15,12 +19,13 @@
 set -u
 ROOT=$(cd "$(dirname "$0")/../.." && pwd)
 cd "$ROOT" || exit 2
-commit=HEAD release="" out=dist
+commit=HEAD release="" out=dist bindir=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --commit) commit=${2:-}; shift ;;
     --release-env) release=${2:-}; shift ;;
     --out) out=${2:-}; shift ;;
+    --bin) bindir=${2:-}; shift ;;
     -h|--help) sed -n '5,14p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) echo "bundle: argumento desconhecido: $1" >&2; exit 2 ;;
   esac
@@ -40,7 +45,7 @@ PATHS=(deploy/hardening/compose deploy/hardening/mtls deploy/hardening/seccomp d
   deploy/hardening/tetragon deploy/hardening/secrets deploy/hardening/lib deploy/hardening/check-digests.sh deploy/hardening/check-runtime.sh
   deploy/hardening/check-edge-isolation.sh deploy/hardening/check-edge-sandbox.sh deploy/hardening/check-edge-tls.sh
   deploy/hardening/verify.sh deploy/hardening/trust-policy.txt deploy/hardening/images.lock deploy/hardening/host
-  deploy/hardening/README.md deploy/hardening/README.pt-BR.md deploy/container/install.sh deploy/container/host-prepare.sh deploy/container/wizard.sh deploy/container/apps.sh deploy/container/ban.sh deploy/container/cloudflare.sh deploy/container/provider.sh deploy/container/bootstrap.sh deploy/container/vault-local.sh deploy/container/lib deploy/container/README.md
+  deploy/hardening/README.md deploy/hardening/README.pt-BR.md deploy/container/install.sh deploy/container/host-prepare.sh deploy/container/wizard.sh deploy/container/apps.sh deploy/container/ban.sh deploy/container/cloudflare.sh deploy/container/provider.sh deploy/container/bootstrap.sh deploy/container/vault-local.sh deploy/container/update.sh deploy/container/enroll.sh deploy/container/lib deploy/container/README.md
   deploy/container/README.pt-BR.md tools/ci/versions.env LICENSE NOTICE)
 
 name="possessio-stack-$version"
@@ -49,6 +54,13 @@ trap 'rm -rf "$tmp"' EXIT
 mkdir -p "$tmp/x" "$out"
 git archive --format=tar "$sha" -- "${PATHS[@]}" | tar -xf - -C "$tmp/x" || { echo "bundle: git archive falhou" >&2; exit 1; }
 cp "$release" "$tmp/x/release.env"
+if [ -n "$bindir" ]; then
+  mkdir -p "$tmp/x/bin"
+  for a in amd64 arm64; do
+    [ -f "$bindir/possessio-ops-linux-$a" ] || { echo "bundle: falta $bindir/possessio-ops-linux-$a" >&2; exit 1; }
+    cp "$bindir/possessio-ops-linux-$a" "$tmp/x/bin/" && chmod 0755 "$tmp/x/bin/possessio-ops-linux-$a"
+  done
+fi
 (cd "$tmp/x" && find . -type f | LC_ALL=C sort | sed 's|^\./||' | while IFS= read -r f; do
   if command -v sha256sum >/dev/null 2>&1; then sha256sum "$f"; else shasum -a 256 "$f"; fi
 done) >"$tmp/SHA256SUMS"

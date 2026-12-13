@@ -56,6 +56,9 @@ type Collector struct {
 	PinSHA256  string `json:"pin_sha256"`
 	ClientCert string `json:"client_cert"`
 	ClientKey  string `json:"client_key"`
+	// Renew: the client certificate came from enrollment with the collector's minimal CA; renew it before it
+	// expires (BK-AE09). Off for certificates of the infrastructure CA, which the operator renews.
+	Renew bool `json:"renew,omitempty"`
 }
 
 // Root to monitor.
@@ -138,32 +141,35 @@ func (c *Config) validate() error {
 
 // Agent is one sensor process.
 type Agent struct {
-	cfg       Config
-	version   string
-	tier      string
-	configSHA string
-	binSHA    string
-	sealer    *envelope.Sealer
-	spool     *spool.Spool
-	client    *transport.Client
-	limiter   *budget.Limiter
-	tailers   map[string]*tail.Tailer
-	last      map[string]fim.Result
-	lastScan  time.Time
-	errors    int64
-	analysis  *analysis.Controller
-	deferred  []deferredFile
-	bypass    *bypass.Detector
-	accessLog map[string]bool
-	conns     func() ([]netconn.Conn, error)
-	listen    func() (map[uint16]bool, error)
-	flows     bool
-	osChecked time.Time // last os_updates report (BK-N270)
-	learner   *outbound.Learner
-	fwLogs    map[string]bool // nil: every log may carry the fence's lines
-	blocked   outbound.BlockedLog
-	proposed  time.Time
-	owners    func(map[uint64]bool) map[uint64]string
+	cfg        Config
+	version    string
+	tier       string
+	configSHA  string
+	binSHA     string
+	sealer     *envelope.Sealer
+	spool      *spool.Spool
+	client     *transport.Client
+	limiter    *budget.Limiter
+	tailers    map[string]*tail.Tailer
+	last       map[string]fim.Result
+	lastScan   time.Time
+	errors     int64
+	analysis   *analysis.Controller
+	deferred   []deferredFile
+	bypass     *bypass.Detector
+	accessLog  map[string]bool
+	conns      func() ([]netconn.Conn, error)
+	listen     func() (map[uint16]bool, error)
+	flows      bool
+	osChecked  time.Time // last os_updates report (BK-N270)
+	cert       tls.Certificate
+	certExpiry time.Time // client certificate NotAfter, for renewal (BK-AE09)
+	renewTried time.Time
+	learner    *outbound.Learner
+	fwLogs     map[string]bool // nil: every log may carry the fence's lines
+	blocked    outbound.BlockedLog
+	proposed   time.Time
+	owners     func(map[uint64]bool) map[uint64]string
 }
 
 // OSRoot is where the operating system is read for os_updates ("/" on a host; a directory in tests).
@@ -212,7 +218,7 @@ func Load(path, version, tier string) (*Agent, error) {
 	sum := sha256.Sum256(raw)
 	a := &Agent{
 		cfg: cfg, version: version, tier: tier, configSHA: hex.EncodeToString(sum[:]),
-		spool: sp, client: transport.New(cfg.Collector.URL, cert, pin),
+		spool: sp, client: transport.New(cfg.Collector.URL, cert, pin), cert: cert, certExpiry: certExpiry(cert),
 		limiter: budget.NewLimiter(cfg.ReadBytesPerSecond, nil),
 		tailers: map[string]*tail.Tailer{}, last: map[string]fim.Result{},
 	}
@@ -325,6 +331,7 @@ func (a *Agent) Cycle(now time.Time, scan bool) error {
 	a.checkBypass(now)
 	a.checkEgress(now)
 	a.checkOSUpdates(now)
+	a.maybeRenew(now)
 	if _, err := transport.Flush(a.spool, a.client); err != nil {
 		a.errors++
 	}

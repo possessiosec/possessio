@@ -344,7 +344,7 @@ As ameaças ST-273 a ST-282 estão em [bot-score.pt-BR.md §7](bot-score.pt-BR.m
 As ameaças ST-340 a ST-348 estão em [output-content.pt-BR.md §7](output-content.pt-BR.md#7-ameaças) (S-0038).
 As ameaças ST-349 a ST-351 estão em [conformance.pt-BR.md §4](conformance.pt-BR.md#4-ameaças) (S-0039).
 As ameaças ST-370 a ST-382 e ST-420 a ST-429 estão em [console.pt-BR.md §5](console.pt-BR.md#5-ameaças) (S-0041).
-As ameaças ST-383 a ST-389 estão em [agent-enrollment.pt-BR.md §3](agent-enrollment.pt-BR.md#3-ameaças) (S-0042).
+As ameaças ST-383 a ST-389 e ST-1080 a ST-1083 estão em [agent-enrollment.pt-BR.md §3](agent-enrollment.pt-BR.md#3-ameaças) (S-0042).
 As ameaças ST-390 a ST-397 e ST-700 a ST-707 estão em [flow-path.pt-BR.md §6](flow-path.pt-BR.md#6-ameaças) (S-0030).
 As ameaças ST-510 a ST-525 estão em [operations.pt-BR.md §8](operations.pt-BR.md#8-ameaças) (S-0047).
 As ameaças ST-660 a ST-673 estão em [longevity.pt-BR.md §5](longevity.pt-BR.md#5-ameaças) (S-0055).

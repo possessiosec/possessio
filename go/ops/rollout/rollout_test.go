@@ -334,3 +334,41 @@ func TestFileSwitcher(t *testing.T) {
 		t.Fatalf("sobrou pedido: %v", es)
 	}
 }
+
+// In-place (one Compose host): one stage of 100 %, and the candidate is
+// judged on the stable-side probes against the baseline taken before the
+// switch. A worse error rate after the switch rolls back to the previous
+// version for real and marks the candidate bad; the same offer is refused.
+func TestInPlace(t *testing.T) {
+	sw := &fakeSwitch{}
+	g, err := Open(t.TempDir(), Policy{StageMin: time.Minute, Observe: time.Hour, InPlace: true, Stages: []int{1, 50}}, sw, rel("1.0.0"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := &clock{time.Date(2026, 6, 1, 0, 0, 0, 0, time.UTC)}
+	g.Now = c.now
+	ctx := context.Background()
+	before := []Stats{st("app", RoleApp, SideStable, 50, 0, 0, 40*time.Millisecond)}
+	if ev := g.Offer(ctx, rel("1.1.0"), nil, before); types(ev) != "canary-started" || ev[0].Percent != 100 {
+		t.Fatalf("%+v", ev)
+	}
+	worse := []Stats{st("app", RoleApp, SideStable, 50, 10, 0, 40*time.Millisecond)}
+	if ev := g.Tick(ctx, worse); types(ev) != "rollback,marked-bad" || ev[0].To != "1.0.0" {
+		t.Fatalf("%+v", ev)
+	}
+	want := "canary 1.1.0,weight 1.1.0 100,rollback 1.0.0 from 1.1.0"
+	if strings.Join(sw.calls, ",") != want {
+		t.Fatalf("%v", sw.calls)
+	}
+	if ev := g.Offer(ctx, rel("1.1.0"), nil, before); types(ev) != "refused" {
+		t.Fatalf("%+v", ev)
+	}
+	// A good candidate goes 100 % at once, then promotes after StageMin.
+	if ev := g.Offer(ctx, rel("1.2.0"), nil, before); types(ev) != "canary-started" {
+		t.Fatalf("%+v", ev)
+	}
+	c.t = c.t.Add(time.Minute)
+	if ev := g.Tick(ctx, before); types(ev) != "promoted" {
+		t.Fatalf("%+v", ev)
+	}
+}
