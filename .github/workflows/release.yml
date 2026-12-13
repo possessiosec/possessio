@@ -16,7 +16,19 @@ permissions:
   contents: read
 
 jobs:
+  # Swift e iOS só no macOS (o mesmo job do ci.yml); a liberação não sai sem ele.
+  swift:
+    runs-on: macos-26
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with: { persist-credentials: false }
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+      - run: STRICT=1 tools/ci/ci.sh lane swift
+
   build:
+    needs: swift
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -31,10 +43,22 @@ jobs:
         with: { distribution: temurin, java-version: "17\n21" }   # módulos pedem toolchain 17 e 21
       - uses: gradle/actions/setup-gradle@0723195856401067f7a2779048b490ace7a47d7c # v5.0.2
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+      # As mesmas ferramentas que o ci.yml dá às lanes formal e flutter: em modo estrito, lane sem ferramenta reprova.
+      - uses: leanprover/lean-action@ba3fdfe5c4476c925da13bf11a005ddb47e47aee # v1
+        with: { lake-package-directory: formal, build: false, test: false }
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
+        with: { channel: stable }
       - name: CI completa antes de liberar
         env:
           POSSESSIO_IDENTITY: ${{ vars.POSSESSIO_IDENTITY }}   # a lane policy reprova sem a identidade única (ci.yml)
-        run: tools/ci/ci.sh tools && STRICT=1 tools/ci/ci.sh run --all
+        # Todas as lanes menos swift, que só roda no macOS e tem o job swift abaixo (o build espera por ele).
+        run: |
+          tools/ci/ci.sh tools
+          lanes=$(sed -n 's/^ALL_LANES="\(.*\)"$/\1/p' tools/ci/ci.sh | tr ' ' '\n' | grep -vx swift | tr '\n' ' ')
+          [ -n "$lanes" ] || { echo "lista de lanes vazia" >&2; exit 1; }
+          echo "lanes: $lanes"
+          # shellcheck disable=SC2086
+          STRICT=1 tools/ci/ci.sh lane $lanes
       - name: Artefatos reprodutíveis
         run: |
           mkdir -p dist

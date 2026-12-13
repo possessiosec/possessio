@@ -120,7 +120,7 @@ func (a *Agent) renew() error {
 
 func writeFileAtomic(p string, b []byte) error {
 	p = filepath.Clean(p)
-	tmp := p + ".tmp"
+	tmp := filepath.Clean(p + ".tmp")
 	f, err := os.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o600)
 	if err != nil {
 		return err

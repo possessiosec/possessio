@@ -10,6 +10,8 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"os"
+	"path/filepath"
 	"time"
 
 	"possessio/sensor/internal/strictjson"
@@ -79,8 +81,11 @@ func (c *Collector) renew(leaf *x509.Certificate, csrB64 string) (string, int, s
 	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	// The record's path comes from the directory listing, never from the certificate: the CN only selects
+	// which existing entry is meant (the id rule above already allows no separator).
+	rec, ok := c.Dir.lookup("enrolled", id+".json")
 	var req Request
-	if c.Dir.readRecord("enrolled", id+".json", &req) != nil {
+	if !ok || readJSON(rec, &req) != nil {
 		return "", http.StatusForbidden, "not_enrolled"
 	}
 	cert, err := c.issue(id, csrB64)
@@ -88,7 +93,7 @@ func (c *Collector) renew(leaf *x509.Certificate, csrB64 string) (string, int, s
 		return "", http.StatusInternalServerError, "issue"
 	}
 	req.Cert = cert
-	if writeJSON(c.Dir.path("enrolled", id+".json"), req) != nil {
+	if writeJSON(rec, req) != nil {
 		return "", http.StatusInternalServerError, "store"
 	}
 	return cert, http.StatusOK, ""
@@ -107,4 +112,19 @@ func ParseCertPEM(s string) (*x509.Certificate, error) {
 		return nil, errors.New("enroll: certificate unreadable")
 	}
 	return x509.ParseCertificate(blk.Bytes)
+}
+
+// lookup returns the path of sub/name as found in the directory listing.
+func (d Dir) lookup(sub, name string) (string, bool) {
+	dir := d.path(sub)
+	ents, err := os.ReadDir(dir)
+	if err != nil {
+		return "", false
+	}
+	for _, e := range ents {
+		if e.Type().IsRegular() && e.Name() == name {
+			return filepath.Join(dir, e.Name()), true
+		}
+	}
+	return "", false
 }

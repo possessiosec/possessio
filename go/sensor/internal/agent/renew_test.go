@@ -103,7 +103,7 @@ func TestRenewCloseToExpiry(t *testing.T) {
 	if err := a.Once(time.Now()); err != nil {
 		t.Fatal(err)
 	}
-	nb, _ := os.ReadFile(certPath)
+	nb, _ := os.ReadFile(filepath.Clean(certPath))
 	blk, _ := pem.Decode(nb)
 	if blk == nil {
 		t.Fatal("certificate file unreadable after renewal")
@@ -158,11 +158,11 @@ func TestRenewRefusesDuplicateKey(t *testing.T) {
 		})
 	}
 	a, _, _, certPath, _ := renewRig(t, dup)
-	old, _ := os.ReadFile(certPath)
+	old, _ := os.ReadFile(filepath.Clean(certPath))
 	if err := a.renew(); err == nil {
 		t.Fatal("renewal accepted an answer with a duplicated key")
 	}
-	now, _ := os.ReadFile(certPath)
+	now, _ := os.ReadFile(filepath.Clean(certPath))
 	if string(now) != string(old) {
 		t.Fatal("certificate replaced from an ambiguous answer")
 	}

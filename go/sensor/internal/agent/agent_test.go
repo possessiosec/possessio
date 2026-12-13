@@ -27,6 +27,7 @@ import (
 	"testing"
 	"time"
 
+	"possessio/sensor/internal/analysis"
 	"possessio/sensor/internal/collector"
 	"possessio/sensor/internal/envelope"
 	"possessio/sensor/internal/flows"
@@ -194,6 +195,10 @@ func TestNT21ReadOnlyAndExecutableEvent(t *testing.T) {
 	// há fonte de conexões). O mapa de conexões tem testes próprios, com conexões injetadas; aqui o assunto é o evento
 	// do arquivo executável.
 	a.flows = false
+	// Hermético também no orçamento do modo B: num runner carregado, a carga da máquina ou o heap do binário de teste
+	// inteiro (outros testes, ordem embaralhada) virava o sensor para o modo A no meio do teste e o evento saía sem
+	// indicadores. A virada por orçamento tem testes próprios em internal/analysis; aqui a máquina é fixa e quieta.
+	a.analysis = analysis.New(analysis.State{}, analysis.Params{Version: "0.1.0", ConfigSHA: a.configSHA, Tier: "modern", Probe: quietProbe{}})
 	if err := a.Once(time.Now()); err != nil {
 		t.Fatal(err)
 	}
@@ -598,3 +603,10 @@ func TestTailStateKeepsPathsThatDifferInCase(t *testing.T) {
 		t.Fatalf("%v %v", err, out)
 	}
 }
+
+// quietProbe is a host with a stopped clock, no heap and no load: the mode B budgets never trip.
+type quietProbe struct{}
+
+func (quietProbe) Now() time.Time             { return time.Unix(1_800_000_000, 0) }
+func (quietProbe) Heap() uint64               { return 0 }
+func (quietProbe) Load() (float64, int, bool) { return 0, 1, true }
