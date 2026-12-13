@@ -4,6 +4,12 @@ Formato [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/), versionamen
 
 ## [Unreleased]
 
+### Adicionado (Docker Engine instalado sozinho quando falta, BK-CD12, branch `feat/docker-auto-install`)
+
+- `deploy/container/docker-install.sh`: sem Docker, o `install.sh prepare` e o assistente instalam o Docker Engine e o plugin Compose do repositório oficial do Docker (`download.docker.com`) no Ubuntu 24.04 e no RHEL, Rocky e AlmaLinux 9, em amd64 e arm64, antes do hardening do `daemon.json`. A chave do repositório só entra no sistema depois que a impressão digital bate com a fixada; nada de script baixado (`get.docker.com`). Docker existente só é conferido: abaixo do Engine 20.10 ou do Compose 2.20, para com o motivo e o que atualizar, sem trocar. Podman, `containerd`, `runc` ou `docker.io` da distribuição param a instalação em vez de serem removidos. Outras distribuições seguem com a mensagem de sempre. `POSSESSIO_DOCKER_INSTALL=no` desliga.
+- `install.sh check` sem Docker num sistema coberto aponta o `prepare`; o assistente não bloqueia na etapa 1 e instala na etapa 4.
+- Testes: casos offline em `install.test.sh` (sistemas cobertos e não cobertos, Docker velho, sem Compose, Podman, dry-run com as impressões digitais) e `test/docker-install.real.sh`, que instala de verdade num contêiner privilegiado de cada sistema e recusa chave com outra impressão digital.
+
 ### Alterado (figuras só em inglês, branch `docs/visual-ingles`)
 
 - Gráficos e animações do repositório ficam sempre em inglês. O README e o tour em português passam a usar as figuras de `docs/visual/en`, e a cópia traduzida em `docs/visual/pt-BR` sai.

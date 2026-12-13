@@ -81,6 +81,11 @@ for id in arch os kernel runtime compose lsm; do
 done
 # O que o hardening da etapa 4 resolve não bloqueia aqui: Docker sem selinux-enabled (o daemon.json da suíte liga).
 blocks=$(printf '%s\n' "$out" | grep -E '^  \[BLOQ \]' | grep -Ev '\] (secrets|config|pki|release|signer|cosign) ' | grep -v 'selinux-enabled' || true)
+# Sem Docker num sistema coberto, a etapa 4 instala o Docker Engine do repositório oficial: runtime e Compose não bloqueiam.
+if sh "$HERE/docker-install.sh" can-install >/dev/null 2>&1; then
+  blocks=$(printf '%s\n' "$blocks" | grep -Ev '\] (runtime|compose) ' || true)
+  ui_info "Docker: não encontrado; será instalado do repositório oficial do Docker na etapa 4"
+fi
 if [ -n "$blocks" ]; then printf '%s\n' "$blocks" | sed 's/^  \[BLOQ \] */    /' >&2; die "este host não pode receber a pilha ainda (itens acima)"; fi
 ui_ok "host aceito (CPU, distribuição, runtime, LSM e seccomp)"
 
@@ -127,6 +132,9 @@ ui_ok "nenhum reinício pendente"
 
 # ------------------------------------------------------------------ 4. hardening
 ui_step 4 $TOTAL "Endurecer o sistema operacional"
+# Docker Engine antes do hardening, que endurece o daemon.json dele. Docker existente só é conferido, nunca trocado.
+ui_run "Docker Engine (repositório oficial do Docker, chave conferida)" sh "$HERE/docker-install.sh" ensure \
+  || die "Docker Engine não ficou pronto (motivo no registro: $UI_LOG)"
 ssh_port=${POSSESSIO_SSH_PORT:-22}
 total=24 i=0
 fifo="$STATE_DIR/harden.fifo"; rm -f "$fifo"; mkfifo "$fifo"

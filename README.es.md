@@ -31,7 +31,7 @@ Protección para aplicaciones web heredadas y apps móviles, sin tocar su códig
 
 ## Instalar
 
-En una máquina Linux dedicada a la protección, con Docker Engine. Descargue el comando de entrada, verifíquelo, léalo y solo entonces ejecútelo:
+En una máquina Linux dedicada a la protección. Si falta Docker, el instalador instala Docker Engine desde el repositorio oficial de Docker (Ubuntu 24.04 y RHEL, Rocky y AlmaLinux 9). Descargue el comando de entrada, verifíquelo, léalo y solo entonces ejecútelo:
 
 ```bash
 V=0.1.0   # versión de la release
@@ -64,7 +64,7 @@ Una VM nueva, dedicada a la protección, delante del servidor web; nunca el prop
 1. **Firma del paquete.** El comando descarga cosign con versión y SHA-256 fijados y verifica la firma del paquete contra la identidad del workflow de release. Sin una firma válida, no se extrae nada.
 2. **Sistema actualizado.** Aplica todas las actualizaciones pendientes. Si cambiaron el kernel o las bibliotecas base, se detiene y pide un reinicio; al ejecutar el mismo comando después del arranque, continúa.
 3. **Hardening del sistema.** Una línea base aplicada antes de la pila: sysctl, SSH, módulos del kernel, auditd, actualizaciones automáticas de seguridad, reloj, AppArmor o SELinux en enforce, firewall de entrada, core dumps y el daemon de Docker. La instalación solo sigue sin bloqueos pendientes.
-4. **Comprobación del host, sin opción de forzarla.** Un sistema de una lista cerrada que su proveedor aún mantiene (Ubuntu LTS 22.04 a 26.04, Debian 12 y 13, RHEL, Rocky, Alma y Oracle 8 a 10, CentOS Stream 9 y 10, Amazon Linux 2023, openSUSE Leap 16.0, SLES 15 SP7 y 16), CPU amd64 o arm64, kernel 4.18 o más reciente con seccomp y cgroup v2, Docker Engine (Podman se rechaza indicando el motivo) y AppArmor o SELinux en enforce.
+4. **Comprobación del host, sin opción de forzarla.** Un sistema de una lista cerrada que su proveedor aún mantiene (Ubuntu LTS 22.04 a 26.04, Debian 12 y 13, RHEL, Rocky, Alma y Oracle 8 a 10, CentOS Stream 9 y 10, Amazon Linux 2023, openSUSE Leap 16.0, SLES 15 SP7 y 16), CPU amd64 o arm64, kernel 4.18 o más reciente con seccomp y cgroup v2, Docker Engine 20.10 o más reciente con Compose 2.20 o más reciente (instalado desde el repositorio oficial de Docker cuando falta, con la clave de firma verificada por la huella fijada; un Docker antiguo nunca se reemplaza: el instalador se detiene e indica qué actualizar; Podman se rechaza indicando el motivo) y AppArmor o SELinux en enforce.
 5. **Capacidad.** Rechaza la máquina que no soporta al mismo tiempo la pila, las cuotas de datos y un canario de la versión siguiente, e indica cuánto falta de cada recurso. Perfil por defecto: **7 GiB de RAM, 3 núcleos y 75 GiB libres** (11 GiB de RAM con el Keycloak opcional).
 6. **Instalación.** Perfiles AppArmor o SELinux y seccomp del borde, política de confianza de las imágenes, PKI interna y secretos; cada imagen se verifica por digest y firma antes de arrancar. Al final se muestra el enlace de un solo uso para que el primer administrador registre su passkey en la consola.
 

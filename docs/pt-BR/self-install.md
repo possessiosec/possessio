@@ -32,7 +32,7 @@ Por que o disco é grande: o instalador reserva espaço para quatro versões das
 
 ## 2. O que preparar antes
 
-1. **Docker Engine com o plugin Compose 2.20 ou mais novo, do repositório oficial do Docker.** O instalador não instala o Docker (só endurece o `daemon.json` dele). Podman e Docker rootless são recusados.
+1. **Docker Engine 20.10 ou mais novo com o plugin Compose 2.20 ou mais novo.** Se a VM não tem Docker, o instalador instala o Docker Engine e o plugin Compose do repositório oficial do Docker (`download.docker.com`) no Ubuntu 24.04 e no RHEL, Rocky e AlmaLinux 9, depois de conferir a chave de assinatura do repositório pela impressão digital fixada; nunca roda script baixado. Nos outros sistemas, instale você mesmo pelo repositório oficial do Docker. Docker existente nunca é atualizado nem trocado: se estiver velho, o instalador para e diz o que atualizar. Depois o instalador endurece o `daemon.json` do Docker. Podman e Docker rootless são recusados. Para desligar a instalação automática (por exemplo, com espelho próprio em rede isolada), use `POSSESSIO_DOCKER_INSTALL=no`.
 2. **Base protegida, obrigatória:** Tetragon (base provisória) ou Shirudo (base completa) instalado e rodando antes do Possessio. Sem nenhum dos dois o instalador para e não há opção para pular. No Ubuntu 24.04, o Tetragon entra pelo pacote oficial da release dele (tarball com `install.sh`); rode a primeira instalação com `--tetragon monitor`.
 3. **Saída de rede** da VM para: repositórios do sistema, `download.docker.com`, o endereço da release do Possessio, o registro das imagens do Possessio, `cgr.dev` (Redis, PostgreSQL), `registry-1.docker.io` (Envoy), `quay.io` (só com o Keycloak opcional), `github.com` (cosign e Tetragon), e os serviços públicos do Sigstore (`fulcio.sigstore.dev`, `rekor.sigstore.dev`, `tuf-repo-cdn.sigstore.dev`) para conferir as assinaturas. Sem internet, use o pacote para rede isolada (§3, alternativa).
 4. **Entrada de rede**: a borda escuta em **8443** (aponte a origem da CDN para a porta 8443; a Cloudflare aceita essa porta) e os sensores dos servidores legados entram por **9443**. O instalador liga o firewall da VM liberando só SSH, 8443 e 9443. Restrinja 8443 às faixas da CDN no firewall da nuvem e SSH à rede de administração.
@@ -58,7 +58,7 @@ sudo sh possessio-install.sh --version <versão> --release-url https://<release>
      --issuer https://token.actions.githubusercontent.com
 ```
 
-O assistente faz, nesta ordem: confere host e pacote → atualiza o sistema → **reinicia se preciso** (saída 3: reinicie e rode o mesmo comando; ele retoma de onde parou) → endurece o sistema → pergunta o que proteger → prepara o Docker → gera PKI, segredos e configuração → confere cada imagem e sobe → mostra o resumo e o link da passkey do primeiro administrador.
+O assistente faz, nesta ordem: confere host e pacote → atualiza o sistema → **reinicia se preciso** (saída 3: reinicie e rode o mesmo comando; ele retoma de onde parou) → instala o Docker Engine se faltar → endurece o sistema → pergunta o que proteger → prepara o Docker → gera PKI, segredos e configuração → confere cada imagem e sobe → mostra o resumo e o link da passkey do primeiro administrador.
 
 Nunca rode `curl ... | sh`: assim nada confere o próprio script.
 
@@ -95,7 +95,9 @@ Códigos de saída: `0` ok, `1` algo bloqueia ou uma ação falhou, `2` uso erra
 | Mensagem | O que fazer |
 |---|---|
 | sistema fora da lista / kernel abaixo de 4.18 | Use um sistema da §1. Não há como forçar. |
-| sem Compose v2 / Compose abaixo de 2.20 | Instale o Docker Engine e o `docker-compose-plugin` do repositório oficial do Docker. |
+| sem Compose v2 / Compose abaixo de 2.20 / Docker Engine abaixo de 20.10 | Atualize o Docker Engine e o `docker-compose-plugin` pelo repositório oficial do Docker; o instalador não troca um Docker existente. |
+| impressão digital da chave do Docker não confere | Pare: a chave servida para `download.docker.com` não é a do Docker. Confira o caminho da rede (proxy, DNS) antes de tentar de novo. |
+| pacotes da distribuição que o Docker substituiria (`containerd`, `runc`, `podman`, `docker.io`) | Numa máquina só para a proteção, remova-os e rode de novo; o instalador não os remove. |
 | runtime rootless / Podman | Use o Docker Engine com o daemon de root. |
 | SELinux em permissive / sem LSM | RHEL e derivados: `setenforce 1` e `SELINUX=enforcing` em `/etc/selinux/config`. Ubuntu/Debian: confira se o AppArmor está ativo (`aa-status`). |
 | faltam N núcleos / memória / disco | Aumente a VM no valor que a mensagem mostra. Sem folga para o engano ativo, ele fica desligado e a instalação segue. |

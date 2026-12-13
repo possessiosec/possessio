@@ -31,7 +31,7 @@
 
 ## 安装
 
-在一台专用于保护、装有 Docker Engine 的 Linux 机器上进行。先下载入口命令，校验、阅读之后再运行：
+在一台专用于保护的 Linux 机器上进行。若未安装 Docker，安装程序会从 Docker 官方仓库安装 Docker Engine（Ubuntu 24.04 以及 RHEL、Rocky、AlmaLinux 9）。先下载入口命令，校验、阅读之后再运行：
 
 ```bash
 V=0.1.0   # 发布版本
@@ -64,7 +64,7 @@ sudo sh possessio-install.sh --version "$V" --release-url "$R" \
 1. **安装包签名。** 该命令下载固定版本和 SHA-256 的 cosign，并按发布工作流的身份校验安装包签名。没有有效签名就不会解压任何内容。
 2. **系统更新。** 应用所有待处理的更新。如果内核或基础库有变化，它会停下并要求重启；重启后运行同一条命令即可继续。
 3. **系统加固。** 在部署组件之前应用基线：sysctl、SSH、内核模块、auditd、自动安全更新、时钟、处于 enforce 模式的 AppArmor 或 SELinux、入站防火墙、core dump 以及 Docker 守护进程。只有在没有阻断项时安装才会继续。
-4. **主机检查，不提供强制跳过选项。** 操作系统必须来自一份封闭列表且仍在厂商维护期内（Ubuntu LTS 22.04 至 26.04、Debian 12 和 13、RHEL、Rocky、Alma 和 Oracle 8 至 10、CentOS Stream 9 和 10、Amazon Linux 2023、openSUSE Leap 16.0、SLES 15 SP7 和 16），CPU 为 amd64 或 arm64，内核 4.18 或更新并支持 seccomp 和 cgroup v2，使用 Docker Engine（Podman 会被拒绝并说明原因），且 AppArmor 或 SELinux 处于 enforce 模式。
+4. **主机检查，不提供强制跳过选项。** 操作系统必须来自一份封闭列表且仍在厂商维护期内（Ubuntu LTS 22.04 至 26.04、Debian 12 和 13、RHEL、Rocky、Alma 和 Oracle 8 至 10、CentOS Stream 9 和 10、Amazon Linux 2023、openSUSE Leap 16.0、SLES 15 SP7 和 16），CPU 为 amd64 或 arm64，内核 4.18 或更新并支持 seccomp 和 cgroup v2，使用 Docker Engine 20.10 或更新版本及 Compose 2.20 或更新版本（缺失时从 Docker 官方仓库安装，签名密钥按固定指纹校验；已有的旧版 Docker 绝不替换，安装程序会停止并说明需要升级什么；Podman 会被拒绝并说明原因），且 AppArmor 或 SELinux 处于 enforce 模式。
 5. **容量。** 如果机器无法同时承载组件栈、数据配额和下一版本的金丝雀，安装会被拒绝，并说明每项资源还缺多少。默认配置：**7 GiB 内存、3 个核心、75 GiB 可用磁盘**（启用可选的 Keycloak 时需 11 GiB 内存）。
 6. **安装。** 边缘的 AppArmor 或 SELinux 配置及 seccomp 配置、镜像信任策略、内部 PKI 和密钥；每个镜像启动前都按摘要和签名进行校验。最后会给出一次性链接，供第一位管理员在控制台注册通行密钥。
 

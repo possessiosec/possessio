@@ -14,8 +14,9 @@ server only gets `possessio-sensor` (and optionally the fence), from the package
 |---|---|
 | `bootstrap.sh`, `wizard.sh`, `lib/ui.sh` | Entry command (verifies the signature first) and the nine-step wizard with progress bars; `vault-local.sh` for sites without a Vault |
 | `apps.sh` | Protected applications from `/etc/possessio/apps.env`: `check`, `render` (gate and edge configuration) and `apply` (shows the difference, keeps the previous files, recreates envoy, gate and console). The console prepares the file; an admin runs `apply` on the server (BK-CD69) |
-| `install.sh` | POSIX sh installer. `prepare`: updates, reboot when needed, hardening baseline (through `host-prepare.sh`). `check`: what this host can enforce (`--json` for machines). `apply`: prepares the host for the S-0011 production profile |
+| `install.sh` | POSIX sh installer. `prepare`: updates, reboot when needed, Docker Engine when missing (through `docker-install.sh`), hardening baseline (through `host-prepare.sh`). `check`: what this host can enforce (`--json` for machines). `apply`: prepares the host for the S-0011 production profile |
 | `host-prepare.sh` | `status`, `update`, `harden` for the protection machine only (BK-CD40..CD52) |
+| `docker-install.sh` | `can-install`, `ensure`: without Docker, installs Docker Engine and the Compose plugin from Docker's official repository with the key fingerprint checked (Ubuntu 24.04, RHEL/Rocky/AlmaLinux 9); an existing Docker is only checked (BK-CD12) |
 | `images/go-service.Dockerfile` | Go services for `linux/amd64` and `linux/arm64` by cross-compilation; targets `gate`, `waf`, `telemetry`, `console`, `collector` |
 | `build.sh` | `--check-bases` (every base has both CPUs), multi-platform build and push, `release.env` with digests |
 | `enroll.sh` | Server enrollment from the console: `setup` creates the minimal enrollment CA (key only in the collector's secret), the directory shared by collector and console and the collector address in `host.env`; `start.sh` then adds `compose.enroll.yaml`. `status` prints the address and pin the console shows. The wizard runs `setup`. |
@@ -40,6 +41,11 @@ sudo sh possessio-install.sh --version <v> --release-url https://<release> \
 With a terminal it is interactive, with progress bars per step; without one (pipes, CI) it prints plain lines.
 Accepted systems are a closed list (spec BK-CD11); anything else is refused without an option to force it. Docker
 Engine only (maintainer's decision, 2026-11-30): Podman with Compose cannot apply the edge seccomp profiles (BK-CD67).
+Without Docker, `install.sh prepare` and the wizard install Docker Engine and the Compose plugin from Docker's official
+repository (`docker-install.sh`: Ubuntu 24.04 and RHEL, Rocky and AlmaLinux 9, amd64 and arm64; repository key checked
+against a pinned fingerprint before it is trusted; no downloaded script is run). An existing Docker is only checked,
+never upgraded or replaced; below Engine 20.10 or Compose 2.20 the installer stops and says what to upgrade.
+`POSSESSIO_DOCKER_INSTALL=no` turns the automatic installation off.
 
 ## Operator flow
 

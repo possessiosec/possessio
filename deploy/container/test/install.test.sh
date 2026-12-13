@@ -83,6 +83,43 @@ STUBENV="STUB_DOCKER_VERSION=27.3.1" run "$BD" check; h_expect "sem Compose v2 r
 STUBENV="$DOCKER DOCKER_HOST=tcp://10.0.0.5:2375" run "$BD" check; h_expect "DOCKER_HOST por TCP recusado" 1 "só socket unix"
 STUBENV="" run "$(bin uname cosign timedatectl ss)" check; h_expect "sem runtime recusado" 1 "nenhum runtime"
 STUBENV="STUB_COMPOSE_VERSION=2.29.7" run "$BD" check; h_expect "daemon parado recusado" 1 "não respondeu"
+STUBENV="" run "$(bin uname cosign timedatectl ss)" check; h_expect "sem Docker no Ubuntu 24.04: aponta o prepare, que instala" 1 "rode install.sh prepare"
+host "$R" debian 12 apparmor
+STUBENV="" run "$(bin uname cosign timedatectl ss)" check; h_expect "sem Docker fora da instalação automática: mensagem de sempre" 1 "pelos repositórios oficiais"
+
+echo "== Docker Engine sozinho (docker-install.sh)"
+# dk <PATH> <args...>: docker-install.sh com o root falso em $R
+dk() { local p=$1; shift; H_OUT=$(env -i PATH="$p" HOME="$H_TMP" TMPDIR="$H_TMP" STUB_LOG="$STUB_LOG" POSSESSIO_HOST_ROOT="$R" \
+  $STUBENV "$SH" "$C/docker-install.sh" "$@" 2>&1); H_RC=$?; }
+BN=$(bin uname)
+for os in "ubuntu 24.04" "rocky 9.5" "almalinux 9.4" "rhel 9.6"; do
+  set -- $os; host "$R" "$1" "$2" none
+  STUBENV="" dk "$BN" can-install; h_expect "sem Docker, $os: instala sozinho" 0
+done
+for os in "debian 12" "ubuntu 22.04" "rocky 8.10" "ol 9.4"; do
+  set -- $os; host "$R" "$1" "$2" none
+  STUBENV="" dk "$BN" can-install; h_expect "sem Docker, $os: fora da instalação automática" 1
+done
+STUBENV="" dk "$BN" ensure; h_expect "fora da lista: para com a mensagem de sempre" 1 "pelo repositório oficial do Docker"
+host "$R" ubuntu 24.04 none
+STUBENV="STUB_UNAME_M=s390x" dk "$BN" can-install; h_expect "CPU sem pacote do Docker: não instala" 1
+STUBENV="POSSESSIO_DOCKER_INSTALL=no" dk "$BN" ensure; h_expect "POSSESSIO_DOCKER_INSTALL=no desliga" 1 "desligada"
+STUBENV="$DOCKER" dk "$BD" can-install; h_expect "Docker presente: nada a instalar" 1
+STUBENV="$DOCKER" dk "$BD" ensure; h_expect "Docker 27.3 e Compose 2.29: só confere" 0 "nada a fazer"
+STUBENV="STUB_DOCKER_VERSION=19.03.15 STUB_COMPOSE_VERSION=2.29.7" dk "$BD" ensure; h_expect "Docker 19.03: para e não troca" 1 "não troca um Docker existente"
+STUBENV="STUB_DOCKER_VERSION=27.3.1 STUB_COMPOSE_VERSION=2.12.0" dk "$BD" ensure; h_expect "Compose 2.12: para e não troca" 1 "não troca um Docker existente"
+STUBENV="STUB_DOCKER_VERSION=27.3.1" dk "$BD" ensure; h_expect "Docker sem Compose v2: aponta o docker-compose-plugin" 1 "docker-compose-plugin"
+STUBENV="STUB_DOCKER_PODMAN=1 STUB_DOCKER_VERSION=5.2.2" dk "$BD" ensure; h_expect "docker que é o Podman: não remove sozinho" 1 "Podman"
+STUBENV="STUB_COMPOSE_VERSION=2.29.7" dk "$BD" ensure; h_expect "Docker com daemon parado: não reinstala" 1 "não respondeu"
+STUBENV="" dk "$BN" ensure --dry-run
+h_expect "Ubuntu 24.04 sem Docker, dry-run: repositório oficial e chave conferida" 0 "impressão digital 9DC858229FC7DD38854AE2D88D81803C0EBFCD88 conferida"
+printf '%s' "$H_OUT" | grep -q "docker-compose-plugin" && h_pass "dry-run instala o plugin Compose" || h_failed "dry-run sem docker-compose-plugin" "$H_OUT"
+host "$R" rocky 9.5 none
+STUBENV="" dk "$BN" ensure --dry-run
+h_expect "Rocky 9 sem Docker, dry-run: repositório centos do Docker e chave conferida" 0 "impressão digital 060A61C51B558A7F742B77AAC52FEB6B621E9F35 conferida"
+printf '%s' "$H_OUT" | grep -q "(centos 9)" && h_pass "Rocky usa o repositório centos do Docker" || h_failed "Rocky sem repositório centos" "$H_OUT"
+grep -v '^#' "$C/docker-install.sh" | grep -q 'get\.docker\.com' && h_failed "docker-install.sh não pode usar get.docker.com" || h_pass "sem script de conveniência (get.docker.com)"
+host "$R" ubuntu 24.04 apparmor
 
 host "$R" ubuntu 24.04 none
 STUBENV="$DOCKER STUB_DOCKER_SECOPTS=[\"name=seccomp\"]" run "$BD" check; h_expect "sem LSM recusado" 1 "--accept-no-lsm"

@@ -32,7 +32,7 @@ Why the disk is large: the installer reserves room for four image versions (curr
 
 ## 2. What to prepare
 
-1. **Docker Engine with the Compose plugin 2.20 or newer, from Docker's official repository.** The installer does not install Docker (it only hardens its `daemon.json`). Podman and rootless Docker are refused.
+1. **Docker Engine 20.10 or newer with the Compose plugin 2.20 or newer.** If the VM has no Docker, the installer installs Docker Engine and the Compose plugin from Docker's official repository (`download.docker.com`) on Ubuntu 24.04 and on RHEL, Rocky and AlmaLinux 9, after checking the repository signing key against a pinned fingerprint; it never runs a downloaded script. On other systems, install it yourself from Docker's official repository. An existing Docker is never upgraded or replaced: if it is too old, the installer stops and says what to upgrade. The installer then hardens Docker's `daemon.json`. Podman and rootless Docker are refused. To turn the automatic installation off (for example, with your own mirror on an isolated network), set `POSSESSIO_DOCKER_INSTALL=no`.
 2. **Protected base, mandatory:** Tetragon (provisional base) or Shirudo (full base) installed and running before Possessio. Without either, the installer stops and there is no option to skip it. On Ubuntu 24.04, Tetragon comes from its official release package (tarball with `install.sh`); run the first installation with `--tetragon monitor`.
 3. **Outbound access** from the VM to: the OS repositories, `download.docker.com`, the Possessio release URL, the Possessio image registry, `cgr.dev` (Redis, PostgreSQL), `registry-1.docker.io` (Envoy), `quay.io` (only with the optional Keycloak), `github.com` (cosign and Tetragon), and the public Sigstore services (`fulcio.sigstore.dev`, `rekor.sigstore.dev`, `tuf-repo-cdn.sigstore.dev`) to verify signatures. Without internet, use the air-gapped bundle (§3, alternative).
 4. **Inbound access**: the edge listens on **8443** (point the CDN origin to port 8443; Cloudflare supports it) and legacy server sensors connect on **9443**. The installer turns on the VM firewall allowing only SSH, 8443 and 9443. Restrict 8443 to the CDN ranges in the cloud firewall and SSH to the admin network.
@@ -58,7 +58,7 @@ sudo sh possessio-install.sh --version <version> --release-url https://<release>
      --issuer https://token.actions.githubusercontent.com
 ```
 
-The wizard runs, in order: check host and bundle → update the OS → **reboot if needed** (exit 3: reboot and run the same command; it resumes) → harden the OS → ask what to protect → prepare Docker → generate PKI, secrets and configuration → verify each image and start → print the summary and the first administrator's passkey link.
+The wizard runs, in order: check host and bundle → update the OS → **reboot if needed** (exit 3: reboot and run the same command; it resumes) → install Docker Engine if missing → harden the OS → ask what to protect → prepare Docker → generate PKI, secrets and configuration → verify each image and start → print the summary and the first administrator's passkey link.
 
 Never run `curl ... | sh`: nothing would verify the script itself.
 
@@ -95,7 +95,9 @@ Exit codes: `0` ok, `1` something blocks or an action failed, `2` wrong usage, `
 | Message | What to do |
 |---|---|
 | system not in the list / kernel below 4.18 | Use a system from §1. It cannot be forced. |
-| no Compose v2 / Compose below 2.20 | Install Docker Engine and `docker-compose-plugin` from Docker's official repository. |
+| no Compose v2 / Compose below 2.20 / Docker Engine below 20.10 | Upgrade Docker Engine and `docker-compose-plugin` from Docker's official repository; the installer does not replace an existing Docker. |
+| Docker key fingerprint does not match | Stop: the key served for `download.docker.com` is not Docker's. Check the network path (proxy, DNS) before trying again. |
+| distribution packages that Docker would replace (`containerd`, `runc`, `podman`, `docker.io`) | On a machine dedicated to the protection, remove them and run again; the installer does not remove them. |
 | rootless runtime / Podman | Use Docker Engine with the root daemon. |
 | SELinux permissive / no LSM | RHEL family: `setenforce 1` and `SELINUX=enforcing` in `/etc/selinux/config`. Ubuntu/Debian: check that AppArmor is active (`aa-status`). |
 | missing N cores / memory / disk | Grow the VM by the amount in the message. Without room for active deception, it stays off and the installation goes on. |

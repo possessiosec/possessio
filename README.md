@@ -29,7 +29,7 @@ Protection for legacy web applications and mobile apps, without touching their c
 
 ## Install
 
-On a Linux machine dedicated to the protection, with Docker Engine. Download the entry command, check it, read it, and only then run it:
+On a Linux machine dedicated to the protection. If Docker is missing, the installer installs Docker Engine from Docker's official repository (Ubuntu 24.04 and RHEL, Rocky and AlmaLinux 9). Download the entry command, check it, read it, and only then run it:
 
 ```bash
 V=0.1.0   # release version
@@ -62,7 +62,7 @@ A new VM dedicated to the protection, in front of the web server; never the appl
 1. **Bundle signature.** The command downloads cosign with a pinned version and SHA-256 and checks the bundle signature against the identity of the release workflow. Without a valid signature, nothing is extracted.
 2. **Updated system.** It applies every pending update. If the kernel or base libraries changed, it stops and asks for a reboot; run the same command after boot and it resumes.
 3. **System hardening.** A baseline applied before the stack: sysctl, SSH, kernel modules, auditd, automatic security updates, clock, AppArmor or SELinux in enforcing mode, inbound firewall, core dumps and the Docker daemon. Installation only continues with no blocker left.
-4. **Host check, with no option to force it.** An operating system from a closed list that its vendor still maintains (Ubuntu LTS 22.04 to 26.04, Debian 12 and 13, RHEL, Rocky, Alma and Oracle 8 to 10, CentOS Stream 9 and 10, Amazon Linux 2023, openSUSE Leap 16.0, SLES 15 SP7 and 16), an amd64 or arm64 CPU, kernel 4.18 or newer with seccomp and cgroup v2, Docker Engine (Podman is refused with the reason) and AppArmor or SELinux enforcing.
+4. **Host check, with no option to force it.** An operating system from a closed list that its vendor still maintains (Ubuntu LTS 22.04 to 26.04, Debian 12 and 13, RHEL, Rocky, Alma and Oracle 8 to 10, CentOS Stream 9 and 10, Amazon Linux 2023, openSUSE Leap 16.0, SLES 15 SP7 and 16), an amd64 or arm64 CPU, kernel 4.18 or newer with seccomp and cgroup v2, Docker Engine 20.10 or newer with Compose 2.20 or newer (installed from Docker's official repository when missing, with its signing key checked against the pinned fingerprint; an older Docker is never replaced, the installer stops and says what to upgrade; Podman is refused with the reason) and AppArmor or SELinux enforcing.
 5. **Capacity.** It refuses a machine that cannot hold the stack, the data quotas and a canary of the next version at the same time, and says how much of each resource is missing. Default profile: **7 GiB of RAM, 3 cores and 75 GiB free** (11 GiB of RAM with the optional Keycloak).
 6. **Installation.** AppArmor or SELinux and seccomp profiles for the edge, the image trust policy, the internal PKI and secrets; every image is checked by digest and signature before it starts. At the end it prints a one-time link for the first administrator to register a passkey in the console.
 

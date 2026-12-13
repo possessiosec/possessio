@@ -13,8 +13,9 @@ token vem do IdP do cliente. No servidor legado entra só o `possessio-sensor` (
 |---|---|
 | `bootstrap.sh`, `wizard.sh`, `lib/ui.sh` | Comando de entrada (confere a assinatura antes) e o assistente de nove etapas com barras de progresso; `vault-local.sh` para quem não tem Vault |
 | `apps.sh` | Aplicações protegidas a partir do `/etc/possessio/apps.env`: `check`, `render` (configuração do gate e da borda) e `apply` (mostra a diferença, guarda os anteriores, recria envoy, gate e console). A console prepara o arquivo; um admin roda o `apply` no servidor (BK-CD69) |
-| `install.sh` | Instalador em POSIX sh. `prepare`: atualizações, reinício quando preciso, linha de base de hardening (pelo `host-prepare.sh`). `check`: o que este host consegue aplicar (`--json` para máquinas). `apply`: prepara o host para o perfil de produção do S-0011 |
+| `install.sh` | Instalador em POSIX sh. `prepare`: atualizações, reinício quando preciso, Docker Engine quando falta (pelo `docker-install.sh`), linha de base de hardening (pelo `host-prepare.sh`). `check`: o que este host consegue aplicar (`--json` para máquinas). `apply`: prepara o host para o perfil de produção do S-0011 |
 | `host-prepare.sh` | `status`, `update`, `harden`, só para a máquina da proteção (BK-CD40..CD52) |
+| `docker-install.sh` | `can-install`, `ensure`: sem Docker, instala o Docker Engine e o plugin Compose do repositório oficial do Docker com a impressão digital da chave conferida (Ubuntu 24.04, RHEL/Rocky/AlmaLinux 9); Docker existente só é conferido (BK-CD12) |
 | `images/go-service.Dockerfile` | Serviços Go para `linux/amd64` e `linux/arm64` por compilação cruzada; alvos `gate`, `waf`, `telemetry`, `console`, `collector` |
 | `build.sh` | `--check-bases` (toda base com as duas CPUs), build e push multiplataforma, `release.env` com digests |
 | `enroll.sh` | Cadastro de servidores pela console: `setup` cria a CA mínima de matrícula (chave só no segredo do coletor), o diretório dividido entre coletor e console e o endereço do coletor no `host.env`; o `start.sh` então soma o `compose.enroll.yaml`. `status` mostra o endereço e o pin que a console exibe. O wizard roda o `setup`. |
@@ -39,6 +40,11 @@ sudo sh possessio-install.sh --version <v> --release-url https://<release> \
 Com terminal é interativo, com barras de progresso por etapa; sem terminal (pipe, CI) imprime linhas simples. Os
 sistemas aceitos são uma lista fechada (spec BK-CD11); fora dela, recusa sem opção de forçar. Só Docker
 Engine (decisão do mantenedor, 2026-11-30): o Podman com Compose não aplica os perfis seccomp da borda (BK-CD67).
+Sem Docker, o `install.sh prepare` e o assistente instalam o Docker Engine e o plugin Compose do repositório oficial
+do Docker (`docker-install.sh`: Ubuntu 24.04 e RHEL, Rocky e AlmaLinux 9, amd64 e arm64; chave do repositório conferida
+pela impressão digital fixada antes de valer; nenhum script baixado é executado). Docker existente só é conferido,
+nunca atualizado nem trocado; abaixo do Engine 20.10 ou do Compose 2.20 o instalador para e diz o que atualizar.
+`POSSESSIO_DOCKER_INSTALL=no` desliga a instalação automática.
 
 ## Fluxo do operador
 

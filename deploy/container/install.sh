@@ -5,9 +5,10 @@
 # Instalador da pilha de proteção em contêiner (S-0040, spec/suite/container-delivery.md, BK-CD10..CD28).
 # Lê o host (CPU, distribuição, runtime de contêiner, Compose, LSM, seccomp, cgroups, eBPF, Tetragon, Falco,
 # Shirudo, cosign, relógio, memória, porta) e prepara o que o perfil de produção do S-0011 precisa. POSIX sh: roda
-# no dash, no ash do BusyBox e no bash. Não instala nem reconfigura Docker, Podman, kernel ou LSM.
+# no dash, no ash do BusyBox e no bash. Não reconfigura Podman, kernel ou LSM; o Docker Engine, quando falta, é
+# instalado pelo prepare (docker-install.sh, repositório oficial do Docker com a chave conferida).
 #
-#   install.sh prepare [--dry-run] [--ssh-port N] [--allow-port N]   # atualiza e endurece o SO (host-prepare.sh)
+#   install.sh prepare [--dry-run] [--ssh-port N] [--allow-port N]   # atualiza o SO, instala o Docker se faltar e endurece
 #   install.sh check [--json] [--runtime docker|podman] [--accept-no-lsm]
 #   install.sh apply [--dry-run] [--runtime docker|podman] [--accept-no-lsm] [--apparmor-mode enforce|complain]
 #                    [--install-cosign] [--tetragon monitor|enforce] [--egress-allow CIDR,...] [--systemd]
@@ -43,6 +44,10 @@ if [ "$cmd" = prepare ]; then
   # Atualização primeiro: se pedir reinício, o hardening espera a próxima rodada (kernel novo carregado).
   "$(cd "$(dirname "$0")" && pwd)/host-prepare.sh" update "$@"; rc=$?
   [ "$rc" = 0 ] || exit "$rc"
+  # Sem Docker, instala o Docker Engine do repositório oficial (chave conferida); Docker existente só é conferido.
+  # Vem antes do harden, que endurece o daemon.json do Docker instalado.
+  dry_arg=""; for a in "$@"; do [ "$a" = --dry-run ] && dry_arg=--dry-run; done
+  sh "$(cd "$(dirname "$0")" && pwd)/docker-install.sh" ensure $dry_arg || exit 1
   "$(cd "$(dirname "$0")" && pwd)/host-prepare.sh" harden "$@"; exit $?
 fi
 json=0 dry=0 want_runtime="" accept_no_lsm=0 aa_mode=enforce install_cosign=0 tetragon="" systemd=0 egress_allow="" auto_update=0
@@ -205,7 +210,8 @@ detect_runtime() { # BK-CD12
   fi
   if [ -n "$dv" ]; then
     RUNTIME=docker
-    if ver_ge "$(num_version "$dv")" 20.10; then add ok runtime "Docker Engine $dv"; else add block runtime "Docker Engine $dv abaixo de 20.10"; fi
+    if ver_ge "$(num_version "$dv")" 20.10; then add ok runtime "Docker Engine $dv"
+    else add block runtime "Docker Engine $dv abaixo de 20.10; o instalador não troca um Docker existente sozinho: atualize pelo repositório oficial do Docker e rode de novo"; fi
     RT_OPTS=$(docker info --format '{{json .SecurityOptions}}' 2>/dev/null)
     printf '%s' "$RT_OPTS" | grep -q 'name=rootless' && ROOTLESS=1
     SOCKET=${DOCKER_HOST:-}
@@ -230,6 +236,8 @@ detect_runtime() { # BK-CD12
     fi
   else
     if has docker || has podman; then add block runtime "runtime instalado, mas o serviço não respondeu (daemon parado ou sem permissão)"
+    elif sh "$HERE/docker-install.sh" can-install >/dev/null 2>&1; then
+      add block runtime "nenhum runtime: rode install.sh prepare (ou o assistente), que instala o Docker Engine do repositório oficial do Docker com a chave conferida"
     else add block runtime "nenhum runtime: instale Docker Engine (>= 20.10) ou Podman (>= 4.4) pelos repositórios oficiais"; fi
     return
   fi
@@ -243,7 +251,8 @@ detect_compose() { # BK-CD12: Compose v2 >= 2.20
   elif [ "$RUNTIME" = podman ] && has docker && cv=$(docker compose version --short 2>/dev/null) && [ -n "$cv" ]; then COMPOSE="docker compose"
   fi
   if [ -z "$COMPOSE" ]; then add block compose "sem Compose v2 (plugin 'docker compose' ou binário 'docker-compose' >= 2.20)"; return; fi
-  if ver_ge "$(num_version "$cv")" 2.20; then add ok compose "Compose $cv ($COMPOSE)"; else add block compose "Compose $cv abaixo de 2.20"; fi
+  if ver_ge "$(num_version "$cv")" 2.20; then add ok compose "Compose $cv ($COMPOSE)"
+  else add block compose "Compose $cv abaixo de 2.20; o instalador não troca um Docker existente sozinho: atualize docker-compose-plugin pelo repositório oficial do Docker"; fi
 }
 
 detect_lsm() { # BK-CD13, BK-CD14 (lado do runtime)
