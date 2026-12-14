@@ -26,6 +26,9 @@ func memory() (total, avail int64, err error) {
 	if err != nil {
 		return 0, 0, err
 	}
-	defer f.Close()
-	return parseMeminfo(f)
+	total, avail, err = parseMeminfo(f)
+	if cerr := f.Close(); err == nil {
+		err = cerr
+	}
+	return total, avail, err
 }
