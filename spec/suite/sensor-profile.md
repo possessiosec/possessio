@@ -2,7 +2,7 @@
 
 **English** · [Português (Brasil)](sensor-profile.pt-BR.md)
 
-> Draft 0.1.0 · 2026-11-29 · decision [S-0031](adr/S-0031-sensor-learned-hardening.md) (**accepted** 2026-11-29 by the maintainer: the sensor stays unprivileged and a separate, optional, privileged `possessio-tracer` holds eBPF, fanotify, ptrace and the application of drafts; monitoring variants are loaded automatically, enforcement is released in the web console after a minimum time, and the operator may tighten earlier on the server). Extends [sensor.md](sensor.md) (S-0016, S-0026) and keeps every rule there. No code yet.
+> Draft 0.1.0 · 2026-11-29 · decision [S-0031](adr/S-0031-sensor-learned-hardening.md) (**accepted** 2026-11-29: the sensor stays unprivileged and a separate, optional, privileged `possessio-tracer` holds eBPF, fanotify, ptrace and the application of drafts; monitoring variants are loaded automatically, enforcement is released in the web console after a minimum time, and the operator may tighten earlier on the server). Extends [sensor.md](sensor.md) (S-0016, S-0026) and keeps every rule there. No code yet.
 
 ## 1. Why
 

@@ -70,7 +70,7 @@ A change under `tools/ci/`, `.githooks/` or `.github/` runs every lane. The map 
 
 ## Security findings
 
-`FINDINGS_MODE=block` (in `tools/ci/policy.env`, the maintainer's choice): every finding at MEDIUM or above blocks, old or new. Only entries of `tools/ci/baseline.json` marked `kind: false-positive` pass; the other entries are the work list of findings to fix. With `FINDINGS_MODE=baseline`, entries pass until their expiry.
+`FINDINGS_MODE=block` (in `tools/ci/policy.env`): every finding at MEDIUM or above blocks, old or new. Only entries of `tools/ci/baseline.json` marked `kind: false-positive` pass; the other entries are the work list of findings to fix. With `FINDINGS_MODE=baseline`, entries pass until their expiry.
 
 To accept a finding: fix it if you can. If not, on a branch of its own, run the lane, then
 

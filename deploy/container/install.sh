@@ -217,7 +217,7 @@ detect_runtime() { # BK-CD12
     SOCKET=${DOCKER_HOST:-}
   elif [ -n "$pv" ]; then
     RUNTIME=podman
-    # Decisão do mantenedor (2026-11-30, S-0040): só Docker Engine na máquina da proteção por ora. O Podman com Compose
+    # Só Docker Engine na máquina da proteção (S-0040). O Podman com Compose
     # não aplica os perfis seccomp da borda e recusa o uid do tmpfs do PostgreSQL; volta com unidades Quadlet se um
     # cliente pedir. A detecção abaixo fica para esse dia.
     add block runtime "Podman $pv ainda não é aceito na máquina da proteção (os perfis seccomp da borda não se aplicam pelo Compose): instale o Docker Engine do repositório oficial do Docker"
@@ -519,17 +519,19 @@ apply_dirs() { # BK-CD21, BK-CD26
   mkd 0755 0:0 /srv/possessio
   mkd 0700 70:70 /srv/possessio/postgres
   # Coletor e console (65532): o JSONL do coletor (0600) só é lido pela console com o mesmo usuário.
-  for d in collector console fence-commands gate-log; do mkd 0700 65532:65532 "/srv/possessio/$d"; done
+  for d in collector console fence-commands gate-log waf-log; do mkd 0700 65532:65532 "/srv/possessio/$d"; done
+  # Log do WAF para a console (-waf-log, BK-CO22): o WAF grava só na saída padrão (journal, etiqueta possessio-waf) e a
+  # unidade possessio-waf-log (root) acrescenta aqui; a console (65532) lê só leitura. Giro diário, 14 dias.
+  act "arquivo /srv/possessio/waf-log/waf.log (0600, escrito pela unidade possessio-waf-log)" sh -c 'touch "$1" && chmod 0600 "$1" && "$2" 65532:65532 "$1"' _ "$ROOT/srv/possessio/waf-log/waf.log" "$OWN"
+  printf '%s\n' '# possessio: log do WAF lido pela console' '/srv/possessio/waf-log/waf.log {' \
+    '  daily' '  rotate 14' '  compress' '  delaycompress' '  missingok' '  notifempty' '  copytruncate' '  su 65532 65532' '}' \
+    | write 0644 /etc/logrotate.d/possessio-waf
   # Camada de runtime do L7 (BK-L7-22): dono o escritor (gate, 65532), grupo possessio-l7 (1729) que o Envoy recebe
   # por group_add, 2750 com setgid para cada versão herdar o grupo (pastas 0750, arquivos 0640 pelo escritor).
   mkd 2750 65532:1729 /srv/possessio/envoy-runtime
-  # Recusas da borda (S-0052, BK-BAN12): o Envoy (65532) escreve, o fail2ban (root) lê; giro diário, 14 dias.
-  mkd 0755 0:0 /var/log/possessio
-  mkd 0750 65532:0 /var/log/possessio/edge
-  act "arquivo /var/log/possessio/edge/refused.log (0640, só acréscimo pelo Envoy)" sh -c 'touch "$1" && chmod 0640 "$1" && "$2" 65532:0 "$1"' _ "$ROOT/var/log/possessio/edge/refused.log" "$OWN"
-  printf '%s\n' '# possessio (S-0052): recusas da borda lidas pelo fail2ban' '/var/log/possessio/edge/refused.log {' \
-    '  daily' '  rotate 14' '  compress' '  delaycompress' '  missingok' '  notifempty' '  copytruncate' '  su 65532 root' '}' \
-    | write 0644 /etc/logrotate.d/possessio-edge
+  # Recusas da borda (S-0052, BK-BAN12): saída padrão do Envoy, no journal com a etiqueta possessio-edge (o fail2ban
+  # lê de lá). Instalação de antes tinha um arquivo de recusas com giro: o giro sai; o arquivo fica para consulta.
+  if [ -f "$ROOT/etc/logrotate.d/possessio-edge" ]; then act "remove o giro do arquivo antigo de recusas" rm -f "$ROOT/etc/logrotate.d/possessio-edge"; fi
   # ban.env (S-0052) existe desde a instalação para a console montar o arquivo (sem ele o Docker criaria um diretório).
   [ -f "$ROOT/etc/possessio/ban.env" ] || printf '%s\n' '# Possessio: bloqueio de atacantes ainda não aplicado. Prepare na console e aplique com deploy/container/ban.sh apply.' \
     | write 0644 /etc/possessio/ban.env
@@ -655,7 +657,15 @@ apply_tetragon() { # BK-CD27
   if [ "$tetragon" = enforce ]; then
     for f in "$ROOT$dir"/possessio-*-exec-monitor.yaml "$ROOT$dir"/possessio-*-egress-monitor.yaml; do [ -f "$f" ] && act "remove $(basename "$f")" rm -f "$f"; done
   fi
-  act "pede ao Tetragon que releia as políticas" sh -c 'command -v systemctl >/dev/null 2>&1 && systemctl try-reload-or-restart tetragon 2>/dev/null; true'
+  # Tetragon com unidade systemd: reload. Tetragon em contêiner (sem unidade) só lê as políticas novas quando o
+  # contêiner reinicia; antes ele seguia sem as políticas da suíte (achado no ensaio amd64).
+  if has systemctl && systemctl cat tetragon >/dev/null 2>&1; then
+    act "pede ao Tetragon que releia as políticas" sh -c 'systemctl try-reload-or-restart tetragon 2>/dev/null; true'
+  elif has docker; then
+    for _id in $(docker ps --format '{{.ID}}|{{.Image}}' 2>/dev/null | awk -F'|' '$2 ~ /(^|\/)cilium\/tetragon(:|@|$)/ { print $1 }'); do
+      act "reinicia o contêiner do Tetragon $_id para reler as políticas" docker restart "$_id"
+    done
+  fi
 }
 
 apply_systemd() { # BK-CD28
@@ -681,6 +691,31 @@ TimeoutStartSec=600
 WantedBy=multi-user.target
 EOF
   act "systemctl daemon-reload e enable possessio-stack" sh -c 'systemctl daemon-reload && systemctl enable possessio-stack.service'
+  # Log do WAF para a console (BK-CO22): copia do journal (etiqueta possessio-waf, escrito pelo motor de contêineres
+  # como root) para o arquivo que a console lê. O cursor evita repetir ou perder linhas entre reinícios.
+  write 0644 /etc/systemd/system/possessio-waf-log.service <<'UNIT'
+# Gerado por deploy/container/install.sh (BK-CO22).
+[Unit]
+Description=Possessio: copia o log do WAF do journal para a console
+After=systemd-journald.service
+
+[Service]
+ExecStart=/bin/sh -c 'exec journalctl --no-pager -f -o cat --cursor-file=/var/lib/possessio-waf-log/cursor CONTAINER_TAG=possessio-waf _UID=0 >>/srv/possessio/waf-log/waf.log'
+Restart=always
+RestartSec=5
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateNetwork=yes
+StateDirectory=possessio-waf-log
+StateDirectoryMode=0700
+ReadWritePaths=/srv/possessio/waf-log
+
+[Install]
+WantedBy=multi-user.target
+UNIT
+  act "systemctl enable --now possessio-waf-log.service" sh -c 'systemctl daemon-reload && systemctl enable --now possessio-waf-log.service'
 }
 
 apply_auto_update() { # S-0012, S-0047 §5: busca assinada + executor das trocas; quem decide é a guarda do possessio-ops

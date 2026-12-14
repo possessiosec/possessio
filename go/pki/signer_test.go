@@ -19,7 +19,7 @@ import (
 	"possessiosec.com/possessio/go/pki/pkitest"
 )
 
-// Decisão do mantenedor (S-0015 §14): a chave da intermediária e a do provisioner ficam num KMS ou HSM de rede
+// A chave da intermediária e a do provisioner ficam num KMS ou HSM de rede
 // atrás de um crypto.Signer genérico, com um proxy de KMS na frente de um HSM só PKCS#11; sem cgo e sem PKCS#11 em
 // processo. Este teste usa um crypto.Signer opaco, que não é *ecdsa.PrivateKey e só devolve a chave pública, como
 // um cliente de KMS: a PKI tem de funcionar sem nunca ver o material da chave.

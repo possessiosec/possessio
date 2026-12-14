@@ -100,18 +100,19 @@ func (s Settings) jails() string {
 	var b strings.Builder
 	b.WriteString(header)
 	b.WriteString("# Bans só do que o WAF recusou: um pedido recusado pelo gate (prova DPoP vencida, relógio errado)\n# nunca conta aqui.\n")
-	write := func(name, filter, logpath, local string) {
-		fmt.Fprintf(&b, "\n[%s]\nenabled  = true\nbackend  = auto\nfilter   = %s\nlogpath  = %s\nmaxretry = %d\nfindtime = %d\nbantime  = %d\nignoreip = %s\naction   = %s\n",
-			name, filter, logpath, s.MaxRetry, s.FindTime, s.BanTime, s.IgnoreIP(), s.actionLines(name, local))
+	// source is "backend  = ...\nlogpath  = ..." or "backend  = systemd\njournalmatch = ...".
+	write := func(name, filter, source, local string) {
+		fmt.Fprintf(&b, "\n[%s]\nenabled  = true\n%s\nfilter   = %s\nmaxretry = %d\nfindtime = %d\nbantime  = %d\nignoreip = %s\naction   = %s\n",
+			name, source, filter, s.MaxRetry, s.FindTime, s.BanTime, s.IgnoreIP(), s.actionLines(name, local))
 	}
 	if s.Edge {
 		// The edge port is published by Docker: the packets go through FORWARD, so the local ban goes in DOCKER-USER.
-		write(EdgeJail, "possessio-edge", EdgeLogPath, `iptables-allports[name=possessio-edge, chain="DOCKER-USER", protocol=all]`)
+		write(EdgeJail, "possessio-edge", "backend  = systemd\njournalmatch = "+EdgeJournalMatch, `iptables-allports[name=possessio-edge, chain="DOCKER-USER", protocol=all]`)
 	} else {
 		fmt.Fprintf(&b, "\n[%s]\nenabled = false\n", EdgeJail)
 	}
 	if s.Nginx {
-		write(NginxJail, "possessio-modsecurity", s.NginxLog, "%(action_)s")
+		write(NginxJail, "possessio-modsecurity", "backend  = auto\nlogpath  = "+s.NginxLog, "%(action_)s")
 	} else {
 		fmt.Fprintf(&b, "\n[%s]\nenabled = false\n", NginxJail)
 	}
@@ -167,12 +168,13 @@ func (s Settings) NginxRealIP() string {
 }
 
 const filterEdge = header + `# Pedidos que o possessio-waf recusou na borda (403 ou 413, by=possessio_waf). A linha é escrita pelo Envoy
-# com formato fixo; o endereço é o que o Envoy decidiu (nunca um cabeçalho de quem não é proxy confiável).
+# com formato fixo na saída padrão; o driver journald do Docker a grava com a etiqueta possessio-edge e a jail lê o
+# journal (backend systemd, journalmatch). O fail2ban monta "<host> possessio-edge[<pid>]: <linha>"; a hora vem do
+# journal. O endereço é o que o Envoy decidiu (nunca um cabeçalho de quem não é proxy confiável).
 
 [Definition]
-failregex = ^ possessio-edge refused ip=<ADDR> peer=\S+ code=(?:403|413) by=possessio_waf rid=\S*$
+failregex = ^(?:\S+ )?possessio-edge(?:\[\d+\])?: \d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ possessio-edge refused ip=<ADDR> peer=\S+ code=(?:403|413) by=possessio_waf rid=\S*$
 ignoreregex =
-datepattern = {^LN-BEG}%%Y-%%m-%%dT%%H:%%M:%%SZ
 `
 
 const filterModSecurity = header + `# Recusas do ModSecurity v3 (conector do nginx) no error.log do nginx. O endereço é o que o conector escreve

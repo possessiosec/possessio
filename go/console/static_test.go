@@ -4,6 +4,8 @@
 package console
 
 import (
+	"os"
+	"path/filepath"
 	"regexp"
 	"strings"
 	"testing"
@@ -62,6 +64,57 @@ func TestTranslationsComplete(t *testing.T) {
 	for _, sc := range Screens() {
 		if !en["screen."+sc.ID] || !en["group."+sc.Group] {
 			t.Errorf("screen %s has no title or group string", sc.ID)
+		}
+	}
+}
+
+// Every unavailable screen says why it is off, and no available one carries a reason.
+func TestUnavailableScreensSayWhy(t *testing.T) {
+	off := 0
+	for _, sc := range Screens() {
+		switch {
+		case !sc.Available && sc.Reason == "":
+			t.Errorf("screen %s is unavailable with no reason", sc.ID)
+		case sc.Available && sc.Reason != "":
+			t.Errorf("screen %s is available but carries a reason", sc.ID)
+		}
+		if !sc.Available {
+			off++
+		}
+	}
+	if off != len(unavailableReason) {
+		t.Errorf("%d unavailable screens, %d reasons: the table is stale", off, len(unavailableReason))
+	}
+}
+
+// The console's code and texts describe the product as it is: none of the
+// phrases of tools/ci/public-text.txt (decision history, decision dates,
+// authors, internal cards) may come back.
+func TestNoDecisionHistoryInConsole(t *testing.T) {
+	raw, err := os.ReadFile(filepath.Join("..", "..", "tools", "ci", "public-text.txt"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var res []*regexp.Regexp
+	for _, l := range strings.Split(string(raw), "\n") {
+		if l = strings.TrimSpace(l); l != "" && !strings.HasPrefix(l, "#") {
+			res = append(res, regexp.MustCompile("(?i)"+l))
+		}
+	}
+	if len(res) < 10 {
+		t.Fatalf("only %d phrases in the list", len(res))
+	}
+	files, _ := filepath.Glob("*.go")
+	st, _ := filepath.Glob(filepath.Join("static", "*"))
+	for _, f := range append(files, st...) {
+		b, err := os.ReadFile(filepath.Clean(f))
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, re := range res {
+			if m := re.Find(b); m != nil {
+				t.Errorf("%s: %q (tools/ci/public-text.txt)", f, m)
+			}
 		}
 	}
 }

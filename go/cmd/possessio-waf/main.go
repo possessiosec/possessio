@@ -57,6 +57,7 @@ func main() {
 		fs.StringVar(&vp.dir, "vpatch-dir", "", "directory of signed virtual patch packages (*.vpatch.json), re-read every 10 s")
 		fs.StringVar(&vp.keys, "vpatch-keys", "", "pinned virtual patch keys: {\"keys\":{\"<keyId>\":\"<Ed25519 public key, base64url>\"}}")
 		fs.StringVar(&vp.modes, "vpatch-mode-file", "", "JSON {\"<patch id>\":\"monitor\"|\"enforce\"}, written by the updater; missing id = monitor")
+		logFile := fs.String("log-file", "", "also append the log to this existing file (never created here: the installer creates it), for the console's -waf-log")
 		pf := positiveFlags{}
 		pf.register(fs)
 		_ = fs.Parse(os.Args[2:])
@@ -70,7 +71,12 @@ func main() {
 		if err := base.Validate(); err != nil {
 			fail(err)
 		}
-		serve(*listen, *health, *modeFile, vp, tf, base, pf)
+		out, closeLog, err := logOutput(*logFile)
+		if err != nil {
+			fail(err)
+		}
+		defer closeLog()
+		serve(out, *listen, *health, *modeFile, vp, tf, base, pf)
 	case "positive-learn":
 		positiveLearn(os.Args[2:])
 	case "positive-evaluate":
@@ -184,8 +190,8 @@ func config(base waf.Config, m waf.Mode) waf.Config {
 	return c
 }
 
-func serve(listen, health, modeFile string, vp patchFlags, tf tlsFlags, base waf.Config, pf positiveFlags) {
-	logger := log.New(os.Stdout, "", log.LstdFlags|log.LUTC)
+func serve(out io.Writer, listen, health, modeFile string, vp patchFlags, tf tlsFlags, base waf.Config, pf positiveFlags) {
+	logger := log.New(out, "", log.LstdFlags|log.LUTC)
 	mode, err := readMode(modeFile)
 	if err != nil {
 		fail(err)

@@ -24,6 +24,7 @@ profile possessio-waf flags=(attach_disconnected,mediate_deleted) {
 
   /possessio-waf mr,
   /etc/possessio/** r,
+  # Nenhum arquivo de log: o WAF grava na saída padrão e o log chega à console pelo journal (BK-CO22).
   /etc/{hosts,resolv.conf,nsswitch.conf} r,
   /sys/fs/cgroup/** r,
   /sys/kernel/mm/transparent_hugepage/hpage_pmd_size r,

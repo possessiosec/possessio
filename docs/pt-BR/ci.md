@@ -71,7 +71,7 @@ Mudança em `tools/ci/`, `.githooks/` ou `.github/` roda todas as lanes. O mapa 
 
 ## Achados de segurança
 
-`FINDINGS_MODE=block` (em `tools/ci/policy.env`, escolha do mantenedor): todo achado de gravidade MEDIUM ou maior bloqueia, antigo ou novo. Só passam as entradas de `tools/ci/baseline.json` marcadas `kind: false-positive`; as demais são a lista de trabalho do que corrigir. Com `FINDINGS_MODE=baseline`, as entradas passam até vencer.
+`FINDINGS_MODE=block` (em `tools/ci/policy.env`): todo achado de gravidade MEDIUM ou maior bloqueia, antigo ou novo. Só passam as entradas de `tools/ci/baseline.json` marcadas `kind: false-positive`; as demais são a lista de trabalho do que corrigir. Com `FINDINGS_MODE=baseline`, as entradas passam até vencer.
 
 Para aceitar um achado: corrija se puder. Se não, numa branch só para isso, rode a lane e depois
 

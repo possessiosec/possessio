@@ -22,6 +22,11 @@ h_not_called "nada sobe sem assinatura" " up "
 h_run "$S"; h_expect "imagens fixadas e assinadas sobem" 0
 h_called "baixa por digest antes de subir" "compose.production.yaml pull"
 h_called "sobe sem build nem pull implícito" "up -d --no-build --pull never"
+# Boot pela unidade possessio-stack.service: sem HOME. Antes a verificação morria e nada subia, nem o Vault local
+# (vault-local.sh up vem depois dela): o gate reiniciava sem a chave. Achado ao religar a VM do ensaio amd64.
+: >"$STUB_LOG"
+h_run env -u HOME -u POSSESSIO_CI_TOOLS bash "$S"; h_expect "boot sem HOME: verifica e sobe" 0
+h_called "boot sem HOME chega ao up" "up -d --no-build --pull never"
 
 # S-0040 BK-CD25: host.env do install.sh decide Compose e LSM; só chaves conhecidas; o ambiente prevalece.
 HE="$H_TMP/host.env"

@@ -9,7 +9,7 @@
       "line": 67,
       "reason": "O coletor é identificado pelo pin SHA-256 da chave pública, conferido em VerifyConnection (BK-N62); a cadeia de certificados não é usada de propósito.",
       "tool": "codeql",
-      "approved_by": "Hesron Hori",
+      "approved_by": "maintainer",
       "approved_at": "2026-11-29",
       "expires": "2027-02-27"
     },
@@ -20,7 +20,7 @@
       "line": 713,
       "reason": "Teste: gera uma chave RSA de 1024 bits para provar que a matrícula a recusa (BAT-ENR-07).",
       "tool": "codeql",
-      "approved_by": "Hesron Hori",
+      "approved_by": "maintainer",
       "approved_at": "2026-11-29",
       "expires": "2027-02-27"
     },
@@ -31,7 +31,7 @@
       "line": 57,
       "reason": "Teste: mustWeakRSA1024 gera a chave RSA de 1024 bits que o DBSC tem que recusar; a mustRSA genérica só aceita 2048 bits ou mais.",
       "tool": "codeql",
-      "approved_by": "Hesron Hori",
+      "approved_by": "maintainer",
       "approved_at": "2026-11-29",
       "expires": "2027-02-27"
     },
@@ -42,7 +42,7 @@
       "line": 138,
       "reason": "Teste: rsaKey gera a chave RSA de 1024 bits que a política de certificado de cliente tem que recusar (TestClientCertPolicyTable); sem a chave fraca não há como provar a recusa.",
       "tool": "codeql",
-      "approved_by": "Hesron Hori",
+      "approved_by": "maintainer",
       "approved_at": "2026-12-01",
       "expires": "2027-03-01"
     }

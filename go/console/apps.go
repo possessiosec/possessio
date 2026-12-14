@@ -22,8 +22,8 @@ import (
 // operator add, edit and remove applications, checks the result with the same
 // rules as deploy/container/apps.sh and hands back the new file and the
 // command an admin runs on the protection server. The console never writes
-// the file nor the gate or edge configuration (maintainer's decision,
-// 2026-12-01: a console that is taken over must not redirect traffic).
+// the file nor the gate or edge configuration: a console that is taken over
+// must not redirect traffic.
 
 // App is one protected application.
 type App struct {

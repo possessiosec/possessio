@@ -67,6 +67,28 @@ func TestFingerprintAndAddressLists(t *testing.T) {
 	}
 }
 
+// BK-CH51: ExtraBitsNoRhythm conta tudo menos o ritmo.
+func TestExtraBitsWithoutRhythm(t *testing.T) {
+	c := newClock()
+	s := scorer(t, map[string]any{"mode": "enforce", "threshold": int64(30),
+		"rhythm":    map[string]any{"maxPerSecond": int64(5), "points": int64(100)},
+		"addresses": []any{map[string]any{"name": "datacenter", "cidrs": []any{"198.51.100.0/24"}, "points": int64(80)}},
+	}, c)
+	var r Risk
+	for i := 0; i < 6; i++ {
+		r = s.Score(Signals{Subject: "ip:burst", RemoteIP: "203.0.113.9"})
+	}
+	if !r.Enforce || r.ExtraBits == 0 || r.ExtraBitsNoRhythm != 0 {
+		t.Fatalf("rajada só de ritmo: %+v", r)
+	}
+	for i := 0; i < 6; i++ {
+		r = s.Score(Signals{Subject: "ip:dc", RemoteIP: "198.51.100.7"})
+	}
+	if !r.Enforce || r.ExtraBitsNoRhythm == 0 || r.ExtraBitsNoRhythm > r.ExtraBits {
+		t.Fatalf("rajada de endereço listado: %+v", r)
+	}
+}
+
 func TestRhythm(t *testing.T) {
 	c := newClock()
 	s := scorer(t, map[string]any{"mode": "enforce", "rhythm": map[string]any{"maxPerSecond": int64(5), "points": int64(30), "regularPoints": int64(20)}}, c)

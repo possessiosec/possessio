@@ -41,7 +41,7 @@ Três chaves assinam pela suíte: a da asserção do gate, a da CA de aparelhos 
 | --- | --- |
 | BK-KM30 | A tela "Chaves de assinatura" lê, só leitura, o aceite (`-keys-risk`) e, opcionalmente, o cabeçalho dos arquivos `.softkms` (`-keys-dir`); a console monta só `/etc/possessio/risk`, nunca os arquivos das chaves. |
 | BK-KM31 | Enquanto houver chave em software, `/api/session` leva `software_keys` e todas as telas mostram um banner vermelho fixo, com link para a tela das chaves; com o aceite ausente ou desatualizado, o banner diz isso. |
-| BK-KM32 | Escolher o KMS virtual na console mostra o texto inteiro do risco, exige admin, a marca "Estou de acordo com o risco" e o hash do texto que a página mostrou; a console grava operador, usos, backend e hash do texto na trilha assinada e devolve os comandos para um admin rodar como root no servidor. A console não grava nada no servidor (decisão de 2026-12-01). |
+| BK-KM32 | Escolher o KMS virtual na console mostra o texto inteiro do risco, exige admin, a marca "Estou de acordo com o risco" e o hash do texto que a página mostrou; a console grava operador, usos, backend e hash do texto na trilha assinada e devolve os comandos para um admin rodar como root no servidor. A console não grava nada no servidor. |
 | BK-KM33 | Aceite gravado no servidor (instalador ou `possessio-keys`) entra na trilha assinada da console uma vez, com quem, quando e onde foi aceito. |
 | BK-KM34 | O wizard de migração tem uma aba por provedor, monta o plano com os nomes do operador (só letras, números e `._:/@=+-`) e oferece o plano como arquivo que começa com `exit 0`, para que rodar por engano não faça nada. |
 | BK-KM35 | A tela das chaves e o plano dizem que chave que viveu em software é rotacionada, nunca importada. |

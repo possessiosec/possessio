@@ -1,0 +1,18 @@
+# Phrases that must not appear in the public tree (one extended regex per line, matched case-insensitively; use (a|ã) rather than [aã]: git grep matches bytes).
+# The product is described as it is: no decision history, decision dates, authors or internal cards.
+your decision
+sua decis
+su decisi
+decided on [0-9]{4}
+decidiu em [0-9]{4}
+decision of [0-9]{4}
+decis(a|ã)o de [0-9]{4}
+maintainer.s (decision|choice)
+(decis(a|ã)o|escolha) (C )?do mantenedor
+decisi(o|ó)n del mantenedor
+decision cards?
+cart(ão|ões|ao|oes) de decis
+the author chose
+h[e]sron
+na main desde
+on main since

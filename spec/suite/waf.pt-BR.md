@@ -17,7 +17,7 @@ O gate prova posse e identidade. O `possessio-guard` restringe a forma do que um
 | `possessio-guard` | Contrato positivo por rota, patches virtuais, fluxo | Requisições autenticadas | por rota (S-0014) |
 | Backend | Autorização e regras de negócio | O que o gate permitiu | — |
 
-O WAF nunca substitui um contrato, e um contrato nunca desliga o WAF na sua rota (escolha do mantenedor, 2026-11-28): o contrato confere a forma (tipos, tamanhos, enums), o CRS confere o conteúdo dos campos que o contrato aceita como texto livre.
+O WAF nunca substitui um contrato, e um contrato nunca desliga o WAF na sua rota: o contrato confere a forma (tipos, tamanhos, enums), o CRS confere o conteúdo dos campos que o contrato aceita como texto livre.
 
 ## 3. Posição (`BK-WAF1x`)
 
@@ -95,7 +95,7 @@ Ao contrário de §3.1 e §3.2, esta recusa não segue o modo do CRS: `monitor` 
 |---|---|
 | BK-WAF30 | Instalação nova, ou conjunto de regras novo, começa em `monitor` (`SecRuleEngine DetectionOnly`): toda regra roda e registra, nada é bloqueado, salvo as recusas que valem em qualquer modo: requisição que o WAF não consegue ler (BK-WAF12), regras de plataforma (BK-WAF48) e byte de controle (BK-WAF67). O modo vem só do arquivo do próprio servidor (`{"mode":"monitor"}`), relido a cada 10 s; nenhuma entrada da requisição o escolhe (BK-X1). Arquivo ilegível mantém o modo em vigor e dispara alarme. |
 | BK-WAF31 | `possessio-waf evaluate` junta o log do WAF e o access log da janela. **Falso positivo** é uma requisição que o gate permitiu (chegou ao backend e o `ext_authz` não recusou) e que o WAF teria bloqueado (regra de anomalia de entrada do CRS 949110/949111, ou regra local disruptiva). Bloqueio de requisição que o gate recusou, ou que nunca chegou a ele, não conta. |
-| BK-WAF32 | A promoção para `enforce` é automática quando tudo vale: pelo menos 72 h em `monitor` (escolha do mantenedor; o piso não pode baixar), pelo menos 10 000 requisições permitidas pelo gate de pelo menos 50 origens, no máximo 0,1 % de falsos positivos (teto de 1 %), e a mesma versão do conjunto de regras na janela inteira. |
+| BK-WAF32 | A promoção para `enforce` é automática quando tudo vale: pelo menos 72 h em `monitor` (o piso não pode baixar), pelo menos 10 000 requisições permitidas pelo gate de pelo menos 50 origens, no máximo 0,1 % de falsos positivos (teto de 1 %), e a mesma versão do conjunto de regras na janela inteira. |
 | BK-WAF33 | Uma origem enche no máximo 5 % da cota de falsos positivos, para que um atacante autenticado não segure o WAF em `monitor` mandando cargas que o gate permite (ST-136). |
 | BK-WAF34 | O `monitor` expira em 30 dias e então vira `enforce` de qualquer forma, com alarme nos últimos 3 dias (S-0003). |
 | BK-WAF35 | **Sem rebaixamento automático.** Em `enforce`, um pico de recusas dispara alarme e nunca volta o WAF para `monitor` (ST-137). Uma pessoa rebaixa escrevendo o arquivo de modo e marca `hold_until` 7 dias à frente no estado do avaliador, o que segura a promoção automática (`ReasonHeld`). |

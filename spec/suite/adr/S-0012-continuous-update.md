@@ -2,7 +2,7 @@
 
 **English** · [Português (Brasil)](S-0012-continuous-update.pt-BR.md)
 
-- Status: **accepted** by the maintainer on 2026-11-27 · amends S-0011 and BK-L43
+- Status: **accepted** on 2026-11-27 · amends S-0011 and BK-L43
 - Context: S-0011 and BK-L43 said updates are never applied to production by themselves. That is safe but leaves most self-hosted gates outdated. The maintainer wants the on-premises deployment to update itself without interruption: fetch weekly, migrate traffic gradually, stop but keep the old stack for automatic rollback, keep three versions that worked, and discard what fails until the next cycle.
 - Decision: a `possessio-updater` orchestrator runs that cycle (BK-U10..U51): verify from the signed channel; run a green stack beside blue; contract, `doctor` and synthetic-device smoke before traffic; canary 1 → 5 → 25 → 50 → 100 % gated by metrics compared to blue; stop but keep the old stack; 24 to 72 h observation with automatic rollback; keep N, N-1, N-2. Safeguards: rollback only to good versions and never to one with a critical CVE; expand/contract schema; keys, pins and CAs never in an automatic cycle; production fully automatic by default from the first cycle, with an optional brake (approval at a step, optionally lifted after N incident-free cycles) set in the wizard; calendar freezes; every rollback is an incident.
 - Rejected alternatives: manual updates only (the previous rule; outdated estates); auto-apply 100 % without canary (one bad release takes every gate down at once); in-place restart updates (interrupts traffic and has no fast rollback).

@@ -60,6 +60,15 @@ l7_up() {
     GOTOOLCHAIN=go1.27.5+auto CGO_ENABLED=0 GOOS=linux GOARCH=$GOARCH go build -tags no_fs_access -trimpath -o "$BUILD/possessio-waf" ./cmd/possessio-waf)
   printf '{"mode":"enforce"}' > "$BUILD/possessio-waf.json"
   cp "$ROOT/deploy/lab/l7/envoy-l7.yaml" "$BUILD/envoy.yaml"
+  # L7_BLOCKS_ONLY="hcm early-routes" empties every other possessio-l7 block (markers kept): the A/B baseline of an
+  # edge without token buckets, breakers, overload manager and posture layer.
+  if [ -n "${L7_BLOCKS_ONLY:-}" ]; then
+    awk -v keep=" ${L7_BLOCKS_ONLY} " '
+      { line = $0; sub(/^[ \t]+/, "", line) }
+      line ~ /^# possessio-l7:begin / { n = line; sub(/^# possessio-l7:begin /, "", n); print; if (index(keep, " " n " ") == 0) skip = n; next }
+      line ~ /^# possessio-l7:end / { skip = ""; print; next }
+      skip == "" { print }' "$BUILD/envoy.yaml" > "$BUILD/envoy.yaml.tmp" && mv "$BUILD/envoy.yaml.tmp" "$BUILD/envoy.yaml"
+  fi
   docker network create $NET >/dev/null
   for v in bin cfg runtime; do docker volume create $P-$v >/dev/null; done
   # what the installer does on a host: the runtime root, owned by the writer, shared group, setgid

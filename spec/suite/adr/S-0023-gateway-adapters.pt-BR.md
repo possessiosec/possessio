@@ -2,7 +2,7 @@
 
 [English](S-0023-gateway-adapters.md) · **Português (Brasil)**
 
-- Status: **aceito** pelo mantenedor em 2026-11-29 · proposto em 2026-11-29
+- Status: **aceito** em 2026-11-29 · proposto em 2026-11-29
 - Contexto: a S-0001 e a S-0010 fixam que adaptadores traduzem e nunca decidem, e que o Envoy é o proxy de referência, com nginx e Kong como adaptadores suportados. Até aqui o único código de adaptador era o servidor `ext_authz` gRPC do Envoy dentro de `go/gate`. nginx `auth_request`, Kong e gateways de callout HTTP como o Sensedia não tinham código, e cada um remapeando cabeçalhos, identidade de certificado e falhas por conta própria é como eles divergiriam. Para o Kong há dois caminhos: um plugin Go pelo Go PDK do Kong (um processo servidor de plugin separado, falando com o Kong por socket) ou um plugin Lua rodando dentro dos workers nginx do Kong.
 - Decisão:
   1. Um núcleo de tradução em Go, `go/adapter/core`, usado por todos os adaptadores: põe os cabeçalhos do cliente em minúsculas e os copia, remove `Possessio-Context`, `X-Possessio-*`, `Possessio-*` e, salvo quando o salto é uma borda autenticada, `X-Forwarded-Client-Cert` e o cabeçalho de certificado configurado, pergunta ao gate e devolve o veredito sem mudança. O único veredito que ele mesmo escreve é `503 unavailable.GATE` quando o gate não respondeu, sem modo (só o gate sabe o modo). Envoy gRPC (`go/adapter/envoy`, movido de `go/gate`), Envoy `http_service` (`/v1/authz`), nginx (`/v1/auth-request`) e callouts (`POST /v1/check`, `go/adapter/httpapi`) são invólucros finos sobre ele, e o contrato do gate roda através deles (BK-X30).

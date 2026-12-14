@@ -59,7 +59,7 @@ Notas de implementação e as regras BK-A18, BK-A19, BK-A34 e BK-A35 achadas ao 
 
 ## 6. Interfaces (`possessio-pki`, `go/pki`, S-0015 §14)
 
-Custódia das chaves (decisão do mantenedor, 2026-11-29): o assinador da CRL e o provisioner do step-ca assinam por um `crypto.Signer` genérico sobre um KMS ou HSM de rede (`pki.CryptoCaSigner`, `pki.NewStepCaIssuer`); um HSM só PKCS#11 recebe um proxy de KMS na frente. Sem cgo e sem PKCS#11 em processo. A implementação prevista é o `go/keys` (AWS KMS, Vault Transit; chave em arquivo só no laboratório), por um adaptador para `crypto.Signer`. O material da chave nunca chega à PKI (BK-A20, BK-A23).
+Custódia das chaves: o assinador da CRL e o provisioner do step-ca assinam por um `crypto.Signer` genérico sobre um KMS ou HSM de rede (`pki.CryptoCaSigner`, `pki.NewStepCaIssuer`); um HSM só PKCS#11 recebe um proxy de KMS na frente. Sem cgo e sem PKCS#11 em processo. A implementação prevista é o `go/keys` (AWS KMS, Vault Transit; chave em arquivo só no laboratório), por um adaptador para `crypto.Signer`. O material da chave nunca chega à PKI (BK-A20, BK-A23).
 
 Os outros módulos dependem só destes tipos; step-ca, EJBCA ou uma CA de nuvem ficam atrás deles.
 

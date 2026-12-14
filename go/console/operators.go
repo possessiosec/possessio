@@ -267,7 +267,7 @@ func (o *operators) revoke(name, id string) (bool, error) {
 	return false, errNotFound
 }
 
-// Roles of console accounts (decision of 2026-11-30).
+// Roles of console accounts.
 const (
 	RoleAdmin    = "admin"
 	RoleApprover = "approver"

@@ -12,7 +12,7 @@ import (
 )
 
 // Migração do KMS virtual para KMS ou HSM de nuvem (S-0045, BK-KM20..KM29). O plano é texto e comandos: a console
-// e o possessio-keys mostram, um administrador executa (decisão de 2026-12-01: a console confere e gera arquivo e
+// e o possessio-keys mostram, um administrador executa (a console confere e gera arquivo e
 // comando, quem aplica é um admin no servidor). Nada aqui chama a nuvem.
 //
 // Regra de honestidade (BK-KM21): chave que viveu em software não é importada no destino, porque pode já ter

@@ -48,8 +48,10 @@ services:
       # raiz 2750 com setgid, criada pelo install.sh apply.
       - ${POSSESSIO_DATA_DIR:-/srv/possessio}/envoy-runtime:/etc/envoy/runtime:ro
       - ${POSSESSIO_PKI_DIR:-/etc/possessio/pki}/envoy:/etc/possessio/tls:ro
-      # Recusas da borda (S-0052): uma linha por 403/413, lida pelo fail2ban do host (deploy/container/ban.sh).
-      - ${POSSESSIO_LOG_DIR:-/var/log/possessio}/edge:/var/log/possessio
+    # Recusas da borda (S-0052, BK-BAN12): uma linha por 403/413 na saída padrão do Envoy, gravada no journal com a
+    # etiqueta possessio-edge e lida pelo fail2ban do host (deploy/container/ban.sh, backend systemd). Sem arquivo
+    # gravável na borda; docker logs continua mostrando tudo.
+    logging: { driver: journald, options: { tag: possessio-edge } }
     tmpfs: ["/tmp:size=16m,noexec,nosuid,nodev"]
     deploy: { resources: { limits: { cpus: "2", memory: 512M, pids: 256 } } }
     depends_on: [gate, waf]
@@ -68,6 +70,10 @@ services:
     volumes:
       - ${POSSESSIO_CONFIG_DIR:-/etc/possessio}/possessio-waf.json:/etc/possessio/possessio-waf.json:ro
       - ${POSSESSIO_PKI_DIR:-/etc/possessio/pki}/waf:/etc/possessio/tls:ro
+    # Log só na saída padrão, para o journal com a etiqueta possessio-waf (BK-CO22). A unidade possessio-waf-log do
+    # host copia para /srv/possessio/waf-log/waf.log, que a console lê só leitura. O WAF não toca arquivo nenhum: com
+    # `a` no perfil, o AppArmor negava cada write() (ensaio amd64).
+    logging: { driver: journald, options: { tag: possessio-waf } }
     deploy: { resources: { limits: { cpus: "2", memory: 256M, pids: 128 } } }
 
   gate:
@@ -200,6 +206,7 @@ services:
       - ${POSSESSIO_DATA_DIR:-/srv/possessio}/collector:/var/log/possessio:ro
       - ${POSSESSIO_DATA_DIR:-/srv/possessio}/console:/var/lib/possessio-console
       - ${POSSESSIO_DATA_DIR:-/srv/possessio}/gate-log:/var/log/possessio-gate:ro
+      - ${POSSESSIO_DATA_DIR:-/srv/possessio}/waf-log:/var/log/possessio-waf:ro
       - ${POSSESSIO_DATA_DIR:-/srv/possessio}/envoy-runtime:/etc/envoy/runtime:ro
       - ${POSSESSIO_CONFIG_DIR:-/etc/possessio}/apps.env:/etc/possessio/apps.env:ro
       - ${POSSESSIO_CONFIG_DIR:-/etc/possessio}/possessio-gate.json:/etc/possessio/possessio-gate.json:ro
@@ -209,7 +216,9 @@ services:
       - ${POSSESSIO_CONFIG_DIR:-/etc/possessio}/providers:/etc/possessio/providers:ro
       # Só o aceite de risco do KMS virtual (S-0045), nunca as chaves: o banner fixa enquanto houver chave em software.
       - ${POSSESSIO_CONFIG_DIR:-/etc/possessio}/risk:/etc/possessio/risk:ro
-    command: ["-listen", "0.0.0.0:9440", "-origin", "http://localhost:9440", "-collector-log", "/var/log/possessio/collector.jsonl", "-state", "/var/lib/possessio-console", "-heartbeat", "60s", "-gate-log", "/var/log/possessio-gate/decisions.log", "-gate-config", "/etc/possessio/possessio-gate.json", "-apps-file", "/etc/possessio/apps.env", "-ban-file", "/etc/possessio/ban.env", "-providers-dir", "/etc/possessio/providers", "-posture-root", "/etc/envoy/runtime", "-keys-risk", "/etc/possessio/risk/software-risk.json"]
+      # Configuração da borda (Envoy), só leitura: a tela de limites de tráfego confere os blocos possessio-l7 (sem segredos).
+      - ${POSSESSIO_ENVOY_CONFIG:-../mtls/envoy-production.yaml}:/etc/possessio/envoy.yaml:ro
+    command: ["-listen", "0.0.0.0:9440", "-origin", "http://localhost:9440", "-collector-log", "/var/log/possessio/collector.jsonl", "-state", "/var/lib/possessio-console", "-heartbeat", "60s", "-gate-log", "/var/log/possessio-gate/decisions.log", "-gate-config", "/etc/possessio/possessio-gate.json", "-apps-file", "/etc/possessio/apps.env", "-ban-file", "/etc/possessio/ban.env", "-providers-dir", "/etc/possessio/providers", "-posture-root", "/etc/envoy/runtime", "-edge-config", "/etc/possessio/envoy.yaml", "-keys-risk", "/etc/possessio/risk/software-risk.json", "-waf-log", "/var/log/possessio-waf/waf.log"]
     deploy: { resources: { limits: { cpus: "1", memory: 128M, pids: 128 } } }
     depends_on: [collector]
 

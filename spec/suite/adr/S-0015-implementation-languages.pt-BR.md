@@ -2,7 +2,7 @@
 
 [English](S-0015-implementation-languages.md) · **Português (Brasil)**
 
-- Status: **aceito** pelo mantenedor em 2026-11-28, com as condições do §9; medição no §13; PKI, CRL e matrícula no §14.
+- Status: **aceito** em 2026-11-28, com as condições do §9; medição no §13; PKI, CRL e matrícula no §14.
 - Contexto: o lado servidor da suíte decide sobre cada requisição (gate, validador, DBSC, guard, deceive), roda no
   host legado do cliente (`possessio-sensor`), emite e revoga certificados de aparelho (PKI e matrícula) e precisa se
   encaixar em plataformas JVM que o banco já tem (Keycloak, gateways JVM). Os critérios do mantenedor são segurança,
@@ -238,7 +238,7 @@ Leitura:
 
 ## 14. PKI, CRL e matrícula (2026-11-28)
 
-Decisão do mantenedor: `possessio-pki`, `possessio-crl` e `possessio-enroll` são Go (`go/pki`, `go/enroll`).
+`possessio-pki`, `possessio-crl` e `possessio-enroll` são Go (`go/pki`, `go/enroll`).
 
 1. Vetores de referência em `go/{pki,enroll}/testdata/reference-vectors.json` fixam as entradas e as saídas: o
    `tbsCertList` da CRL, o fragmento do `ca.json`, a JWK, o PEM do CSR, a auditoria canônica e encadeada e o
@@ -250,14 +250,14 @@ Decisão do mantenedor: `possessio-pki`, `possessio-crl` e `possessio-enroll` s�
    tem IDP e a nossa não.
 4. Escolhas estritas: o subject do certificado é comparado byte a byte, e o CSR é lido em DER estrito (comprimento não
    mínimo é recusado).
-5. Assinatura por `crypto.Signer` (decisão do mantenedor, 2026-11-29): a chave da intermediária e a do provisioner
+5. Assinatura por `crypto.Signer`: a chave da intermediária e a do provisioner
    ficam num KMS ou HSM de rede atrás de um `crypto.Signer` genérico (`go/keys`: arquivo só no laboratório, AWS KMS e
    Vault Transit); um HSM que só fala PKCS#11 recebe um proxy de KMS na frente. Sem cgo e sem PKCS#11 em processo.
 6. No iOS a App Attest só se vincula à chave mTLS depois de o certificado estar instalado. A matrícula tem um estado
-   `pending_attestation` com prazo curto (padrão 5 min, teto de 10, decisão do mantenedor de 2026-11-29): o certificado
+   `pending_attestation` com prazo curto (padrão 5 min, teto de 10): o certificado
    sai, o aparelho fica inativo no gate, e só vira `active` com uma atestação válida contra o `clientDataHash` que o
    servidor recalcula (BK-B8, BK-B15) com o SPKI da chave mTLS; sem ela, a varredura revoga o aparelho e o certificado.
-7. `cRLNumber` que só cresce (decisão C do mantenedor, 2026-11-29, ST-193): o `BuildCRL` continua sem estado; o
+7. `cRLNumber` que só cresce (ST-193): o `BuildCRL` continua sem estado; o
    `pki.CRLPublisher` guarda o último número por intermediária num `CRLNumberStore` (arquivo atômico ou o PostgreSQL do
    cadastro), reserva o próximo antes de assinar e recusa menor ou igual; `InspectCRLAgainst` e `pki.CRLMonitor` acusam
    a regressão na borda (BAT-PKI-19).

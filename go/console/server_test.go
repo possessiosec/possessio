@@ -555,7 +555,7 @@ func TestOperatorsShowFenceKeys(t *testing.T) {
 	}
 }
 
-// Roles (decision of 2026-11-30): the first operator is admin; an admin
+// Roles: the first operator is admin; an admin
 // invites admins or approvers; an approver cannot invite nor revoke.
 func TestRoles(t *testing.T) {
 	r := newRig(t, "")

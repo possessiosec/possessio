@@ -2,7 +2,7 @@
 
 **English** · [Português (Brasil)](README.pt-BR.md)
 
-S-0001 to S-0013 accepted by the maintainer on 2026-11-27; S-0014 accepted on 2026-11-28 with variant C. S-0015 accepted on 2026-11-28, with the measurement of its §13. Where a choice was offered, the most secure option was taken (S-0002 variant B, S-0003 variant A, S-0004 variant A, S-0005 variant A, S-0008 variant A).
+S-0001 to S-0013 accepted on 2026-11-27; S-0014 accepted on 2026-11-28 with variant C. S-0015 accepted on 2026-11-28, with the measurement of its §13. Where a choice was offered, the most secure option was taken (S-0002 variant B, S-0003 variant A, S-0004 variant A, S-0005 variant A, S-0008 variant A).
 
 | ADR | Decision | Status |
 |---|---|---|

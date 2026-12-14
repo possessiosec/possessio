@@ -77,7 +77,8 @@ func (r *Route) matches(path, method string) bool {
 }
 
 func (r *Route) collides(o *Route) bool {
-	if r.prefix() != o.prefix() || r.matchKey() != o.matchKey() {
+	// Origens diferentes são hosts diferentes: o gate escolhe pelo host antes do caminho (RouteForHost).
+	if r.Origin != o.Origin || r.prefix() != o.prefix() || r.matchKey() != o.matchKey() {
 		return false
 	}
 	if len(r.Methods) == 0 || len(o.Methods) == 0 {
@@ -151,7 +152,8 @@ type Config struct {
 	DeviceBindingKeys map[string][]byte
 	fileHashValue     string
 	defaultRoute      *Route
-	eng               *engines // motores desta configuração, ligados por Gate.Reload; nil = os da partida
+	origins           map[string]bool // origens declaradas pelas rotas (RouteForHost)
+	eng               *engines        // motores desta configuração, ligados por Gate.Reload; nil = os da partida
 }
 
 // ConfigError recusa a configuração inteira; Code é o motivo config.* do contrato.
@@ -352,7 +354,22 @@ func ParseConfig(text string, now time.Time, modules map[string]bool) (*Config, 
 	if c.Agents, err = parseAgents(root, c.Routes); err != nil {
 		return nil, err
 	}
-	sort.SliceStable(c.Routes, func(i, j int) bool { return c.Routes[i].specificity() > c.Routes[j].specificity() })
+	// Empate de especificidade só existe entre origens diferentes; a origem e o id desempatam, para que a ordem do
+	// arquivo nunca decida a rota de um host que nenhuma rota declara.
+	sort.SliceStable(c.Routes, func(i, j int) bool {
+		a, b := c.Routes[i], c.Routes[j]
+		if a.specificity() != b.specificity() {
+			return a.specificity() > b.specificity()
+		}
+		if a.Origin != b.Origin {
+			return a.Origin < b.Origin
+		}
+		return a.ID < b.ID
+	})
+	c.origins = map[string]bool{}
+	for _, r := range c.Routes {
+		c.origins[r.Origin] = true
+	}
 	c.defaultRoute = &Route{ID: "default", Match: "/**", Origin: c.DefaultOrigin, Backend: "default", Require: "dpop", Methods: map[string]bool{}}
 	return c, nil
 }
@@ -491,14 +508,46 @@ func origin(o string) (string, error) {
 	return n[:len(n)-1], nil
 }
 
-// RouteFor é a rota mais específica que casa; senão, a rota padrão (dpop, enforce).
-func (c *Config) RouteFor(path, method string) *Route {
+// RouteFor é a rota mais específica que casa, sem olhar o host; senão, a rota padrão (dpop, enforce).
+func (c *Config) RouteFor(path, method string) *Route { return c.RouteForHost("", path, method) }
+
+// RouteForHost escolhe pelo host e depois pelo caminho: a rota mais específica cuja origem é o host do pedido
+// (:authority sem caixa, sem a porta 443). Um host que alguma rota declara nunca herda a rota de outro host: sem
+// rota dele que case, vale a rota padrão (dpop, enforce). Host que nenhuma rota declara (ou vazio): a mais
+// específica que casa, como antes. Duas aplicações em hosts diferentes podem usar o mesmo caminho.
+func (c *Config) RouteForHost(authority, path, method string) *Route {
+	var first *Route
+	h := "https://" + normalHost(authority)
+	declared := authority != "" && c.origins[h]
+	// Com mais de uma origem declarada, um host que nenhuma rota declara não escolhe a rota de outro host: vale a
+	// rota padrão (dpop, enforce), a mais estrita. Com uma origem só, a escolha segue só pelo caminho, como antes.
+	if authority != "" && !declared && len(c.origins) > 1 {
+		return c.defaultRoute
+	}
 	for _, r := range c.Routes {
-		if r.matches(path, method) {
-			return r
+		if !r.matches(path, method) {
+			continue
+		}
+		if declared {
+			if r.Origin == h {
+				return r
+			}
+			continue
+		}
+		if first == nil {
+			first = r
 		}
 	}
+	if first != nil {
+		return first
+	}
 	return c.defaultRoute
+}
+
+// normalHost é o :authority sem caixa, sem a porta 443 e sem o ponto final do nome (x.example.com. é x.example.com).
+func normalHost(authority string) string {
+	a := strings.TrimSuffix(strings.ToLower(authority), ":443")
+	return strings.TrimSuffix(a, ".")
 }
 
 // encodeJwks reescreve o JWKS embutido como texto para o resolvedor (só strings, números e listas).

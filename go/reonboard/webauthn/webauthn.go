@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 // Package webauthn é o verificador WebAuthn (Level 3, §7.1 e §7.2) do relying party que o gate hospeda no
-// re-onboarding (S-0018 variante 1A, spec/suite/reonboard.md BK-O28, BK-O29). Escolha do mantenedor em
-// 2026-11-29: verificador próprio e enxuto, só biblioteca padrão e jsonstrict, sem dependência externa.
+// re-onboarding (S-0018 variante 1A, spec/suite/reonboard.md BK-O28, BK-O29). Verificador
+// próprio e enxuto, só biblioteca padrão e jsonstrict, sem dependência externa.
 //
 // Aceita só o necessário: atestação ignorada (tratada como `none`, a passkey prova a pessoa e não o aparelho,
 // BK-W3), algoritmos ES256, EdDSA (Ed25519) e RS256 (≥ 2048 bits), presença e verificação do usuário

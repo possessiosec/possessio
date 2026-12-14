@@ -262,6 +262,7 @@ func main() {
 	// do hash da configuração, para o coletor do SIEM
 	// POSSESSIO_DECISION_LOG_FILE grava num arquivo só de acréscimo (0600) que o possessio-telemetry segue (S-0019)
 	var logOut io.Writer = os.Stdout
+	genesis := cfg.Hash
 	if path, ok := lookup("POSSESSIO_DECISION_LOG_FILE"); ok && path != "" {
 		// gira sozinho por tamanho e idade (S-0055, BK-LG02); o possessio-telemetry segue o nome através da rotação
 		// e a cota de disco do possessio-ops apaga os arquivos antigos
@@ -279,9 +280,11 @@ func main() {
 				log.Printf("possessio-gate: log de decisão: %v", err)
 			}
 		}()
+		// continua a corrente do arquivo: um reinício não é quebra (audit.chain_broken só para dano de verdade)
+		genesis = resumeChain(path, cfg.Hash)
 		logOut = f
 	}
-	audit := gate.NewJSONDecisionLog(logOut, 65536, cfg.Hash)
+	audit := gate.NewJSONDecisionLog(logOut, 65536, genesis)
 	defer audit.Close()
 	opts := gate.Options{Audit: audit}
 	// feed da história do aparelho (S-0043, BK-DH19): só com POSSESSIO_HISTORY_FEED_FILE; caminho normalizado e nomes
@@ -367,6 +370,15 @@ func main() {
 	chSecret, err := challengeSecret(lookup)
 	if err != nil {
 		fatal("desafio anti-robô", err)
+	}
+	// Sem sync, a camada de runtime da postura só existe se alguém a publicar; ausente, conta como ataque e o desafio
+	// pega todo pedido. Com sync, a postura vem do primeiro bundle e, até lá, a dúvida segue apertando.
+	if sync == nil {
+		if wrote, err := seedPosture(cfg.Challenge.PostureRoot, cfg.Challenge.StaticAttack); err != nil {
+			log.Printf("possessio-gate: aviso: postura inicial não publicada em %s (segue como sob ataque): %v", cfg.Challenge.PostureRoot, err)
+		} else if wrote {
+			log.Printf("possessio-gate: postura inicial da configuração publicada em %s", cfg.Challenge.PostureRoot)
+		}
 	}
 	ch, err := challenge.New(*cfg.Challenge, challenge.Options{Key: chKey, Previous: chPrev, Clock: clock, Replay: replay,
 		Posture: challenge.PostureFor(*cfg.Challenge, clock), Secret: chSecret})

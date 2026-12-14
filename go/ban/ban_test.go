@@ -296,11 +296,15 @@ func TestFiles(t *testing.T) {
 		}
 	}
 	jail := files["/etc/fail2ban/jail.d/possessio.local"]
-	for _, want := range []string{"[possessio-edge]", "logpath  = " + EdgeLogPath, `chain="DOCKER-USER"`, "possessio-cloudflare[name=possessio-edge]",
+	for _, want := range []string{"[possessio-edge]", "backend  = systemd", "journalmatch = " + EdgeJournalMatch, `chain="DOCKER-USER"`, "possessio-cloudflare[name=possessio-edge]",
 		"[possessio-modsecurity]", "logpath  = /var/log/nginx/error.log", "possessio-cloudflare[name=possessio-modsecurity]", "162.158.0.0/15", "203.0.113.0/24", "127.0.0.0/8"} {
 		if !strings.Contains(jail, want) {
 			t.Errorf("jail file lacks %q", want)
 		}
+	}
+	edge := jail[strings.Index(jail, "[possessio-edge]"):strings.Index(jail, "[possessio-modsecurity]")]
+	if strings.Contains(edge, "logpath") || strings.Contains(jail, "refused.log") {
+		t.Errorf("the edge jail reads the journal, never a file:\n%s", edge)
 	}
 	zzz := files["/etc/fail2ban/jail.d/zzz-possessio-cloudflare.local"]
 	if !strings.Contains(zzz, "[nginx-botsearch]\naction = %(known/action)s\n         possessio-cloudflare[name=nginx-botsearch]") {

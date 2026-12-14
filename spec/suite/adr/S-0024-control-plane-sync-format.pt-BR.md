@@ -2,7 +2,7 @@
 
 [English](S-0024-control-plane-sync-format.md) · **Português (Brasil)**
 
-- Status: **aceito** pelo mantenedor em 2026-11-29 como está · proposto em 2026-11-28, aplicado na implementação de [control-plane-sync.pt-BR.md](../control-plane-sync.pt-BR.md) (M7) com a opção mais conservadora de cada escolha
+- Status: **aceito** em 2026-11-29 como está · proposto em 2026-11-28, aplicado na implementação de [control-plane-sync.pt-BR.md](../control-plane-sync.pt-BR.md) (M7) com a opção mais conservadora de cada escolha
 - Contexto: o BK-R11 permitia "JWS ES256 ou COSE" e deixava em aberto como uma chave de assinatura encadeia até a raiz fixada e onde fica o piso local do BK-R14. A implementação precisava de uma resposta para cada um antes de escrever um caso de contrato.
 
 ## Decisões

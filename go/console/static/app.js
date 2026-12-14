@@ -195,6 +195,7 @@
     if (s.id === 'home' && s.available) return homeView();
     if (s.id === 'storage' && s.available) return storageView();
     if (s.id === 'updates' && s.available) return updatesView();
+    if (s.id === 'l7' && s.available) return l7View();
     unavailableView(s);
   }
 
@@ -202,7 +203,8 @@
     show(el('div', null, el('h2', { text: t('screen.' + s.id) }),
       el('div', { 'class': 'box unavail' }, el('h3', { text: t('unavail.title') }), el('p', { text: t('unavail.body') }),
         el('dl', { 'class': 'kv' }, el('dt', { text: t('unavail.who') }), el('dd', null, el('code', { text: s.component })),
-          el('dt', { text: t('unavail.state') }), el('dd', null, el('span', { 'class': 'pill', text: t('code.' + s.code) }))))));
+          el('dt', { text: t('unavail.state') }), el('dd', null, el('span', { 'class': 'pill', text: t('code.' + s.code) })),
+          s.reason ? el('dt', { text: t('unavail.why') }) : null, s.reason ? el('dd', { text: s.reason }) : null))));
   }
 
   // ---- sensors ----
@@ -1324,6 +1326,46 @@
       body.appendChild(el('p', { 'class': 'note', text: t('op.st.reserve', { r: bytes(s.reserve), f: bytes(s.free) }) }));
     });
   }
+  // ---- L7 traffic limits (read-only) ----
+  function l7View() {
+    var root = el('div', null, el('h2', { text: t('l7.title') }), el('span', { 'class': 'sub', text: t('l7.sub') }));
+    var body = el('div', null, el('p', { 'class': 'loading', text: t('loading') }));
+    root.appendChild(body); show(root);
+    api('/api/l7').then(function (r) {
+      if (r.status === 401) { state.op = null; return route(); }
+      clear(body);
+      var d = r.body;
+      var dl = el('dl', { 'class': 'kv' });
+      function kv(k, v) { dl.appendChild(el('dt', { text: k })); dl.appendChild(el('dd', null, v)); }
+      kv(t('l7.posture'), d.posture_root ? el('span', { 'class': 'st ' + (d.posture === 'paranoia' ? 'bad' : d.posture === 'normal' ? 'ok' : 'off'), text: t('l7.p.' + d.posture) }) : el('span', { 'class': 'note', text: t('l7.noroot') }));
+      var es = !d.edge_config ? t('l7.noedge') : t('l7.e.' + d.edge_status);
+      kv(t('l7.edge'), el('span', { 'class': 'st ' + ({ matches: 'ok', differs: 'bad', unreadable: 'warn' }[d.edge_status] || 'off'), text: es }));
+      body.appendChild(dl);
+      if (d.edge_error) body.appendChild(el('p', { 'class': 'note', text: d.edge_error }));
+      if (d.edge_config && d.edge_status === 'matches' && !d.buckets_in_edge) body.appendChild(el('div', { 'class': 'box warnbox' }, el('p', { text: t('l7.nobuckets') })));
+      if (d.edge_status === 'differs') body.appendChild(el('div', { 'class': 'box' }, el('p', { text: t('l7.fix') }), el('pre', null, el('code', { text: d.render_command }))));
+      if (d.blocks) {
+        body.appendChild(el('h3', { text: t('l7.blocks') }));
+        body.appendChild(el('div', { 'class': 'tbl' }, el('table', null, el('thead', null, el('tr', null, [t('l7.block'), t('l7.state')].map(function (x) { return el('th', { text: x }); }))),
+          el('tbody', null, d.blocks.map(function (b) {
+            return el('tr', null, el('td', null, el('code', { text: b.name })),
+              el('td', null, el('span', { 'class': 'st ' + (!b.present ? 'off' : b.matches ? 'ok' : 'bad'), text: t(!b.present ? 'l7.b.absent' : b.matches ? 'l7.b.ok' : 'l7.b.diff') })));
+          })))));
+      }
+      body.appendChild(el('h3', { text: t('l7.limits') }));
+      var nb = (d.normal && d.normal.buckets) || [], pb = (d.paranoia && d.paranoia.buckets) || [];
+      body.appendChild(el('div', { 'class': 'tbl' }, el('table', null, el('thead', null, el('tr', null, [t('l7.key'), t('l7.p.normal'), t('l7.p.paranoia')].map(function (x) { return el('th', { text: x }); }))),
+        el('tbody', null, nb.map(function (b, i) {
+          var p = pb[i] || {};
+          return el('tr', null, el('td', { text: t('l7.k.' + b.name) }), el('td', { 'class': 'mono', text: t('l7.rate', { s: b.per_second, b: b.burst }) }), el('td', { 'class': 'mono', text: t('l7.rate', { s: p.per_second, b: p.burst }) }));
+        }).concat(['max_connections', 'max_pending_requests', 'max_requests', 'max_retries'].map(function (k) {
+          return el('tr', null, el('td', { text: t('l7.k.' + k) }), el('td', { 'class': 'mono', text: String(d.normal.breakers[k]) }), el('td', { 'class': 'mono', text: String(d.paranoia.breakers[k]) }));
+        }))))));
+      if (d.applied_breakers && Object.keys(d.applied_breakers).length) body.appendChild(el('p', { 'class': 'note', text: t('l7.applied', { v: Object.keys(d.applied_breakers).sort().map(function (k) { return k + '=' + d.applied_breakers[k]; }).join(', ') }) }));
+      body.appendChild(el('p', { 'class': 'note', text: t('l7.read', { t: when(d.read_at) }) }));
+    });
+  }
+
   function updatesView() {
     opsPage('op.up.title', 'op.up.sub', function (body, st) {
       var u = st.update;

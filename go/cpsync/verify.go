@@ -255,7 +255,7 @@ func decide(st *State, b *Bundle, local bool) Decision {
 	}
 	loosened, indeterminate := classifyPolicyChange(st, b)
 	// Afrouxar, ou mudar o que não se prova que aperta, pede a segunda assinatura em qualquer postura: em
-	// paranoia o administrador sozinho aperta tudo, mas não afrouxa (decisão do mantenedor em 2026-12-07).
+	// paranoia o administrador sozinho aperta tudo, mas não afrouxa.
 	underAttack := st.Policy.Posture.Paranoia() && b.Policy.Posture.Paranoia()
 	if !local && requiresLocalApproval(len(loosened) > 0, indeterminate) {
 		return Decision{Kind: KindRefuse, Reason: "floor.SECOND_SIGNATURE", Loosening: true, Loosened: loosened}

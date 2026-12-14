@@ -121,6 +121,8 @@ if [ "${POSSESSIO_HARDENING_DOCKER:-0}" = 1 ]; then
   h_expect "gate de produção no contêiner recusa subir sem mTLS" 2 "não subo"
   # O lab não tem CA de aparelhos: a raiz do lab faz o papel só para validar a sintaxe (BK-EX20, BK-EX23).
   [ -f "$P/envoy/device-ca.crt" ] || { chmod u+w "$P/envoy"; cp "$P/envoy/ca.crt" "$P/envoy/device-ca.crt"; }
+  # Certificado público da borda (edge.crt): no lab, o mesmo par do Envoy só para validar a sintaxe.
+  [ -f "$P/envoy/edge.crt" ] || { chmod u+w "$P/envoy"; cp "$P/envoy/envoy.crt" "$P/envoy/edge.crt"; cp "$P/envoy/envoy.key" "$P/envoy/edge.key"; }
   h_run "$docker" run --rm --network none -v "$M/envoy-production.yaml:/etc/envoy/envoy.yaml:ro" -v "$P/envoy:/etc/possessio/tls:ro" "$(dg envoy)" \
     --mode validate -c /etc/envoy/envoy.yaml
   h_expect "Envoy valida a configuração de produção (TLS de borda restrito, WAF, ext_authz em mTLS)" 0 "OK"

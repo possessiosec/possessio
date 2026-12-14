@@ -12,7 +12,7 @@ reaplica), o piso anti-downgrade e a regra de que **afrouxar exige a segunda ass
 **Postura (BK-R18, BK-O11, BK-O11a).** O estado aplicado e o bundle carregam a postura (`paranoia` ou normal).
 Sair de `paranoia` conta como afrouxamento. Afrouxar, ou mudar o que não se prova que aperta (`indeterminate`),
 pede a segunda assinatura **em qualquer postura**: em `paranoia` o administrador sozinho aperta tudo, mas não
-afrouxa (decisão do mantenedor de 2026-12-07, que revogou a exceção de 2026-11-30 em que uma assinatura afrouxava
+afrouxa (não há mais a exceção em que uma assinatura afrouxava
 com o estado e o bundle em `paranoia`, ST-382). O piso local deixou de ter escolha sobre isso: `underAttackLoosening`
 só aceita `two`, e o modelo não tem mais piso. A regra revogada fica em `oldDecide`, e
 `old_single_signer_two_bundles_loosen` guarda o que ela custava.

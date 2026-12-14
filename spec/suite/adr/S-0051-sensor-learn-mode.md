@@ -2,7 +2,7 @@
 
 **English** · [Português (Brasil)](S-0051-sensor-learn-mode.pt-BR.md)
 
-- Status: **accepted** (it records the maintainer's decision that the console checks and generates the command and never writes to the server, and the administrator applies enforce on the server; the other choices are the specification's and can be revisited) · implements the L2 and L3 levels of S-0031 and changes its point 3 · specification [sensor-learn.md](../sensor-learn.md)
+- Status: **accepted** (the console checks and generates the command and never writes to the server, and the administrator applies enforce on the server; the other choices are the specification's and can be revisited) · implements the L2 and L3 levels of S-0031 and changes its point 3 · specification [sensor-learn.md](../sensor-learn.md)
 - Context: the maintainer asked for an optional mode of the legacy-server sensor, with root like the fence, that puts the web application's process under an AppArmor profile in complain mode, uses auditd for programs started, outbound connections and writes outside the expected places, sends the events to the console to build a positive profile over a window that covers the rare routines, and then lets the administrator apply it in enforce on the server. A shell started by the application runtime must be a strong alert already during learning. On RHEL and CentOS an SELinux equivalent must at least be specified. The maintainer decided that the console checks and generates the command, and **never writes to the server**.
 - Decision:
   1. The mode lives in `possessio-tracer`, optional, Linux only. `learn-start`, `learn-stop`, `enforce` and `rollback` run as root on the terminal; the `run` service only reads logs, with `CAP_DAC_READ_SEARCH` and `CAP_SYS_PTRACE`.

@@ -117,12 +117,17 @@ status_updates() {
 # Espera a trava até 10 minutos, com aviso, em vez de falhar; o zypper espera pela variável dele.
 APT_LOCK="-o DPkg::Lock::Timeout=600"
 ZYPP_LOCK_TIMEOUT=600; export ZYPP_LOCK_TIMEOUT
+# Só o processo que segura a trava: /usr/bin/unattended-upgrade (com ou sem argumentos). O
+# unattended-upgrade-shutdown --wait-for-signal fica de pé o tempo todo no Ubuntu e não segura trava nenhuma; casar
+# com ele fazia toda instalação esperar os 10 minutos inteiros (achado na VM amd64). Os dois têm o
+# mesmo comm truncado (unattended-upgr), então pgrep -x não separa: vale a linha de comando.
+UU_RE='unattended-upgrade( |$)'
 pm_wait() {
   [ "$dry" = 1 ] && return 0
   [ -n "$ROOT" ] && return 0
   i=0
   while pgrep -x apt-get >/dev/null 2>&1 || pgrep -x apt >/dev/null 2>&1 || pgrep -x dpkg >/dev/null 2>&1 \
-        || pgrep -f unattended-upgrade >/dev/null 2>&1 || pgrep -f apt.systemd.daily >/dev/null 2>&1; do
+        || pgrep -f "$UU_RE" >/dev/null 2>&1 || pgrep -f apt.systemd.daily >/dev/null 2>&1; do
     [ "$i" = 0 ] && echo "  - aguarda o gerenciador de pacotes (atualização automática em andamento)"
     i=$((i + 1)); [ "$i" -ge 120 ] && { echo "host-prepare: o gerenciador de pacotes continua ocupado depois de 10 minutos" >&2; return 1; }
     sleep 5

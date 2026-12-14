@@ -2,7 +2,7 @@
 
 [English](S-0020-ci-merge-gate.md) · **Português (Brasil)**
 
-- Status: **aceito** pelo mantenedor em 2026-11-29 com as variantes A, B e B do §6 · relaciona-se com S-0011, S-0012, S-0015 §7
+- Status: **aceito** em 2026-11-29 com as variantes A, B e B do §6 · relaciona-se com S-0011, S-0012, S-0015 §7
 - Contexto: o trabalho chega em muitas branches paralelas e foi mesclado num lote só em 2026-11-28. A CI do forge rodava Swift, JVM, Lean e o contrato só contra a JVM; não rodava `go test`, `-race`, `govulncheck`, cargo, web, React Native nem Flutter, não tinha SBOM, assinatura nem proveniência, e fixava as Actions por tag (revisão de 2026-11-28, R7). O S-0015 §9.4 exige os controles Go do §7 na CI antes do primeiro módulo Go mesclado, e a main já tem cerca de 18 mil linhas de Go. O repositório ainda não tem remote, então uma CI só no forge não protege nada hoje.
 
 ## Decisão
@@ -31,9 +31,9 @@
 
 ## 6. Variantes para o mantenedor
 
-1. Onde a CI roda sem remote: **A, escolhida pelo mantenedor em 2026-11-29**: script + hooks + fila local, rodando no Mac do mantenedor; B Dagger em contêineres; C `act` rodando os workflows.
-2. Achados que já existem: **B, escolhida pelo mantenedor em 2026-11-29**: bloquear tudo agora (`FINDINGS_MODE=block`); só passam entradas da linha de base marcadas `kind: false-positive` (erro da ferramenta, como fixtures de teste apontadas pelo gitleaks); as demais são a lista do que precisa ser corrigido antes de qualquer merge. A (linha de base com prazo) e C (só relatar) continuam disponíveis no `policy.env`.
-3. Quem mescla depois do verde: **B, escolhida pelo mantenedor em 2026-11-29**: automático quando verde (`MERGE_MODE=auto`): o `merge-check` mescla na `main` sozinho assim que todos os portões passam, de qualquer checkout, e o hook confere o relatório de novo. A (`confirm`, o mantenedor roda `ci.sh merge`) e C (branch de integração) continuam possíveis.
+1. Onde a CI roda sem remote: **A, escolhida em 2026-11-29**: script + hooks + fila local, rodando no Mac do mantenedor; B Dagger em contêineres; C `act` rodando os workflows.
+2. Achados que já existem: **B, escolhida em 2026-11-29**: bloquear tudo agora (`FINDINGS_MODE=block`); só passam entradas da linha de base marcadas `kind: false-positive` (erro da ferramenta, como fixtures de teste apontadas pelo gitleaks); as demais são a lista do que precisa ser corrigido antes de qualquer merge. A (linha de base com prazo) e C (só relatar) continuam disponíveis no `policy.env`.
+3. Quem mescla depois do verde: **B, escolhida em 2026-11-29**: automático quando verde (`MERGE_MODE=auto`): o `merge-check` mescla na `main` sozinho assim que todos os portões passam, de qualquer checkout, e o hook confere o relatório de novo. A (`confirm`, o mantenedor roda `ci.sh merge`) e C (branch de integração) continuam possíveis.
 
 ## Consequências
 

@@ -29,7 +29,9 @@ h_run "$S" "$F/apparmor-shell"; h_expect "exec sem confinamento (ux) é recusado
 h_run "$S" "$F/apparmor-exec"; h_expect "exec de binário além do próprio é recusado" 1 "/usr/bin/curl"
 h_run "$S" "$F/apparmor-raw"; h_expect "rede raw é recusada" 1 "raw"
 h_run "$S" "$F/apparmor-write"; h_expect "escrita fora do tmpfs é recusada" 1 "/**"
-h_run "$S" "$F/apparmor-log-append"; h_expect "registro de recusas só com acréscimo passa (S-0052)" 0
+# Recusas da borda vão para a saída padrão e o journal (BK-BAN12): nenhum arquivo de log no perfil do Envoy,
+# nem só de acréscimo (o Envoy abre com O_CREAT, e acréscimo nunca concede criar).
+h_run "$S" "$F/apparmor-log-append"; h_expect "registro de recusas em arquivo, mesmo só acréscimo, é recusado" 1 "refused.log"
 h_run "$S" "$F/apparmor-log-write"; h_expect "registro de recusas com escrita é recusado" 1 "refused.log"
 h_run "$S" "$F/apparmor-log-other"; h_expect "acréscimo em outro arquivo é recusado" 1 "/var/log/possessio/**"
 h_run "$S" "$F/apparmor-relay-obs"; h_expect "observação do relay no perfil do relay passa (BK-RY40)" 0
@@ -51,4 +53,10 @@ if command -v bun >/dev/null 2>&1; then
 else
   echo "  (pulado) bun ausente: sintaxe JSON dos perfis não conferida"
 fi
+# Log do WAF para a console vai pelo journal (BK-CO22): nenhum perfil grava o waf.log, nem só por acréscimo.
+mkdir -p "$H_TMP/aa"
+awk '{ print } /^  \/possessio-waf mr,$/ { print "  /var/log/possessio-waf/waf.log a," }' "$H_DIR/apparmor/possessio-waf" >"$H_TMP/aa/possessio-waf"
+h_run "$S" "$H_TMP/aa/possessio-waf"; h_expect "log do WAF no perfil, mesmo só acréscimo, é recusado" 1 "waf.log"
+sed "s|^profile possessio-waf |profile possessio-outro |" "$H_TMP/aa/possessio-waf" >"$H_TMP/aa/possessio-outro"
+h_run "$S" "$H_TMP/aa/possessio-outro"; h_expect "log do WAF fora do perfil possessio-waf é recusado" 1 "waf.log"
 h_done

@@ -6,7 +6,7 @@
 
 ## 1. Por quê
 
-Toda requisição que chega ao backend legado pagou pelo WAF, pelo gate e muitas vezes pelo guard, e o backend tem poucos workers. Sem limites, um cliente ocupa o WAF, algumas centenas de requisições lentas seguram todos os workers do backend, e o próprio Envoy pode ficar sem memória. Esta spec põe recusas baratas, baldes de fichas e tetos no Envoy, na frente de tudo o que custa, sem cache e sem armazenamento compartilhado de contadores (decisão do mantenedor), e um perfil `paranoia` que só aperta.
+Toda requisição que chega ao backend legado pagou pelo WAF, pelo gate e muitas vezes pelo guard, e o backend tem poucos workers. Sem limites, um cliente ocupa o WAF, algumas centenas de requisições lentas seguram todos os workers do backend, e o próprio Envoy pode ficar sem memória. Esta spec põe recusas baratas, baldes de fichas e tetos no Envoy, na frente de tudo o que custa, sem cache e sem armazenamento compartilhado de contadores, e um perfil `paranoia` que só aperta.
 
 ## 2. Quem faz o quê (`BK-L7-0x`)
 

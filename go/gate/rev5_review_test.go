@@ -187,7 +187,7 @@ func TestRev5MethodOverrideInMultipartAndJSONBody(t *testing.T) {
 // R5-6. Corpo parcial com Content-Type sem tipo de mídia (";charset=utf-8"). bodyCanCarryToken só trata como
 // "pode ter token" o content-type vazio ou com form/json/multipart. Rack (Rails, Sinatra) tira o media_type
 // dividindo em ";" e, para POST com media_type nil, lê o corpo como formulário (Rack::Request#form_data?). É o
-// "tipo desconhecido" da decisão do mantenedor; passa em monitor e off com o token depois dos 64 KiB.
+// "tipo desconhecido" da regra de corpo não inspecionado; passa em monitor e off com o token depois dos 64 KiB.
 func TestRev5PartialBodyWithBareParamsContentTypePasses(t *testing.T) {
 	for _, mode := range []string{"monitor", "off"} {
 		f := r4(t, mode, false)

@@ -89,8 +89,10 @@ validate() {
     case "$port" in *//*) ;; *) [ "$port" -ge 1 ] && [ "$port" -le 65535 ] || die "aplicação $name: porta fora de 1..65535" 2 ;; esac
     ok "$pre" '/([A-Za-z0-9._-]+/?)*' || die "aplicação $name: caminho inválido" 2
     case "$names" in *" $name "*) die "nome $name repetido" 2 ;; esac
-    case "$prefixes" in *" $pre "*) die "caminho $pre repetido: o gate escolhe a rota pelo caminho" 2 ;; esac
-    names="$names$name " prefixes="$prefixes$pre "
+    # O gate escolhe a rota pelo host e depois pelo caminho: o mesmo caminho só se repete em hosts diferentes.
+    hk=$(printf %s "$host" | tr "[:upper:]" "[:lower:]")$pre
+    case "$prefixes" in *" $hk "*) die "caminho $pre repetido em $host: o gate escolhe a rota pelo host e pelo caminho" 2 ;; esac
+    names="$names$name " prefixes="$prefixes$hk "
     case "$mode" in
       enforce) ;;
       monitor|off)
@@ -240,9 +242,9 @@ cf_list() {
 clientip_lines() {
   cip=${POSSESSIO_EDGE_CLIENT_IP:-direct}
   case "$cip" in
-    direct) MATCH='{}' HOPS=0; return ;;
-    cloudflare) list=$(cf_list) || die "lista da Cloudflare ausente ou inválida"; HOPS=1 ;;
-    proxies) list=$(printf '%s' "$POSSESSIO_EDGE_PROXY_CIDRS" | tr ',' '\n'); HOPS=${POSSESSIO_EDGE_PROXY_HOPS:-1} ;;
+    direct) MATCH='{}' HOPS=0 CFIP=""; return ;;
+    cloudflare) list=$(cf_list) || die "lista da Cloudflare ausente ou inválida"; HOPS=1 CFIP=1 ;;
+    proxies) list=$(printf '%s' "$POSSESSIO_EDGE_PROXY_CIDRS" | tr ',' '\n'); HOPS=${POSSESSIO_EDGE_PROXY_HOPS:-1} CFIP="" ;;
   esac
   MATCH=$(printf '%s\n' "$list" | awk -F/ 'NF == 2 { printf "%s{ address_prefix: \"%s\", prefix_len: %s }", (n++ ? ", " : ""), $1, $2 }')
   MATCH="{ direct_source_prefix_ranges: [$MATCH] }"
@@ -258,6 +260,12 @@ render() {
   # possessio-l7 early-routes do modelo vai na frente das rotas de cada aplicação (ST-745).
   early=$(awk '/# possessio-l7:begin early-routes/ { f = 1 } f { print } /# possessio-l7:end early-routes/ { exit }' "$tpl")
   [ -n "$early" ] || die "modelo da borda $tpl sem o bloco possessio-l7 early-routes"
+  # Chaves dos baldes de tokens (vhost) e teto de concorrência do destino (backend-breakers): os mesmos blocos do
+  # modelo em cada host virtual e em cada destino de aplicação (S-0029).
+  vhostl7=$(awk '/# possessio-l7:begin vhost/ { f = 1 } f { print } /# possessio-l7:end vhost/ { exit }' "$tpl")
+  [ -n "$vhostl7" ] || die "modelo da borda $tpl sem o bloco possessio-l7 vhost"
+  breakers=$(awk '/# possessio-l7:begin backend-breakers/ { f = 1 } f { print } /# possessio-l7:end backend-breakers/ { exit }' "$tpl")
+  [ -n "$breakers" ] || die "modelo da borda $tpl sem o bloco possessio-l7 backend-breakers"
   while [ "$n" -le "$POSSESSIO_APPS" ]; do
     eval "name=\$POSSESSIO_APP_${n}_NAME host=\$POSSESSIO_APP_${n}_HOST up=\$POSSESSIO_APP_${n}_UPSTREAM pre=\$POSSESSIO_APP_${n}_PREFIX"
     eval "mode=\${POSSESSIO_APP_${n}_MODE:-monitor} owner=\${POSSESSIO_APP_${n}_OWNER:-} set=\${POSSESSIO_APP_${n}_SET_AT:-} exp=\${POSSESSIO_APP_${n}_EXPIRES:-}"
@@ -280,6 +288,7 @@ render() {
     {\"id\":\"$name\",\"match\":\"$m\",\"origin\":\"https://$host\",\"backend\":\"$name\",\"require\":\"dpop\"$extra}"
     vhosts="$vhosts                    - name: $name
                       domains: [\"$host\", \"$host:8443\"]
+$vhostl7
 $perfil                      routes:
 $early
                         - match: { prefix: \"/\" }
@@ -289,7 +298,9 @@ $early
     tls=""
     if [ "$relay" != off ]; then
       # A borda fala com o relay da aplicação (HTTP/1.1 na rede interna relay); o relay fala com o destino.
-      relays="$relays$(relay_service "$name" "$relay" "$up" "$host")"
+      # $(...) tira a quebra final do serviço: sem a quebra explícita o próximo colaria no "deploy:" deste.
+      relays="$relays${relays:+
+}$(relay_service "$name" "$relay" "$up" "$host")"
       uh=relay-$name up_port=8080 scheme=http
     fi
     [ "$scheme" = https ] && tls="      transport_socket:
@@ -302,6 +313,7 @@ $early
     clusters="$clusters    - name: app_$name
       type: STRICT_DNS
       connect_timeout: 1s
+$breakers
       load_assignment:
         cluster_name: app_$name
         endpoints:
@@ -327,8 +339,20 @@ JSON
   fi
   clientip_lines
   origin_lines
-  VH=$vhosts CL=$clusters MATCH=$MATCH HOPS=$HOPS REQ=$REQ CLIENTCA=$CLIENTCA PEER=$PEER OLOG=$OLOG awk '
+  VH=$vhosts CL=$clusters MATCH=$MATCH HOPS=$HOPS CFIP=$CFIP REQ=$REQ CLIENTCA=$CLIENTCA PEER=$PEER OLOG=$OLOG awk '
     /# possessio:clientip-match/ { sub(/filter_chain_match: .*/, "filter_chain_match: " ENVIRON["MATCH"] "  # possessio:clientip-match") }
+    # Cloudflare: o cliente vem do CF-Connecting-IP (só as faixas dela conectam); o Envoy não aceita a extensão junto
+    # com use_remote_address nem xff_num_trusted_hops.
+    /# possessio:clientip-remote/ && ENVIRON["CFIP"] != "" { sub(/use_remote_address: .*/, "use_remote_address: false  # possessio:clientip-remote") }
+    /# possessio:clientip-hops/ && ENVIRON["CFIP"] != "" {
+      ind = $0; sub(/[^ ].*/, "", ind)
+      print ind "original_ip_detection_extensions:  # possessio:clientip-hops"
+      print ind "  - name: envoy.http.original_ip_detection.custom_header"
+      print ind "    typed_config:"
+      print ind "      \"@type\": type.googleapis.com/envoy.extensions.http.original_ip_detection.custom_header.v3.CustomHeaderConfig"
+      print ind "      header_name: cf-connecting-ip"
+      next
+    }
     /# possessio:clientip-hops/ { sub(/xff_num_trusted_hops: .*/, "xff_num_trusted_hops: " ENVIRON["HOPS"] "  # possessio:clientip-hops") }
     /# possessio:origin-require/ { sub(/require_client_certificate: .*/, "require_client_certificate: " ENVIRON["REQ"] "  # possessio:origin-require") }
     /# possessio:client-ca/ { sub(/trusted_ca: .*/, "trusted_ca: { filename: " ENVIRON["CLIENTCA"] " }  # possessio:client-ca") }
@@ -434,6 +458,23 @@ relay_off_apps() {
   printf '%s' "${out# }"
 }
 
+# edge_cert_split: a borda lê o certificado público de edge.crt e apresenta envoy.crt (CA interna) ao WAF e ao gate.
+# Instalações de antes da separação tinham o público gravado por cima do envoy.crt: copia o que está lá para edge.crt e
+# devolve ao envoy.crt o certificado da CA interna, quando ela está no host. Roda antes de instalar uma borda gerada.
+edge_cert_split() {
+  d="$PKI/envoy" ca="${POSSESSIO_CA_DIR:-$CONF/ca}/envoy"
+  if [ -f "$d/edge.crt" ] || [ ! -f "$d/envoy.crt" ] || [ ! -f "$d/envoy.key" ]; then return 0; fi
+  if ! cp -p "$d/envoy.crt" "$d/edge.crt" || ! cp -p "$d/envoy.key" "$d/edge.key"; then
+    die "não consegui separar o certificado público em $d/edge.crt"
+  fi
+  if [ -f "$ca/envoy.crt" ] && [ -f "$ca/envoy.key" ]; then
+    if ! install -m 0644 "$ca/envoy.crt" "$d/envoy.crt" || ! install -m 0440 -o 0 -g 65532 "$ca/envoy.key" "$d/envoy.key"; then
+      die "não consegui devolver o certificado interno a $d/envoy.crt"
+    fi
+  fi
+  echo "apps: certificado público da borda separado em $d/edge.crt"
+}
+
 list() {
   n=1
   while [ "$n" -le "$POSSESSIO_APPS" ]; do
@@ -459,6 +500,8 @@ case "$cmd" in
     yes=0; [ "${3:-}" = --yes ] && yes=1
     load "$file"; validate
     tmp=$(mktemp -d "${TMPDIR:-/tmp}/possessio-apps.XXXXXX"); trap 'rm -rf "$tmp"' EXIT
+    # Cópia do arquivo lido: quem edita o próprio $CONF/apps.env e aplica nele não esbarra no install (mesmo arquivo).
+    cp "$file" "$tmp/apps.env" || die "não consegui ler $file"
     render "$tmp/possessio-gate.json" "$tmp/envoy.yaml" "" "$tmp/compose.relay.yaml"
     "$BUNDLE/deploy/hardening/check-edge-tls.sh" - <"$tmp/envoy.yaml" >"$tmp/check.log" 2>&1 || { cat "$tmp/check.log" >&2; die "a borda gerada não passou no check-edge-tls"; }
     relays=$(relay_names)
@@ -485,7 +528,8 @@ case "$cmd" in
     for f in apps.env possessio-gate.json envoy.yaml compose.relay.yaml; do
       if [ -f "$CONF/$f" ]; then cp -p "$CONF/$f" "$CONF/$f.prev" || die "não consegui guardar $CONF/$f.prev; nada mudou"; fi
     done
-    if ! install -m 0644 "$file" "$CONF/apps.env" || ! install -m 0644 "$tmp/possessio-gate.json" "$CONF/possessio-gate.json" \
+    edge_cert_split
+    if ! install -m 0644 "$tmp/apps.env" "$CONF/apps.env" || ! install -m 0644 "$tmp/possessio-gate.json" "$CONF/possessio-gate.json" \
       || ! install -m 0644 "$tmp/envoy.yaml" "$CONF/envoy.yaml"; then die "falha ao instalar em $CONF; a anterior está em $CONF/*.prev"; fi
     if [ -n "$relays" ]; then
       install -m 0644 "$tmp/compose.relay.yaml" "$CONF/compose.relay.yaml" || die "falha ao instalar $CONF/compose.relay.yaml"
@@ -523,6 +567,7 @@ case "$cmd" in
     "$BUNDLE/deploy/hardening/check-edge-tls.sh" - <"$tmp/envoy.yaml" >"$tmp/check.log" 2>&1 || { cat "$tmp/check.log" >&2; die "a borda gerada não passou no check-edge-tls; nada mudou"; }
     diff -u "$CONF/envoy.yaml" "$tmp/envoy.yaml" | grep '^[-+] .*clientip' || true
     if [ -f "$CONF/envoy.yaml" ]; then cp -p "$CONF/envoy.yaml" "$CONF/envoy.yaml.prev" || die "não consegui guardar $CONF/envoy.yaml.prev"; fi
+    edge_cert_split
     install -m 0644 "$tmp/envoy.yaml" "$CONF/envoy.yaml" || die "falha ao instalar $CONF/envoy.yaml"
     ${POSSESSIO_EDGE_RESTART:-"$BUNDLE/deploy/hardening/compose/start.sh" --force-recreate envoy} \
       || { cp -p "$CONF/envoy.yaml.prev" "$CONF/envoy.yaml"; die "o envoy não subiu com a borda nova; a anterior voltou"; }

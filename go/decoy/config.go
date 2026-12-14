@@ -10,7 +10,7 @@ import (
 	"strings"
 )
 
-// Mode of the engine. Enforce is the default (maintainer's decision): a person or a legitimate
+// Mode of the engine. Enforce is the default: a person or a legitimate
 // application never touches a decoy, so a trip is diverted from the first one. Observe inserts, recognizes and
 // logs without diverting, for a route the operator wants to watch first.
 type Mode string

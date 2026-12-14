@@ -26,7 +26,7 @@ The suite therefore uses **hybrid** constructions everywhere it controls both en
 | BK-PQ05 | A link to a third party the suite does not control (SIEM, secrets manager, Redis, mail relay, a customer upstream, a commercial gateway calling the gate) offers the hybrid groups first and keeps classical groups so the peer still connects (`pqc.Prefer`). The gate accepts a classical caller only with `POSSESSIO_GATE_TLS_PQ=prefer`, logged at start. |
 | BK-PQ06 | Where an external standard has no post-quantum option today (section 4), the suite keeps the classical algorithm, documents the limit here and does not invent a private extension the other side cannot verify. |
 | BK-PQ07 | Transition: an existing Ed25519 key keeps verifying what it signed before; components that can create their own key (console) switch to a composite key at the first start; operator keys (telemetry, history) are rotated with the generator of each command, which now writes composite keys only. |
-| BK-PQ08 | Legacy-tier sensors (toolchains without ML-KEM) may reach the collector over classical TLS only when the operator lists them explicitly; the exception is visible in the console and in telemetry. Their envelopes, commands and updates still carry composite signatures. (Pending the maintainer's decision; see S-0057.) |
+| BK-PQ08 | Legacy-tier sensors (toolchains without ML-KEM) may reach the collector over classical TLS only when the operator lists them explicitly; the exception is visible in the console and in telemetry. Their envelopes, commands and updates still carry composite signatures. (Open; see S-0057.) |
 
 ## 3. Inventory
 

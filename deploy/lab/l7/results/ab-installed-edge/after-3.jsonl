@@ -1,0 +1,10 @@
+{"name":"normal/none/legit","seconds":20,"sent":401,"status":{"200":400},"errors":0,"ok_per_second":20,"missing_retry_after":0,"ok_latency_ms":{"p50":4.5,"p95":8.1,"p99":11},"all_latency_p99_ms":11}
+{"name":"normal/none/usage","usage":{"pb-lab-l7-legacy":{"cpu_pct":0.00,"mem":"2.5MiB"},"pb-lab-l7-envoy":{"cpu_pct":0.35,"mem":"16.52MiB"},"pb-lab-l7-waf":{"cpu_pct":0.00,"mem":"49.66MiB"}}}
+{"name":"normal/flood-one/usage","usage":{"pb-lab-l7-legacy":{"cpu_pct":11.50,"mem":"5.992MiB"},"pb-lab-l7-envoy":{"cpu_pct":99.06,"mem":"22.23MiB"},"pb-lab-l7-waf":{"cpu_pct":7.77,"mem":"56.8MiB"}}}
+{"name":"normal/flood-one/legit","seconds":20,"sent":401,"status":{"200":398,"503":2},"errors":0,"ok_per_second":19.9,"missing_retry_after":0,"ok_latency_ms":{"p50":21.9,"p95":61.3,"p99":321.2},"all_latency_p99_ms":321.2}
+{"name":"normal/flood-one/attack","seconds":20,"sent":546822,"status":{"200":2190,"429":544586,"503":7,"504":1},"errors":0,"ok_per_second":109.5,"missing_retry_after":544586,"ok_latency_ms":{"p50":9.6,"p95":101.6,"p99":397.8},"all_latency_p99_ms":29.2}
+{"name":"paranoia/none/legit","seconds":20,"sent":401,"status":{"200":400},"errors":0,"ok_per_second":20,"missing_retry_after":0,"ok_latency_ms":{"p50":4.5,"p95":8.2,"p99":10.4},"all_latency_p99_ms":10.4}
+{"name":"paranoia/none/usage","usage":{"pb-lab-l7-legacy":{"cpu_pct":0.00,"mem":"6.766MiB"},"pb-lab-l7-envoy":{"cpu_pct":0.32,"mem":"22.23MiB"},"pb-lab-l7-waf":{"cpu_pct":0.00,"mem":"57.88MiB"}}}
+{"name":"paranoia/flood-one/usage","usage":{"pb-lab-l7-legacy":{"cpu_pct":7.06,"mem":"6.805MiB"},"pb-lab-l7-envoy":{"cpu_pct":105.11,"mem":"22.63MiB"},"pb-lab-l7-waf":{"cpu_pct":11.01,"mem":"57.94MiB"}}}
+{"name":"paranoia/flood-one/legit","seconds":20,"sent":401,"status":{"200":390,"503":1,"504":2},"errors":0,"ok_per_second":19.5,"missing_retry_after":0,"ok_latency_ms":{"p50":20.3,"p95":447,"p99":733},"all_latency_p99_ms":733}
+{"name":"paranoia/flood-one/attack","seconds":20,"sent":316232,"status":{"200":631,"429":315550,"503":1,"504":20},"errors":0,"ok_per_second":31.5,"missing_retry_after":315550,"ok_latency_ms":{"p50":37.7,"p95":653.2,"p99":1279.5},"all_latency_p99_ms":36.9}

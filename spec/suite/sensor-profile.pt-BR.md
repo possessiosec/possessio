@@ -2,7 +2,7 @@
 
 [English](sensor-profile.md) · **Português (Brasil)**
 
-> Rascunho 0.1.0 · 2026-11-29 · decisão [S-0031](adr/S-0031-sensor-learned-hardening.pt-BR.md) (**aceita** em 2026-11-29 pelo mantenedor: o sensor continua sem privilégio e um `possessio-tracer` separado, opcional e privilegiado concentra eBPF, fanotify, ptrace e a aplicação dos rascunhos; as variantes de monitor são carregadas automaticamente, o enforce é liberado na console web depois de um prazo mínimo, e o operador pode apertar antes direto no servidor). Estende [sensor.pt-BR.md](sensor.pt-BR.md) (S-0016, S-0026) e mantém todas as regras de lá. Ainda sem código.
+> Rascunho 0.1.0 · 2026-11-29 · decisão [S-0031](adr/S-0031-sensor-learned-hardening.pt-BR.md) (**aceita** em 2026-11-29: o sensor continua sem privilégio e um `possessio-tracer` separado, opcional e privilegiado concentra eBPF, fanotify, ptrace e a aplicação dos rascunhos; as variantes de monitor são carregadas automaticamente, o enforce é liberado na console web depois de um prazo mínimo, e o operador pode apertar antes direto no servidor). Estende [sensor.pt-BR.md](sensor.pt-BR.md) (S-0016, S-0026) e mantém todas as regras de lá. Ainda sem código.
 
 ## 1. Por quê
 

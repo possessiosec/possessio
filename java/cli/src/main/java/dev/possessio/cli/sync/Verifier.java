@@ -165,7 +165,7 @@ public final class Verifier {
     Loosen.Classification c = Loosen.classify(st, b);
     List<String> loosened = c.loosened();
     // Afrouxar, ou mudar o que não se prova que aperta, pede a segunda assinatura em qualquer postura: em paranoia o
-    // administrador sozinho aperta tudo, mas não afrouxa (decisão do mantenedor em 2026-12-07).
+    // administrador sozinho aperta tudo, mas não afrouxa.
     boolean needsLocal = !loosened.isEmpty() || c.indeterminate();
     if (needsLocal && !local) return Outcome.of(new Decision(Decision.REFUSE, "floor.SECOND_SIGNATURE", true, loosened, null));
     return Outcome.of(new Decision(Decision.APPLY, "", !loosened.isEmpty(), loosened, b));

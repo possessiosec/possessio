@@ -2,7 +2,7 @@
 
 **English** · [Português (Brasil)](S-0017-fence.pt-BR.md)
 
-- Status: **accepted** by the maintainer on 2026-11-28 with **variant B** (one signature for `apply` by default, two as a local option) · proposed 2026-11-28
+- Status: **accepted** on 2026-11-28 with **variant B** (one signature for `apply` by default, two as a local option) · proposed 2026-11-28
 - Context: whoever reaches the application on the legacy host without the gate skips the whole suite. The maintainer asked that the sensor detect it and that the control panel be able to order a block by creating a specific firewall rule on the legacy web server. S-0016 made the sensor read-only, unprivileged and without a command channel (BK-N20, BK-N21, BK-N25), which a firewall change contradicts.
 - Decision: (1) the sensor detects bypass read-only from established connections and access logs ([sensor.md §8.1](../sensor.md), BK-N100..N105); (2) the block is done by a **separate, optional, privileged** component, `possessio-fence` ([fence.md](../fence.md), BK-N110..N125): pulls signed commands over outbound mTLS, never listens; fixed scope (allow the gate and loopback on declared application ports, drop the rest, nothing else); simulate before apply with a plan hash; commit and confirm with automatic rollback; rollback on health failure; dedicated `nft` table, `iptables` chain or `netsh` rules; hash-chained audit; operator keys and signature threshold only in the local configuration. The sensor keeps every S-0016 rule.
 - Variants for the signatures that `apply` needs (BK-N113):

@@ -2,7 +2,7 @@
 
 **English** · [Português (Brasil)](S-0027-deceive-before-waf.pt-BR.md)
 
-- Status: **accepted** by the maintainer on 2026-11-29 (decision card "Deceive antes do WAF") · proposed 2026-11-29 from lab gap L14 of the DVWA lab. S-0018 to S-0026 are reserved for other work.
+- Status: **accepted** on 2026-11-29 · proposed 2026-11-29 from lab gap L14 of the DVWA lab. S-0018 to S-0026 are reserved for other work.
 - Context: S-0021 puts `possessio-waf` before `ext_authz` on every route (BK-WAF10), and the diversion decision lives in the gate (BK-V10). So every request of a source the gate already diverted still passes through the WAF first. When it carries a payload CRS knows, the WAF answers `403 request refused` instead of the deception zone answering. The attacker sees that a WAF exists, learns which payloads are refused, and the zone loses the indicators BK-V42 sends to the SOC. Some scanner paths (`.env`, `.git/config`, `db.sql`) also stop at the WAF and never count for BK-V10.
 - Decision: a read-only **diversion lookup** runs before the WAF.
   - It answers only "does this session already have a live diversion?" (`Diversion.Active` in `go/deceive`). It never classifies, never counts and never creates a diversion: deciding to divert stays at the gate (BK-V10). Sticky sessions, `maxSession`, the exception list, release (BK-V14) and capacity (BK-V13) apply as in `Decide`.

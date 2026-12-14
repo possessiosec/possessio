@@ -17,7 +17,7 @@ import (
 
 // O BuildCRL não guarda estado: quem garante que o cRLNumber de cada intermediária só cresce (BK-A27) é o
 // CRLPublisher, com o último número persistido num CRLNumberStore. A detecção do lado de quem lê (BK-A28) é o
-// InspectCRLAgainst e o CRLMonitor, com estado próprio. Decisão C do mantenedor (2026-11-29), ST-193.
+// InspectCRLAgainst e o CRLMonitor, com estado próprio (variante C, ST-193).
 
 var (
 	// ErrCRLNumberRegression: o número pedido é menor ou igual ao último publicado para a intermediária.

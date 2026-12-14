@@ -2,7 +2,7 @@
 
 **English** · [Português (Brasil)](S-0015-implementation-languages.pt-BR.md)
 
-- Status: **accepted** by the maintainer on 2026-11-28, with the conditions of §9; measurement in §13; PKI, CRL and enrollment in §14.
+- Status: **accepted** on 2026-11-28, with the conditions of §9; measurement in §13; PKI, CRL and enrollment in §14.
 - Context: the suite's server side decides on every request (gate, validator, DBSC, guard, deceive), runs on the
   customer's legacy host (`possessio-sensor`), issues and revokes device certificates (PKI and enrollment) and has to
   fit into JVM platforms the bank already runs (Keycloak, JVM gateways). The maintainer's criteria are security,
@@ -237,7 +237,7 @@ Reading:
 
 ## 14. PKI, CRL and enrollment (2026-11-28)
 
-Maintainer's decision: `possessio-pki`, `possessio-crl` and `possessio-enroll` are Go (`go/pki`, `go/enroll`).
+`possessio-pki`, `possessio-crl` and `possessio-enroll` are Go (`go/pki`, `go/enroll`).
 
 1. Reference vectors in `go/{pki,enroll}/testdata/reference-vectors.json` pin inputs and outputs: the CRL
    `tbsCertList`, the `ca.json` fragment, the JWK, the CSR PEM, the canonical hash-chained audit and the `device_id`
@@ -249,15 +249,15 @@ Maintainer's decision: `possessio-pki`, `possessio-crl` and `possessio-enroll` a
    that its CRL has an IDP and ours does not.
 4. Strict choices: the certificate subject is compared byte for byte, and the CSR is read as strict DER (a non-minimal
    length is refused).
-5. Signing through `crypto.Signer` (maintainer's decision, 2026-11-29): the intermediate key and the provisioner key
+5. Signing through `crypto.Signer`: the intermediate key and the provisioner key
    live in a KMS or network HSM behind a generic `crypto.Signer` (`go/keys`: file in the lab only, AWS KMS and Vault
    Transit); an HSM that speaks only PKCS#11 gets a KMS proxy in front. No cgo and no in-process PKCS#11.
 6. On iOS App Attest only binds to the mTLS key after the certificate is installed. Enrollment has a
-   `pending_attestation` state with a short deadline (default 5 min, at most 10, maintainer's decision of 2026-11-29):
+   `pending_attestation` state with a short deadline (default 5 min, at most 10):
    the certificate is issued, the device stays inactive at the gate, and only becomes `active` with a valid attestation
    against the `clientDataHash` the server recomputes (BK-B8, BK-B15) with the mTLS key's SPKI; without it, the sweep
    revokes the device and the certificate.
-7. A `cRLNumber` that only grows (maintainer's decision C, 2026-11-29, ST-193): `BuildCRL` stays stateless;
+7. A `cRLNumber` that only grows (ST-193): `BuildCRL` stays stateless;
    `pki.CRLPublisher` keeps the last number per intermediate in a `CRLNumberStore` (atomic file or the registry's
    PostgreSQL), reserves the next one before signing and refuses lower or equal; `InspectCRLAgainst` and
    `pki.CRLMonitor` flag a regression at the edge (BAT-PKI-19).

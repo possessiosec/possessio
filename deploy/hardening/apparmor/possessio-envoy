@@ -37,9 +37,8 @@ profile possessio-envoy flags=(attach_disconnected,mediate_deleted) {
   owner @{PROC}/@{pid}/{stat,status,maps,cgroup,mountinfo,limits,cmdline,fd/,task/,task/*/stat} r,
   @{PROC}/{cpuinfo,meminfo,stat,loadavg} r,
   owner /tmp/** rw,
-  # Recusas da borda (S-0052, BK-BAN12): só este arquivo, lido pelo fail2ban do host.
-  # Só acrescentar (`a`): o arquivo é criado pelo install.sh; o Envoy não apaga nem reescreve o que já está lá.
-  owner /var/log/possessio/refused.log a,
+  # Recusas da borda (S-0052, BK-BAN12): na saída padrão, para o journal. Nenhum arquivo de log aqui: o Envoy abre
+  # access log com O_CREAT e acréscimo (`a`) nunca concede criar.
 
   # Nada executa: nem shell, nem binário do sistema, nem o que cair no tmpfs.
   deny /tmp/** mx,

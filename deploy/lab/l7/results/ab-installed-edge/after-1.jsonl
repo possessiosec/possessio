@@ -1,0 +1,10 @@
+{"name":"normal/none/legit","seconds":20,"sent":401,"status":{"200":400},"errors":0,"ok_per_second":20,"missing_retry_after":0,"ok_latency_ms":{"p50":3.9,"p95":7,"p99":10},"all_latency_p99_ms":10}
+{"name":"normal/none/usage","usage":{"pb-lab-l7-legacy":{"cpu_pct":0.00,"mem":"2.512MiB"},"pb-lab-l7-envoy":{"cpu_pct":0.63,"mem":"16.47MiB"},"pb-lab-l7-waf":{"cpu_pct":0.00,"mem":"50.27MiB"}}}
+{"name":"normal/flood-one/usage","usage":{"pb-lab-l7-legacy":{"cpu_pct":21.22,"mem":"6.258MiB"},"pb-lab-l7-envoy":{"cpu_pct":107.56,"mem":"22.49MiB"},"pb-lab-l7-waf":{"cpu_pct":25.56,"mem":"57.98MiB"}}}
+{"name":"normal/flood-one/legit","seconds":20,"sent":401,"status":{"200":400},"errors":0,"ok_per_second":20,"missing_retry_after":0,"ok_latency_ms":{"p50":12.6,"p95":53.1,"p99":91.5},"all_latency_p99_ms":91.5}
+{"name":"normal/flood-one/attack","seconds":20,"sent":294690,"status":{"200":2193,"429":292478},"errors":0,"ok_per_second":109.6,"missing_retry_after":292478,"ok_latency_ms":{"p50":16.2,"p95":102.1,"p99":168.6},"all_latency_p99_ms":28.3}
+{"name":"paranoia/none/legit","seconds":20,"sent":401,"status":{"200":400},"errors":0,"ok_per_second":20,"missing_retry_after":0,"ok_latency_ms":{"p50":4.4,"p95":8.4,"p99":12.3},"all_latency_p99_ms":12.3}
+{"name":"paranoia/none/usage","usage":{"pb-lab-l7-legacy":{"cpu_pct":0.00,"mem":"6.676MiB"},"pb-lab-l7-envoy":{"cpu_pct":0.40,"mem":"22.05MiB"},"pb-lab-l7-waf":{"cpu_pct":0.00,"mem":"58.11MiB"}}}
+{"name":"paranoia/flood-one/usage","usage":{"pb-lab-l7-legacy":{"cpu_pct":9.50,"mem":"7.137MiB"},"pb-lab-l7-envoy":{"cpu_pct":105.40,"mem":"22.7MiB"},"pb-lab-l7-waf":{"cpu_pct":23.17,"mem":"58.11MiB"}}}
+{"name":"paranoia/flood-one/attack","seconds":20,"sent":322765,"status":{"200":658,"429":322057},"errors":0,"ok_per_second":32.9,"missing_retry_after":322057,"ok_latency_ms":{"p50":23.3,"p95":90,"p99":119.3},"all_latency_p99_ms":34.1}
+{"name":"paranoia/flood-one/legit","seconds":20,"sent":401,"status":{"200":400},"errors":0,"ok_per_second":20,"missing_retry_after":0,"ok_latency_ms":{"p50":10.4,"p95":54.3,"p99":71.9},"all_latency_p99_ms":71.9}

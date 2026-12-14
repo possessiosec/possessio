@@ -2,7 +2,7 @@
 
 **English** · [Português (Brasil)](S-0024-control-plane-sync-format.pt-BR.md)
 
-- Status: **accepted** by the maintainer on 2026-11-29 as written · proposed 2026-11-28, applied in the implementation of [control-plane-sync.md](../control-plane-sync.md) (M7) as the most conservative option of each choice
+- Status: **accepted** on 2026-11-29 as written · proposed 2026-11-28, applied in the implementation of [control-plane-sync.md](../control-plane-sync.md) (M7) as the most conservative option of each choice
 - Context: BK-R11 allowed "JWS ES256 or COSE" and left open how a signing key chains to the pinned root and where the local floor of BK-R14 lives. The implementation needed an answer to each before a contract case could be written.
 
 ## Decisions

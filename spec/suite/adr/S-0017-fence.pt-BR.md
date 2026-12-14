@@ -2,7 +2,7 @@
 
 [English](S-0017-fence.md) · **Português (Brasil)**
 
-- Status: **aceito** pelo mantenedor em 2026-11-28 com a **variante B** (uma assinatura para o `apply` por padrão, duas como opção local) · proposto em 2026-11-28
+- Status: **aceito** em 2026-11-28 com a **variante B** (uma assinatura para o `apply` por padrão, duas como opção local) · proposto em 2026-11-28
 - Contexto: quem alcança a aplicação no host legado sem o gate pula a suíte inteira. O mantenedor pediu que o sensor detecte isso e que o painel de controle possa mandar bloquear criando uma regra de firewall específica no servidor web legado. A S-0016 fez o sensor só leitura, sem privilégio e sem canal de comando (BK-N20, BK-N21, BK-N25), o que uma mudança de firewall contradiz.
 - Decisão: (1) o sensor detecta o bypass só lendo, pelas conexões estabelecidas e pelos logs de acesso ([sensor.pt-BR.md §8.1](../sensor.pt-BR.md), BK-N100..N105); (2) o bloqueio é feito por um componente **separado, opcional e privilegiado**, o `possessio-fence` ([fence.pt-BR.md](../fence.pt-BR.md), BK-N110..N125): busca comandos assinados por mTLS de saída, nunca escuta; escopo fixo (libera o gate e o loopback nas portas de aplicação declaradas, descarta o resto, nada além disso); simula antes de aplicar, com hash do plano; aplica e espera confirmação, com rollback automático; rollback em falha de saúde; tabela `nft`, chain `iptables` ou regras `netsh` próprias; auditoria encadeada; chaves de operador e limite de assinaturas só na configuração local. O sensor mantém todas as regras da S-0016.
 - Variantes para as assinaturas que o `apply` exige (BK-N113):

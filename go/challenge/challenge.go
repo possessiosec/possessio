@@ -45,7 +45,7 @@ const (
 var SignalHeaders = []string{HeaderTLSFingerprint, HeaderBehavior}
 
 // Headers são os cabeçalhos do desafio que o gate consome e nunca repassa ao backend.
-var Headers = []string{HeaderSolution, HeaderResponse, HeaderPass}
+var Headers = []string{HeaderSolution, HeaderResponse, HeaderPass, HeaderPassCookie}
 
 const (
 	maxHeader    = 4096
@@ -122,6 +122,9 @@ type Request struct {
 	RemoteIP string              // só vai ao provedor externo com sendRemoteIp
 	Exempt   bool                // o pedido já provou posse de aparelho cadastrado
 	Risk     Risk                // pontuação do pedido (S-0033)
+	// Navigation marca a navegação de navegador sem SDK (Navigation): o desafio vai como página HTML nativa
+	// e o passe também vale do cookie ChallengeCookie (BK-CH50..CH54).
+	Navigation bool
 }
 
 // Outcome é o veredito do desafio.
@@ -130,6 +133,7 @@ type Outcome struct {
 	Reason          string
 	ResponseHeaders map[string]string
 	Body            string
+	Cookies         []string // Set-Cookie ao cliente: o passe em cookie, só quando a página do desafio pede (BK-CH52)
 }
 
 // Options são as dependências do motor.
@@ -214,12 +218,31 @@ func (e *Engine) Evaluate(r Request) Outcome {
 	if p := one(HeaderPass); p != "" && e.validPass(p, r.Subject, attack, e.floor(attack, extra)) {
 		return Outcome{Pass: true}
 	}
+	// O passe do cookie ignora só os pontos de ritmo: depois da navegação o navegador busca CSS, imagens e scripts em
+	// rajada e o ritmo recusaria os subrecursos da página que acabou de pagar (BK-CH51). Lista de endereço, impressão
+	// TLS e os demais sinais sobem o piso como no passe do cabeçalho; a enxurrada segue no balde por endereço do
+	// possessio-l7, antes do gate.
+	extraCookie := 0
+	if r.Risk.Enforce {
+		extraCookie = r.Risk.ExtraBitsNoRhythm
+	}
+	if p := cookiePass(r.Headers); p != "" && e.validPass(p, r.Subject, attack, e.floor(attack, extraCookie)) {
+		return Outcome{Pass: true}
+	}
 	if s := one(HeaderSolution); s != "" {
 		paid, reason := e.verifyNative(s, r.Subject, e.floor(attack, extra))
 		if reason != "" {
 			return e.challenge(r, attack, extra, reason)
 		}
-		return e.granted(r.Subject, attack, paid)
+		o := e.granted(r.Subject, attack, paid)
+		if one(HeaderPassCookie) == "1" {
+			ttl := e.cfg.PassTTL
+			if attack {
+				ttl = e.cfg.UnderAttackPassTTL
+			}
+			o.Cookies = []string{passCookie(o.ResponseHeaders[HeaderPass], ttl)}
+		}
+		return o
 	}
 	if t := one(HeaderResponse); t != "" && e.ext != nil {
 		if reason := e.ext.verify(t, r.RemoteIP, attack); reason != "" {
@@ -236,6 +259,16 @@ func (e *Engine) granted(subject string, attack bool, paid int) Outcome {
 }
 
 func (e *Engine) challenge(r Request, attack bool, extra int, reason string) Outcome {
+	// A navegação sem SDK recebe a página que resolve a prova nativa no navegador; a solução nativa vale sempre,
+	// com ou sem provedor externo (BK-CH44, BK-CH54).
+	if r.Navigation {
+		o := e.issueNativeAt(r.Subject, attack, extra, reason)
+		tok := strings.TrimPrefix(o.ResponseHeaders[HeaderChallenge], "pow ")
+		body, h := browserPage(tok, e.need(attack, extra))
+		h[HeaderChallenge] = o.ResponseHeaders[HeaderChallenge]
+		o.Body, o.ResponseHeaders = body, h
+		return o
+	}
 	// Risco acima do limiar pede trabalho: com provedor externo também vai a prova de trabalho, com mais bits.
 	if e.ext == nil || reason == "challenge.PROVIDER_UNAVAILABLE" || extra > 0 {
 		return e.issueNativeAt(r.Subject, attack, extra, reason)

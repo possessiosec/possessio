@@ -80,7 +80,7 @@ slash; `device.NO_SUBJECT` refuses a verified token without `sub` on a device ro
 token outside `Authorization` (cookie, other header, body), whether or not that user has an enrolled device. Loading refuses
 `config.MODE_SET_AT` (`setAt` in the future of the gate's clock, so the 30 days count from the load),
 `config.MODULE_MISSING` (a route requires `dbsc` or step-up and no module is registered) and
-`config.ROUTE_AMBIGUOUS`, besides the other `config.*` codes. The gate (`go/gate`) passes all 128.
+`config.ROUTE_AMBIGUOUS` (two routes of the same origin on the same paths), besides the other `config.*` codes. The gate picks the route by host first: a host that some route declares as its origin uses only its own routes (the default route when none matches), so two applications on different hosts may share a path; an undeclared host keeps the choice by path. The gate (`go/gate`) passes all 128.
 
 ## Control plane sync cases (`control-plane-sync-cases.json`)
 

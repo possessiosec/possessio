@@ -71,6 +71,8 @@ func newFixture(t *testing.T, withChallenge bool, chCfg ...map[string]any) *fixt
 		"routes": []any{
 			map[string]any{"id": "accounts", "match": "/v1/accounts/**", "backend": "accounts", "require": "dpop+device"},
 			map[string]any{"id": "enroll", "match": "/v1/enroll", "backend": "enroll", "require": "dpop"},
+			map[string]any{"id": "site", "match": "/site/**", "backend": "site", "mode": "monitor", "owner": "ops",
+				"setAt": "2026-11-29T00:00:00Z", "expiresAt": "2026-12-20T00:00:00Z"},
 		},
 		"challenge": ch,
 	})
@@ -201,4 +203,63 @@ func contains(l []string, s string) bool {
 		}
 	}
 	return false
+}
+
+// browserGet é a navegação de um navegador sem SDK nem DPoP na rota do site legado.
+func browserGet(extra map[string][]string) *CheckRequest {
+	h := map[string][]string{"accept": {"text/html,application/xhtml+xml"}, "sec-fetch-mode": {"navigate"}}
+	for k, v := range extra {
+		h[k] = v
+	}
+	return &CheckRequest{RequestID: "r", Method: "GET", RawPath: "/site/index", Authority: "api.example.com", Headers: h, SourceAddress: "203.0.113.9"}
+}
+
+// BK-CH50..CH53: sob ataque, a navegação sem SDK recebe a página HTML; a solução enviada pela página devolve o passe
+// em cookie; com o cookie a navegação passa e o cookie não chega ao backend.
+func TestBrowserNavigationGetsPageAndCookiePass(t *testing.T) {
+	f := newFixture(t, true)
+	f.posture.Set(true)
+	d := f.g.Check(browserGet(nil))
+	if d.Forward || d.Status != 429 || !strings.HasPrefix(d.ResponseHeaders["content-type"], "text/html") ||
+		!strings.Contains(d.Body, "<!DOCTYPE html>") || d.ResponseHeaders["content-security-policy"] == "" {
+		t.Fatalf("navegação recebe a página: %+v", d)
+	}
+	tok := strings.TrimPrefix(d.ResponseHeaders[challenge.HeaderChallenge], "pow ")
+	n, err := challenge.Solve(tok, 1<<22)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// o fetch da página não é navegação
+	sol := browserGet(map[string][]string{"sec-fetch-mode": {"cors"}, challenge.HeaderSolution: {tok + "~" + n}, challenge.HeaderPassCookie: {"1"}})
+	d = f.g.Check(sol)
+	if !d.Forward || len(d.ResponseCookies) != 1 || !strings.HasPrefix(d.ResponseCookies[0], challenge.ChallengeCookie+"=p1.") {
+		t.Fatalf("solução da página devolve o passe em cookie: %+v", d)
+	}
+	cookie := strings.SplitN(d.ResponseCookies[0], ";", 2)[0]
+	d = f.g.Check(browserGet(map[string][]string{"cookie": {"lang=pt; " + cookie + "; sid=abc"}}))
+	if !d.Forward {
+		t.Fatalf("cookie do passe vale na navegação: %+v", d)
+	}
+	if d.Set["cookie"] != "lang=pt; sid=abc" {
+		t.Fatalf("o backend não vê o cookie do passe: %q", d.Set["cookie"])
+	}
+	d = f.g.Check(browserGet(map[string][]string{"cookie": {cookie}}))
+	if !d.Forward || !contains(d.Remove, "cookie") || d.Set["cookie"] != "" {
+		t.Fatalf("só o passe: Cookie sai inteiro: %+v", d)
+	}
+	other := browserGet(map[string][]string{"cookie": {cookie}})
+	other.SourceAddress = "198.51.100.1"
+	if d := f.g.Check(other); d.Forward {
+		t.Fatal("cookie do passe de outro endereço passou")
+	}
+}
+
+// BK-CH50: XHR e API continuam com o JSON.
+func TestBrowserXHRKeepsJSON(t *testing.T) {
+	f := newFixture(t, true)
+	f.posture.Set(true)
+	d := f.g.Check(browserGet(map[string][]string{"sec-fetch-mode": {"cors"}}))
+	if d.Forward || d.ResponseHeaders["content-type"] != "" || !strings.Contains(d.Body, `"challenge_required"`) {
+		t.Fatalf("pedido não navegação recebe JSON: %+v", d)
+	}
 }

@@ -6,7 +6,7 @@
 
 ## 1. Why
 
-Every request that reaches the legacy backend paid for the WAF, the gate and often the guard, and the backend has few workers. Without limits, one client keeps the WAF busy, a few hundred slow requests hold every backend worker, and Envoy itself can run out of memory. This spec puts cheap refusals, token buckets and ceilings in Envoy, in front of everything that costs, with no cache and no shared counter store (the maintainer's decision), and a `paranoia` profile that only tightens.
+Every request that reaches the legacy backend paid for the WAF, the gate and often the guard, and the backend has few workers. Without limits, one client keeps the WAF busy, a few hundred slow requests hold every backend worker, and Envoy itself can run out of memory. This spec puts cheap refusals, token buckets and ceilings in Envoy, in front of everything that costs, with no cache and no shared counter store, and a `paranoia` profile that only tightens.
 
 ## 2. Who does what (`BK-L7-0x`)
 

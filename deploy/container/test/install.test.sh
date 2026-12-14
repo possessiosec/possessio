@@ -134,7 +134,7 @@ STUBENV=$PODMAN run "$BP" check; h_expect "Podman sem podman.socket recusado" 1 
 if command -v nc >/dev/null 2>&1 || command -v perl >/dev/null 2>&1; then
   perl -MIO::Socket::UNIX -e 'IO::Socket::UNIX->new(Type=>SOCK_STREAM(),Local=>$ARGV[0],Listen=>1) or die' "$R/run/podman/podman.sock" 2>/dev/null
 fi
-# Decisão de 2026-11-30 (BK-CD67): só Docker na máquina da proteção; Podman é recusado com o motivo, mesmo com socket.
+# BK-CD67: só Docker na máquina da proteção; Podman é recusado com o motivo, mesmo com socket.
 STUBENV=$PODMAN run "$BP" check; h_expect "Podman recusado na máquina da proteção, com o motivo" 1 "Podman 5.2.2 ainda não é aceito"
 printf '%s' "$H_OUT" | grep -q "Docker Engine do repositório oficial" && h_pass "mensagem diz o que instalar" || h_failed "mensagem do Podman" "$H_OUT"
 host "$R" rocky 9.4 selinux-permissive
@@ -263,6 +263,18 @@ grep -qx 'POSSESSIO_SECOPT_ENVOY=label=type:container_t' "$R/etc/possessio/host.
 [ "$(grep -c '^semanage fcontext' "$STUB_LOG")" -ge 4 ] && grep -q "^restorecon -R $R/srv/possessio" "$STUB_LOG" && h_pass "contextos persistentes e restorecon" || h_failed "semanage" "$(cat "$STUB_LOG")"
 grep -q apparmor_parser "$STUB_LOG" && h_failed "SELinux não chama apparmor_parser" || h_pass "SELinux não chama apparmor_parser"
 grep -q 'Requires=docker.service' "$R/etc/systemd/system/possessio-stack.service" && grep -q '^systemctl daemon-reload' "$STUB_LOG" && h_pass "unidade systemd instalada e habilitada" || h_failed "systemd"
+# Log do WAF para a console pelo journal (BK-CO22): o perfil AppArmor do WAF nega write() mesmo com `a` (ensaio
+# amd64). O WAF não toca arquivo nenhum: grava na saída padrão, o Docker leva ao journal com a etiqueta
+# possessio-waf e uma unidade do host (root) copia para /srv/possessio/waf-log/waf.log, que a console lê só leitura.
+# Estes testes não dependem de AppArmor; o AppArmor de verdade só se prova na VM.
+WU="$R/etc/systemd/system/possessio-waf-log.service"
+if [ -f "$WU" ] && grep -q 'journalctl .*-f .*-o cat .*--cursor-file=/var/lib/possessio-waf-log/cursor .*CONTAINER_TAG=possessio-waf _UID=0' "$WU" \
+  && grep -q '>>/srv/possessio/waf-log/waf.log' "$WU" && grep -q '^Restart=always' "$WU" && grep -q '^ReadWritePaths=/srv/possessio/waf-log$' "$WU" && grep -q '^StateDirectory=possessio-waf-log$' "$WU"; then
+  h_pass "unidade do host copia o log do WAF do journal para o arquivo da console"
+else
+  h_failed "sem a unidade possessio-waf-log (journal -> waf.log)" "$(cat "$WU" 2>/dev/null)"
+fi
+grep -q 'systemctl enable --now possessio-waf-log.service' "$STUB_LOG" && h_pass "cópia do log do WAF habilitada e ligada" || h_failed "possessio-waf-log não habilitada" "$(cat "$STUB_LOG")"
 # Atualização automática (S-0012, S-0047 §5, BK-OP50..54): timer da busca, path do executor, guarda e ops.json.
 printf 'POSSESSIO_APPS=1\nPOSSESSIO_APP_1_HOST=app1.example.com\n' >"$R/etc/possessio/apps.env"; : >"$STUB_LOG"
 STUBENV="$DOCKER STUB_DOCKER_SECOPTS=[\"name=seccomp\",\"name=selinux\"]" run "$(bin uname docker cosign timedatectl ss semanage restorecon systemctl)" apply --systemd --auto-update
@@ -286,6 +298,15 @@ ls "$R/etc/tetragon/tetragon.tp.d/" | grep -q 'possessio-gate-exec-monitor.yaml'
 STUBENV=$DOCKER run "$BD" apply --tetragon enforce; h_expect "Tetragon enforce depois do monitor" 0 "pronto:"
 ls "$R/etc/tetragon/tetragon.tp.d/" | grep -q monitor && h_failed "monitor removido no enforce" || h_pass "monitor removido no enforce"
 STUBENV=$DOCKER run "$BD" apply --tetragon enforce; h_expect "Tetragon enforce de novo (idempotente)" 0 "pronto:"
+# Tetragon em contêiner (sem unidade systemd): as políticas novas só entram com o contêiner reiniciado. Antes o apply
+# pedia só ao systemctl e o Tetragon seguia sem as políticas da suíte (achado no ensaio amd64).
+: >"$STUB_LOG"
+STUBENV="$DOCKER STUB_NO_TETRAGON_UNIT=1 STUB_DOCKER_PS=c0ffee1234ab|quay.io/cilium/tetragon:v1.6.0" run "$BD" apply --tetragon enforce
+h_expect "Tetragon em contêiner: apply termina" 0 "pronto:"
+h_called "Tetragon em contêiner reiniciado para reler as políticas" "docker restart c0ffee1234ab"
+: >"$STUB_LOG"
+STUBENV="$DOCKER STUB_DOCKER_PS=c0ffee1234ab|quay.io/cilium/tetragon:v1.6.0" run "$BD" apply --tetragon enforce
+h_not_called "Tetragon com unidade systemd: contêiner não é tocado" "docker restart"
 # S-0053 BK-PB06..PB08: base provisória sem --tetragon começa em monitor; saída com os destinos do host; host.env.
 host "$R" ubuntu 24.04 apparmor
 STUBENV=$DOCKER run "$BD" apply --egress-allow 10.20.0.0/16; h_expect "base provisória: apply sem --tetragon põe monitor" 0 "pronto:"

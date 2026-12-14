@@ -70,7 +70,7 @@ func renewRig(t *testing.T, wrap func(http.Handler) http.Handler) (*Agent, Confi
 	sk := &sink{}
 	mux := http.NewServeMux()
 	mux.Handle("/v1/envelopes", collector.Handler(v, sk))
-	var rh http.Handler = ec.RenewHandler()
+	rh := ec.RenewHandler()
 	if wrap != nil {
 		rh = wrap(rh)
 	}
@@ -109,7 +109,7 @@ func TestRenewCloseToExpiry(t *testing.T) {
 		t.Fatal("certificate file unreadable after renewal")
 	}
 	nc, _ := x509.ParseCertificate(blk.Bytes)
-	if nc.NotAfter.Sub(time.Now()) < 20*24*time.Hour || nc.Subject.CommonName != "web-01" {
+	if time.Until(nc.NotAfter) < 20*24*time.Hour || nc.Subject.CommonName != "web-01" {
 		t.Fatalf("not renewed: %v", nc.NotAfter)
 	}
 	if !a.certExpiry.Equal(nc.NotAfter) {

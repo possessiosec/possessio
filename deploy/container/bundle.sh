@@ -47,6 +47,10 @@ PATHS=(deploy/hardening/compose deploy/hardening/mtls deploy/hardening/seccomp d
   deploy/hardening/verify.sh deploy/hardening/trust-policy.txt deploy/hardening/images.lock deploy/hardening/host
   deploy/hardening/README.md deploy/hardening/README.pt-BR.md deploy/container/install.sh deploy/container/host-prepare.sh deploy/container/docker-install.sh deploy/container/wizard.sh deploy/container/apps.sh deploy/container/ban.sh deploy/container/cloudflare.sh deploy/container/provider.sh deploy/container/bootstrap.sh deploy/container/vault-local.sh deploy/container/update.sh deploy/container/enroll.sh deploy/container/lib deploy/container/README.md
   deploy/container/README.pt-BR.md tools/ci/versions.env LICENSE NOTICE)
+# Lidos pelo instalador no host e fora das pastas acima: sem o capacity.conf a etapa 1 recusa ("falta capacity.conf
+# ou o compose no pacote") e sem o texto do risco o KMS virtual não pode ser aceito (achado na VM).
+# test/installer.test.sh confere que todo arquivo do pacote que os scripts leem está no pacote.
+PATHS+=(deploy/hardening/capacity.conf deploy/container/software-kms-risk.txt)
 
 name="possessio-stack-$version"
 tmp=$(mktemp -d "${TMPDIR:-/tmp}/possessio-bundle.XXXXXX")

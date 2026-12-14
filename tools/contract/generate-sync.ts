@@ -164,7 +164,7 @@ add({ id: "posture-review-past", rule: "BK-O15", description: "revisão antes da
 add({ id: "posture-unknown-value", rule: "BK-O10", description: "valor de postura fora de normal e paranoia", bundle: await envelope(withPosture({ value: "panic" }), [CONTROL]), expect: { decision: "refuse", reason: "bundle.MALFORMED" } });
 add({ id: "posture-normal-with-owner", rule: "BK-O10", description: "postura normal não leva dono nem revisão", bundle: await envelope(withPosture({ value: "normal", owner: "soc-oncall" }), [CONTROL]), expect: { decision: "refuse", reason: "bundle.MALFORMED" } });
 add({ id: "posture-unknown-member", rule: "BK-R17", description: "membro desconhecido na postura", bundle: await envelope(withPosture(paranoia(NOW + DAY, { auto: true })), [CONTROL]), expect: { decision: "refuse", reason: "bundle.UNKNOWN_FIELD" } });
-// Decisão do mantenedor (2026-12-07, BK-O11a, substitui a de 2026-11-30): afrouxar pede sempre as duas
+// Afrouxar pede sempre as duas
 // assinaturas, também com o estado já em paranoia; o piso só aceita underAttackLoosening "two".
 const pixMonitor = { ...pix, ...monitorFields("monitor") };
 const attackLoosen = canon(payload({ policy: { antiDowngrade: true, routes: [pixMonitor, accounts], posture: paranoia() } }));

@@ -87,7 +87,7 @@ Remoção dos cabeçalhos de identidade → caminhos próprios (`/.possessio/bs/
 
 ## 7. Limites conhecidos
 
-- Navegador sem Service Worker (algumas WebViews dentro de apps, modo privado de navegadores antigos) não passa em rota `enforce`: vê o aviso da partida. Decisão do mantenedor em 2026-12-02: recusar com aviso.
+- Navegador sem Service Worker (algumas WebViews dentro de apps, modo privado de navegadores antigos) não passa em rota `enforce`: vê o aviso da partida. Recusar com aviso.
 - O Safari apaga o armazenamento de sites sem visita há 7 dias (ITP). Na volta, o usuário faz login de novo (BK-BS33).
 - `navigator.sendBeacon` e pedidos que o navegador manda por fora do SW chegam sem assinatura e são recusados em `enforce`. Rotas assim ficam numa rota própria em `monitor`.
 - Formulário POST enviado justo quando o SW sumiu perde o corpo: a partida recarrega com GET.
@@ -113,7 +113,7 @@ Remoção dos cabeçalhos de identidade → caminhos próprios (`/.possessio/bs/
 | ST-501 | E | SW da aplicação se registra no lugar do nosso e para de assinar | Script do SW só é servido pelo invólucro; fora da lista é recusado | BK-BS40, BS41 | Baixo |
 | ST-502 | E | Marcador do script original usado para passar pedido sem assinatura | Só GET, só caminhos listados | BK-BS41 | Baixo |
 | ST-503 | S | Bilhete do WebSocket roubado | HttpOnly, Secure, SameSite=Strict, 120 s, preso à chave e ao vínculo do cookie | BK-BS50, BS51 | Médio: dois minutos de uso para quem rouba cookie e bilhete juntos |
-| ST-504 | D | Partida em laço ou navegador sem suporte trava o usuário | Três tentativas por minuto; aviso claro; recusa com aviso (decisão do mantenedor, 2026-12-02) | BK-BS05 | Médio |
+| ST-504 | D | Partida em laço ou navegador sem suporte trava o usuário | Três tentativas por minuto; aviso claro; recusa com aviso | BK-BS05 | Médio |
 | ST-505 | D | Relógio do aparelho errado recusa todos os pedidos | Diferença corrigida no registro e novo registro em `bsig.STALE` | BK-BS17 | Baixo |
 | ST-506 | T | Leitor diferente entre gate e backend nos cabeçalhos de assinatura (forma ambígua) | Forma canônica estrita; o adaptador tira a assinatura antes do backend | BK-BS12 | Baixo |
 | ST-507 | I | Hash do cookie no armazenamento ajuda a achar a sessão | Só o hash com rótulo; cookies de sessão têm entropia alta | BK-BS30 | Baixo |

@@ -2,7 +2,7 @@
 
 **English** · [Português (Brasil)](S-0020-ci-merge-gate.pt-BR.md)
 
-- Status: **accepted** by the maintainer on 2026-11-29 with variants A, B and B of §6 · relates to S-0011, S-0012, S-0015 §7
+- Status: **accepted** on 2026-11-29 with variants A, B and B of §6 · relates to S-0011, S-0012, S-0015 §7
 - Context: work lands in many parallel branches and was merged in one big batch on 2026-11-28. The forge CI ran Swift, JVM, Lean and the contract against JVM only; it did not run `go test`, `-race`, `govulncheck`, cargo, web, React Native or Flutter, had no SBOM, signature or provenance, and pinned Actions by tag (review of 2026-11-28, R7). S-0015 §9.4 requires the Go controls of §7 in CI before the first Go module is merged, and the main branch already has about 18 000 lines of Go. The repository has no remote yet, so a forge CI alone protects nothing today.
 
 ## Decision
@@ -31,9 +31,9 @@
 
 ## 6. Variants for the maintainer
 
-1. Where CI runs without a remote: **A, chosen by the maintainer on 2026-11-29**: script + hooks + local queue, run on the maintainer's Mac; B Dagger in containers; C `act` running the workflows.
-2. Existing findings: **B, chosen by the maintainer on 2026-11-29**: block everything now (`FINDINGS_MODE=block`); only baseline entries marked `kind: false-positive` (scanner errors, such as test fixtures flagged by gitleaks) pass; the other entries are the list of what must be fixed before anything merges. A (dated baseline) and C (report only) remain switchable in `policy.env`.
-3. Who merges after green: **B, chosen by the maintainer on 2026-11-29**: automatic when green (`MERGE_MODE=auto`): `merge-check` merges into `main` itself as soon as every gate passes, from any checkout, and the hook still checks the report. A (`confirm`, the maintainer runs `ci.sh merge`) and C (integration branch) remain possible.
+1. Where CI runs without a remote: **A, chosen on 2026-11-29**: script + hooks + local queue, run on the maintainer's Mac; B Dagger in containers; C `act` running the workflows.
+2. Existing findings: **B, chosen on 2026-11-29**: block everything now (`FINDINGS_MODE=block`); only baseline entries marked `kind: false-positive` (scanner errors, such as test fixtures flagged by gitleaks) pass; the other entries are the list of what must be fixed before anything merges. A (dated baseline) and C (report only) remain switchable in `policy.env`.
+3. Who merges after green: **B, chosen on 2026-11-29**: automatic when green (`MERGE_MODE=auto`): `merge-check` merges into `main` itself as soon as every gate passes, from any checkout, and the hook still checks the report. A (`confirm`, the maintainer runs `ci.sh merge`) and C (integration branch) remain possible.
 
 ## Consequences
 

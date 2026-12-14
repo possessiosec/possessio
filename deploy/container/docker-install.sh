@@ -22,7 +22,7 @@ if [ "$(id -u)" = 0 ]; then PATH="/usr/local/sbin:/usr/local/bin:$PATH"; export 
 MIN_ENGINE=20.10
 MIN_COMPOSE=2.20
 # Impressões digitais das chaves do repositório oficial, das páginas de instalação do Docker
-# (docs.docker.com/engine/install/ubuntu, .../rhel, .../centos) e conferidas na chave baixada em 2026-12-13.
+# (docs.docker.com/engine/install/ubuntu, .../rhel, .../centos) e conferidas na chave baixada.
 FPR_DEB=9DC858229FC7DD38854AE2D88D81803C0EBFCD88
 FPR_RPM=060A61C51B558A7F742B77AAC52FEB6B621E9F35
 REPO=${POSSESSIO_DOCKER_REPO:-https://download.docker.com}

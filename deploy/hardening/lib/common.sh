@@ -14,8 +14,10 @@ h_err() { printf '%s\n' "$*" >&2; }
 
 # h_tool <nome>: binário fixado da CI (${POSSESSIO_CI_TOOLS}) quando existir, senão o do PATH.
 h_tool() {
-  local dir=${POSSESSIO_CI_TOOLS:-$HOME/.cache/possessio-ci/bin}
-  if [ -x "$dir/$1" ]; then
+  # Sem HOME (unidade systemd do sistema, no boot) não há cache da CI: vale o PATH. Com set -u, $HOME solto derrubava
+  # o start.sh no boot ("cosign ausente") antes de desselar o Vault local.
+  local dir=${POSSESSIO_CI_TOOLS:-${HOME:+$HOME/.cache/possessio-ci/bin}}
+  if [ -n "$dir" ] && [ -x "$dir/$1" ]; then
     printf '%s\n' "$dir/$1"
   elif command -v "$1" >/dev/null 2>&1; then
     command -v "$1"

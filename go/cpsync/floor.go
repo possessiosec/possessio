@@ -82,8 +82,8 @@ func FloorFromJSON(m map[string]any, org string) (*Floor, error) {
 		}
 		f.MaxGrace = time.Duration(n) * time.Second
 	}
-	// Afrouxar pede sempre as duas assinaturas, também em paranoia (decisão do mantenedor em 2026-12-07, que
-	// substitui a de 2026-11-30). "two" continua aceito por compatibilidade; "one" pede a exceção que não existe
+	// Afrouxar pede sempre as duas assinaturas, também em paranoia.
+	// "two" continua aceito por compatibilidade; "one" pede a exceção que não existe
 	// mais e o piso é recusado, em vez de ignorado em silêncio.
 	if v, has := m["underAttackLoosening"]; has && v != "two" {
 		return nil, ErrFloor

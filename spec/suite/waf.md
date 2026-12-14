@@ -17,7 +17,7 @@ The gate proves possession and identity. `possessio-guard` restricts the shape o
 | `possessio-guard` | Positive contract per route, virtual patches, flow | Authenticated requests | per route (S-0014) |
 | Backend | Authorization and business rules | What the gate allowed | — |
 
-The WAF never replaces a contract, and a contract never turns the WAF off on its route (the maintainer's choice, 2026-11-28): a contract checks form (types, lengths, enums), CRS checks content inside fields the contract accepts as free text.
+The WAF never replaces a contract, and a contract never turns the WAF off on its route: a contract checks form (types, lengths, enums), CRS checks content inside fields the contract accepts as free text.
 
 ## 3. Placement (`BK-WAF1x`)
 
@@ -95,7 +95,7 @@ Unlike §3.1 and §3.2, this refusal does not follow the CRS mode: `monitor` ref
 |---|---|
 | BK-WAF30 | A new deployment, or a new rule set, starts in `monitor` (`SecRuleEngine DetectionOnly`): every rule runs and logs, nothing is blocked, except the refusals that hold in every mode: a request the WAF cannot read (BK-WAF12), the platform rules (BK-WAF48) and a control byte (BK-WAF67). The mode comes only from the server's own file (`{"mode":"monitor"}`), re-read every 10 s; no request input selects it (BK-X1). An unreadable file keeps the mode in force and raises an alarm. |
 | BK-WAF31 | `possessio-waf evaluate` joins the WAF log and the access log of the window. A **false positive** is a request the gate allowed (it reached the backend and `ext_authz` did not refuse it) that the WAF would have blocked (CRS inbound anomaly rule 949110/949111, or a disruptive local rule). Blocks of requests the gate refused, or that never reached it, do not count. |
-| BK-WAF32 | Promotion to `enforce` is automatic when all hold: at least 72 h in `monitor` (the maintainer's choice; the floor cannot be lowered), at least 10 000 gate-allowed requests from at least 50 sources, at most 0.1 % false positives (ceiling 1 %), and the same rule set version for the whole window. |
+| BK-WAF32 | Promotion to `enforce` is automatic when all hold: at least 72 h in `monitor`(the floor cannot be lowered), at least 10 000 gate-allowed requests from at least 50 sources, at most 0.1 % false positives (ceiling 1 %), and the same rule set version for the whole window. |
 | BK-WAF33 | One source fills at most 5 % of the false-positive budget, so an authenticated attacker cannot hold the WAF in `monitor` by sending allowed payloads (ST-136). |
 | BK-WAF34 | `monitor` expires in 30 days and then turns into `enforce` anyway, with an alarm in the last 3 days (S-0003). |
 | BK-WAF35 | **No automatic demotion.** In `enforce`, a refusal spike raises an alarm and never switches the WAF back (ST-137). A human demotes by writing the mode file and sets `hold_until` 7 days ahead in the evaluator state, which holds automatic promotion (`ReasonHeld`). |

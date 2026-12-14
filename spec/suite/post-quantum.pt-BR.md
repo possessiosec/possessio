@@ -26,7 +26,7 @@ Por isso a suíte usa construções **híbridas** em todo lugar onde controla as
 | BK-PQ05 | Conexão com terceiro que a suíte não controla (SIEM, cofre de segredos, Redis, relay de e-mail, upstream do cliente, gateway comercial chamando o gate) oferece os grupos híbridos primeiro e mantém os clássicos para o outro lado continuar conectando (`pqc.Prefer`). O gate só aceita chamador clássico com `POSSESSIO_GATE_TLS_PQ=prefer`, registrado na partida. |
 | BK-PQ06 | Onde um padrão externo ainda não tem opção pós-quântica (seção 4), a suíte mantém o algoritmo clássico, documenta o limite aqui e não inventa extensão privada que o outro lado não consegue conferir. |
 | BK-PQ07 | Transição: chave Ed25519 existente continua conferindo o que já assinou; componentes que criam a própria chave (console) passam à composta na primeira partida; chaves do operador (telemetria, história) são trocadas com o gerador de cada comando, que agora só grava chave composta. |
-| BK-PQ08 | Sensores da camada de servidores antigos (toolchains sem ML-KEM) só falam TLS clássico com o coletor se o operador os listar explicitamente; a exceção aparece na console e na telemetria. Envelopes, comandos e atualizações deles continuam com assinatura composta. (Depende da decisão do mantenedor; ver S-0057.) |
+| BK-PQ08 | Sensores da camada de servidores antigos (toolchains sem ML-KEM) só falam TLS clássico com o coletor se o operador os listar explicitamente; a exceção aparece na console e na telemetria. Envelopes, comandos e atualizações deles continuam com assinatura composta. (Em aberto; ver S-0057.) |
 
 ## 3. Inventário
 

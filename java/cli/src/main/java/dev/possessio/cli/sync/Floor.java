@@ -76,8 +76,8 @@ public final class Floor {
       if (!(m.get("skewSeconds") instanceof Long n) || n < 0 || n > 3600) throw new IllegalArgumentException("skewSeconds entre 0 e 3600");
       skew = Duration.ofSeconds(n);
     }
-    // Afrouxar pede sempre as duas assinaturas, também em paranoia (decisão do mantenedor em 2026-12-07, que substitui
-    // a de 2026-11-30). "two" continua aceito por compatibilidade; "one" pede a exceção que não existe mais e o piso é
+    // Afrouxar pede sempre as duas assinaturas, também em paranoia.
+    // "two" continua aceito por compatibilidade; "one" pede a exceção que não existe mais e o piso é
     // recusado, em vez de ignorado em silêncio.
     if (m.containsKey("underAttackLoosening") && !"two".equals(m.get("underAttackLoosening")))
       throw new IllegalArgumentException("underAttackLoosening só aceita two: afrouxar pede sempre a segunda assinatura");

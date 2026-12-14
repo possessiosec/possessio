@@ -42,7 +42,7 @@ Testes: um gate falso devolve cada tipo de veredito e o adaptador o repassa inta
 
 ### O corpo do pedido: uma regra para todo modo e todo adaptador
 
-Aceita pelo mantenedor em 2026-12-09. Um backend pode ler um access token de um campo de formulário ou de um corpo JSON, então o gate varre o corpo que a borda entrega. A regra tem quatro partes.
+Aceita em 2026-12-09. Um backend pode ler um access token de um campo de formulário ou de um corpo JSON, então o gate varre o corpo que a borda entrega. A regra tem quatro partes.
 
 1. **O que conta como visto.** O corpo só é visto quando a borda entregou ele inteiro: a borda não marcou como parcial, ele é menor que o limite de inspeção (`InspectLimit`, 64 KiB, `go/adapter/core`) e, quando o pedido tem um `content-length`, esse é o tamanho dele. Corpo de 64 KiB ou mais nunca é visto, diga a borda o que disser: foi medido o Envoy entregando o corpo cortado em `max_request_bytes` sem o `x-envoy-auth-partial-body`.
 2. **Token achado na parte que chegou** é recusado em todo modo (`token.OUTSIDE_AUTHORIZATION`, `token.QUERY`), visto inteiro ou não.

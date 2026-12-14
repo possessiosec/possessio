@@ -41,4 +41,12 @@ export STUB_DOCKER_IMAGES="$H_TMP/images"
 h_run "$S" --policy "$P" --compose "$H_TMP/compose.yaml"; h_expect "--compose verifica as imagens resolvidas" 0
 h_called "lê as imagens do compose" "compose -f $H_TMP/compose.yaml config --images"
 h_run "$S" --policy "$H_DIR/trust-policy.txt" --list-policy; h_expect "política do repositório é legível" 0 "registry.example.com/possessio/"
+# Unidade systemd do sistema não tem HOME: com set -u, a busca do cosign morria em "HOME: unbound variable" e o
+# start.sh recusava a pilha no boot ("cosign ausente"), antes até de desselar o Vault local (o gate não subia).
+# Achado ao religar a VM do ensaio amd64.
+: >"$STUB_LOG"
+h_run env -u HOME -u POSSESSIO_CI_TOOLS PATH="$PATH" POSSESSIO_SIGNER_ISSUER="$POSSESSIO_SIGNER_ISSUER" \
+  POSSESSIO_SIGNER_IDENTITY="$POSSESSIO_SIGNER_IDENTITY" bash "$S" --policy "$P" "$SUITE"
+h_expect "sem HOME (unidade systemd no boot): acha o cosign no PATH" 0
+printf '%s\n' "$H_OUT" | grep -q "unbound variable" && h_failed "sem HOME: variável não definida" "$H_OUT" || h_pass "sem HOME: nenhuma variável não definida"
 h_done

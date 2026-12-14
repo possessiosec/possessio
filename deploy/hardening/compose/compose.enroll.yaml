@@ -32,12 +32,16 @@ services:
       - ${POSSESSIO_DATA_DIR:-/srv/possessio}/enroll:/var/lib/possessio/enroll
       - ${POSSESSIO_DATA_DIR:-/srv/possessio}/collector-keys:/var/lib/possessio/keys
 
+  # O Compose troca a lista inteira: este command repete todas as flags da console da produção e soma as da matrícula
+  # (installer.test.sh confere; sem isso a console subia sem o -waf-log).
   console:
     <<: *hardening
     user: "65532:65532"
-    command: ["-listen", "0.0.0.0:9440", "-origin", "http://localhost:9440", "-collector-log", "/var/log/possessio/collector.jsonl", "-state", "/var/lib/possessio-console", "-heartbeat", "60s", "-gate-log", "/var/log/possessio-gate/decisions.log", "-gate-config", "/etc/possessio/possessio-gate.json", "-apps-file", "/etc/possessio/apps.env", "-ban-file", "/etc/possessio/ban.env", "-providers-dir", "/etc/possessio/providers", "-posture-root", "/etc/envoy/runtime", "-keys-risk", "/etc/possessio/risk/software-risk.json", "-enroll-dir", "/var/lib/possessio/enroll", "-collector-url", "${POSSESSIO_COLLECTOR_URL:?endereço do coletor visto dos servidores (enroll.sh setup)}", "-collector-pin", "${POSSESSIO_COLLECTOR_PIN:?pin do coletor (start.sh calcula do certificado)}"]
+    command: ["-listen", "0.0.0.0:9440", "-origin", "http://localhost:9440", "-collector-log", "/var/log/possessio/collector.jsonl", "-state", "/var/lib/possessio-console", "-heartbeat", "60s", "-gate-log", "/var/log/possessio-gate/decisions.log", "-gate-config", "/etc/possessio/possessio-gate.json", "-apps-file", "/etc/possessio/apps.env", "-ban-file", "/etc/possessio/ban.env", "-providers-dir", "/etc/possessio/providers", "-posture-root", "/etc/envoy/runtime", "-edge-config", "/etc/possessio/envoy.yaml", "-keys-risk", "/etc/possessio/risk/software-risk.json", "-waf-log", "/var/log/possessio-waf/waf.log", "-enroll-dir", "/var/lib/possessio/enroll", "-collector-url", "${POSSESSIO_COLLECTOR_URL:?endereço do coletor visto dos servidores (enroll.sh setup)}", "-collector-pin", "${POSSESSIO_COLLECTOR_PIN:?pin do coletor (start.sh calcula do certificado)}"]
     volumes:
       - ${POSSESSIO_DATA_DIR:-/srv/possessio}/enroll:/var/lib/possessio/enroll
+      # Configuração da borda (Envoy), só leitura, como na produção: a tela de limites de tráfego lê -edge-config.
+      - ${POSSESSIO_ENVOY_CONFIG:-../mtls/envoy-production.yaml}:/etc/possessio/envoy.yaml:ro
 
 secrets:
   collector-enroll-ca-key: { file: "${POSSESSIO_SECRETS_DIR:-/run/possessio-secrets}/collector-enroll-ca.key" }

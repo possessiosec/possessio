@@ -43,11 +43,14 @@ func Defaults() Settings {
 
 // File paths on the protection server.
 const (
-	EnvPath     = "/etc/possessio/ban.env"
-	AuthFile    = "/etc/possessio/secrets/cloudflare.token"
-	EdgeLogPath = "/var/log/possessio/edge/refused.log"
-	Command     = "sudo /opt/possessio/current/deploy/container/ban.sh apply ban.env"
-	AuthCommand = "sudo /opt/possessio/current/deploy/container/ban.sh token"
+	EnvPath  = "/etc/possessio/ban.env"
+	AuthFile = "/etc/possessio/secrets/cloudflare.token"
+	// EdgeJournalMatch picks the edge refusals in the journal: the Envoy container's standard output (PRIORITY 6;
+	// its own log goes to stderr, 3) written by the container engine (root) under the tag possessio-edge. A local
+	// process cannot forge _UID; a line on stdout of another container has another tag.
+	EdgeJournalMatch = "CONTAINER_TAG=possessio-edge _UID=0 PRIORITY=6"
+	Command          = "sudo /opt/possessio/current/deploy/container/ban.sh apply ban.env"
+	AuthCommand      = "sudo /opt/possessio/current/deploy/container/ban.sh token"
 )
 
 var (

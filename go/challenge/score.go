@@ -28,12 +28,15 @@ type Signals struct {
 
 // Risk é o resultado; vai para o desafio e para os metadados do Envoy.
 type Risk struct {
-	Points         int
-	Reasons        []string
-	Enforce        bool // limiar atingido em modo enforce: desafio para este cliente
-	ExtraBits      int
-	Behavior       *float64 // nota do navegador (0 robô, 1 humano), só observada
-	BehaviorSource string
+	Points    int
+	Reasons   []string
+	Enforce   bool // limiar atingido em modo enforce: desafio para este cliente
+	ExtraBits int
+	// ExtraBitsNoRhythm é ExtraBits sem os pontos de ritmo: o passe do cookie (BK-CH51) tolera a rajada de
+	// subrecursos da página que acabou de pagar, mas não lista de endereço, impressão TLS nem outro sinal.
+	ExtraBitsNoRhythm int
+	Behavior          *float64 // nota do navegador (0 robô, 1 humano), só observada
+	BehaviorSource    string
 }
 
 // AddressList é uma lista de redes com peso (datacenter, saída de Tor, reputação própria).
@@ -231,7 +234,13 @@ func (s *Scorer) Score(sig Signals) Risk {
 			}
 		}
 	}
-	s.rhythm(sig.Subject, add)
+	rhythmPts := 0
+	s.rhythm(sig.Subject, func(pts int, reason string) {
+		if pts > 0 {
+			rhythmPts += pts
+		}
+		add(pts, reason)
+	})
 	if sig.Behavior != "" {
 		if v, src, ok := parseBehavior(sig.Behavior); ok {
 			r.Behavior, r.BehaviorSource = &v, src
@@ -242,6 +251,9 @@ func (s *Scorer) Score(sig Signals) Risk {
 	if s.cfg.Mode == "enforce" && r.Points >= s.cfg.Threshold {
 		r.Enforce = true
 		r.ExtraBits = min(6, 1+(r.Points-s.cfg.Threshold)/25)
+		if rest := r.Points - rhythmPts; rest >= s.cfg.Threshold {
+			r.ExtraBitsNoRhythm = min(6, 1+(rest-s.cfg.Threshold)/25)
+		}
 	}
 	return r
 }

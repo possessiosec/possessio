@@ -93,6 +93,9 @@ type Config struct {
 	// OpsStatus is possessio-ops' ops-status.json (S-0047), read-only: start
 	// page, storage and updates. Empty = those screens say not configured.
 	OpsStatus string
+	// EdgeConfig is the edge's Envoy configuration, read-only: the L7 traffic
+	// limits screen checks its possessio-l7 blocks. Empty = not configured.
+	EdgeConfig string
 }
 
 // Server is the console.
@@ -182,7 +185,7 @@ func New(cfg Config) (*Server, error) {
 		return nil, err
 	}
 	if ops.count() == 0 {
-		s.newInvite("bootstrap", RoleAdmin) // the first operator is admin (decision of 2026-11-30)
+		s.newInvite("bootstrap", RoleAdmin) // the first operator is admin
 	}
 	return s, nil
 }
@@ -276,6 +279,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("/api/audit", s.withSession(s.auditTrails))
 	mux.HandleFunc("/api/siem", s.withSession(s.siemList))
 	mux.HandleFunc("/api/posture", s.withSession(s.posture))
+	mux.HandleFunc("/api/l7", s.withSession(s.l7View))
 	mux.HandleFunc("/api/map", s.withSession(s.mapView))
 	mux.HandleFunc("/api/traffic", s.withSession(s.traffic))
 	mux.HandleFunc("/api/history", s.withSession(s.historyView))

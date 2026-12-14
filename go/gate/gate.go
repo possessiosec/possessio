@@ -305,7 +305,7 @@ func (g *Gate) decide(e *eval) Decision {
 		return g.deny(e, "route.PATH_AMBIGUOUS", 403, nil)
 	}
 	method := strings.ToUpper(req.Method)
-	e.route = e.cfg.RouteFor(path, method)
+	e.route = e.cfg.RouteForHost(req.Authority, path, method)
 	// Method override (X-HTTP-Method-Override, _method): Rails, Laravel, Spring e Express executam o método pedido
 	// ali. Se ele cair em outra rota, não se sabe qual regra vale: recusa em qualquer modo.
 	overrides, ambiguous := methodOverrides(req)
@@ -314,7 +314,7 @@ func (g *Gate) decide(e *eval) Decision {
 		return g.deny(e, "route.METHOD_OVERRIDE", 400, nil)
 	}
 	for _, m := range overrides {
-		if other := e.cfg.RouteFor(path, strings.ToUpper(m)); other.ID != e.route.ID {
+		if other := e.cfg.RouteForHost(req.Authority, path, strings.ToUpper(m)); other.ID != e.route.ID {
 			e.mode = e.route.effective(g.clock())
 			return g.deny(e, "route.METHOD_OVERRIDE", 400, nil)
 		}
@@ -359,7 +359,7 @@ func (g *Gate) decide(e *eval) Decision {
 		e.stray.merge(st)
 		bodyUnknown = bodyUnknown || unknown
 	}
-	// Decisão do mantenedor (2026-12-07): formulário ou JSON que não chegou inteiro (ou que o gate não sabe abrir)
+	// Formulário ou JSON que não chegou inteiro (ou que o gate não sabe abrir)
 	// pode levar um token que o backend lê; numa rota de token, "não sei" não passa em monitor nem em off.
 	// A recusa vem depois das extensões (o guard explica a própria recusa de corpo), antes de qualquer passagem.
 	// Corpo num charset que o gate não lê (EBCDIC): Tomcat e ASP.NET decodificam o formulário com ele, e um token ou
@@ -371,7 +371,7 @@ func (g *Gate) decide(e *eval) Decision {
 	// rota: o backend pode executar esse outro método, e o gate não sabe; não passa em modo nenhum.
 	if bodyUnknown && method == "POST" && bodyCanCarryToken(req.Headers, len(req.Body) > 0) {
 		for _, m := range []string{"PUT", "PATCH", "DELETE"} {
-			if e.cfg.RouteFor(path, m).ID != e.route.ID {
+			if e.cfg.RouteForHost(req.Authority, path, m).ID != e.route.ID {
 				return g.deny(e, "request.BODY_NOT_INSPECTED", 413, nil)
 			}
 		}
@@ -497,7 +497,7 @@ func (g *Gate) decide(e *eval) Decision {
 
 	// Token de outro usuário fora do Authorization (cookie, outro cabeçalho, corpo), junto do token do pedido: o
 	// backend pode agir como esse outro usuário, e nada prova posse por ele. Cliente legítimo não manda o token de
-	// outra pessoa; não passa em modo nenhum, tenha ela aparelho ou não (decisão do mantenedor em 2026-12-09).
+	// outra pessoa; não passa em modo nenhum, tenha ela aparelho ou não.
 	if e.token != nil && len(e.stray.subs) > 0 {
 		own := ""
 		if s := e.sub(); s != nil {
@@ -733,13 +733,16 @@ func (g *Gate) decide(e *eval) Decision {
 func (g *Gate) challenge(e *eval, d Decision) (Decision, bool) {
 	risk := g.risk(e)
 	o := g.ch.Evaluate(challenge.Request{Subject: e.subject(), Headers: e.req.Headers, RemoteIP: e.req.SourceAddress,
-		Exempt: e.device != nil || e.certChecked && e.failure == "", Risk: risk})
+		Exempt: e.device != nil || e.certChecked && e.failure == "", Risk: risk,
+		Navigation: challenge.Navigation(e.req.Method, e.req.Headers)})
 	if !o.Pass {
 		mode, route := e.where()
 		return Decision{Kind: "challenge", Status: 429, Reason: o.Reason, Mode: mode, RouteID: route, Remove: d.Remove,
 			ResponseHeaders: o.ResponseHeaders, Body: o.Body, Risk: &risk}, true
 	}
 	d.Risk = &risk
+	d.ResponseCookies = append(append([]string(nil), d.ResponseCookies...), o.Cookies...)
+	d = stripPassCookie(d, e.req.Headers["cookie"])
 	if len(o.ResponseHeaders) > 0 {
 		h := make(map[string]string, len(d.ResponseHeaders)+len(o.ResponseHeaders))
 		for k, x := range d.ResponseHeaders {
@@ -751,6 +754,30 @@ func (g *Gate) challenge(e *eval, d Decision) (Decision, bool) {
 		d.ResponseHeaders = h
 	}
 	return d, false
+}
+
+// stripPassCookie tira o cookie do passe do desafio antes do backend (BK-CH53): o backend nunca vê o passe, como
+// nunca vê possessio-pass. Se outro módulo já reescreveu Cookie, parte dessa linha.
+func stripPassCookie(d Decision, lines []string) Decision {
+	if v, ok := d.Set["cookie"]; ok {
+		lines = []string{v}
+	}
+	rest, had := challenge.StripPassCookie(lines)
+	if !had {
+		return d
+	}
+	set := make(map[string]string, len(d.Set)+1)
+	for k, x := range d.Set {
+		set[k] = x
+	}
+	delete(set, "cookie")
+	if rest == "" {
+		d.Remove = append(append([]string(nil), d.Remove...), "cookie")
+	} else {
+		set["cookie"] = rest
+	}
+	d.Set = set
+	return d
 }
 
 func (g *Gate) module(e *eval, m ProofModule) {
@@ -788,7 +815,7 @@ func (g *Gate) verdict(e *eval) server.Verdict {
 	}
 	// Em off, pedido vinculado com dependência fora (cadastro, JWKS ou cache de replay) não passa, nem o token com cnf
 	// e a própria prova: sem o cadastro a revogação do aparelho não é conferida, e sem o cache a prova pode ser repetida.
-	// Falha fechada em todo modo (decisão do mantenedor, que tirou a exceção do cnf).
+	// Falha fechada em todo modo, sem a exceção do cnf.
 	if v == server.Allow && e.mode == "off" && e.bound && e.unavailable != "" {
 		return server.Unavailable
 	}

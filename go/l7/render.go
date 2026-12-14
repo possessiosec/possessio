@@ -161,10 +161,12 @@ http2_protocol_options:
   max_inbound_priority_frames_per_stream: 100
   max_inbound_window_update_frames_per_data_frame_sent: 10
 # 429 from a token bucket and 503 from the breakers, the overload manager or a failing WAF/gate call always carry
-# Retry-After. ADD_IF_ABSENT keeps the gate's own Retry-After and body on its 503 (BK-X21).
+# Retry-After. ADD_IF_ABSENT keeps the gate's own Retry-After and body on its 503 (BK-X21). Only the token bucket's
+# 429 (flag RL) becomes the JSON body: the gate's challenge is also a 429 (ext_authz denied, flag UAEX) and keeps its
+# own page and headers, or a browser could never solve it.
 local_reply_config:
   mappers:
-  - filter: { status_code_filter: { comparison: { op: EQ, value: { default_value: 429, runtime_key: possessio.l7.status_429 } } } }
+  - filter: { and_filter: { filters: [ { status_code_filter: { comparison: { op: EQ, value: { default_value: 429, runtime_key: possessio.l7.status_429 } } } }, { response_flag_filter: { flags: [ RL ] } } ] } }
     headers_to_add:
     - header: { key: retry-after, value: "%d" }
       append_action: ADD_IF_ABSENT
@@ -336,10 +338,41 @@ func ReplaceBlocks(text string, blocks map[string]string) (string, error) {
 		if end < 0 {
 			return "", fmt.Errorf("%w: %s", errMissing, name)
 		}
-		out.WriteString(content)
+		out.WriteString(reindent(content, len(l)-len(strings.TrimLeft(l, " "))))
 		i = end - 1
 	}
 	return out.String(), nil
+}
+
+// reindent moves a rendered block to the depth of its marker: Render writes each block at the depth of the reference
+// configuration (deploy/envoy/envoy.yaml), and a configuration that nests the same section deeper (the installed
+// edge, deploy/hardening/mtls/envoy-production.yaml) carries it at its own depth. Empty lines stay empty.
+func reindent(content string, depth int) string {
+	lines := strings.SplitAfter(content, "\n")
+	min := -1
+	for _, l := range lines {
+		if strings.TrimSpace(l) == "" {
+			continue
+		}
+		if n := len(l) - len(strings.TrimLeft(l, " ")); min < 0 || n < min {
+			min = n
+		}
+	}
+	if min < 0 || min == depth {
+		return content
+	}
+	var b strings.Builder
+	for _, l := range lines {
+		switch {
+		case strings.TrimSpace(l) == "":
+			b.WriteString(l)
+		case depth > min:
+			b.WriteString(strings.Repeat(" ", depth-min) + l)
+		default:
+			b.WriteString(l[min-depth:])
+		}
+	}
+	return b.String()
 }
 
 // RenderedBlocks lists the block names present in text, in order.

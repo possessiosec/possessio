@@ -126,7 +126,7 @@ apply() {
   fi
   echo "cloudflare: prova de origem ligada na Cloudflare."
   echo "  próximo passo: na console, Proteção na frente > prova de origem = Só registrar; aplique o apps.env;"
-  echo "  sem linhas 'possessio-edge unproven' em /var/log/possessio/edge/refused.log por um dia, passe para require."
+  echo "  sem linhas 'possessio-edge unproven' por um dia (sudo journalctl CONTAINER_TAG=possessio-edge --since -1d | grep unproven), passe para require."
 }
 
 renew() {

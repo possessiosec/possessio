@@ -41,6 +41,7 @@ import (
 type options struct {
 	listen, origin, collectorLog, state, cert, key, auditDirs      string
 	telURL, telCert, telKey, telCA, postureRoot                    string
+	edgeConfig                                                     string
 	gateConfig, gateSources                                        string
 	enrollDir, collectorURL, collectorPin, packagesDir, installURL string
 	gateLog, wafLog, syncBundle, appsFile, banFile, providersDir   string
@@ -82,6 +83,7 @@ func parse(args []string, stderr io.Writer) (options, error) {
 	fs.StringVar(&o.gateConfig, "gate-config", "", "possessio-gate.json (read-only): protected applications on the map")
 	fs.StringVar(&o.gateSources, "gate-sources", "", "the gate's addresses as CIDRs, comma separated: peers in them are drawn as the gate on the map")
 	fs.StringVar(&o.postureRoot, "posture-root", "", "possessio-l7 runtime root the gate writes the signed posture to (read-only), for the posture badge")
+	fs.StringVar(&o.edgeConfig, "edge-config", "", "the edge's Envoy configuration (read-only): L7 traffic limits screen")
 	fs.StringVar(&o.oidcIssuer, "oidc-issuer", "", "company sign-in (OIDC) issuer, https; empty = passkeys only")
 	fs.StringVar(&o.oidcClient, "oidc-client-id", "", "the console's client id at the identity provider")
 	fs.StringVar(&o.oidcSecretFile, "oidc-client-secret-file", "", "file holding the client secret (0600, never on the command line)")
@@ -174,7 +176,7 @@ func main() {
 	store := collectorlog.NewStore()
 	tail := collectorlog.NewTailer(o.collectorLog, store)
 	srv, err := console.New(console.Config{Origin: o.origin, StateDir: o.state, Store: store, Source: tail, Heartbeat: o.heartbeat, Log: os.Stderr,
-		AuditDirs: splitList(o.auditDirs), Telemetry: tel, PostureRoot: o.postureRoot,
+		AuditDirs: splitList(o.auditDirs), Telemetry: tel, PostureRoot: o.postureRoot, EdgeConfig: o.edgeConfig,
 		SyncBundle: o.syncBundle, AppsFile: o.appsFile, BanFile: o.banFile, ProvidersDir: o.providersDir, GateConfig: o.gateConfig, GateSources: prefixes(o.gateSources),
 		Traffic: tr, EnrollDir: o.enrollDir, CollectorURL: o.collectorURL, CollectorPin: strings.ToLower(o.collectorPin), InstallURL: o.installURL, PackagesDir: o.packagesDir, OIDC: oidc,
 		HistoryDir: o.historyDir, HistoryRequests: o.historyRequests, HistoryPub: hpub, KeysRisk: o.keysRisk, KeysDir: o.keysDir, OpsStatus: o.opsStatus,

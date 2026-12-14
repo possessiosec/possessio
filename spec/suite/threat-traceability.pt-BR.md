@@ -10,7 +10,7 @@ A tabela é uma busca por identificadores. **Atacada pela bateria**: um caso da 
 
 | | atacada pela bateria | citada por testes | testes das regras dela | só no modelo formal | sem teste automatizado |
 |---|---|---|---|---|---|
-| Todas | 69 | 187 | 212 | 4 | 150 |
+| Todas | 69 | 188 | 211 | 4 | 150 |
 | Com nota de risco | 61 | 80 | 132 | 4 | 39 |
 
 | ST | Ameaça | Risco | Regras | Bateria | Testes que citam | Regras com teste | Lean | Estado |
@@ -483,7 +483,7 @@ A tabela é uma busca por identificadores. **Atacada pela bateria**: um caso da 
 | ST-603 | Um token roubado muda mais que o firewall de uma zona | — | 1 | — | — | 1/1 | — | testes das regras dela |
 | ST-604 | Um desbloqueio deixa a regra na Cloudflare e um cliente legítimo continua bloqueado | — | 2 | — | — | 2/2 | — | testes das regras dela |
 | ST-605 | Um bloqueio falha em silêncio (API fora, token revogado) e o atacante continua | — | 2 | — | — | 2/2 | — | testes das regras dela |
-| ST-606 | Texto do atacante numa linha de log faz um filtro ler o endereço de outro | — | 2 | — | — | 2/2 | — | testes das regras dela |
+| ST-606 | Texto do atacante numa linha de log faz um filtro ler o endereço de outro | — | 2 | — | 1 | 2/2 | — | citada por testes |
 | ST-607 | Endereços que giram (proxies residenciais) tornam o bloqueio por endereço inútil, ou enchem a lista de regras da zona | — | 1 | — | — | 1/1 | — | testes das regras dela |
 | ST-608 | Um falso positivo bloqueia um cliente em todos os nomes da zona | — | 2 | — | — | 2/2 | — | testes das regras dela |
 | ST-609 | O atacante vai direto à origem e o bloqueio da Cloudflare não o para | — | 1 | — | — | 1/1 | — | testes das regras dela |

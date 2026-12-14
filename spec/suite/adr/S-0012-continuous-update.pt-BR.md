@@ -2,7 +2,7 @@
 
 [English](S-0012-continuous-update.md) · **Português (Brasil)**
 
-- Status: **aceito** pelo mantenedor em 2026-11-27 · altera S-0011 e BK-L43
+- Status: **aceito** em 2026-11-27 · altera S-0011 e BK-L43
 - Contexto: S-0011 e BK-L43 diziam que atualizações nunca são aplicadas à produção por conta própria. Isso é seguro, mas deixa a maioria dos gates self-hosted desatualizada. O mantenedor quer que a implantação on premises se atualize sem interrupção: buscar semanalmente, migrar o tráfego de forma gradual, parar mas manter a stack antiga para rollback automático, manter três versões que funcionaram e descartar o que falhar até o próximo ciclo.
 - Decisão: um orquestrador `possessio-updater` executa esse ciclo (BK-U10..U51): verificar a partir do canal assinado; subir uma stack green ao lado da blue; contrato, `doctor` e smoke com dispositivo sintético antes do tráfego; canary 1 → 5 → 25 → 50 → 100 % condicionado a métricas comparadas à blue; parar mas manter a stack antiga; observação de 24 a 72 h com rollback automático; manter N, N-1, N-2. Salvaguardas: rollback apenas para versões boas e nunca para uma com CVE crítica; schema expand/contract; chaves, pins e CAs nunca em um ciclo automático; produção totalmente automática por padrão desde o primeiro ciclo, com um freio opcional (aprovação em uma etapa, opcionalmente removido após N ciclos sem incidentes) definido no wizard; congelamentos de calendário; todo rollback é um incidente.
 - Alternativas rejeitadas: apenas atualizações manuais (a regra anterior; ambientes desatualizados); aplicar 100 % automaticamente sem canary (uma release ruim derruba todos os gates de uma vez); atualizações com reinício in-place (interrompem o tráfego e não têm rollback rápido).

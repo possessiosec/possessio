@@ -7,7 +7,7 @@ import (
 	"bytes"
 	// SHA-1 aqui não protege nada: é o RPMSIGTAG_SHA1 (269), o único digest do header que o rpm < 4.14
 	// (EL6, EL7, Amazon Linux 2) confere; a tag 273 (SHA-256) só vale do 4.14 em diante. A integridade vem do
-	// SHA-256 e da assinatura cosign. RPMSIGTAG_MD5 (1004) não é gravado: decisão do mantenedor em 2026-11-29.
+	// SHA-256 e da assinatura cosign. RPMSIGTAG_MD5 (1004) não é gravado.
 	"crypto/sha1"
 	"crypto/sha256"
 	"encoding/binary"

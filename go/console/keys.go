@@ -27,8 +27,8 @@ import (
 // software, every screen shows a fixed banner. Choosing the virtual KMS here
 // shows the full risk text, requires "I agree with the risk", records who and
 // when in the console's signed trail and hands the admin the commands to run
-// on the server (decision of 2026-12-01: the console checks and generates
-// file and command; an admin applies them). The migration wizard builds the
+// on the server (the console checks and generates file and command; an
+// admin applies them). The migration wizard builds the
 // per-provider plan from go/keys; nothing here talks to a cloud or holds a key.
 //
 // Acceptances recorded on the server (installer or possessio-keys) are

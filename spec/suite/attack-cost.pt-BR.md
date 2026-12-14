@@ -72,7 +72,7 @@ Esta spec transforma isso em três coisas:
 
 ### 4.2 Admissão na jaula (`BK-Z7x`)
 
-Decisão do mantenedor (S-0056): o meio-termo com teto. Mandar todos para a jaula custa caro e expõe a jaula; bloquear todos joga fora o que o engano rende.
+O meio-termo com teto (S-0056). Mandar todos para a jaula custa caro e expõe a jaula; bloquear todos joga fora o que o engano rende.
 
 | ID | Regra |
 | --- | --- |

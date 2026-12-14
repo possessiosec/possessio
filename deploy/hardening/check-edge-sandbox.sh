@@ -15,9 +15,10 @@
 # socket e personality só com argumento; socket com filtro de tipo e de protocolo, sem SCTP nem AF_ALG (ST-742). Forma exigida: em cada regra "names" vem antes de "action".
 # AppArmor (BK-EX31): sem `file,` nem capability, mount ou ptrace liberados; deny de mount, ptrace, rede raw e packet,
 # /proc/*/mem e escrita em /sys; nenhum exec permitido (o binário de entrada só precisa de `mr`), nada de ux/unconfined;
-# escrita só em /tmp (tmpfs) e no socket do SPIRE agent; a única exceção é o registro de recusas da borda
-# (S-0052, BK-BAN12), /var/log/possessio/refused.log, e só para acrescentar (`a`, nunca `w`), e o arquivo de
-# observação do possessio-relay (BK-RY40), /var/lib/possessio-relay/*, só no perfil possessio-relay.
+# escrita só em /tmp (tmpfs) e no socket do SPIRE agent; as recusas da borda (S-0052, BK-BAN12) vão para a saída
+# padrão e o journal, nunca para arquivo. Exceções: o arquivo de observação do possessio-relay (BK-RY40),
+# /var/lib/possessio-relay/*, só no perfil possessio-relay. O log do WAF chega à console pelo journal (BK-CO22),
+# nunca por arquivo no perfil.
 set -u
 . "$(dirname "$0")/lib/common.sh"
 
@@ -121,7 +122,7 @@ function refuse(msg) { printf "recusado: %s: %s\n", file, msg; nbad++ }
     } else {
       if (perm ~ /[uU]x/ || r ~ /unconfined/) refuse("exec sem confinamento (ux/unconfined): " l " (BK-EX31)")
       else if (perm ~ /x/) refuse("exec de binário além do próprio: " path " (o de entrada só precisa de mr) (BK-EX31)")
-      if (perm ~ /[wa]/ && path !~ /^\/tmp\// && path !~ /^\/run\/spire\/agent-sockets\// && !(path == "/var/log/possessio/refused.log" && perm == "a") \
+      if (perm ~ /[wa]/ && path !~ /^\/tmp\// && path !~ /^\/run\/spire\/agent-sockets\// \
           && !(pname == "possessio-relay" && path == "/var/lib/possessio-relay/*" && perm == "rw"))
         refuse("escrita fora do tmpfs: " path " (BK-EX31)")
     }

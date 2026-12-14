@@ -215,7 +215,7 @@ function baselineUpdate(args: string[]) {
   if (!reason) throw new Error('precisa de --reason "por que estes achados são aceitos agora"');
   const days = Number(valueOf(args, "--days") ?? env.BASELINE_DAYS ?? 30);
   const dir = valueOf(args, "--dir") ?? join(root, ".ci");
-  const owner = valueOf(args, "--owner") ?? (Bun.spawnSync(["git", "config", "user.name"]).stdout.toString().trim() || "mantenedor");
+  const owner = valueOf(args, "--owner") ?? "maintainer";
   const expires = new Date(Date.now() + days * 864e5).toISOString().slice(0, 10);
   const current = readBaseline();
   const have = new Set(current.map((e) => e.id));

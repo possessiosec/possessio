@@ -80,8 +80,10 @@ caractere não reservado como `%61`, segmentos de ponto; ST-115), e as rotas cas
 `device.NO_SUBJECT` recusa token verificado sem `sub` em rota de aparelho (ST-116). `token.FOREIGN_SUBJECT` recusa, em todo modo, o pedido cujo token do `Authorization` vem junto do token de outro
 usuário fora do `Authorization` (cookie, outro cabeçalho, corpo), tenha ele aparelho cadastrado ou não. A carga recusa
 `config.MODE_SET_AT` (`setAt` no futuro do relógio do gate, para os 30 dias contarem da carga),
-`config.MODULE_MISSING` (rota exige `dbsc` ou step-up e nenhum módulo foi registrado) e `config.ROUTE_AMBIGUOUS`,
-além dos outros códigos `config.*`. O gate (`go/gate`) passa nos 128.
+`config.MODULE_MISSING` (rota exige `dbsc` ou step-up e nenhum módulo foi registrado) e `config.ROUTE_AMBIGUOUS`
+(duas rotas da mesma origem nos mesmos caminhos), além dos outros códigos `config.*`. O gate escolhe a rota primeiro pelo
+host: um host que alguma rota declara como origem usa só as próprias rotas (a rota padrão quando nenhuma casa), então
+duas aplicações em hosts diferentes podem dividir um caminho; um host não declarado mantém a escolha pelo caminho. O gate (`go/gate`) passa nos 128.
 
 ## Casos do sync do plano de controle (`control-plane-sync-cases.json`)
 

@@ -2,7 +2,7 @@
 
 **English** · [Português (Brasil)](S-0011-deployment-hardening.pt-BR.md)
 
-- Status: **accepted** by the maintainer on 2026-11-27 · proposed 2026-11-27
+- Status: **accepted** on 2026-11-27 · proposed 2026-11-27
 - Context: the suite's services are tier-0 (assertion keys, registry writes, certificate issuance). The lab runs images by moving tags, as root, with writable filesystems. New runtime shielding projects (Shirudo, eBPF on Tetragon) promise to block exploits until a patch lands, but are new and need privileged agents.
 - Decision: harden by default rather than by documentation, with these choices (all variant A, the most secure that stays practical):
   1. Images on Chainguard or Wolfi bases, no shell or package manager (BK-H10).

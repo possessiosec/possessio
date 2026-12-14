@@ -39,7 +39,7 @@ Re-onboarding com passkey e postura `paranoia` (S-0018, ST-118..ST-135) é só d
 
 ## Achados reais da bateria Go e correções
 
-Toda falha real virou correção com TDD (teste unitário que falha, correção mínima, teste e caso da bateria verdes), exceto a do contador de `cRLNumber`, que mudava desenho e foi decidida pelo mantenedor (opção C).
+Toda falha real virou correção com TDD (teste unitário que falha, correção mínima, teste e caso da bateria verdes), exceto a do contador de `cRLNumber`, que mudava desenho e foi decidida (opção C).
 
 | Caso | Módulo | Achado | Correção | Commit |
 |---|---|---|---|---|

@@ -40,7 +40,7 @@ sudo sh possessio-install.sh --version <v> --release-url https://<release> \
 
 With a terminal it is interactive, with progress bars per step; without one (pipes, CI) it prints plain lines.
 Accepted systems are a closed list (spec BK-CD11); anything else is refused without an option to force it. Docker
-Engine only (maintainer's decision, 2026-11-30): Podman with Compose cannot apply the edge seccomp profiles (BK-CD67).
+Engine only: Podman with Compose cannot apply the edge seccomp profiles (BK-CD67).
 Without Docker, `install.sh prepare` and the wizard install Docker Engine and the Compose plugin from Docker's official
 repository (`docker-install.sh`: Ubuntu 24.04 and RHEL, Rocky and AlmaLinux 9, amd64 and arm64; repository key checked
 against a pinned fingerprint before it is trusted; no downloaded script is run). An existing Docker is only checked,

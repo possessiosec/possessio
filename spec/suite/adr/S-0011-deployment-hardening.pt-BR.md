@@ -2,7 +2,7 @@
 
 [English](S-0011-deployment-hardening.md) · **Português (Brasil)**
 
-- Status: **aceito** pelo mantenedor em 2026-11-27 · proposto em 2026-11-27
+- Status: **aceito** em 2026-11-27 · proposto em 2026-11-27
 - Contexto: os serviços da suíte são tier-0 (chaves de assertion, escritas no registry, emissão de certificados). O lab executa imagens por tags móveis, como root, com filesystems graváveis. Novos projetos de runtime shielding (Shirudo, eBPF sobre Tetragon) prometem bloquear exploits até que um patch chegue, mas são novos e exigem agentes privilegiados.
 - Decisão: aplicar hardening por padrão, e não apenas por documentação, com estas escolhas (todas na variante A, a mais segura que continua prática):
   1. Imagens em bases Chainguard ou Wolfi, sem shell nem gerenciador de pacotes (BK-H10).

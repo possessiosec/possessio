@@ -39,7 +39,7 @@ sudo sh possessio-install.sh --version <v> --release-url https://<release> \
 
 Com terminal é interativo, com barras de progresso por etapa; sem terminal (pipe, CI) imprime linhas simples. Os
 sistemas aceitos são uma lista fechada (spec BK-CD11); fora dela, recusa sem opção de forçar. Só Docker
-Engine (decisão do mantenedor, 2026-11-30): o Podman com Compose não aplica os perfis seccomp da borda (BK-CD67).
+Engine: o Podman com Compose não aplica os perfis seccomp da borda (BK-CD67).
 Sem Docker, o `install.sh prepare` e o assistente instalam o Docker Engine e o plugin Compose do repositório oficial
 do Docker (`docker-install.sh`: Ubuntu 24.04 e RHEL, Rocky e AlmaLinux 9, amd64 e arm64; chave do repositório conferida
 pela impressão digital fixada antes de valer; nenhum script baixado é executado). Docker existente só é conferido,

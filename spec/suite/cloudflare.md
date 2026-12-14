@@ -8,7 +8,7 @@
 
 A console area, **Integrations › Cloudflare**, with six stages the operator turns on one at a time. Each stage says what it does, the token permission it needs, the Cloudflare plan it requires, what the console prepares, the command the admin runs on the server and how it is proven to work.
 
-The console's rules hold for every stage (maintainer's decision: the console checks and generates, the admin applies):
+The console's rules hold for every stage (the console checks and generates, the admin applies):
 
 - The console never stores or sees a Cloudflare token, never calls the Cloudflare API and never writes to the edge.
 - It prepares a settings file (`/etc/possessio/cloudflare.env`, known keys only, nothing executed) and shows the command `sudo …/cloudflare.sh apply <stage>`. The server script shows the difference, asks for confirmation, keeps the previous state and can undo (`cloudflare.sh undo <stage>`).

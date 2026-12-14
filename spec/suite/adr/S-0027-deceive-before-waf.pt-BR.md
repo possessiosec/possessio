@@ -2,7 +2,7 @@
 
 [English](S-0027-deceive-before-waf.md) · **Português (Brasil)**
 
-- Status: **aceito** pelo mantenedor em 2026-11-29 (cartão de decisão "Deceive antes do WAF") · proposto em 2026-11-29 a partir da lacuna L14 do laboratório DVWA. S-0018 a S-0026 estão reservados para outros trabalhos.
+- Status: **aceito** em 2026-11-29 · proposto em 2026-11-29 a partir da lacuna L14 do laboratório DVWA. S-0018 a S-0026 estão reservados para outros trabalhos.
 - Contexto: o S-0021 põe o `possessio-waf` antes do `ext_authz` em todas as rotas (BK-WAF10), e a decisão de desvio fica no gate (BK-V10). Então todo pedido de uma origem que o gate já desviou passa antes pelo WAF. Quando leva uma carga que o CRS conhece, quem responde é o WAF, com `403 request refused`, e não a zona de engano. O atacante descobre que há um WAF, aprende quais cargas são recusadas, e a zona perde os indicadores que o BK-V42 manda ao SOC. Alguns caminhos de varredura (`.env`, `.git/config`, `db.sql`) também param no WAF e nunca contam para o BK-V10.
 - Decisão: uma **consulta de desvio** só de leitura roda antes do WAF.
   - Ela só responde "esta sessão já tem um desvio em vigor?" (`Diversion.Active` em `go/deceive`). Nunca classifica, nunca conta e nunca cria desvio: decidir desviar continua sendo do gate (BK-V10). Sessão fixa, `maxSession`, lista de exceções, liberação (BK-V14) e capacidade (BK-V13) valem como no `Decide`.

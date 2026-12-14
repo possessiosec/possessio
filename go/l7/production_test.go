@@ -71,3 +71,45 @@ func TestProductionEdgeCarriesTheReferenceBlocks(t *testing.T) {
 		t.Error(`produção aceita qualquer Host (domains: ["*"])`)
 	}
 }
+
+// The installed edge carries every block (token buckets, breakers, overload manager, posture runtime layer), at its own
+// depth, exactly as possessio-l7 renders them: hand edits fail here (possessio-l7 render -write fixes them).
+func TestProductionEdgeCarriesEveryRenderedBlock(t *testing.T) {
+	prod := read(t, productionEdge)
+	present := RenderedBlocks(prod)
+	for _, name := range BlockNames {
+		if !contains(present, name) {
+			t.Errorf("block %s missing from %s", name, productionEdge)
+		}
+	}
+	blocks, err := Render(Reference(Normal), Reference(Paranoia))
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, err := ReplaceBlocks(prod, blocks)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out != prod {
+		t.Errorf("%s: possessio-l7 blocks differ from the rendered profiles: run possessio-l7 render -write", productionEdge)
+	}
+}
+
+// A block rendered at the reference depth moves to the depth of its marker and back.
+func TestReplaceBlocksFollowsTheMarkerDepth(t *testing.T) {
+	blocks, err := Render(Reference(Normal), Reference(Paranoia))
+	if err != nil {
+		t.Fatal(err)
+	}
+	deep := "a:\n        # possessio-l7:begin listener\n        # possessio-l7:end listener\n"
+	out, err := ReplaceBlocks(deep, map[string]string{"listener": blocks["listener"]})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out, "\n        per_connection_buffer_limit_bytes: 32768\n") {
+		t.Fatalf("not at the marker depth:\n%s", out)
+	}
+	if again, _ := ReplaceBlocks(out, map[string]string{"listener": blocks["listener"]}); again != out {
+		t.Fatal("rendering twice changed the file")
+	}
+}

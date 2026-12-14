@@ -2,7 +2,7 @@
 
 **English** · [Português (Brasil)](S-0023-gateway-adapters.pt-BR.md)
 
-- Status: **accepted** by the maintainer on 2026-11-29 · proposed 2026-11-29
+- Status: **accepted** on 2026-11-29 · proposed 2026-11-29
 - Context: S-0001 and S-0010 fix that adapters translate and never decide, and that Envoy is the reference proxy with nginx and Kong as supported adapters. Until now the only adapter code was the Envoy `ext_authz` gRPC server inside `go/gate`. nginx `auth_request`, Kong and HTTP-callout gateways such as Sensedia had no code, and each one re-mapping headers, certificate identity and failures on its own is how they would diverge. For Kong there are two ways in: a Go plugin through Kong's Go PDK (a separate plugin server process speaking to Kong over a socket) or a Lua plugin running inside Kong's nginx workers.
 - Decision:
   1. One translation core in Go, `go/adapter/core`, used by every adapter: it lower-cases and copies the client headers, removes `Possessio-Context`, `X-Possessio-*`, `Possessio-*` and, unless the hop is an authenticated edge, `X-Forwarded-Client-Cert` and the configured certificate header, asks the gate and returns the verdict unchanged. The only verdict it writes itself is `503 unavailable.GATE` when the gate did not answer, without a mode (only the gate knows the mode). Envoy gRPC (`go/adapter/envoy`, moved from `go/gate`), Envoy `http_service` (`/v1/authz`), nginx (`/v1/auth-request`) and callouts (`POST /v1/check`, `go/adapter/httpapi`) are thin wrappers over it, and the gate contract runs through them (BK-X30).

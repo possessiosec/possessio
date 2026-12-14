@@ -49,7 +49,7 @@ die() { ui_err "$1"; ui_info "registro completo: $UI_LOG"; exit "${2:-1}"; }
 TOTAL=9
 
 # Respostas: só chaves conhecidas, sem executar o arquivo (BK-CD67). Valem também as salvas de uma rodada anterior.
-ANS_KEYS='POSSESSIO_(APPS|APP_[1-9]_(NAME|HOST|UPSTREAM|PREFIX)|TLS|TLS_CERT|TLS_KEY|MODE_OWNER|MODE_DAYS|KMS|KMS_REF|ACCEPT_SOFTWARE_KEY|RISK_BY|IDP|SSH_PORT|AUTO_REBOOT|SIGNER_ISSUER|SIGNER_IDENTITY|TRUST_POLICY|ACCEPT_NO_LSM|DECEIVE_LANGS|COLLECTOR_URL)'
+ANS_KEYS='POSSESSIO_(APPS|APP_[1-9]_(NAME|HOST|UPSTREAM|PREFIX)|TLS|TLS_CERT|TLS_KEY|MODE_OWNER|MODE_DAYS|KMS|KMS_REF|ACCEPT_SOFTWARE_KEY|RISK_BY|IDP|SSH_PORT|AUTO_REBOOT|SIGNER_ISSUER|SIGNER_IDENTITY|TRUST_POLICY|ACCEPT_NO_LSM|DECEIVE_LANGS|COLLECTOR_URL|EDGE_CLIENT_IP|EDGE_PROXY_CIDRS|EDGE_PROXY_HOPS)'
 load_answers() {
   [ -f "$1" ] || return 0
   while IFS= read -r l || [ -n "$l" ]; do
@@ -164,6 +164,16 @@ while [ "$n" -le "$POSSESSIO_APPS" ]; do
   ui_ask "POSSESSIO_APP_${n}_PREFIX" "  caminho que o gate protege (o gate escolhe a rota pelo caminho)" "/" '/[A-Za-z0-9._/-]*'
   n=$((n + 1))
 done
+# IP real do cliente (S-0052, BK-BAN14): quem conecta na borda. Atrás de um proxy, só as faixas dele conectam e o
+# cliente sai do X-Forwarded-For; o fail2ban bloqueia esse endereço, não o do proxy.
+ui_choose POSSESSIO_EDGE_CLIENT_IP "quem conecta na borda (para saber o endereço real do cliente)" direct \
+  "direct:os clientes conectam direto nesta borda (padrão)" \
+  "cloudflare:a Cloudflare na frente: só as faixas dela conectam; o cliente vem do X-Forwarded-For" \
+  "proxies:outro proxy ou balanceador na frente (faixas IPv4 e saltos do X-Forwarded-For)"
+if [ "$POSSESSIO_EDGE_CLIENT_IP" = proxies ]; then
+  ui_ask POSSESSIO_EDGE_PROXY_CIDRS "  faixas IPv4 do proxy, separadas por vírgula" "" '[0-9][0-9./,]*'
+  ui_ask POSSESSIO_EDGE_PROXY_HOPS "  saltos do X-Forwarded-For contados da direita (1 a 3)" 1 '[1-3]'
+fi
 ui_choose POSSESSIO_TLS "certificado TLS público da borda" selfsigned \
   "files:tenho os arquivos (cadeia e chave PEM)" "selfsigned:autoassinado, só para teste (os clientes vão alertar)"
 if [ "$POSSESSIO_TLS" = files ]; then
@@ -222,16 +232,16 @@ for s in envoy gate waf redis keycloak collector postgres; do
   install -m 0644 "$CA/$s/$s.crt" "$CA/ca.crt" "$PKI/$s/"
 done
 install -m 0440 -o 0 -g 65532 "$CA/envoy/envoy.key" "$PKI/envoy/"; install -m 0440 -o 0 -g 65532 "$CA/waf/waf.key" "$PKI/waf/"
-# Borda pública: o certificado respondido, ou um autoassinado com os nomes das aplicações.
+# Borda pública: o certificado respondido, ou um autoassinado com os nomes das aplicações. Vai para edge.crt/edge.key:
+# envoy.crt/envoy.key acima são do Envoy no mTLS interno (WAF e gate só aceitam a CA interna). Gravar o público por
+# cima deles fazia o WAF recusar o Envoy (unknown CA) e todo pedido virar 500.
 if [ "$POSSESSIO_TLS" = files ]; then
-  install -m 0644 "$POSSESSIO_TLS_CERT" "$PKI/envoy/envoy.crt"; install -m 0440 -o 0 -g 65532 "$POSSESSIO_TLS_KEY" "$PKI/envoy/envoy.key"
+  install -m 0644 "$POSSESSIO_TLS_CERT" "$PKI/envoy/edge.crt"; install -m 0440 -o 0 -g 65532 "$POSSESSIO_TLS_KEY" "$PKI/envoy/edge.key"
 else
   san=""; n=1; while [ "$n" -le "$POSSESSIO_APPS" ]; do eval "h=\$POSSESSIO_APP_${n}_HOST"; san="$san${san:+,}DNS:$h"; n=$((n + 1)); done
-  if ! openssl x509 -in "$PKI/envoy/edge-selfsigned.marker" >/dev/null 2>&1; then
-    openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -days 90 -subj "/CN=possessio-edge (teste)" \
-      -addext "subjectAltName=$san" -keyout "$PKI/envoy/envoy.key" -out "$PKI/envoy/envoy.crt" >>"$UI_LOG" 2>&1 || die "certificado autoassinado falhou"
-    chown 0:65532 "$PKI/envoy/envoy.key"; chmod 0440 "$PKI/envoy/envoy.key"; chmod 0644 "$PKI/envoy/envoy.crt"
-  fi
+  openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -days 90 -subj "/CN=possessio-edge (teste)" \
+    -addext "subjectAltName=$san" -keyout "$PKI/envoy/edge.key" -out "$PKI/envoy/edge.crt" >>"$UI_LOG" 2>&1 || die "certificado autoassinado falhou"
+  chown 0:65532 "$PKI/envoy/edge.key"; chmod 0440 "$PKI/envoy/edge.key"; chmod 0644 "$PKI/envoy/edge.crt"
   ui_warn "certificado público autoassinado (teste): troque por um de verdade antes de abrir para clientes"
 fi
 # CA de aparelhos: enquanto a PKI de aparelhos (step-ca) não existe, a interna ocupa o arquivo; as rotas estão em monitor.
@@ -270,6 +280,12 @@ exp=$(date -u -d "+$POSSESSIO_MODE_DAYS days" +%Y-%m-%dT%H:%M:%SZ 2>/dev/null ||
     printf 'POSSESSIO_APP_%s_RELAY=observe\n' "$n"
     n=$((n + 1))
   done
+  # IP real do cliente (BK-BAN14): apps.sh valida as faixas e os saltos no render logo abaixo.
+  case "${POSSESSIO_EDGE_CLIENT_IP:-direct}" in
+    direct) ;;
+    proxies) printf 'POSSESSIO_EDGE_CLIENT_IP=proxies\nPOSSESSIO_EDGE_PROXY_CIDRS=%s\nPOSSESSIO_EDGE_PROXY_HOPS=%s\n' "$POSSESSIO_EDGE_PROXY_CIDRS" "${POSSESSIO_EDGE_PROXY_HOPS:-1}" ;;
+    *) printf 'POSSESSIO_EDGE_CLIENT_IP=%s\n' "$POSSESSIO_EDGE_CLIENT_IP" ;;
+  esac
 } >/etc/possessio/apps.env
 chmod 0644 /etc/possessio/apps.env
 sh "$HERE/apps.sh" render /etc/possessio/apps.env /etc/possessio/possessio-gate.json /etc/possessio/envoy.yaml "$CUR/deploy/hardening/mtls/envoy-production.yaml" \

@@ -10,7 +10,7 @@ The table is a search for identifiers. **Attacked by the battery**: a battery ca
 
 | | attacked by the battery | cited by tests | tests of its rules | formal model only | no automated test |
 |---|---|---|---|---|---|
-| All | 69 | 187 | 212 | 4 | 150 |
+| All | 69 | 188 | 211 | 4 | 150 |
 | Rated | 61 | 80 | 132 | 4 | 39 |
 
 | ST | Threat | Risk | Rules | Battery | Tests citing it | Rules with tests | Lean | Status |
@@ -483,7 +483,7 @@ The table is a search for identifiers. **Attacked by the battery**: a battery ca
 | ST-603 | A stolen token changes more than the firewall of one zone | — | 1 | — | — | 1/1 | — | tests of its rules |
 | ST-604 | An unban leaves the rule at Cloudflare and a legitimate client stays blocked | — | 2 | — | — | 2/2 | — | tests of its rules |
 | ST-605 | A ban fails in silence (API down, token revoked) and the attacker keeps going | — | 2 | — | — | 2/2 | — | tests of its rules |
-| ST-606 | Attacker text in a log line makes a filter read someone else's address | — | 2 | — | — | 2/2 | — | tests of its rules |
+| ST-606 | Attacker text in a log line makes a filter read someone else's address | — | 2 | — | 1 | 2/2 | — | cited by tests |
 | ST-607 | Rotating addresses (residential proxies) make the per-address ban useless, or fill the zone's rule list | — | 1 | — | — | 1/1 | — | tests of its rules |
 | ST-608 | A false positive bans a customer on every host name of the zone | — | 2 | — | — | 2/2 | — | tests of its rules |
 | ST-609 | The attacker goes straight to the origin and Cloudflare's block does not stop them | — | 1 | — | — | 1/1 | — | tests of its rules |

@@ -69,6 +69,20 @@ Under attack, the cheap limits of `possessio-l7` (S-0029) slow every client down
 - Accessibility: the native challenge has no puzzle, no image and no audio; nothing is asked of the person. It costs time on a weak device (18 bits ≈ 260 000 hashes on average).
 - Browsers on another origin must expose `possessio-challenge` and `possessio-pass` in `Access-Control-Expose-Headers`.
 
+### 6.1 Browsers without an SDK (`BK-CH5x`)
+
+A legacy site (no Possessio SDK in its pages) still works under attack: the gate answers a top-level navigation with a small page that solves the native challenge in the browser and returns the person to the same address.
+
+| ID | Rule |
+| --- | --- |
+| BK-CH50 | A request is a navigation when the method is `GET` or `HEAD` and `sec-fetch-mode` is `navigate`; without Fetch Metadata headers, when `accept` has `text/html` and there is no `x-requested-with`. A repeated `sec-fetch-mode` or `accept` is not a navigation. Every other request (API, XHR, `fetch`, SDKs) keeps the JSON answer of BK-CH05. |
+| BK-CH51 | A navigation that must solve gets `429` with `content-type: text/html` and the same `possessio-challenge` header. The page is always the native proof of work, also with an external provider configured (BK-CH44). The pass is also accepted from the cookie `__Host-possessio-pass` (exactly one; two or more count as none), with the same subject, expiry and posture checks as the header, but the rhythm points do not raise its floor: after the page loads the browser fetches styles, images and scripts in a burst that raises the rhythm score. Every other risk signal (address lists, TLS fingerprint) raises the floor as for the header pass, and a flood still meets the `possessio-l7` per-address bucket before the gate. The header pass keeps BK-RS21. |
+| BK-CH52 | The page solves the challenge in JavaScript (pure SHA-256, in slices so the page stays responsive), sends `GET` to the same address with `possessio-pow` and `possessio-pass-cookie: 1`, then reloads the address. Only with `possessio-pass-cookie: 1` does the gate add `Set-Cookie: __Host-possessio-pass=…; Max-Age=<pass>; Path=/; Secure; HttpOnly; SameSite=Lax`. After three tries in the same tab the page stops and asks the person to enable cookies. |
+| BK-CH53 | The gate removes `__Host-possessio-pass` from `Cookie` before the backend, keeping the other cookies; `possessio-pass-cookie` is consumed like the other challenge headers (BK-CH10). |
+| BK-CH54 | The page loads nothing external. Its own `content-security-policy` allows only its inline style and script by SHA-256 hash (`default-src 'none'`, `connect-src 'self'`, `frame-ancestors 'none'`), with `cache-control: no-store`, `x-frame-options: DENY` and `referrer-policy: no-referrer`. The site's CSP never applies to it, and the site's CSP is not changed. |
+
+Notes: the challenge runs after every other check (BK-CH03), so browser signature (`browser-sig`) and DBSC refusals keep their own answers. Where the browser-signature service worker is installed it already solves `pow` for navigations and the page is not shown. Without the client address (`xff_num_trusted_hops` behind a CDN) every visitor behind the same edge address shares one subject. Without JavaScript the page explains that the check needs it (ST-270).
+
 ## 7. Threats
 
 | ID | Threat | Mitigation | Rules | Residual |

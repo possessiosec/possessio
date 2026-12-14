@@ -69,7 +69,7 @@ func TestExtAuthzChallengeIs429(t *testing.T) {
 func TestExtAuthzSourceAddressAndChallengeHeadersReachGate(t *testing.T) {
 	f := &fakeGate{d: gate.Decision{Kind: "deny", Status: 401}}
 	req := check(map[string]string{challenge.HeaderSolution: "v1.a.b~n", challenge.HeaderPass: "p1.a.b",
-		challenge.HeaderResponse: "tok", "possessio-context": "forjado"}, "")
+		challenge.HeaderResponse: "tok", challenge.HeaderPassCookie: "1", "possessio-context": "forjado"}, "")
 	req.Attributes.Source = &authv3.AttributeContext_Peer{Address: &corev3.Address{Address: &corev3.Address_SocketAddress{
 		SocketAddress: &corev3.SocketAddress{Address: "203.0.113.7"}}}}
 	if _, err := client(t, f, false).Check(context.Background(), req); err != nil {

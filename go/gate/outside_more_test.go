@@ -111,7 +111,7 @@ func TestMixedCaseHeaderKeysAreRead(t *testing.T) {
 }
 
 // Fora da rota do navegador, um Authorization único que o gate não lê como token continua recusado em todos os
-// modos (decisão do mantenedor, 06/12: credencial ilegível é ambígua).
+// modos (credencial ilegível é ambígua).
 func TestUnreadableAuthorizationIsRefusedOnTokenRoutes(t *testing.T) {
 	for _, v := range []string{"Bearer 1|AbCdEf", "Bearer abc:def", ""} {
 		if a := readAuthorization([]string{v}); a.state != credentialInvalid {

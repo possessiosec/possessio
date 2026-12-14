@@ -54,7 +54,7 @@ curl --cert operator.pem --key operator.key --cacert panel-ca.pem \
 - `POST …/{id}/validate` checks the configuration and, for TCP and TLS, connects and completes the handshake. `POST …/{id}/test` sends one `telemetry.test` event to that destination only. Both are limited to one call per second per operator and to `allowed_hosts`.
 - TLS is the default. `tcp` and `udp` need `"allow_plaintext": true`; the panel shows `plaintext_transport` and a warning event repeats every hour.
 - Removing the last destination that takes audit events shows `audit_export_off`.
-- Every change is an audit event with the operator, the fields changed and the digests before and after, and it is delivered to the destinations still in force **before** the change takes effect. A change needs only the panel's credential (maintainer's decision); whoever holds it can move the logs, which is risk ST-154.
+- Every change is an audit event with the operator, the fields changed and the digests before and after, and it is delivered to the destinations still in force **before** the change takes effect. A change needs only the panel's credential; whoever holds it can move the logs, which is risk ST-154.
 
 Per destination you choose `format` (`json`, `cef`, `leef`), `facility` (default 20, `local4`), `min_severity`, `sources` (empty means all but `deceive`; deception events go only where `deceive` is listed), `types` (prefixes such as `waf.`), `server_name`, `ca_ref` (pinned CA), `client_cert_ref` and `client_key_ref` (mTLS), `max_message`, `queue_size`, `spool_bytes`.
 

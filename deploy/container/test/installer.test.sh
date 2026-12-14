@@ -105,9 +105,26 @@ POSSESSIO_APP_2_RELAY=off
 APPS
 H_OUT=$(sh "$C/apps.sh" check "$T/apps.env" 2>&1); H_RC=$?; h_expect "arquivo válido: lista as aplicações" 0 "2 aplicação(ões) válidas"
 H_OUT=$(sh "$C/apps.sh" render "$T/apps.env" "$T/gate.json" "$T/envoy.yaml" 2>&1); H_RC=$?; h_expect "gera gate e borda" 0 ""
+# Limites L7 (S-0029): baldes e camada de postura uma vez na borda; chaves dos baldes em cada host virtual e teto de
+# concorrência em cada destino de aplicação, copiados do modelo.
+l7n() { grep -c "# possessio-l7:begin $1\$" "$T/envoy.yaml"; }
+[ "$(l7n vhost)" = 2 ] && [ "$(l7n backend-breakers)" = 2 ] && [ "$(l7n pre-auth)" = 1 ] && [ "$(l7n post-auth)" = 1 ] \
+  && [ "$(l7n runtime)" = 1 ] && grep -q 'disk_layer: { symlink_root: /etc/envoy/runtime/current, subdirectory: envoy }' "$T/envoy.yaml" \
+  && h_pass "borda com os limites L7 por aplicação" || h_failed "limites L7 na borda" "$(grep -n 'possessio-l7:begin' "$T/envoy.yaml")"
 grep -q '"id":"api","match":"/api/\*\*","origin":"https://api.example.com","backend":"api","require":"dpop"}' "$T/gate.json" \
   && grep -q '"id":"dvwa","match":"/\*\*".*"mode":"monitor","owner":"sec@example.com"' "$T/gate.json" \
   && h_pass "uma rota por aplicação, modo e dono do arquivo" || h_failed "rotas do gate" "$(cat "$T/gate.json")"
+# O gate escolhe a rota por host e caminho: duas aplicações em hosts diferentes podem usar a raiz (ensaio amd64:
+# DVWA e Juice Shop). O mesmo caminho no mesmo host continua recusado.
+sed 's#^POSSESSIO_APP_2_PREFIX=/api$#POSSESSIO_APP_2_PREFIX=/#' "$T/apps.env" >"$T/raiz2.env"
+H_OUT=$(sh "$C/apps.sh" render "$T/raiz2.env" "$T/gate-raiz2.json" "$T/envoy-raiz2.yaml" 2>&1); H_RC=$?
+h_expect "mesma raiz em dois hosts aceita" 0 ""
+grep -q '"id":"api","match":"/\*\*","origin":"https://api.example.com"' "$T/gate-raiz2.json" \
+  && grep -q '"id":"dvwa","match":"/\*\*","origin":"https://dvwa.example.com"' "$T/gate-raiz2.json" \
+  && h_pass "cada rota da raiz leva a origem do próprio host" || h_failed "rotas da raiz em dois hosts" "$(cat "$T/gate-raiz2.json")"
+sed 's#^POSSESSIO_APP_2_PREFIX=/api$#POSSESSIO_APP_2_PREFIX=/#; s#^POSSESSIO_APP_2_HOST=api.example.com$#POSSESSIO_APP_2_HOST=DVWA.example.com#' "$T/apps.env" >"$T/raiz1.env"
+H_OUT=$(sh "$C/apps.sh" render "$T/raiz1.env" "$T/gate-raiz1.json" "$T/envoy-raiz1.yaml" 2>&1); H_RC=$?
+h_expect "mesmo caminho no mesmo host recusado" 2 "repetido"
 grep -q 'address: 10.0.0.11, port_value: 8443' "$T/envoy.yaml" && grep -q 'address: 10.0.0.10, port_value: 80 ' "$T/envoy.yaml" && grep -q 'sni: 10.0.0.11' "$T/envoy.yaml" \
   && h_pass "destino interno com porta (80 por padrão) e TLS até o https" || h_failed "destinos da borda" "$(grep -A9 'name: app_' "$T/envoy.yaml")"
 awk '/- name: api$/,/route: \{ cluster: app_api[ ,]/' "$T/envoy.yaml" | grep -q 'grpc_initial_metadata: \[ { key: x-possessio-platform, value: iis-aspnet } \]' \
@@ -127,7 +144,7 @@ grep -q 'grpc_initial_metadata: \[ { key: x-possessio-platform, value: php } \]'
 grep -q 'domains: \["\*"\]' "$T/envoy.yaml" && h_failed "vhost com domains *" || h_pass "nenhum vhost com domains *"
 grep -q 'normalize_path: true' "$T/envoy.yaml" && grep -q 'with_request_body:' "$T/envoy.yaml" \
   && h_pass "borda gerada normaliza o caminho e manda o corpo ao gate" || h_failed "normalize_path ou with_request_body"
-for c in 's/MODE=enforce/MODE=block/' 's/:8443/:70000/' 's/PREFIX=\/api/PREFIX=\//' 's/APP_2_NAME=api/APP_2_NAME=dvwa/' '/APP_1_OWNER/d' \
+for c in 's/MODE=enforce/MODE=block/' 's/:8443/:70000/' 's/PREFIX=\/api/PREFIX=\//; s/APP_2_HOST=api.example.com/APP_2_HOST=dvwa.example.com/' 's/APP_2_NAME=api/APP_2_NAME=dvwa/' '/APP_1_OWNER/d' \
          's/2026-12-15/2027-01-15/' 's/PLATFORM=iis-aspnet/PLATFORM=iis/' 's/PLATFORM=iis-aspnet/PLATFORM=iis-aspnet,x/' 's/dvwa.example.com/dvwa.example.com;id/' 's/^POSSESSIO_APPS=2/POSSESSIO_APPS=2\nPOSSESSIO_TLS_KEY=x/'; do
   sed "$c" "$T/apps.env" >"$T/bad.env"
   H_OUT=$(sh "$C/apps.sh" check "$T/bad.env" 2>&1); H_RC=$?; h_expect "recusa arquivo inválido ($c)" 2 "apps:"
@@ -179,6 +196,10 @@ grep -q 'host_rewrite_literal: "api.example.com"' "$T/envoy-r.yaml" && h_pass "H
 grep -q '"-mode", "observe", "-upstream", "https://10.0.0.11:8443", "-origin", "https://api.example.com", "-audience", "api"' "$T/compose.relay.yaml" \
   && grep -q '"-upstream", "http://10.0.0.10", "-origin", "https://dvwa.example.com", "-audience", "dvwa"' "$T/compose.relay.yaml" \
   && h_pass "um relay por aplicação, com destino, origem e audiência da rota" || h_failed "serviços relay" "$(cat "$T/compose.relay.yaml")"
+# Com duas aplicações cada serviço começa a própria linha: a substituição $(...) come a quebra final de cada um e o
+# segundo colava no "deploy:" do primeiro (YAML inválido, start.sh recusava o compose; ensaio amd64).
+[ "$(grep -c '^  relay-[a-z0-9-]*:$' "$T/compose.relay.yaml")" = 2 ] && ! grep -q '}  *relay-' "$T/compose.relay.yaml" \
+  && h_pass "dois relays: cada serviço na própria linha do compose" || h_failed "serviços relay colados" "$(grep -n 'relay-' "$T/compose.relay.yaml")"
 grep -q 'seccomp=${POSSESSIO_SECCOMP_DIR:-/etc/possessio/seccomp}/possessio-relay.json' "$T/compose.relay.yaml" \
   && grep -q 'POSSESSIO_SECOPT_RELAY:-apparmor=possessio-relay' "$T/compose.relay.yaml" && grep -q 'cap_drop: \[ALL\]' "$T/compose.relay.yaml" \
   && grep -q 'read_only: true' "$T/compose.relay.yaml" && h_pass "relay com seccomp e AppArmor próprios, sem capability, só leitura (BK-RY40)" || h_failed "endurecimento do relay"
@@ -211,8 +232,17 @@ grep -q 'filter_chain_match: {}  # possessio:clientip-match' "$T/envoy.yaml" && 
   && h_pass "sem proxy: a borda aceita qualquer origem e usa o par da conexão" || h_failed "clientes diretos" "$(grep clientip "$T/envoy.yaml")"
 cp "$T/apps.env" "$T/cf.env"; echo 'POSSESSIO_EDGE_CLIENT_IP=cloudflare' >>"$T/cf.env"
 H_OUT=$(sh "$C/apps.sh" render "$T/cf.env" "$T/gate.json" "$T/envoy-cf.yaml" 2>&1); H_RC=$?; h_expect "cloudflare: gera a borda" 0 ""
-grep -q 'address_prefix: "173.245.48.0", prefix_len: 20' "$T/envoy-cf.yaml" && grep -q 'xff_num_trusted_hops: 1 ' "$T/envoy-cf.yaml" && ! grep -q 'address_prefix: "2400:cb00::"' "$T/envoy-cf.yaml" \
-  && h_pass "cloudflare: só as faixas IPv4 da Cloudflare abrem conexão; um salto do X-Forwarded-For" || h_failed "borda com cloudflare" "$(grep clientip "$T/envoy-cf.yaml" | cut -c1-200)"
+grep -q 'address_prefix: "173.245.48.0", prefix_len: 20' "$T/envoy-cf.yaml" && grep -q 'header_name: cf-connecting-ip' "$T/envoy-cf.yaml" \
+  && grep -q 'use_remote_address: false  # possessio:clientip-remote' "$T/envoy-cf.yaml" && ! grep -q 'xff_num_trusted_hops' "$T/envoy-cf.yaml" \
+  && ! grep -q 'address_prefix: "2400:cb00::"' "$T/envoy-cf.yaml" \
+  && h_pass "cloudflare: só as faixas IPv4 da Cloudflare abrem conexão; cliente do CF-Connecting-IP" || h_failed "borda com cloudflare" "$(grep clientip "$T/envoy-cf.yaml" | cut -c1-200)"
+# CF-Connecting-IP só vale porque ninguém fora da Cloudflare conecta: uma única cadeia, casada pelo par TCP de
+# verdade (direct_source_prefix_ranges, não source_prefix_ranges, que o PROXY protocol reescreve), e nenhuma cadeia
+# padrão. Uma conexão direta de outro endereço com CF-Connecting-IP forjado não acha cadeia e é fechada.
+[ "$(grep -c 'filter_chain_match:' "$T/envoy-cf.yaml")" = 1 ] && grep -q 'filter_chain_match: { direct_source_prefix_ranges: \[' "$T/envoy-cf.yaml" \
+  && ! grep -q 'default_filter_chain' "$T/envoy-cf.yaml" && ! grep -qE '(^|[^_])source_prefix_ranges' "$T/envoy-cf.yaml" \
+  && h_pass "cloudflare: conexão direta de fora das faixas não acha cadeia (CF-Connecting-IP forjado não entra)" \
+  || h_failed "cloudflare: borda aceita conexão de fora das faixas" "$(grep -nE 'filter_chain|source_prefix' "$T/envoy-cf.yaml" | cut -c1-160)"
 "$H_ROOT/deploy/hardening/check-edge-tls.sh" - <"$T/envoy-cf.yaml" >/dev/null 2>&1 && h_pass "borda com cloudflare passa no check-edge-tls" || h_failed "check-edge-tls com cloudflare"
 cp "$T/apps.env" "$T/px.env"; printf 'POSSESSIO_EDGE_CLIENT_IP=proxies\nPOSSESSIO_EDGE_PROXY_CIDRS=10.20.0.0/16,192.0.2.0/24\nPOSSESSIO_EDGE_PROXY_HOPS=2\n' >>"$T/px.env"
 H_OUT=$(sh "$C/apps.sh" render "$T/px.env" "$T/gate.json" "$T/envoy-px.yaml" 2>&1); H_RC=$?; h_expect "proxies: gera a borda" 0 ""
@@ -271,6 +301,15 @@ else
   cp "$T/envoy-cf.yaml" "$P/envoy.yaml"
   H_OUT=$(POSSESSIO_CONFIG_DIR=$P POSSESSIO_EDGE_RESTART=false sh "$C/apps.sh" refresh "$T/cf.env" 2>&1); H_RC=$?; h_expect "envoy que não sobe: volta a borda anterior (BK-BAN26)" 1 "a anterior voltou"
   cmp -s "$P/envoy.yaml" "$T/envoy-cf.yaml" && h_pass "borda anterior de volta" || h_failed "rollback do refresh"
+  # Instalação de antes da separação: o público estava em envoy.crt; a borda nova o lê de edge.crt e o envoy.crt volta
+  # a ser o da CA interna.
+  mkdir -p "$P/pki/envoy" "$P/ca/envoy"; rm -f "$P/pki/envoy/edge.crt" "$P/pki/envoy/edge.key"
+  echo publico >"$P/pki/envoy/envoy.crt"; echo chave-publica >"$P/pki/envoy/envoy.key"
+  echo interno >"$P/ca/envoy/envoy.crt"; echo chave-interna >"$P/ca/envoy/envoy.key"
+  cp "$T/envoy-cf.yaml" "$P/envoy.yaml"
+  H_OUT=$(POSSESSIO_CONFIG_DIR=$P POSSESSIO_EDGE_RESTART=true sh "$C/apps.sh" refresh "$T/cf.env" 2>&1); H_RC=$?; h_expect "refresh separa o certificado público" 0 "separado em"
+  [ "$(cat "$P/pki/envoy/edge.crt")" = publico ] && [ "$(cat "$P/pki/envoy/envoy.crt")" = interno ] \
+    && h_pass "público em edge.crt, envoy.crt de volta à CA interna" || h_failed "separação do certificado público"
 fi
 H_OUT=$(POSSESSIO_CONFIG_DIR=$P sh "$C/provider.sh" status 2>&1); H_RC=$?; h_expect "provider.sh status mostra a lista em uso" 0 "lista atualizada"
 grep -q 'record held; die .*" 3 ;;' "$C/provider.sh" && h_pass "lista retida sai com 3 e grava a situação (BK-BAN25, BK-BAN27)" || h_failed "provider.sh sem saída 3 para lista retida"
@@ -302,6 +341,146 @@ awk '/^rotate\(\)/,/^}/' "$C/cloudflare.sh" | awk '/restart_edge/ { r = NR } /or
   && h_pass "a CA nova entra na borda antes de a Cloudflare trocar de certificado" || h_failed "ordem do rotate"
 grep -q 'a borda ainda confere o certificado' "$C/cloudflare.sh" && h_pass "off recusa enquanto a borda exige o certificado" || h_failed "off sem trava"
 ! grep -Eq 'Bearer|curl ' "$C/cloudflare.sh" && h_pass "cloudflare.sh não monta cabeçalho nem chama a API" || h_failed "cloudflare.sh toca no token"
+
+echo "== achados do ensaio numa VM amd64 limpa"
+# Pacote: todo arquivo que os scripts do instalador leem do pacote está no pacote. Antes faltavam capacity.conf
+# (a etapa 1 recusava o host) e software-kms-risk.txt (o aceite do KMS virtual não tinha texto).
+if git -C "$H_ROOT" rev-parse --verify HEAD >/dev/null 2>&1; then
+  printf 'POSSESSIO_VERSION=0.0.0-test\n' >"$T/release.env"
+  if (cd "$H_ROOT" && bash deploy/container/bundle.sh --release-env "$T/release.env" --out "$T/dist" >/dev/null 2>&1); then
+    tar -tzf "$T/dist/possessio-stack-0.0.0-test.tar.gz" | sed 's|^possessio-stack-0.0.0-test/||' >"$T/bundle.list"
+    miss=""
+    for f in $(cd "$C" && grep -ohE '\$(HARD|HERE)/[A-Za-z0-9_./-]+' install.sh wizard.sh apps.sh host-prepare.sh enroll.sh update.sh 2>/dev/null | sort -u); do
+      case "$f" in */) continue ;; esac
+      p=${f#\$HARD/}; [ "$p" = "$f" ] && p="deploy/container/${f#\$HERE/}" || p="deploy/hardening/$p"
+      case "$p" in *'$'*|deploy/container/../..*) continue ;; esac
+      git -C "$H_ROOT" cat-file -e "HEAD:$p" 2>/dev/null || continue  # gerado na instalação, não versionado
+      grep -qx "$p" "$T/bundle.list" || grep -q "^$p/" "$T/bundle.list" || miss="$miss $p"
+    done
+    [ -z "$miss" ] && h_pass "pacote traz todo arquivo que o instalador lê" || h_failed "arquivos lidos pelo instalador fora do pacote:$miss"
+  else
+    h_failed "bundle.sh gera o pacote de teste"
+  fi
+fi
+# Espera do apt: só o unattended-upgrade de verdade segura a trava; o -shutdown fica de pé o tempo todo no Ubuntu.
+re=$(sed -n "s/^UU_RE='\(.*\)'$/\1/p" "$C/host-prepare.sh")
+if [ -n "$re" ] && grep -q 'pgrep -f "$UU_RE"' "$C/host-prepare.sh" && ! grep -q 'pgrep -f unattended-upgrade ' "$C/host-prepare.sh"; then
+  printf '%s\n' '/usr/bin/python3 /usr/bin/unattended-upgrade' '/usr/bin/python3 /usr/bin/unattended-upgrade --download-only' | grep -Evq "$re" \
+    && h_failed "espera do apt não reconhece o unattended-upgrade" \
+    || { printf '%s\n' '/usr/bin/python3 /usr/share/unattended-upgrades/unattended-upgrade-shutdown --wait-for-signal' | grep -Eq "$re" \
+      && h_failed "espera do apt casa com o unattended-upgrade-shutdown" || h_pass "espera do apt: casa o unattended-upgrade, não o -shutdown"; }
+else
+  h_failed "espera do apt casa por nome solto (unattended-upgrade-shutdown segura a instalação 10 minutos)"
+fi
+# Certificado público da borda em arquivo próprio: o autoassinado (ou o do cliente) sobrescrevia envoy.crt, que é o
+# certificado do Envoy no mTLS interno, e o WAF recusava o Envoy (unknown CA): todo pedido virava 500.
+lc=$(awk '/DownstreamTlsContext/ { d = 1 } d && /certificate_chain/ { print; exit }' "$T/envoy.yaml")
+uc=$(awk '/- name: possessio_(waf|gate)$/ { c = 1 } c && /certificate_chain/ { print; c = 0 }' "$T/envoy.yaml")
+case "$lc" in *'/etc/possessio/tls/edge.crt'*) h_pass "borda pública apresenta edge.crt" ;; *) h_failed "borda pública com o certificado do mTLS interno" "$lc" ;; esac
+[ "$(printf '%s\n' "$uc" | grep -c '/etc/possessio/tls/envoy.crt')" = 2 ] && h_pass "WAF e gate recebem o envoy.crt da CA interna" || h_failed "clusters internos" "$uc"
+grep -Eq 'PKI/envoy/envoy\.(crt|key)"? *$|-(keyout|out) "\$PKI/envoy/envoy\.' "$C/wizard.sh" && h_failed "assistente grava o certificado público em envoy.crt" || h_pass "assistente não toca no envoy.crt do mTLS interno"
+grep -q '"$PKI/envoy/edge.crt"' "$C/wizard.sh" && grep -q '"$PKI/envoy/edge.key"' "$C/wizard.sh" && h_pass "assistente grava o público em edge.crt/edge.key" || h_failed "assistente sem edge.crt"
+# apps.sh apply no próprio /etc/possessio/apps.env (editar e aplicar): install recusava "are the same file" e o apply
+# parava. O apply instala da cópia que leu. (O apply exige root; aqui vale a forma, o caminho real é o do lab.)
+ap=$(awk '/^  apply\)/,/;;$/' "$C/apps.sh")
+if printf '%s\n' "$ap" | grep -q 'cp "$file" "$tmp/apps.env"' && printf '%s\n' "$ap" | grep -q 'install -m 0644 "$tmp/apps.env" "$CONF/apps.env"' \
+  && ! printf '%s\n' "$ap" | grep -q 'install -m 0644 "$file"'; then
+  h_pass "apply instala o apps.env da cópia lida (aplicar no próprio apps.env funciona)"
+else
+  h_failed "apply instala direto do arquivo de entrada (mesmo arquivo recusado)"
+fi
+# Console da instalação padrão: a tela WAF dizia "Start the console with -waf-log". O log do WAF chega à console pelo
+# journal (BK-CO22): o WAF grava só na saída padrão, o Docker leva ao journal com a etiqueta possessio-waf e uma
+# unidade do host copia para /srv/possessio/waf-log/waf.log, que a console lê só leitura. O WAF não toca arquivo
+# nenhum: com `a` no perfil, o AppArmor negava cada write() (ensaio amd64). Estes testes não dependem
+# de AppArmor; o AppArmor de verdade só se prova na VM. E todo caminho que a console recebe por flag precisa estar
+# montado no contêiner dela.
+CP="$H_ROOT/deploy/hardening/compose/compose.production.yaml"
+svcf() { awk -v s="  $2:" '$0 == s { on = 1; next } on && /^  [a-z][a-z0-9-]*:$/ { exit } on && /^[a-z]/ { exit } on' "$1"; }
+svc() { svcf "$CP" "$1"; }
+con=$(svc console); wf=$(svc waf)
+printf '%s\n' "$con" | grep -q '"-waf-log", "/var/log/possessio-waf/waf.log"' && h_pass "console recebe -waf-log" || h_failed "console sem -waf-log"
+printf '%s\n' "$con" | grep -q 'waf-log:/var/log/possessio-waf:ro$' && h_pass "console monta o log do WAF só leitura" || h_failed "console sem o log do WAF montado (ro)"
+printf '%s\n' "$wf" | grep -q 'logging: { driver: journald, options: { tag: possessio-waf } }' \
+  && h_pass "WAF no journal com a etiqueta possessio-waf" || h_failed "WAF sem o driver journald (tag possessio-waf)"
+printf '%s\n' "$wf" | grep -v '^ *#' | grep -q -- '-log-file\|waf-log' && h_failed "WAF ainda grava ou monta o log em arquivo" || h_pass "WAF sem arquivo de log nem montagem"
+grep -q 'waf.log\|/var/log' "$H_ROOT/deploy/hardening/apparmor/possessio-waf" \
+  && h_failed "perfil do WAF ainda concede arquivo de log" || h_pass "perfil do WAF sem arquivo de log"
+grep -q 'possessio-waf.*waf.log' "$H_ROOT/deploy/hardening/check-edge-sandbox.sh" \
+  && h_failed "check-edge-sandbox ainda aceita o log do WAF" || h_pass "check-edge-sandbox sem exceção para o log do WAF"
+# Todo compose que troca o command da console repete todas as flags da produção (o compose.enroll.yaml perdia o
+# -waf-log): a console subia com a matrícula e sem o log do WAF.
+flags() { printf '%s\n' "$1" | sed -n 's/^ *command: \[\(.*\)\]$/\1/p' | tr ',' '\n' | tr -d ' "' | grep '^-' | sort -u; }
+base=$(flags "$con") over=0
+for f in "$H_ROOT"/deploy/hardening/compose/compose.*.yaml; do
+  [ "$f" = "$CP" ] && continue
+  c=$(svcf "$f" console | grep '^ *command:') || continue
+  over=$((over + 1))
+  lack=$(printf '%s\n' "$base" | while read -r fl; do flags "$c" | grep -qx -- "$fl" || printf ' %s' "$fl"; done)
+  [ -z "$lack" ] && h_pass "$(basename "$f"): command da console com todas as flags da produção" || h_failed "$(basename "$f"): console sem$lack"
+done
+[ "$over" -ge 1 ] && h_pass "compose que sobrescrevem a console conferidos ($over)" || h_failed "nenhum compose sobrescreve a console (teste sem alvo)"
+miss=""
+for p in $(printf '%s\n' "$con" | sed -n 's/^ *command: \[\(.*\)\]$/\1/p' | tr ',' '\n' | tr -d ' "' | grep '^/'); do
+  ok=0
+  for m in $(printf '%s\n' "$con" | sed -n 's/^ *- \${[^}]*}[^:]*:\([^:]*\)\(:ro\)\{0,1\}$/\1/p'); do
+    case "$p" in "$m"|"$m"/*) ok=1 ;; esac
+  done
+  [ "$ok" = 1 ] || miss="$miss $p"
+done
+# Tela de limites de tráfego: a console lê a configuração da borda, a mesma do Envoy, só leitura.
+printf '%s\n' "$con" | grep -q '"-edge-config", "/etc/possessio/envoy.yaml"' && h_pass "console recebe -edge-config" || h_failed "console sem -edge-config"
+printf '%s\n' "$con" | grep -qF '${POSSESSIO_ENVOY_CONFIG:-../mtls/envoy-production.yaml}:/etc/possessio/envoy.yaml:ro' \
+  && h_pass "console monta a configuração da borda só leitura" || h_failed "console sem a configuração da borda montada (ro)"
+[ -z "$miss" ] && h_pass "todo caminho das flags da console está montado" || h_failed "caminhos da console sem montagem:$miss"
+grep -q '/srv/possessio/waf-log' "$C/install.sh" && grep -q 'waf-log/waf.log' "$C/install.sh" \
+  && h_pass "instalador cria o diretório e o arquivo do log do WAF" || h_failed "instalador não cria o log do WAF"
+# Recusas da borda pelo journal (S-0052, BK-BAN12): o Envoy abre access log em arquivo com O_CREAT e o perfil só de
+# acréscimo nunca concede criar, então o refused.log era negado. As recusas vão para a saída padrão do Envoy, o
+# driver journald do Docker as grava com a etiqueta possessio-edge e o fail2ban lê o journal.
+env_=$(svc envoy)
+printf '%s\n' "$env_" | grep -q 'logging: { driver: journald, options: { tag: possessio-edge } }' \
+  && h_pass "Envoy no journal com a etiqueta possessio-edge" || h_failed "Envoy sem o driver journald (tag possessio-edge)"
+printf '%s\n' "$env_" | grep -q '/var/log/possessio' && h_failed "Envoy ainda monta diretório de log" || h_pass "Envoy sem diretório de log gravável"
+EP="$H_ROOT/deploy/hardening/mtls/envoy-production.yaml"
+grep -q 'FileAccessLog\|access_loggers.file' "$EP" && h_failed "borda ainda grava access log em arquivo" || h_pass "borda sem access log em arquivo"
+[ "$(grep -c 'access_loggers.stream.v3.StdoutAccessLog' "$EP")" = 2 ] && h_pass "recusas e prova de origem na saída padrão" || h_failed "loggers da borda fora da saída padrão"
+grep -q 'refused.log' "$C/install.sh" "$H_ROOT/deploy/hardening/apparmor/possessio-envoy" "$C/cloudflare.sh" \
+  && h_failed "instalador, perfil do Envoy ou cloudflare.sh ainda falam do refused.log" || h_pass "nenhum refused.log no instalador, no perfil e no cloudflare.sh"
+grep -q 'journalctl CONTAINER_TAG=possessio-edge' "$C/cloudflare.sh" && h_pass "cloudflare.sh aponta o journal para as linhas unproven" || h_failed "cloudflare.sh sem o journalctl"
+# IP real do cliente pelo assistente (BK-BAN14): no ensaio a borda atrás da Cloudflare precisou de
+# apps.env editado e apps.sh apply depois da instalação. O assistente pergunta (direct, cloudflare, proxies), guarda
+# nas respostas e grava no apps.env que gera.
+grep -q 'ui_choose POSSESSIO_EDGE_CLIENT_IP ' "$C/wizard.sh" && grep -q '"direct:' "$C/wizard.sh" && grep -q '"cloudflare:' "$C/wizard.sh" && grep -q '"proxies:' "$C/wizard.sh" \
+  && h_pass "assistente pergunta o IP do cliente (direct, cloudflare, proxies)" || h_failed "assistente não pergunta o IP do cliente"
+sed -n "s/^ANS_KEYS='\(.*\)'$/\1/p" "$C/wizard.sh" >"$T/ansre"
+for k in POSSESSIO_EDGE_CLIENT_IP POSSESSIO_EDGE_PROXY_CIDRS POSSESSIO_EDGE_PROXY_HOPS; do
+  printf '%s\n' "$k" | grep -Eqx "$(cat "$T/ansre")" && h_pass "resposta $k aceita no arquivo de respostas" || h_failed "resposta $k fora do ANS_KEYS"
+done
+# o bloco que gera o apps.env, rodado com as respostas
+awk '/^\{$/ { on = 1 } on { print } /^\} >\/etc\/possessio\/apps.env$/ { exit }' "$C/wizard.sh" | sed 's|^} >/etc/possessio/apps.env$|}|' >"$T/appsblk.sh"
+gen() { env POSSESSIO_APPS=1 POSSESSIO_APP_1_NAME=a POSSESSIO_APP_1_HOST=a.example.com POSSESSIO_APP_1_UPSTREAM=http://10.0.0.1:80 POSSESSIO_APP_1_PREFIX=/ \
+  POSSESSIO_MODE_OWNER=o@example.com now=x exp=y "$@" sh "$T/appsblk.sh"; }
+gen POSSESSIO_EDGE_CLIENT_IP=cloudflare | grep -qx 'POSSESSIO_EDGE_CLIENT_IP=cloudflare' && h_pass "apps.env gerado com POSSESSIO_EDGE_CLIENT_IP=cloudflare" || h_failed "apps.env sem o IP do cliente" "$(gen POSSESSIO_EDGE_CLIENT_IP=cloudflare)"
+o=$(gen POSSESSIO_EDGE_CLIENT_IP=proxies POSSESSIO_EDGE_PROXY_CIDRS=198.51.100.0/24 POSSESSIO_EDGE_PROXY_HOPS=2)
+printf '%s\n' "$o" | grep -qx 'POSSESSIO_EDGE_PROXY_CIDRS=198.51.100.0/24' && printf '%s\n' "$o" | grep -qx 'POSSESSIO_EDGE_PROXY_HOPS=2' \
+  && h_pass "apps.env gerado com faixas e saltos do proxy" || h_failed "apps.env sem faixas/saltos" "$o"
+gen POSSESSIO_EDGE_CLIENT_IP=direct | grep -q 'POSSESSIO_EDGE_PROXY' && h_failed "direct grava faixas de proxy" || h_pass "direct não grava faixas de proxy"
+# host.env: toda chave que o instalador, o assistente e o apps.sh gravam é lida pelo start.sh. No ensaio,
+# cada subida avisava "chave ignorada em host.env: POSSESSIO_DECEIVE" e "...POSSESSIO_DECEIVE_LANGS".
+re=$(sed -n "/^load_env \"\${POSSESSIO_HOST_ENV/{n;s/^ *'\\(.*\\)'\$/\\1/p;}" "$H_ROOT/deploy/hardening/compose/start.sh")
+hk=$( { awk '/echo "# Gerado por deploy\/container\/install.sh \(S-0040\)/,/write 0644 \/etc\/possessio\/host.env/' "$C/install.sh"
+        grep -E 'host.env|^kms_env=|^\[ "\$POSSESSIO_KMS" = cloud \]|^for kv in ' "$C/wizard.sh"
+        awk '/^deceive_langs\(\)/,/^}/' "$C/apps.sh"; } | grep -oE '(POSSESSIO_[A-Z_]+|DOCKER_HOST)=' | tr -d '=' | sort -u)
+lost=""
+for k in $hk; do printf '%s\n' "$k" | grep -Eqx "$re" || lost="$lost $k"; done
+[ -n "$re" ] && [ -n "$hk" ] && h_pass "start.sh tem a lista de chaves do host.env ($(printf '%s\n' "$hk" | wc -l | tr -d ' ') chaves gravadas)" || h_failed "não achei a lista do start.sh ou as chaves gravadas"
+[ -z "$lost" ] && h_pass "start.sh aceita toda chave que a instalação grava no host.env" || h_failed "start.sh ignora chaves gravadas no host.env:$lost"
+# Imagens: o compose de produção sobe console e coletor, então o build.sh precisa construí-las.
+for i in console collector; do
+  grep -q "^$i|deploy/container/images/go-service.Dockerfile|$i|POSSESSIO_$(printf '%s' "$i" | tr a-z A-Z)_IMAGE" "$C/build.sh" \
+    && h_pass "build.sh constrói $i" || h_failed "build.sh sem $i"
+done
 
 rm -rf "$T"
 printf '%s: %d/%d\n' "$(basename "$0")" $((H_COUNT - H_FAILS)) "$H_COUNT"

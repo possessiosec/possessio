@@ -57,6 +57,20 @@ O bloco é o mesmo da versão em inglês (§4).
 - Acessibilidade: o nativo não tem quebra-cabeça, imagem nem áudio; nada é pedido à pessoa. Custa tempo em aparelho fraco (18 bits ≈ 260 000 hashes em média).
 - Navegador em outra origem precisa expor `possessio-challenge` e `possessio-pass` em `Access-Control-Expose-Headers`.
 
+### 6.1 Navegador sem SDK (`BK-CH5x`)
+
+Site legado (sem SDK do Possessio nas páginas) continua funcionando sob ataque: o gate responde à navegação de topo com uma página pequena que resolve o desafio nativo no navegador e devolve a pessoa ao mesmo endereço.
+
+| ID | Regra |
+| --- | --- |
+| BK-CH50 | Navegação é `GET` ou `HEAD` com `sec-fetch-mode: navigate`; sem os cabeçalhos Fetch Metadata, `accept` com `text/html` e sem `x-requested-with`. `sec-fetch-mode` ou `accept` repetido não é navegação. Todo outro pedido (API, XHR, `fetch`, SDKs) continua com o JSON de BK-CH05. |
+| BK-CH51 | A navegação que precisa resolver recebe `429` com `content-type: text/html` e o mesmo `possessio-challenge`. A página é sempre a prova de trabalho nativa, também com provedor externo (BK-CH44). O passe também vale do cookie `__Host-possessio-pass` (exatamente um; dois ou mais contam como nenhum), com as mesmas conferências de sujeito, prazo e postura do cabeçalho, mas os pontos de ritmo não sobem o piso dele: depois da página o navegador busca estilos, imagens e scripts em rajada e o ritmo sobe. Os demais sinais de risco (listas de endereço, impressão TLS) sobem o piso como no passe do cabeçalho, e uma enxurrada segue encontrando o balde por endereço do `possessio-l7` antes do gate. O passe do cabeçalho segue BK-RS21. |
+| BK-CH52 | A página resolve em JavaScript (SHA-256 puro, em fatias para não travar), manda `GET` ao mesmo endereço com `possessio-pow` e `possessio-pass-cookie: 1` e recarrega o endereço. Só com `possessio-pass-cookie: 1` o gate acrescenta `Set-Cookie: __Host-possessio-pass=…; Max-Age=<passe>; Path=/; Secure; HttpOnly; SameSite=Lax`. Depois de três tentativas na mesma aba a página para e pede cookies ligados. |
+| BK-CH53 | O gate tira `__Host-possessio-pass` do `Cookie` antes do backend, mantendo os outros; `possessio-pass-cookie` é consumido como os outros cabeçalhos do desafio (BK-CH10). |
+| BK-CH54 | A página não carrega nada externo. A `content-security-policy` dela libera só o próprio estilo e o próprio script pelo hash SHA-256 (`default-src 'none'`, `connect-src 'self'`, `frame-ancestors 'none'`), com `cache-control: no-store`, `x-frame-options: DENY` e `referrer-policy: no-referrer`. A CSP do site não vale para ela e não é alterada. |
+
+Notas: o desafio roda depois de toda outra conferência (BK-CH03), então as recusas da assinatura do navegador (`browser-sig`) e do DBSC mantêm a própria resposta. Com o service worker da assinatura do navegador instalado, ele já resolve o `pow` da navegação e a página não aparece. Sem o endereço do cliente (`xff_num_trusted_hops` atrás de CDN), todos atrás do mesmo endereço da borda dividem um sujeito. Sem JavaScript, a página explica que a conferência precisa dele (ST-270).
+
 ## 7. Ameaças
 
 As ameaças ST-263 a ST-272 estão na tabela da versão em inglês (§7), com o mesmo texto de mitigação e risco residual.

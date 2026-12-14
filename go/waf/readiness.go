@@ -17,7 +17,7 @@ const RuleSetVersion = "coraza-3.8.1+crs-4.25.0+possessio-6"
 // Policy is the readiness criterion for the automatic promotion from monitor to enforce (S-0021, BK-WAF30..WAF36).
 type Policy struct {
 	RuleSet              string        // version of the rule set the WAF runs now (CRS version + local rules)
-	MinMonitor           time.Duration // time in monitor before promotion; floor 72 h (the maintainer's choice)
+	MinMonitor           time.Duration // time in monitor before promotion; floor 72 h
 	MinRequests          int           // gate-allowed requests seen in the window
 	MinSources           int           // distinct sources among them
 	MaxFalsePositiveRate float64       // would-block among gate-allowed requests; ceiling 1 %

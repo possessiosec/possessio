@@ -221,7 +221,7 @@ func TestHiddenRegressionRandomCnfSubstring(t *testing.T) {
 	}
 }
 
-// Decisão do mantenedor (2026-12-07): formulário ou JSON que não chegou inteiro ao gate não passa em monitor nem
+// Formulário ou JSON que não chegou inteiro ao gate não passa em monitor nem
 // em off; o mesmo pedido com o corpo visto e limpo passa.
 func TestBodyNotInspectedIsRefusedInRelaxedModes(t *testing.T) {
 	for _, mode := range []string{"monitor", "off"} {

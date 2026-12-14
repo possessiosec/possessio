@@ -24,7 +24,7 @@ func Deb(w io.Writer, s Spec) error {
 	tb := newTar(z, s.Time, tar.FormatGNU)
 	tb.dir("./", 0o755)
 	// Sem md5sums: o arquivo é opcional e o dpkg >= 1.16.3 (Debian 8, Ubuntu 14.04 em diante) gera as somas
-	// no unpack (deb-md5sums(5)). Decisão do mantenedor em 2026-11-29: o pacote não leva MD5.
+	// no unpack (deb-md5sums(5)). O pacote não leva MD5.
 	var conf strings.Builder
 	for _, f := range s.entries(true) {
 		name := "." + f.Dst

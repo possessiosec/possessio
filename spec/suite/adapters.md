@@ -42,7 +42,7 @@ Tests: a fake gate returns each kind of verdict and the adapter passes it throug
 
 ### The request body: one rule for every mode and adapter
 
-Accepted by the maintainer on 2026-12-09. A backend may read an access token from a form field or a JSON body, so the gate scans the body the edge hands over. The rule has four parts.
+Accepted on 2026-12-09. A backend may read an access token from a form field or a JSON body, so the gate scans the body the edge hands over. The rule has four parts.
 
 1. **What counts as seen.** A body is seen only when the edge delivered all of it: the edge did not flag it as partial, it is shorter than the inspection limit (`InspectLimit`, 64 KiB, `go/adapter/core`), and, when the request has one `content-length`, that is its size. A body of 64 KiB or more is never seen, whatever the edge says: Envoy was measured handing over a body cut at `max_request_bytes` without `x-envoy-auth-partial-body`.
 2. **A token found in the part that arrived** is refused in every mode (`token.OUTSIDE_AUTHORIZATION`, `token.QUERY`), seen whole or not.

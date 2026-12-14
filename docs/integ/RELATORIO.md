@@ -21,7 +21,7 @@ Branch local `integ/consolidacao`, criada da `main` 9c3cb37 no worktree `../oss-
 | `feat/sensor-platforms` | c5562e0 | |
 | `feat/sdk-attest-verify`, `feat/sdk-android-app`, `feat/sdk-passkey` | 092b458, 7f73e47, 104205a | do bundle `_sdk-transfer/sdk-next-branches.bundle` |
 | `feat/edge-exploit-hardening` | 8ca3f3a | adendo; a parte Rust ficou fora (rust/ saiu da árvore, P-F) |
-| `fix/ci-achados-antigos` | 4dee165 | da outra frente: 32 aceites na baseline aprovados pelo mantenedor (vencem em 2027-02-27), sem `#nosec` herdado |
+| `fix/ci-achados-antigos` | 4dee165 | da outra frente: 32 aceites na baseline aprovados (vencem em 2027-02-27), sem `#nosec` herdado |
 | `main` | 99cb892 e 328e81f | a 328e81f traz o desafio anti-robô (S-0032); o desafio roda depois do jti e das extensões, e o que a main mudava no ext_authz antigo foi portado para os adaptadores; as 7 `#nosec` que ela trouxe em `go/challenge` foram trocadas por correção real |
 
 **Não mesclada:** `feat/l7-dos`. Ela usa ST-220..ST-229 para outras ameaças e vai precisar renumerar quando entrar.
@@ -73,7 +73,7 @@ Detalhe em [bateria-ofensiva-2026-11-29.md](bateria-ofensiva-2026-11-29.md).
 - **Laboratório, rodado de novo:** 143 ataques, 128 resistidos, 15 exposições esperadas, 0 lacunas, igual a 27/11.
 - **Bateria Go nova:** 205 casos, todos passando. Ela achou 19 falhas reais, todas corrigidas:
   - 18 com TDD;
-  - 1 pela decisão C do mantenedor (contador de `cRLNumber`: `CRLPublisher`, alarme de regressão, prova em Lean).
+  - 1 pela variante C (contador de `cRLNumber`: `CRLPublisher`, alarme de regressão, prova em Lean).
 - **Exploração da borda (ST-220..ST-229):** ainda sem casos na bateria Go. Contam como barradas pelos testes e pelos scripts `check-edge-*.sh` da própria branch, que citam as regras `BK-EX*`.
 
 ## 5. Ameaças e Lean
@@ -102,7 +102,7 @@ Atualizado no possessio-negocio (0913ec9 e depois 41e082a, nas cinco abas), com 
 - **Causa:** `MERGE_MODE=auto` no `policy.env` da `chore/ci-merge-gate` fedc841, lido depois do ambiente; e o `ci.sh merge` mesclava de qualquer checkout.
 - **Correção imediata:** `git update-ref refs/heads/main 9c3cb37 13e2ae4`, condicionado ao valor anterior, sem push e sem worktree com a `main` em checkout. O reflog mostra as duas operações.
 - **Correção definitiva:** commit 1ae54a3 da `chore/ci-merge-gate` (aplicado como 9675dd3 e depois mesclado na versão oficial 9ede104): `--check-only`, `MERGE_MODE=check`, `--into`, `MERGE_MODE` da chamada vencendo o `policy.env` e merge automático só com base `main`. A correção paralela que eu tinha feito (24ef024) foi revertida em 6039e3d.
-- **Nota:** a nota `refs/notes/ci` do 13e2ae4 fica como registro do incidente, por decisão do mantenedor.
+- **Nota:** a nota `refs/notes/ci` do 13e2ae4 fica como registro do incidente.
 - **Depois disso:** todos os checks rodaram com `--check-only` e `MERGE_MODE=check`, e a `main` foi conferida antes e depois de cada um.
 
 **Reescrita do histórico local.** O assunto "Revert ..." do antigo a0ec91a, fora de Conventional Commits, virou "revert(ci): desfaz o modo de verificação paralelo do merge-check" (6039e3d). Só os 29 descendentes dele foram recriados, com as mesmas árvores, autores e datas; nenhum commit das branches de origem nem da `main` mudou. Backup em `refs/tags/backup/integ-pre-reword` (79c7675).

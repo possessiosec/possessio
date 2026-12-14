@@ -25,7 +25,7 @@ var redactedEsc = url.QueryEscape(Redacted)
 var CredentialHeaders = map[string]bool{
 	"authorization": true, "proxy-authorization": true, "dpop": true, "cookie": true, "set-cookie": true,
 	"possessio-context": true, "x-possessio-user": true, "x-possessio-device": true,
-	"possessio-pow": true, "possessio-challenge-response": true, "possessio-pass": true,
+	"possessio-pow": true, "possessio-challenge-response": true, "possessio-pass": true, "possessio-pass-cookie": true,
 	"secure-session-response": true, "sec-secure-session-id": true, "sec-session-response": true, "sec-session-id": true,
 	"x-forwarded-client-cert": true, "x-client-cert": true, "client-cert": true, "client-cert-chain": true,
 	"x-api-key": true, "x-csrf-token": true, "x-xsrf-token": true,

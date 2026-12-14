@@ -72,7 +72,7 @@ func TestSoftwareKeyBannerAndAcceptanceGoesToTheTrailOnce(t *testing.T) {
 
 // Accepting in the console needs an admin, the agreement and the current
 // risk text; it records who and when and returns commands, writing nothing
-// on the server (decision of 2026-12-01).
+// on the server.
 // BK-KM32, BK-KM34 (ST-474, ST-479, ST-480).
 func TestConsoleAcceptanceNeedsAgreementAndCurrentTextAndOnlyReturnsCommands(t *testing.T) {
 	r := newRig(t, "")
