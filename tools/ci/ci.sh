@@ -197,6 +197,24 @@ lane_deps() {
   findings gate --tool osv "$LANE_DIR/osv.json"
 }
 
+# go_lint SO SUFIXO: staticcheck e errcheck no módulo corrente com GOOS=SO, relatórios em $LANE_DIR com SUFIXO.
+# 0 = nada, 1 = achados no relatório; outro código, ou 1 com relatório vazio, é quebra (não "zero achados").
+go_lint() {
+  local os=$1 sfx=$2 t out rc
+  for t in staticcheck errcheck; do
+    scanner $t || continue
+    if [ $t = staticcheck ]; then out="$LANE_DIR/staticcheck-$sfx.json"; else out="$LANE_DIR/errcheck-$sfx.txt"; fi
+    rc=0
+    if [ $t = staticcheck ]; then GOOS=$os staticcheck -tags isolated -checks all -f json ./... > "$out" 2>"$LANE_DIR/$t.err" || rc=$?
+    else GOOS=$os errcheck -tags isolated -abspath ./... > "$out" 2>"$LANE_DIR/$t.err" || rc=$?; fi
+    case $rc in
+      0) ;;
+      1) [ -s "$out" ] || { say "$t quebrou em $sfx sem relatório: $(tail -3 "$LANE_DIR/$t.err")"; return 1; } ;;
+      *) say "$t quebrou em $sfx (rc=$rc): $(tail -3 "$LANE_DIR/$t.err")"; return 1 ;;
+    esac
+  done
+}
+
 lane_go() {
   need go bun || return 0
   local m unformatted
@@ -207,6 +225,8 @@ lane_go() {
       [ -z "$unformatted" ] || { say "gofmt pendente:"; say "$unformatted"; exit 1; }
       go mod verify
       go vet -tags isolated ./...   # a tag isolated só acrescenta arquivos: a análise vê tudo
+      # Fora do Linux, vet/staticcheck/errcheck rodam também com GOOS=linux: *_linux.go só compila para Linux.
+      [ "$(go env GOHOSTOS)" = linux ] || GOOS=linux go vet -tags isolated ./...
       # Teste que se pula dentro de lane verde não é teste que passou: os pulos saem do -json e só valem os
       # aceitos por escrito em tools/ci/go-skips.txt; pulo novo bloqueia.
       go test -race -count=1 -shuffle=on -json ./... > "$LANE_DIR/gotest-${m//\//_}.json" \
@@ -231,20 +251,8 @@ lane_go() {
         done
       fi
       # staticcheck e errcheck passam pelo portão de achados: dívida antiga na linha de base, nova bloqueia.
-      # 0 = nada, 1 = achados no relatório; outro código, ou 1 com relatório vazio, é quebra (não "zero achados").
-      local out rc
-      for t in staticcheck errcheck; do
-        scanner $t || continue
-        if [ $t = staticcheck ]; then out="$LANE_DIR/staticcheck-${m//\//_}.json"; else out="$LANE_DIR/errcheck-${m//\//_}.txt"; fi
-        rc=0
-        if [ $t = staticcheck ]; then staticcheck -tags isolated -checks all -f json ./... > "$out" 2>"$LANE_DIR/$t.err" || rc=$?
-        else errcheck -tags isolated -abspath ./... > "$out" 2>"$LANE_DIR/$t.err" || rc=$?; fi
-        case $rc in
-          0) ;;
-          1) [ -s "$out" ] || { say "$t quebrou em $m sem relatório: $(tail -3 "$LANE_DIR/$t.err")"; exit 1; } ;;
-          *) say "$t quebrou em $m (rc=$rc): $(tail -3 "$LANE_DIR/$t.err")"; exit 1 ;;
-        esac
-      done
+      go_lint "$(go env GOOS)" "${m//\//_}" || exit 1
+      [ "$(go env GOHOSTOS)" = linux ] || go_lint linux "${m//\//_}-linux" || exit 1
       if scanner govulncheck; then
         # Em -format json o código de saída só é diferente de 0 quando a consulta falhou: falha fechada.
         govulncheck -format json ./... > "$LANE_DIR/govulncheck-${m//\//_}.json" 2>"$LANE_DIR/govulncheck.err" \
@@ -252,6 +260,7 @@ lane_go() {
       fi
     )
   done
+  if scanner errcheck; then bash "$CI_DIR/test/goos-linux.test.sh" "$ROOT" || return 1; fi # a passada GOOS=linux acha *_linux.go
   local rc=0
   if have staticcheck; then findings gate --tool staticcheck "$LANE_DIR"/staticcheck-*.json || rc=1; fi
   if have errcheck; then findings gate --tool errcheck "$LANE_DIR"/errcheck-*.txt || rc=1; fi
