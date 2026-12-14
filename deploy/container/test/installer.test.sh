@@ -444,7 +444,12 @@ printf '%s\n' "$env_" | grep -q 'logging: { driver: journald, options: { tag: po
 printf '%s\n' "$env_" | grep -q '/var/log/possessio' && h_failed "Envoy ainda monta diretório de log" || h_pass "Envoy sem diretório de log gravável"
 EP="$H_ROOT/deploy/hardening/mtls/envoy-production.yaml"
 grep -q 'FileAccessLog\|access_loggers.file' "$EP" && h_failed "borda ainda grava access log em arquivo" || h_pass "borda sem access log em arquivo"
-[ "$(grep -c 'access_loggers.stream.v3.StdoutAccessLog' "$EP")" = 2 ] && h_pass "recusas e prova de origem na saída padrão" || h_failed "loggers da borda fora da saída padrão"
+# O assistente rodado de novo não rebaixa um WAF já promovido (BK-WAF35: só um humano rebaixa).
+grep -q '\[ -f /etc/possessio/possessio-waf.json \] || printf .{"mode":"monitor"}' "$C/wizard.sh" \
+  && h_pass "assistente só cria o arquivo de modo do WAF, nunca o reescreve" || h_failed "assistente reescreve o modo do WAF para monitor"
+# Prontidão do WAF (BK-WAF31): o terceiro logger é a linha JSON de todo pedido, que o possessio-waf evaluate junta ao
+# log do WAF; antes só havia 403/413 e a avaliação ficava em too_early para sempre (go/waf envoy_test.go confere os campos).
+[ "$(grep -c 'access_loggers.stream.v3.StdoutAccessLog' "$EP")" = 3 ] && h_pass "recusas, prova de origem e prontidão na saída padrão" || h_failed "loggers da borda fora da saída padrão"
 grep -q 'refused.log' "$C/install.sh" "$H_ROOT/deploy/hardening/apparmor/possessio-envoy" "$C/cloudflare.sh" \
   && h_failed "instalador, perfil do Envoy ou cloudflare.sh ainda falam do refused.log" || h_pass "nenhum refused.log no instalador, no perfil e no cloudflare.sh"
 grep -q 'journalctl CONTAINER_TAG=possessio-edge' "$C/cloudflare.sh" && h_pass "cloudflare.sh aponta o journal para as linhas unproven" || h_failed "cloudflare.sh sem o journalctl"

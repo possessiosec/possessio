@@ -73,17 +73,100 @@ type State struct {
 }
 
 // Window collects access log lines and WAF matches of the observation period.
+//
+// Before SealMatches it keeps every line and the order of the two logs does not matter. After it, no match may be
+// added and AddAccess only counts: the access log of up to 30 days streams through without one entry per request.
 type Window struct {
 	access  map[string]Access
 	matches map[string][]Match
+	sealed  bool
+	sum     tally // what sealed AddAccess counted
+}
+
+// tally is what measure needs from the access log, kept as counts.
+type tally struct {
+	lines     int // access lines, allowed or not
+	allowed   int // gate-allowed requests
+	sources   map[string]bool
+	perSource map[string]int // gate-allowed requests that would have been blocked, per source
+	perRule   map[int]int
+}
+
+func newTally() tally {
+	return tally{sources: map[string]bool{}, perSource: map[string]int{}, perRule: map[int]int{}}
 }
 
 func NewWindow() *Window {
-	return &Window{access: map[string]Access{}, matches: map[string][]Match{}}
+	return &Window{access: map[string]Access{}, matches: map[string][]Match{}, sum: newTally()}
 }
 
-func (w *Window) AddAccess(a Access) { w.access[a.RequestID] = a }
-func (w *Window) AddMatch(m Match)   { w.matches[m.TxID] = append(w.matches[m.TxID], m) }
+func (w *Window) lines() int { return len(w.access) + w.sum.lines }
+
+func (w *Window) AddAccess(a Access) {
+	if !w.sealed {
+		w.access[a.RequestID] = a
+		return
+	}
+	w.sum.add(a, w.matches[a.RequestID])
+}
+
+// AddMatch records a WAF match. After SealMatches it is ignored: the counts already taken would be wrong.
+func (w *Window) AddMatch(m Match) {
+	if w.sealed {
+		return
+	}
+	w.matches[m.TxID] = append(w.matches[m.TxID], m)
+}
+
+// SealMatches ends the WAF log: from now on AddAccess counts the line and forgets it.
+func (w *Window) SealMatches() {
+	if w.sealed {
+		return
+	}
+	w.sealed = true
+	for _, a := range w.access {
+		w.sum.add(a, w.matches[a.RequestID])
+	}
+	w.access = map[string]Access{}
+}
+
+func (t *tally) add(a Access, ms []Match) {
+	t.lines++
+	if !a.GateAllowed() {
+		return
+	}
+	t.allowed++
+	t.sources[a.Source] = true
+	if !anyBlocking(ms) {
+		return
+	}
+	t.perSource[a.Source]++
+	for _, m := range ms {
+		if m.Rule != ruleInboundAnomaly && m.Rule != ruleInboundAnomalyPhase {
+			t.perRule[m.Rule]++
+		}
+	}
+}
+
+// counts sums the kept lines and what sealed AddAccess counted.
+func (w *Window) counts() tally {
+	t := newTally()
+	for _, a := range w.access {
+		t.add(a, w.matches[a.RequestID])
+	}
+	t.lines += w.sum.lines
+	t.allowed += w.sum.allowed
+	for k := range w.sum.sources {
+		t.sources[k] = true
+	}
+	for k, v := range w.sum.perSource {
+		t.perSource[k] += v
+	}
+	for k, v := range w.sum.perRule {
+		t.perRule[k] += v
+	}
+	return t
+}
 
 type Action string
 
@@ -117,6 +200,7 @@ type Decision struct {
 	Sources        int     // distinct sources among them
 	FalsePositives float64 // would-block among them, after the per-source cap
 	Ceiling        float64 // allowed false positives (MaxFalsePositiveRate × Allowed)
+	RuleSet        string  // rule set of the policy: the scheduled evaluator restarts the clock with it
 	TopRules       []int   // CRS rules that contributed most to the false positives, for tuning
 }
 
@@ -127,6 +211,7 @@ func Evaluate(p Policy, s State, w *Window, now time.Time) Decision {
 		return Decision{Action: ActionStay, Reason: ReasonInvalidPolicy, Alarm: true}
 	}
 	d := w.measure(p)
+	d.RuleSet = p.RuleSet
 	if s.Mode == ModeEnforce {
 		d.Action, d.Reason = ActionStay, ReasonEnforcing
 		if s.RuleSet != p.RuleSet {
@@ -139,7 +224,7 @@ func Evaluate(p Policy, s State, w *Window, now time.Time) Decision {
 				blocked++
 			}
 		}
-		if float64(blocked) > math.Max(100, 0.01*float64(len(w.access))) {
+		if float64(blocked) > math.Max(100, 0.01*float64(w.lines())) {
 			d.Alarm = true
 		}
 		return d
@@ -184,27 +269,8 @@ func anyBlocking(ms []Match) bool {
 // measure counts would-block matches only on requests the gate allowed: a block of a request the gate refused, or
 // of one never logged, cannot be a false positive on legitimate traffic (an attack flood does not hold monitor).
 func (w *Window) measure(p Policy) Decision {
-	sources := map[string]bool{}
-	perSource := map[string]int{}
-	perRule := map[int]int{}
-	allowed := 0
-	for id, a := range w.access {
-		if !a.GateAllowed() {
-			continue
-		}
-		allowed++
-		sources[a.Source] = true
-		ms := w.matches[id]
-		if !anyBlocking(ms) {
-			continue
-		}
-		perSource[a.Source]++
-		for _, m := range ms {
-			if m.Rule != ruleInboundAnomaly && m.Rule != ruleInboundAnomalyPhase {
-				perRule[m.Rule]++
-			}
-		}
-	}
+	t := w.counts()
+	sources, perSource, perRule, allowed := t.sources, t.perSource, t.perRule, t.allowed
 	ceiling := p.MaxFalsePositiveRate * float64(allowed)
 	limit := math.Max(1, math.Ceil(p.SourceCap*ceiling))
 	fp := 0.0

@@ -716,6 +716,46 @@ ReadWritePaths=/srv/possessio/waf-log
 WantedBy=multi-user.target
 UNIT
   act "systemctl enable --now possessio-waf-log.service" sh -c 'systemctl daemon-reload && systemctl enable --now possessio-waf-log.service'
+  # Promoção agendada do WAF (S-0021, BK-WAF30..WAF37): de hora em hora, possessio-waf evaluate sobre o journal desde o
+  # início do monitor; promove escrevendo o arquivo de modo só quando a decisão é promote, nunca rebaixa. Root porque
+  # lê o journal, fala com o motor de contêineres e escreve o arquivo de modo. Sem PrivateTmp: o temporário que o
+  # contêiner do evaluate monta fica no StateDirectory, visível para o daemon. A cópia de volta (possessio-waf.json.prev)
+  # nasce aqui: com ProtectSystem=strict a unidade só escreve em arquivo que já existe e está em ReadWritePaths.
+  act "arquivo /etc/possessio/possessio-waf.json.prev (0600, cópia do modo antes da troca)" sh -c '[ -e "$1" ] || { touch "$1" && chmod 0600 "$1"; }' _ "$ROOT/etc/possessio/possessio-waf.json.prev"
+  write 0644 /etc/systemd/system/possessio-waf-promote.service <<'UNIT'
+# Gerado por deploy/container/install.sh (S-0021). Avalia a prontidão do WAF e promove monitor -> enforce.
+[Unit]
+Description=Possessio: prontidão do WAF e promoção monitor -> enforce
+ConditionPathExists=/etc/possessio/possessio-waf.json
+After=possessio-stack.service
+
+[Service]
+Type=oneshot
+Environment=POSSESSIO_HOST_ENV=/etc/possessio/host.env
+ExecStart=/opt/possessio/current/deploy/container/waf-promote.sh run
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateNetwork=yes
+StateDirectory=possessio-waf-eval
+StateDirectoryMode=0700
+ReadWritePaths=/etc/possessio/possessio-waf.json /etc/possessio/possessio-waf.json.prev
+UNIT
+  write 0644 /etc/systemd/system/possessio-waf-promote.timer <<'UNIT'
+# Gerado por deploy/container/install.sh (S-0021).
+[Unit]
+Description=Possessio: avalia a prontidão do WAF de hora em hora
+
+[Timer]
+OnBootSec=20min
+OnUnitActiveSec=1h
+RandomizedDelaySec=5min
+Persistent=true
+
+[Install]
+WantedBy=timers.target
+UNIT
+  act "systemctl enable --now possessio-waf-promote.timer" sh -c 'systemctl daemon-reload && systemctl enable --now possessio-waf-promote.timer'
 }
 
 apply_auto_update() { # S-0012, S-0047 §5: busca assinada + executor das trocas; quem decide é a guarda do possessio-ops

@@ -293,7 +293,8 @@ sh "$HERE/apps.sh" render /etc/possessio/apps.env /etc/possessio/possessio-gate.
 install -d -m 0755 /etc/possessio/relay
 install -d -m 0700 -o 65532 -g 65532 /srv/possessio/relay
 chmod 0644 /etc/possessio/possessio-gate.json /etc/possessio/envoy.yaml
-printf '{"mode":"monitor"}\n' >/etc/possessio/possessio-waf.json; chmod 0644 /etc/possessio/possessio-waf.json
+# Só na primeira vez: rodar o assistente de novo não rebaixa um WAF já promovido (BK-WAF35, só um humano rebaixa).
+[ -f /etc/possessio/possessio-waf.json ] || printf '{"mode":"monitor"}\n' >/etc/possessio/possessio-waf.json; chmod 0644 /etc/possessio/possessio-waf.json
 "$CUR/deploy/hardening/check-edge-tls.sh" - </etc/possessio/envoy.yaml >>"$UI_LOG" 2>&1 || die "configuração da borda não passou no check-edge-tls"
 ui_ok "borda: $POSSESSIO_APPS aplicação(ões), TLS restrito, WAF e gate antes do destino; gate em monitor até $exp"
 # Decisões para o start.sh: segredos persistentes, configuração gerada, Vault local.

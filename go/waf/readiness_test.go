@@ -158,3 +158,50 @@ func TestPolicyCannotBeLoosenedBelowFloor(t *testing.T) {
 		t.Fatal("a false positive ceiling above 1 % must be refused")
 	}
 }
+
+// The evaluator of the installation reads the WAF log first and then streams the edge's access log, one line per
+// request of up to 30 days: after SealMatches the window keeps counts, not one entry per request, and decides the
+// same as the window that keeps every line.
+func TestSealedWindowStreamsTheAccessLog(t *testing.T) {
+	build := func(seal bool) *Window {
+		w := NewWindow()
+		for i := 0; i < 100; i++ {
+			w.AddMatch(Match{Rule: 942100, TxID: fmt.Sprintf("r%d", i*7)})
+			w.AddMatch(Match{Rule: 949110, TxID: fmt.Sprintf("r%d", i*7), Disruptive: true})
+			w.AddMatch(Match{Rule: 949110, TxID: fmt.Sprintf("attack%d", i), Disruptive: true})
+		}
+		if seal {
+			w.SealMatches()
+		}
+		for i := 0; i < 20000; i++ {
+			w.AddAccess(Access{RequestID: fmt.Sprintf("r%d", i), Code: 200, Flags: "-", Upstream: "10.0.0.5:8000", Source: fmt.Sprintf("198.51.100.%d", i%200)})
+		}
+		for i := 0; i < 100; i++ {
+			w.AddAccess(Access{RequestID: fmt.Sprintf("attack%d", i), Code: 403, Flags: "-", Upstream: "-", Source: "203.0.113.9"})
+		}
+		return w
+	}
+	sealed, kept := build(true), build(false)
+	if len(sealed.access) != 0 {
+		t.Fatalf("a sealed window must not keep one entry per request: %d", len(sealed.access))
+	}
+	for _, s := range []State{state(), {Mode: ModeEnforce, MonitorSince: t0, RuleSet: RuleSetVersion}} {
+		a := Evaluate(DefaultPolicy(), s, sealed, t0.Add(96*time.Hour))
+		b := Evaluate(DefaultPolicy(), s, kept, t0.Add(96*time.Hour))
+		if fmt.Sprint(a) != fmt.Sprint(b) {
+			t.Fatalf("sealed %+v, kept %+v", a, b)
+		}
+	}
+	if d := Evaluate(DefaultPolicy(), state(), sealed, t0.Add(96*time.Hour)); d.Reason != ReasonFalsePositives || d.Allowed != 20000 {
+		t.Fatalf("got %+v", d)
+	}
+}
+
+// The scheduled evaluator restarts the clock with the rule set the WAF runs, so the decision names it.
+func TestDecisionNamesTheRuleSet(t *testing.T) {
+	for _, s := range []State{state(), {Mode: ModeMonitor, MonitorSince: t0, RuleSet: "old"}, {Mode: ModeEnforce, MonitorSince: t0, RuleSet: RuleSetVersion}} {
+		if d := Evaluate(DefaultPolicy(), s, clean(10), t0.Add(96*time.Hour)); d.RuleSet != RuleSetVersion {
+			t.Fatalf("decision without the rule set: %+v", d)
+		}
+	}
+}

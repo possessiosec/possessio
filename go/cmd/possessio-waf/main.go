@@ -8,6 +8,7 @@
 //	                       [-vpatch-dir /etc/possessio/vpatch -vpatch-keys vpatch-keys.json -vpatch-mode-file vpatch-modes.json]
 //	                       [-positive-key k -positive-model model.json -positive-state state.json [-positive-shapes]]
 //	possessio-waf evaluate -state state.json -waf-log envoy.log -access-log access.log [-now RFC3339]
+//	                       (-access-log /dev/stdin streams the edge's journal; the WAF log is read first)
 //	possessio-waf positive-learn -waf-log envoy.log -access-log access.log -model model.json -positive-key k
 //	possessio-waf positive-evaluate -state state.json -model model.json -waf-log envoy.log -access-log access.log \
 //	                       -positive-key k [-now RFC3339]
@@ -111,6 +112,8 @@ func main() {
 		}); err != nil {
 			fail(err)
 		}
+		// O access log de até 30 dias passa em fluxo: cada linha vira contagem e é esquecida.
+		w.SealMatches()
 		if err := eachLine(*accessLog, func(l string) {
 			if a, ok := waf.ParseAccessLine(l); ok {
 				w.AddAccess(a)

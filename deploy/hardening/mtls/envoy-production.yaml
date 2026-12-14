@@ -212,6 +212,26 @@ static_resources:
                       log_format:
                         text_format_source:
                           inline_string: "%START_TIME(%Y-%m-%dT%H:%M:%SZ)% possessio-edge unproven peer=%DOWNSTREAM_DIRECT_REMOTE_ADDRESS_WITHOUT_PORT% code=%RESPONSE_CODE%\n"
+                  # Prontidão do WAF (S-0021, BK-WAF23, BK-WAF31): uma linha JSON por pedido, permitido ou não, que o
+                  # possessio-waf evaluate junta ao log do WAF pelo request_id para contar os pedidos que o gate deixou
+                  # passar. Sem caminho, consulta nem cabeçalho: o caminho só sai no log do WAF. Mesmo journal das recusas
+                  # (etiqueta possessio-edge); a avaliação agendada lê de lá. Amostragem pelo runtime
+                  # possessio.edge_log.readiness (padrão 100 %): menos linhas só atrasam a promoção, nunca a apressam.
+                  - name: envoy.access_loggers.stdout
+                    filter:
+                      runtime_filter:
+                        runtime_key: possessio.edge_log.readiness
+                        percent_sampled: { numerator: 100, denominator: HUNDRED }
+                        use_independent_randomness: false
+                    typed_config:
+                      "@type": type.googleapis.com/envoy.extensions.access_loggers.stream.v3.StdoutAccessLog
+                      log_format:
+                        json_format:
+                          request_id: "%REQ(X-REQUEST-ID)%"
+                          code: "%RESPONSE_CODE%"
+                          flags: "%RESPONSE_FLAGS%"
+                          upstream: "%UPSTREAM_HOST%"
+                          source: "%DOWNSTREAM_REMOTE_ADDRESS_WITHOUT_PORT%"
                 route_config:
                   # possessio-l7:begin route-config
                   # S-0029: the certificate key never reaches the backend.

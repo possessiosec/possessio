@@ -275,6 +275,19 @@ else
   h_failed "sem a unidade possessio-waf-log (journal -> waf.log)" "$(cat "$WU" 2>/dev/null)"
 fi
 grep -q 'systemctl enable --now possessio-waf-log.service' "$STUB_LOG" && h_pass "cópia do log do WAF habilitada e ligada" || h_failed "possessio-waf-log não habilitada" "$(cat "$STUB_LOG")"
+# Promoção agendada do WAF (S-0021, BK-WAF30..WAF37): sem ela o monitor nunca virava enforce pela prontidão de 72 h.
+# Unidade root de uma vez por hora, temporário no StateDirectory (o daemon do Docker não vê o /tmp privado).
+PS="$R/etc/systemd/system/possessio-waf-promote.service"; PT="$R/etc/systemd/system/possessio-waf-promote.timer"
+if [ -f "$PS" ] && grep -q '^Type=oneshot' "$PS" && grep -q '^ExecStart=/opt/possessio/current/deploy/container/waf-promote.sh run$' "$PS" \
+  && grep -q '^StateDirectory=possessio-waf-eval$' "$PS" && grep -q '^ReadWritePaths=/etc/possessio/possessio-waf.json /etc/possessio/possessio-waf.json.prev$' "$PS" \
+  && [ -f "$R/etc/possessio/possessio-waf.json.prev" ] && grep -q '^PrivateNetwork=yes' "$PS" \
+  && grep -q '^ProtectSystem=strict' "$PS" && ! grep -q '^PrivateTmp=yes' "$PS" \
+  && grep -q '^OnUnitActiveSec=1h' "$PT" && grep -q '^Persistent=true' "$PT"; then
+  h_pass "unidade e timer da promoção agendada do WAF"
+else
+  h_failed "sem a promoção agendada do WAF" "$(cat "$PS" "$PT" 2>&1)"
+fi
+grep -q 'systemctl enable --now possessio-waf-promote.timer' "$STUB_LOG" && h_pass "timer da promoção habilitado" || h_failed "timer da promoção não habilitado" "$(cat "$STUB_LOG")"
 # Atualização automática (S-0012, S-0047 §5, BK-OP50..54): timer da busca, path do executor, guarda e ops.json.
 printf 'POSSESSIO_APPS=1\nPOSSESSIO_APP_1_HOST=app1.example.com\n' >"$R/etc/possessio/apps.env"; : >"$STUB_LOG"
 STUBENV="$DOCKER STUB_DOCKER_SECOPTS=[\"name=seccomp\",\"name=selinux\"]" run "$(bin uname docker cosign timedatectl ss semanage restorecon systemctl)" apply --systemd --auto-update

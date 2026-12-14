@@ -159,3 +159,57 @@ func TestRuleSetVersionMatchesGoMod(t *testing.T) {
 		}
 	}
 }
+
+// BK-WAF23, BK-WAF31: the production edge (template of apps.sh) logs every request, allowed or not, in the reference
+// JSON format, so possessio-waf evaluate can count the gate-allowed requests. Before, it only logged 403 and 413, and
+// the readiness stayed at too_early forever. No path, query or header of the request: the path only leaves in the WAF
+// log. A sampling filter is allowed (fewer lines only delay the promotion); a status filter is not.
+func TestProductionEdgeLogsEveryRequestForReadiness(t *testing.T) {
+	raw, err := os.ReadFile(filepath.Clean(filepath.Join("..", "..", "deploy/hardening/mtls/envoy-production.yaml")))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := checkReadinessLog(string(raw)); err != nil {
+		t.Fatal(err)
+	}
+	good := string(raw)
+	for name, bad := range map[string]string{
+		"no request id":   strings.Replace(good, `request_id: "%REQ(X-REQUEST-ID)%"`, `rid: "%REQ(X-REQUEST-ID)%"`, 1),
+		"path in the log": strings.Replace(good, `source: "%DOWNSTREAM_REMOTE_ADDRESS_WITHOUT_PORT%"`, `source: "%DOWNSTREAM_REMOTE_ADDRESS_WITHOUT_PORT%"`+"\n                          path: \"%REQ(:PATH)%\"", 1),
+		"status filter":   strings.Replace(good, "runtime_filter:", "status_code_filter: { comparison: { op: GE, value: { default_value: 400, runtime_key: x } } }\n                      runtime_filter:", 1),
+	} {
+		if bad == good {
+			t.Fatalf("%s: mutation did not apply", name)
+		}
+		if checkReadinessLog(bad) == nil {
+			t.Errorf("%s: accepted", name)
+		}
+	}
+}
+
+// checkReadinessLog finds the stdout access logger with the reference JSON format and checks its fields and filter.
+func checkReadinessLog(s string) error {
+	for _, l := range strings.Split(s, "- name: envoy.access_loggers.stdout")[1:] {
+		if end := strings.Index(l, "\n                  - name: "); end >= 0 {
+			l = l[:end]
+		}
+		if end := strings.Index(l, "\n                route_config:"); end >= 0 {
+			l = l[:end]
+		}
+		if !strings.Contains(l, "json_format:") {
+			continue
+		}
+		for _, f := range []string{`request_id: "%REQ(X-REQUEST-ID)%"`, `code: "%RESPONSE_CODE%"`, `flags: "%RESPONSE_FLAGS%"`, `upstream: "%UPSTREAM_HOST%"`, `source: "%DOWNSTREAM_REMOTE_ADDRESS_WITHOUT_PORT%"`} {
+			if !strings.Contains(l, f) {
+				return fmt.Errorf("readiness log without %s", f)
+			}
+		}
+		for _, f := range []string{"PATH", "%REQ(", "QUERY", "status_code_filter", "or_filter", "and_filter", "extension_filter"} {
+			if strings.Count(l, f) > map[string]int{"%REQ(": 1}[f] {
+				return fmt.Errorf("readiness log with %s", f)
+			}
+		}
+		return nil
+	}
+	return errors.New("no access logger in the reference JSON format: evaluate never sees an allowed request")
+}

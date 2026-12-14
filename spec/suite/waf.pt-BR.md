@@ -87,7 +87,7 @@ Ao contrário de §3.1 e §3.2, esta recusa não segue o modo do CRS: `monitor` 
 | BK-WAF20 | Cada casamento é uma linha: `possessio-waf rule=<id> severity=<s> disruptive=<bool> tx="<x-request-id>" path="<caminho sem query>"`. |
 | BK-WAF21 | O id da transação é o `x-request-id` do Envoy, gerado pelo Envoy (`generate_request_id: true`, `preserve_external_request_id: false`); um id fora de `[A-Za-z0-9._:-]{1,128}` é trocado por um aleatório. Ele junta os casamentos do WAF ao access log. |
 | BK-WAF22 | Nada de valor da requisição no log: nem o dado casado, nem a mensagem da regra (uma regra pode expandir `MATCHED_VAR` nela), nem a query. `SecAuditEngine Off` e `SecDebugLogLevel 0`. |
-| BK-WAF23 | O access log do Envoy no formato JSON de referência tem `request_id`, `code`, `flags`, `upstream` e `source`. `source` é endereço IP, dado pessoal pela LGPD: a retenção segue a política de logs do operador, e o avaliador guarda só contagens. |
+| BK-WAF23 | O access log do Envoy no formato JSON de referência tem `request_id`, `code`, `flags`, `upstream` e `source`. `source` é endereço IP, dado pessoal pela LGPD: a retenção segue a política de logs do operador, e o avaliador guarda só contagens. Na instalação em Compose a borda escreve essa linha para **todo** pedido, permitido ou não, na saída padrão (journal, etiqueta `possessio-edge`), sem caminho, consulta nem cabeçalho; a chave de runtime `possessio.edge_log.readiness` pode amostrar (padrão 100 %), o que só atrasa a promoção. |
 
 ## 5. De `monitor` para `enforce` (`BK-WAF3x`)
 
@@ -101,6 +101,7 @@ Ao contrário de §3.1 e §3.2, esta recusa não segue o modo do CRS: `monitor` 
 | BK-WAF35 | **Sem rebaixamento automático.** Em `enforce`, um pico de recusas dispara alarme e nunca volta o WAF para `monitor` (ST-137). Uma pessoa rebaixa escrevendo o arquivo de modo e marca `hold_until` 7 dias à frente no estado do avaliador, o que segura a promoção automática (`ReasonHeld`). |
 | BK-WAF36 | Troca do conjunto de regras em `monitor` recomeça a contagem; em `enforce` passa pelo canário do S-0012 e não volta para `monitor`. |
 | BK-WAF37 | Cada decisão informa as contagens e até 10 regras do CRS que mais contribuíram para os falsos positivos, para ajuste; nunca valores da requisição. |
+| BK-WAF38 | A instalação em Compose agenda a avaliação (`install.sh apply --systemd`): o timer root `possessio-waf-promote` roda `deploy/container/waf-promote.sh run` de hora em hora. Ele lê os dois logs do journal desde `monitor_since`, roda o `evaluate` na imagem do WAF em execução (sem rede, sem capacidade, só leitura, access log em fluxo) e escreve `{"mode":"enforce"}` no arquivo de modo só quando a decisão é `promote`; `restart` reinicia o relógio com o conjunto de regras. Cada passo vai para `/var/lib/possessio-waf-eval/history.log` e para o journal da unidade, e a promoção guarda o arquivo anterior em `possessio-waf.json.prev`. `waf-promote.sh demote`, ou um humano escrevendo `monitor` no arquivo de modo, é o rebaixamento do BK-WAF35 (espera de 7 dias). O assistente cria o arquivo de modo uma vez e nunca o reescreve. |
 
 ### Regras de plataforma (`BK-WAF47..49`, `BK-WAF51`)
 
@@ -136,4 +137,4 @@ Notas: o bench chama o Envoy por IP, então a regra 920350 do CRS ("cabeçalho H
 
 ## 8. Fora do escopo e próximos passos
 
-Inspeção da resposta (vazamento de dados) fica de fora, como no guard.pt-BR.md §2. Próximos: rodar o `evaluate` pelo updater (M5) e escrever o arquivo de modo por ele; checagem do BK-WAF13 no `doctor`; testes diferenciais da leitura de corpo do WAF contra a checagem de ambiguidade do guard (ST-138); exclusões por rota assinadas no pacote de política (BK-R).
+Inspeção da resposta (vazamento de dados) fica de fora, como no guard.pt-BR.md §2. Próximos: checagem do BK-WAF13 no `doctor`; testes diferenciais da leitura de corpo do WAF contra a checagem de ambiguidade do guard (ST-138); exclusões por rota assinadas no pacote de política (BK-R).
