@@ -75,6 +75,33 @@ awk '/o hardening desliga o login SSH como root/{d=NR} /host-prepare.sh" harden/
 # conferência vem antes de qualquer mudança no host (etapa 1 em diante).
 awk '/nenhuma conta com sudo tem chave/{d=NR} /^ui_step 1 /{s=NR} END{exit !(d && s && d<s)}' "$C/wizard.sh" && grep -q "grep -Eqx 'sudo|wheel|admin'" "$C/wizard.sh" \
   && h_pass "conta de entrada com sudo e chave conferida antes da etapa 1" || h_failed "conferência da conta de entrada"
+# Homologação no Oracle 9.8 da Magalu: cloud-user tem sudo por /etc/sudoers.d/90-cloud-init-users, sem grupo wheel, e a
+# instalação parava dizendo que nenhuma conta com sudo tinha chave.
+SB="$T/sudoers-bin"; mkdir -p "$SB"
+printf '#!/bin/sh\necho "cloud-user adm systemd-journal"\n' >"$SB/id"
+printf '#!/bin/sh\n[ "$*" = "-n -l -U cloud-user" ] && printf "User cloud-user may run the following commands:\\n    (ALL) NOPASSWD: ALL\\n"\n' >"$SB/sudo"
+chmod +x "$SB/id" "$SB/sudo"
+fn=$(sed -n '/^is_admin()/,/^}/p' "$C/wizard.sh"); [ -n "$fn" ] || fn=$(grep '^is_admin()' "$C/wizard.sh")
+PATH="$SB:$PATH" sh -c "$fn"'
+is_admin cloud-user' && h_pass "sudo dado no sudoers.d, sem grupo, conta como conta de entrada" || h_failed "sudo pelo sudoers.d não reconhecido"
+printf '#!/bin/sh\nexit 1\n' >"$SB/sudo"
+PATH="$SB:$PATH" sh -c "$fn"'
+is_admin cloud-user' && h_failed "conta sem sudo aceita como de entrada" || h_pass "conta sem grupo e sem sudoers não conta"
+# sudo -l com (ALL) só vale quando libera tudo: comando restrito, negação com "!" ou lista com outros itens não dão uma
+# conta que administra o host depois do hardening.
+sudo_case() { # sudo_case <linha que o sudo -l mostra> <0 se tem de contar, 1 se não>
+  printf '#!/bin/sh\n[ "$*" = "-n -l -U cloud-user" ] && printf "User cloud-user may run the following commands:\\n    %s\\n"\n' "$1" >"$SB/sudo"
+  PATH="$SB:$PATH" sh -c "$fn"'
+is_admin cloud-user'
+  [ "$?" = "$2" ] && h_pass "sudo -l '$1': $([ "$2" = 0 ] && echo conta || echo não conta)" || h_failed "sudo -l '$1'" "esperado $2"
+}
+sudo_case "(ALL : ALL) ALL" 0
+sudo_case "(ALL) SETENV: NOPASSWD: ALL" 0
+sudo_case "(ALL) NOPASSWD: /usr/bin/systemctl restart possessio" 1
+sudo_case "(ALL) ALL, !/bin/su" 1
+sudo_case "(ALL) /usr/bin/ALL" 1
+sudo_case "(root) ALL" 1
+sudo_case "(ALL) NOPASSWD: ALL # (ALL) ALL" 1
 # Homologação no Rocky 9.9: dnf atualiza e pede reinício (saída 3), e a etapa 2 mostrava "erro" antes da etapa 3
 # reiniciar normalmente. Reinício pedido não é erro da atualização.
 ! grep -q 'ui_run "atualizações aplicadas" sh "$HERE/host-prepare.sh" update' "$C/wizard.sh" && grep -q 'hp_update()' "$C/wizard.sh" \

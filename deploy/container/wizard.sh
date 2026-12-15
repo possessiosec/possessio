@@ -92,7 +92,13 @@ ssh_port=$POSSESSIO_SSH_PORT
 # Conta de entrada: o hardening grava PermitRootLogin no e, se alguma conta tem authorized_keys, desliga a senha.
 # Precisa sobrar uma conta que não é root, está em sudo, wheel ou admin e consegue entrar depois: com chave própria
 # quando a senha vai ser desligada; com senha só quando ninguém tem chave.
-is_admin() { id -nG "$1" 2>/dev/null | tr ' ' '\n' | grep -Eqx 'sudo|wheel|admin'; }
+# Imagens de nuvem dão sudo pelo sudoers.d sem grupo (Oracle 9: cloud-user em 90-cloud-init-users): vale também o sudo -l,
+# só com uma linha que libera tudo, como qualquer usuário: (ALL) ou (ALL : ALL), etiquetas como NOPASSWD: e a lista ALL
+# sozinha. Comando restrito, negação com "!" ou outro item na lista não fazem da conta uma conta de administração.
+is_admin() {
+  id -nG "$1" 2>/dev/null | tr ' ' '\n' | grep -Eqx 'sudo|wheel|admin' && return 0
+  sudo -n -l -U "$1" 2>/dev/null | grep -Eq '^[[:space:]]*\(ALL( ?: ?ALL)?\)( [A-Z_]+:)* ALL[[:space:]]*$'
+}
 keys_anywhere=0
 for d in /root /home/*; do [ -s "$d/.ssh/authorized_keys" ] && keys_anywhere=1; done
 admin_user=""
