@@ -91,7 +91,7 @@ jobs:
         uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
         with: { channel: stable }
       - name: Ferramentas fixadas (tools/ci/versions.env)
-        if: contains(fromJSON('["policy","go","sast","secrets","deps"]'), matrix.lane)
+        if: contains(fromJSON('["policy","go","sast","secrets","deps","hardening"]'), matrix.lane)   # hardening: cosign do ensaio de atualização
         run: tools/ci/ci.sh tools
       - name: Lane ${{ matrix.lane }}
         env:

@@ -144,6 +144,8 @@ jobs:
             "$cosign" verify-blob --bundle "$f.sigstore.json" --certificate-identity-regexp "$IDENTITY" \
               --certificate-oidc-issuer "$ISSUER" "$f"
           done
+      - name: Imagens baixam sem login (token anônimo e manifesto por digest)
+        run: deploy/container/check-public.sh release.env
       - name: Release no GitHub
         env:
           GH_TOKEN: ${{ github.token }}
