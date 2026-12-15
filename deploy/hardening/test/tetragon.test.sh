@@ -61,7 +61,7 @@ fi
 grep -q 'exportFilename: tetragon.log' "$T/tetragon-values.yaml" && grep -q 'PROCESS_KPROBE' "$T/tetragon-values.yaml" \
   && h_pass "export JSON padrão com process_exec e process_kprobe" || h_failed "export JSON padrão com process_exec e process_kprobe"
 if command -v bun >/dev/null 2>&1; then
-  h_run bun -e 'const fs=require("fs");for(const m of ["monitor","enforce"])for(const f of fs.readdirSync(process.argv[1]+"/"+m)){const y=Bun.YAML.parse(fs.readFileSync(process.argv[1]+"/"+m+"/"+f,"utf8"));if(y.kind!=="TracingPolicy")throw f;for(const k of y.spec.kprobes)for(const s of k.selectors)for(const a of (s.matchArgs||[]))if(!a.values.length)throw f}' "$T"
+  h_run bun -e 'const fs=await import("node:fs");for(const m of ["monitor","enforce"])for(const f of fs.readdirSync(process.argv[1]+"/"+m)){const y=Bun.YAML.parse(fs.readFileSync(process.argv[1]+"/"+m+"/"+f,"utf8"));if(y.kind!=="TracingPolicy")throw f;for(const k of y.spec.kprobes)for(const s of k.selectors)for(const a of (s.matchArgs||[]))if(!a.values.length)throw f}' "$T"
   h_expect "YAML válido, sem lista de valores vazia" 0
 fi
 h_done

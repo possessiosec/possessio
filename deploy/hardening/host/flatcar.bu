@@ -13,7 +13,7 @@ passwd:
         - "ssh-ed25519 AAAAexample possessio-ops@example.com"
 storage:
   files:
-    - path: /etc/ssh/sshd_config.d/10-possessio.conf
+    - path: /etc/ssh/sshd_config.d/00-possessio.conf
       mode: 0600
       contents:
         inline: |

@@ -22,7 +22,7 @@ h_called "SBOM SPDX atestado" "cosign attest --yes --type spdxjson"
 h_called "provenance SLSA v1 atestada" "cosign attest --yes --type slsaprovenance1"
 P=$(ls "$H_TMP"/out/*provenance*.json 2>/dev/null | head -1)
 grep -q '"buildType"' "$P" && grep -q '1111111111111111111111111111111111111111111111111111111111111111' "$P" && grep -q 'https://ci.example.com/builder' "$P"   && h_pass "provenance com subject, buildType e builder" || h_failed "provenance com subject, buildType e builder" "$(cat "$P" 2>/dev/null)"
-(cd "$H_TMP" && bun -e 'JSON.parse(require("fs").readFileSync(process.argv[1],"utf8"))' "$P" >/dev/null 2>&1) && h_pass "provenance é JSON válido" || h_failed "provenance é JSON válido"
+(cd "$H_TMP" && bun -e 'JSON.parse(await Bun.file(process.argv[1]).text())' "$P" >/dev/null 2>&1) && h_pass "provenance é JSON válido" || h_failed "provenance é JSON válido"
 
 STUB_COSIGN_VERSION=v9.9.9 h_run "$S" --out "$H_TMP/out2" "$REF"; h_expect "cosign fora da versão fixada é recusado" 1 "COSIGN_VERSION"
 STUB_SYFT_FAIL=1 h_run "$S" --out "$H_TMP/out3" "$REF"; h_expect "falha do syft interrompe" 1 "SBOM"

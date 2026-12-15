@@ -8,13 +8,13 @@ H="$H_DIR/host"
 S="$H_DIR/secrets"
 
 if command -v bun >/dev/null 2>&1; then
-  h_run bun -e 'const s=Bun.TOML.parse(require("fs").readFileSync(process.argv[1],"utf8")).settings;
+  h_run bun -e 'const s=Bun.TOML.parse(await Bun.file(process.argv[1]).text()).settings;
     if(s["host-containers"].admin.enabled!==false) throw "admin"; if(s.kernel.lockdown!=="integrity") throw "lockdown";
     if(s.kubernetes["node-taints"]["possessio/pool"]!=="tier0:NoSchedule") throw "taint"' "$H/bottlerocket.toml"
   h_expect "Bottlerocket: TOML válido, admin desligado, lockdown, nós tier-0" 0
-  h_run bun -e 'const y=Bun.YAML.parse(require("fs").readFileSync(process.argv[1],"utf8"));
+  h_run bun -e 'const y=Bun.YAML.parse(await Bun.file(process.argv[1]).text());
     if(y.variant!=="flatcar") throw "variant"; const f=y.storage.files.map(x=>x.path);
-    for (const p of ["/etc/ssh/sshd_config.d/10-possessio.conf","/etc/sysctl.d/90-possessio.conf","/etc/selinux/config"]) if(!f.includes(p)) throw p' "$H/flatcar.bu"
+    for (const p of ["/etc/ssh/sshd_config.d/00-possessio.conf","/etc/sysctl.d/90-possessio.conf","/etc/selinux/config"]) if(!f.includes(p)) throw p' "$H/flatcar.bu"
   h_expect "Flatcar: Butane válido com SSH, sysctl e SELinux" 0
 fi
 for f in cis-level2.md cis-level2.pt-BR.md; do
