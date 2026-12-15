@@ -137,7 +137,7 @@ func TestNT143ProfileScreen(t *testing.T) {
 		t.Fatalf("command: %s", out.Command)
 	}
 	f := r.do("GET", "/api/profile/file"+q+"&sha256="+v.Result.SHA256, nil, c, nil)
-	if f.code != 200 || string(f.body) != v.Result.Profile || !strings.Contains(f.header.Get("Content-Disposition"), "possessio.shop") {
+	if f.code != 200 || string(f.body) != v.Result.Profile || f.header.Get("Content-Disposition") != "attachment; filename=possessio.shop" {
 		t.Fatalf("file: %d %q", f.code, f.header)
 	}
 	if res := r.do("GET", "/api/profile/file"+q+"&sha256=x", nil, c, nil); res.code != 409 {

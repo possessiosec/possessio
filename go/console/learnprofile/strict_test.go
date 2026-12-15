@@ -45,3 +45,18 @@ func TestNT141StrictInput(t *testing.T) {
 	}
 	_ = time.Second
 }
+
+// TestQuoteEscapes: o caminho com espaço vai entre aspas, e aspas ou barra invertida dentro dele são escapadas, para
+// nunca fecharem a citação no perfil (CodeQL go/unsafe-quoting).
+func TestQuoteEscapes(t *testing.T) {
+	for in, want := range map[string]string{
+		"/srv/app/data":       "/srv/app/data",
+		"/srv/my app/x":       `"/srv/my app/x"`,
+		`/srv/a b" rwx, /** `: `"/srv/a b\" rwx, /** "`,
+		`/srv/a b\`:           `"/srv/a b\\"`,
+	} {
+		if got := quote(in); got != want {
+			t.Fatalf("quote(%q) = %q, want %q", in, got, want)
+		}
+	}
+}

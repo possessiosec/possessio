@@ -6,11 +6,11 @@
 
 A tabela é uma busca por identificadores. **Atacada pela bateria**: um caso da bateria cita a ameaça. **Citada por testes**: algum teste cita a ameaça. **Testes das regras dela**: algum teste cita ao menos uma das regras que a mitigam. **Só no modelo formal**: só o Lean a cita. **Sem teste automatizado**: nada a cita; é lacuna de cobertura, não falha conhecida. Um teste que cita uma ameaça mostra que alguém escreveu um teste com ela em mente, não que o teste basta. Parte das ameaças foi escrita depois do caso de bateria que as cita.
 
-**622 ameaças** definidas em tabela, 316 delas com nota de risco antes da mitigação.
+**627 ameaças** definidas em tabela, 316 delas com nota de risco antes da mitigação.
 
 | | atacada pela bateria | citada por testes | testes das regras dela | só no modelo formal | sem teste automatizado |
 |---|---|---|---|---|---|
-| Todas | 69 | 188 | 211 | 4 | 150 |
+| Todas | 69 | 193 | 211 | 4 | 150 |
 | Com nota de risco | 61 | 80 | 132 | 4 | 39 |
 
 | ST | Ameaça | Risco | Regras | Bateria | Testes que citam | Regras com teste | Lean | Estado |
@@ -633,6 +633,11 @@ A tabela é uma busca por identificadores. **Atacada pela bateria**: um caso da 
 | ST-834 | Falhas passageiras do receptor perdem uma revogação | Medium | 1 | — | 1 | 1/1 | — | citada por testes |
 | ST-835 | Um redirecionamento manda os SETs (com o token do receptor) para outro host | Medium | 1 | — | 1 | 1/1 | — | citada por testes |
 | ST-836 | Um SET antigo repetido faz o IdP agir de novo | Low | 1 | — | 1 | 1/1 | — | citada por testes |
+| ST-950 | Token de sessão (cabeçalho `Authorization`) roubado e usado de outro navegador, com ou sem a assinatura dele | — | 1 | — | 1 | 1/1 | — | citada por testes |
+| ST-951 | Ladrão muda a grafia do esquema (`bearer`, espaços) para o token parecer outra credencial | — | 1 | — | 1 | 1/1 | — | citada por testes |
+| ST-952 | Ladrão leva o token roubado no cookie quando ele foi vinculado pelo cabeçalho, ou o contrário | — | 1 | — | 1 | 1/1 | — | citada por testes |
+| ST-953 | Ladrão esconde a credencial roubada entre muitas outras (cookies repetidos, cabeçalho repetido) para ela não ser conferida | — | 1 | — | 1 | 1/1 | — | citada por testes |
+| ST-954 | Ladrão repete um cabeçalho de sessão que não é o `Authorization` (o token roubado e outro valor) e assina com a própria chave: o Envoy entrega ao g… | — | 2 | — | 1 | 2/2 | — | citada por testes |
 | ST-1080 | Um certificado de cliente roubado é mantido vivo para sempre pela renovação | — | 1 | — | 1 | 1/1 | — | citada por testes |
 | ST-1081 | Um certificado de outra CA vira certificado da CA mínima pela renovação | — | 1 | — | 1 | 1/1 | — | citada por testes |
 | ST-1082 | A linha única é alterada ou seus valores carregam código de shell | — | 1 | — | 2 | 1/1 | — | citada por testes |

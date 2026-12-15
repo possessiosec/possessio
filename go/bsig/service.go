@@ -5,8 +5,8 @@
 // spec/suite/browser-sign.md): o gate serve uma página de partida que registra um Service Worker; o SW cria uma
 // chave ECDSA P-256 não exportável no WebCrypto, guarda no IndexedDB e assina cada pedido com RFC 9421
 // (método, URL de destino, Content-Digest da RFC 9530, created, nonce, keyid). O Service confere a assinatura,
-// vincula o cookie de sessão da aplicação à chave e recusa o mesmo cookie vindo de outro navegador ou sem
-// assinatura. Nenhuma ação do usuário.
+// vincula o cookie de sessão da aplicação (e, se configurado, o token de um cabeçalho como o Authorization) à chave
+// e recusa a mesma credencial vinda de outro navegador ou sem assinatura. Nenhuma ação do usuário.
 package bsig
 
 import (
@@ -49,6 +49,11 @@ type Config struct {
 	Replay server.ReplayCache // o mesmo cache de jti do gate (Redis em produção)
 	// SessionCookies são os cookies de sessão da aplicação que ficam vinculados à chave (BK-BS30).
 	SessionCookies []string
+	// SessionHeaders são cabeçalhos que levam a credencial de sessão da aplicação, como o Authorization de uma
+	// aplicação de página única (BK-BS34). Nomes em minúsculas. O valor vale sem o esquema ("Bearer x" e "x" são a
+	// mesma credencial), e com cabeçalhos configurados o valor de um cookie de sessão também vale como a mesma
+	// credencial em qualquer um deles (BK-BS36, BK-BS37).
+	SessionHeaders []string
 	// SessionCookiePath é o Path com que a aplicação grava os cookies de sessão; padrão "/". Serve para apagá-los
 	// no navegador que perdeu a chave (BK-BS33).
 	SessionCookiePath string
@@ -106,6 +111,11 @@ func New(c Config) (*Service, error) {
 			return nil, fmt.Errorf("%w: nome de cookie inválido %q", ErrConfig, n)
 		}
 	}
+	for _, n := range c.SessionHeaders {
+		if !headerName(n) || reservedHeader[n] {
+			return nil, fmt.Errorf("%w: cabeçalho de sessão inválido %q", ErrConfig, n)
+		}
+	}
 	for _, p := range c.AppWorkers {
 		if !strings.HasPrefix(p, "/") || strings.HasPrefix(p, gate.BrowserSigPrefix) || strings.ContainsAny(p, "?#") {
 			return nil, fmt.Errorf("%w: caminho de SW inválido %q", ErrConfig, p)
@@ -126,6 +136,24 @@ func New(c Config) (*Service, error) {
 	}
 	sw := "self.__POSSESSIO_BS_CROSS__=" + server.Quote(cross) + ";\n" + swJS
 	return &Service{c: c, store: st, sw: sw}, nil
+}
+
+// reservedHeader são cabeçalhos que nunca levam a credencial da aplicação: os da própria assinatura, o do DPoP e os
+// que o gate ou a borda leem com outro sentido.
+var reservedHeader = map[string]bool{"cookie": true, "signature": true, "signature-input": true, "content-digest": true,
+	"dpop": true, "host": true, "upgrade": true, "connection": true, "content-length": true, "transfer-encoding": true}
+
+// headerName: nome de cabeçalho em minúsculas, só letras, dígitos e hífen (o gate entrega os nomes assim).
+func headerName(n string) bool {
+	if n == "" || len(n) > 64 {
+		return false
+	}
+	for _, r := range n {
+		if !(r >= 'a' && r <= 'z' || r >= '0' && r <= '9' || r == '-') {
+			return false
+		}
+	}
+	return true
 }
 
 func quoteAll(l []string) []string {
@@ -185,7 +213,11 @@ func (s *Service) Handle(ctx *gate.Context) (gate.SignatureResult, error) {
 		return s.own(ctx, strings.TrimPrefix(ctx.Path, gate.BrowserSigPrefix))
 	}
 	origin := strings.TrimSuffix(ctx.HTU, ctx.Path)
-	cookies := s.sessionRefs(h["cookie"])
+	cookies, ambiguous := s.sessionRefs(h)
+	if ambiguous {
+		// BK-BS38: não se sabe qual credencial a aplicação lê; recusa em qualquer modo
+		return fail(RSessionAmbiguous, true), nil
+	}
 
 	// Service Worker da própria aplicação (BK-BS40): o script dela vira o invólucro; o original só sai com o marcador
 	if s.appWorker(ctx.Path) {
@@ -325,32 +357,79 @@ func (s *Service) anyLinked(refs []string) (bool, error) {
 	return false, nil
 }
 
-// sessionRefs devolve o hash de cada valor dos cookies de sessão configurados (no máximo 8), nunca o valor.
-func (s *Service) sessionRefs(headers []string) []string {
-	if len(s.c.SessionCookies) == 0 {
-		return nil
-	}
-	want := map[string]bool{}
-	for _, n := range s.c.SessionCookies {
-		want[n] = true
-	}
+// maxSessionRefs é o máximo de credenciais de sessão distintas num pedido; acima disso é ambíguo (BK-BS38).
+const maxSessionRefs = 8
+
+// sessionRefs devolve o hash de cada credencial de sessão do pedido, nunca o valor: cada cookie de sessão
+// configurado (pelo nome e valor, BK-BS30) e, com cabeçalhos de sessão configurados, cada valor de credencial sem
+// o esquema, comum ao cabeçalho e ao cookie (BK-BS34..BS37). ambiguous: cabeçalho de sessão repetido, valor de
+// cabeçalho de sessão com vírgula (repetidos juntados pelo Envoy, ST-954) ou mais de maxSessionRefs credenciais.
+func (s *Service) sessionRefs(h map[string][]string) (refs []string, ambiguous bool) {
 	seen := map[string]bool{}
-	var out []string
-	for _, hv := range headers {
-		for _, part := range strings.Split(hv, ";") {
-			k, v, ok := strings.Cut(strings.TrimSpace(part), "=")
-			if !ok || !want[k] || v == "" || len(out) >= 8 {
-				continue
-			}
-			sum := sha256.Sum256([]byte("possessio-bs\n" + k + "\n" + v))
-			ref := base64.RawURLEncoding.EncodeToString(sum[:])
-			if !seen[ref] {
-				seen[ref] = true
-				out = append(out, ref)
+	distinct := map[string]bool{} // credenciais distintas (cookie e cabeçalho com o mesmo valor contam uma vez)
+	add := func(prefix, v string) {
+		distinct[v] = true
+		sum := sha256.Sum256([]byte(prefix + v))
+		ref := base64.RawURLEncoding.EncodeToString(sum[:])
+		if !seen[ref] {
+			seen[ref] = true
+			refs = append(refs, ref)
+		}
+	}
+	creds := len(s.c.SessionHeaders) > 0
+	if len(s.c.SessionCookies) > 0 {
+		want := map[string]bool{}
+		for _, n := range s.c.SessionCookies {
+			want[n] = true
+		}
+		for _, hv := range h["cookie"] {
+			for _, part := range strings.Split(hv, ";") {
+				k, v, ok := strings.Cut(strings.TrimSpace(part), "=")
+				if !ok || !want[k] || v == "" {
+					continue
+				}
+				add("possessio-bs\n"+k+"\n", v)
+				if creds {
+					add("possessio-bs-cred\n", v)
+				}
 			}
 		}
 	}
-	return out
+	for _, n := range s.c.SessionHeaders {
+		vs := h[n]
+		if len(vs) > 1 {
+			return nil, true
+		}
+		if len(vs) == 1 {
+			// O Envoy entrega ao gate cabeçalhos repetidos juntados por vírgula num valor só (ST-954), e a aplicação
+			// pode ler só o primeiro: valor com vírgula é ambíguo como o cabeçalho repetido.
+			if strings.Contains(vs[0], ",") {
+				return nil, true
+			}
+			if v := credential(n, vs[0]); v != "" {
+				add("possessio-bs-cred\n", v)
+			}
+		}
+	}
+	if len(distinct) > maxSessionRefs {
+		return nil, true
+	}
+	return refs, false
+}
+
+// credential tira os espaços em volta e, só no Authorization, o esquema ("Bearer x" → "x"); nos outros cabeçalhos
+// o valor fica inteiro ("tok lixo" é outra credencial, não "lixo").
+func credential(name, v string) string {
+	v = strings.TrimSpace(v)
+	if name != "authorization" {
+		return v
+	}
+	if _, rest, ok := strings.Cut(v, " "); ok {
+		if rest = strings.TrimSpace(rest); rest != "" {
+			return rest
+		}
+	}
+	return v
 }
 
 func (s *Service) clearSession() []string {

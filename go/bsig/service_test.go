@@ -37,6 +37,12 @@ func newFx(t *testing.T, mode string, routes ...map[string]any) *fx {
 
 func newFxWith(t *testing.T, mode, org string, store bsig.Store, routes ...map[string]any) *fx {
 	t.Helper()
+	return newFxCfg(t, mode, org, store, nil, routes...)
+}
+
+// newFxCfg é o newFxWith com um ajuste opcional na configuração da assinatura (cabeçalhos de sessão etc.).
+func newFxCfg(t *testing.T, mode, org string, store bsig.Store, tweak func(*bsig.Config), routes ...map[string]any) *fx {
+	t.Helper()
 	f := &fx{t: t, now: time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC), mode: mode}
 	idp, _ := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	x, y := ecXY(idp)
@@ -59,8 +65,12 @@ func newFxWith(t *testing.T, mode, org string, store bsig.Store, routes ...map[s
 	}
 	clock := func() time.Time { return f.now }
 	replay := server.NewMemoryReplayCache(clock)
-	f.svc, err = bsig.New(bsig.Config{Clock: clock, Replay: replay, Store: store, SessionCookies: []string{"PHPSESSID"},
-		TicketKey: []byte(strings.Repeat("t", 32)), AppWorkers: []string{"/app-sw.js"}})
+	bc := bsig.Config{Clock: clock, Replay: replay, Store: store, SessionCookies: []string{"PHPSESSID"},
+		TicketKey: []byte(strings.Repeat("t", 32)), AppWorkers: []string{"/app-sw.js"}}
+	if tweak != nil {
+		tweak(&bc)
+	}
+	f.svc, err = bsig.New(bc)
 	if err != nil {
 		t.Fatal(err)
 	}

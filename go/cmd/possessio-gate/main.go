@@ -165,7 +165,7 @@ func printJWKS(w io.Writer, lookup func(string) (string, bool), lab bool) int {
 	spec, _ := lookup("POSSESSIO_GATE_ASSERTION_KEY")
 	signer, err := keys.Open(spec, keys.Options{Lab: lab})
 	if err != nil {
-		log.Printf("possessio-gate: chave da asserção: %v", err)
+		log.Printf("possessio-gate: chave da asserção: %s", logSafe(err.Error()))
 		return 1
 	}
 	if _, err := fmt.Fprintln(w, server.AssertionKey{Kid: signer.KeyID(), Signer: signer}.PublicJWKS()); err != nil {
@@ -277,7 +277,7 @@ func main() {
 		// roda depois de audit.Close (defer em ordem inversa), com o log já drenado; perda no fechamento vai para o stderr
 		defer func() {
 			if err := f.Close(); err != nil {
-				log.Printf("possessio-gate: log de decisão: %v", err)
+				log.Printf("possessio-gate: log de decisão: %s", logSafe(err.Error()))
 			}
 		}()
 		// continua a corrente do arquivo: um reinício não é quebra (audit.chain_broken só para dano de verdade)
@@ -302,7 +302,7 @@ func main() {
 		defer func() {
 			feed.Close()
 			if err := f.Close(); err != nil {
-				log.Printf("possessio-gate: feed de histórico: %v", err)
+				log.Printf("possessio-gate: feed de histórico: %s", logSafe(err.Error()))
 			}
 		}()
 		opts.HistoryFeed = feed

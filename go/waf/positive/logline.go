@@ -76,9 +76,10 @@ func ParseShapeLine(line string) (string, Shape, bool) {
 	}
 	str := func(k string) string { s, _ := o[k].(string); return s }
 	chunked, _ := o["chunked"].(bool)
+	var c counts
 	s := Shape{Site: str("site"), Route: str("route"), Media: str("media"), Encoding: str("enc"), Chunked: chunked,
-		Fields: int(num(o["fields"])), Parts: int(num(o["parts"])), PartHeaders: int(num(o["part_headers"])),
-		Lists: ints(o["lists"]), Headers: strs(o["headers"]), Values: map[string][]Value{},
+		Fields: c.num("fields", o["fields"]), Parts: c.num("parts", o["parts"]),
+		PartHeaders: c.num("part_headers", o["part_headers"]), Lists: c.ints("lists", o["lists"]), Headers: strs(o["headers"]), Values: map[string][]Value{},
 		Invalid: str("invalid"), Limit: str("limit")}
 	vals, _ := o["values"].(map[string]any)
 	for name, lv := range vals {
@@ -91,10 +92,10 @@ func ParseShapeLine(line string) (string, Shape, bool) {
 			t, _ := vo["t"].(string)
 			h, _ := vo["h"].(string)
 			i, _ := vo["i"].(bool)
-			s.Values[name] = append(s.Values[name], Value{Type: t, Classes: strs(vo["c"]), Len: int(num(vo["n"])), Int: i, Hash: h})
+			s.Values[name] = append(s.Values[name], Value{Type: t, Classes: strs(vo["c"]), Len: c.num("n", vo["n"]), Int: i, Hash: h})
 		}
 	}
-	if s.Site == "" || s.Route == "" {
+	if s.Site == "" || s.Route == "" || c.bad != "" {
 		return "", Shape{}, false
 	}
 	return g[1], s, true

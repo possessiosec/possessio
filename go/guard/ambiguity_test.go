@@ -210,3 +210,44 @@ func TestCanonicalBytesMatchReference(t *testing.T) {
 		t.Fatal("pacote diverge da referência:", d)
 	}
 }
+
+// decodeUTF8 recusa forma longa, surrogate codificado, byte solto, sequência cortada e acima de U+10FFFF, e aceita
+// U+FFFD escrito de verdade e o resto do UTF-8 válido sem mudar um byte.
+func TestDecodeUTF8Strict(t *testing.T) {
+	for _, bad := range []string{"\xc0\x80", "\xc1\xbf", "\xe0\x80\x80", "\xf0\x80\x80\x80", "\xed\xa0\x80", "\xed\xbf\xbf",
+		"\x80", "a\xbfb", "\xc3", "\xe2\x82", "\xf4\x90\x80\x80", "\xf5\x80\x80\x80", "\xff"} {
+		if _, err := decodeUTF8([]byte(bad), "/x"); err == nil {
+			t.Errorf("%q aceito", bad)
+		} else if a, ok := err.(*Ambiguous); !ok || a.Type != "invalid_utf8" || a.Path != "/x" {
+			t.Errorf("%q: %v", bad, err)
+		}
+	}
+	for _, good := range []string{"", "abc", "\xc2\xa9", "\xef\xbf\xbd", "\xed\x9f\xbf", "\xee\x80\x80", "\xf4\x8f\xbf\xbf", "ação ✓ 𝄞"} {
+		if s, err := decodeUTF8([]byte(good), "/x"); err != nil || s != good {
+			t.Errorf("%q: %q %v", good, s, err)
+		}
+	}
+}
+
+// peek devolve (byte, ok) em vez de int com sentinela: o fim da entrada continua recusado em qualquer ponto de um
+// token, e bytes ≥ 0x80 continuam tratados como antes (dentro de string, UTF-8 estrito; fora, inválidos).
+func TestParserEndOfInput(t *testing.T) {
+	for _, in := range []string{"", " ", "{", `{"a"`, `{"a":`, `{"a":1`, `{"a":1,`, "[", "[1,", `"abc`, `"a\`, `"\u12`,
+		`"\ud800\`, `"\ud800\u`, "t", "tru", "nul", "-", "1.", "1e", "1e+", "0x", "\x80", "{\x80}", "1\xc3"} {
+		if _, err := ParseJSON([]byte(in)); err == nil {
+			t.Errorf("%q aceito", in)
+		}
+	}
+	for in, want := range map[string]any{`"ação"`: "ação", `"é"`: "é", "true": true, "null": nil, `"𝄞"`: "𝄞"} {
+		got, err := ParseJSON([]byte(in))
+		if err != nil || got != want {
+			t.Errorf("%q: %v %v", in, got, err)
+		}
+	}
+	if v, err := ParseJSON([]byte(`[0,-1,10]`)); err != nil || len(v.([]any)) != 3 {
+		t.Errorf("números: %v %v", v, err)
+	}
+	if _, err := ParseJSON([]byte(`01`)); err == nil || err.Error() != "leading_zero" {
+		t.Errorf("zero à esquerda: %v", err)
+	}
+}

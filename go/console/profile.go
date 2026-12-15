@@ -6,6 +6,7 @@ package console
 import (
 	"encoding/json"
 	"io"
+	"mime"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -311,7 +312,7 @@ func (s *Server) profileFile(w http.ResponseWriter, r *http.Request, op string) 
 	}
 	s.audit("profile_download", op, "ok", sub.Tracer+"/"+sub.Name+" "+res.SHA256)
 	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
-	w.Header().Set("Content-Disposition", `attachment; filename="possessio.`+sub.Name+`"`)
+	w.Header().Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": "possessio." + sub.Name}))
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.WriteHeader(http.StatusOK)
 	_, _ = w.Write([]byte(res.Profile)) // resposta HTTP; falha de escrita é do cliente

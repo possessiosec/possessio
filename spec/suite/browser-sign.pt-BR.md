@@ -2,21 +2,21 @@
 
 [English](browser-sign.md) · **Português (Brasil)**
 
-ADR: [S-0046](adr/S-0046-browser-sign.pt-BR.md). Regras `BK-BS01..BS52`. Ameaças `ST-490..ST-509` (§8). Código: `go/bsig`, `go/gate/bsig.go`, `go/cmd/possessio-bslab` (laboratório). Bateria de navegador: `tools/bsig-lab/browsers.ts`.
+ADR: [S-0046](adr/S-0046-browser-sign.pt-BR.md). Regras `BK-BS01..BS52`. Ameaças `ST-490..ST-509` e `ST-950..ST-954` (§8). Código: `go/bsig`, `go/gate/bsig.go`, `go/cmd/possessio-bslab` (laboratório). Bateria de navegador: `tools/bsig-lab/browsers.ts`.
 
 ## 1. Problema
 
-Uma aplicação web legada guarda a sessão num cookie. Quem rouba o cookie (malware no computador, extensão, XSS, proxy) entra na sessão de outro navegador e o servidor não percebe. A aplicação não muda, o usuário não instala nada e não clica em nada. O DBSC resolve isso só no Chrome com TPM. O DPoP precisa de SDK na aplicação.
+Uma aplicação web legada guarda a sessão num cookie, ou, numa aplicação de página única, num token que o JavaScript manda no cabeçalho `Authorization`. Quem rouba o cookie ou o token (malware no computador, extensão, XSS, proxy) entra na sessão de outro navegador e o servidor não percebe. A aplicação não muda, o usuário não instala nada e não clica em nada. O DBSC resolve isso só no Chrome com TPM. O DPoP precisa de SDK na aplicação.
 
 ## 2. Solução em uma frase
 
-O gate serve ao navegador uma página de partida que registra um Service Worker. O SW cria uma chave ECDSA P-256 **não exportável** no WebCrypto, guarda no IndexedDB da origem e assina cada pedido com RFC 9421 (HTTP Message Signatures), incluindo o `Content-Digest` (RFC 9530) do corpo, o método, a URL, um nonce e o horário. O gate confere tudo antes de encaminhar e vincula o cookie de sessão da aplicação à chave que o usou primeiro. A aplicação não muda e o usuário não faz nada.
+O gate serve ao navegador uma página de partida que registra um Service Worker. O SW cria uma chave ECDSA P-256 **não exportável** no WebCrypto, guarda no IndexedDB da origem e assina cada pedido com RFC 9421 (HTTP Message Signatures), incluindo o `Content-Digest` (RFC 9530) do corpo, o método, a URL, um nonce e o horário. O gate confere tudo antes de encaminhar e vincula o cookie de sessão da aplicação (e, se configurado, o token de um cabeçalho como o `Authorization`) à chave que o usou primeiro. A aplicação não muda e o usuário não faz nada.
 
 ## 3. Como liga
 
 - Rota nova `"require": "browser-sig"`: o navegador sem DPoP é decidido pela assinatura; aparelho nativo com DPoP continua provando tudo no núcleo, como numa rota `dpop` (BK-BS01).
 - Rota de re-onboarding com `"browserSig": true`: a assinatura roda antes do fluxo do re-onboarding, que continua terminando o DBSC quando o Chrome oferece (BK-BS02). `browserSig` em outro tipo de rota é recusado na carga.
-- No `possessio-gate`: `POSSESSIO_BSIG_CONFIG` (JSON com `sessionCookies`, `sessionCookiePath`, `appWorkers`, `crossOrigins`) e `POSSESSIO_BSIG_TICKET_KEY` (base64url, ≥ 32 bytes, igual em todas as réplicas). Sem `POSSESSIO_BSIG_CONFIG`, nenhuma rota `browser-sig` sobe.
+- No `possessio-gate`: `POSSESSIO_BSIG_CONFIG` (JSON com `sessionCookies`, `sessionHeaders`, `sessionCookiePath`, `appWorkers`, `crossOrigins`) e `POSSESSIO_BSIG_TICKET_KEY` (base64url, ≥ 32 bytes, igual em todas as réplicas). Sem `POSSESSIO_BSIG_CONFIG`, nenhuma rota `browser-sig` sobe.
 - A borda precisa mandar o corpo ao gate (ext_authz com `with_request_body`), como o re-onboarding já exige.
 
 ## 4. Regras
@@ -92,6 +92,11 @@ Remoção dos cabeçalhos de identidade → caminhos próprios (`/.possessio/bs/
 - `navigator.sendBeacon` e pedidos que o navegador manda por fora do SW chegam sem assinatura e são recusados em `enforce`. Rotas assim ficam numa rota própria em `monitor`.
 - Formulário POST enviado justo quando o SW sumiu perde o corpo: a partida recarrega com GET.
 - O passe do desafio não é lido de resposta de redirecionamento (opaca para o SW); ele é guardado na primeira resposta comum.
+- **BK-BS34** `sessionHeaders` (opcional) lista cabeçalhos que levam a credencial de sessão da aplicação, como o `Authorization` de uma aplicação de página única. Nomes em minúsculas, só letras, dígitos e hífen; os cabeçalhos da própria assinatura, `cookie`, `dpop`, `host` e os de transporte são recusados na carga.
+- **BK-BS35** O valor de um cabeçalho de sessão é vinculado à chave como um cookie de sessão (BK-BS30..BS33): hash com rótulo, nunca o valor; vínculo no primeiro pedido assinado em `enforce`; sem assinatura ou com outra chave, recusa em qualquer modo. O gate não apaga o token no navegador (ele vive no armazenamento da página); a recusa basta, e o login novo dá outro token.
+- **BK-BS36** No `Authorization` a credencial é o valor sem o esquema e sem espaços em volta: `Bearer x`, `bearer x` e `BEARER  x` são a mesma. Nos outros cabeçalhos de sessão a credencial é o valor inteiro sem espaços em volta (`tok x` não é `x`). Assim a grafia do esquema não escapa do vínculo. `Authorization` sem esquema já é recusado pelo núcleo do gate.
+- **BK-BS37** Com cabeçalhos de sessão configurados, o valor de um cookie de sessão também vale como a mesma credencial: o token vinculado pelo cabeçalho fica vinculado no cookie e vice-versa. Aplicações como o Juice Shop leem o mesmo token dos dois lugares.
+- **BK-BS38** Credencial de sessão ambígua é recusada em qualquer modo (`bsig.SESSION_AMBIGUOUS`): cabeçalho de sessão repetido, valor de cabeçalho de sessão com vírgula (o Envoy entrega ao gate cabeçalhos repetidos juntados por vírgula num valor só, ST-954), ou mais de 8 credenciais distintas no pedido. O gate não sabe qual delas a aplicação lê, e o ladrão esconderia a roubada entre outras. Antes, acima de 8 cookies o excedente era ignorado em silêncio. Dois `Authorization` o núcleo do gate já recusa (`token.MULTIPLE`).
 - O armazenamento de chaves e vínculos é em memória: uma réplica do gate, ou afinidade de sessão, até existir o armazenamento compartilhado (pendência, como no re-onboarding).
 - Uma chave não exportável no navegador protege contra roubo do cookie e da chave por cópia, não contra código rodando dentro da página (XSS) enquanto ela está aberta: ele pode pedir ao SW que assine.
 
@@ -119,10 +124,15 @@ Remoção dos cabeçalhos de identidade → caminhos próprios (`/.possessio/bs/
 | ST-507 | I | Hash do cookie no armazenamento ajuda a achar a sessão | Só o hash com rótulo; cookies de sessão têm entropia alta | BK-BS30 | Baixo |
 | ST-508 | D | Corpo maior que o que a borda mostra ao gate impede a conferência | Recusa `bsig.BODY_UNSEEN`; rotas de upload grande ficam em rota própria | BK-BS15 | Médio: operação |
 | ST-509 | D | Gate esquece as chaves (reinício, réplica nova) e todos são recusados | O SW registra de novo sozinho em `bsig.UNKNOWN_KEY` e repete; os vínculos em memória somem com o reinício | BK-BS18 | Médio até o armazenamento compartilhado |
+| ST-950 | S | Token de sessão (cabeçalho `Authorization`) roubado e usado de outro navegador, com ou sem a assinatura dele | Token vinculado à chave como o cookie; sem assinatura ou com outra chave, recusa em qualquer modo | BK-BS34, BS35 | Baixo, com `sessionHeaders` configurado |
+| ST-951 | S | Ladrão muda a grafia do esquema (`bearer`, espaços) para o token parecer outra credencial | Credencial sem o esquema e sem espaços; sem esquema o núcleo recusa | BK-BS36 | Baixo |
+| ST-952 | S | Ladrão leva o token roubado no cookie quando ele foi vinculado pelo cabeçalho, ou o contrário | Mesmo valor é a mesma credencial nos dois lugares | BK-BS37 | Baixo |
+| ST-953 | S, E | Ladrão esconde a credencial roubada entre muitas outras (cookies repetidos, cabeçalho repetido) para ela não ser conferida | Mais de 8 credenciais ou cabeçalho repetido é recusado em qualquer modo | BK-BS38 | Baixo |
+| ST-954 | S, E | Ladrão repete um cabeçalho de sessão que não é o `Authorization` (o token roubado e outro valor) e assina com a própria chave: o Envoy entrega ao gate um valor só, juntado por vírgula, que parece credencial nova, enquanto a aplicação pode ler só o primeiro cabeçalho e aceitar o token roubado | Valor de cabeçalho de sessão com vírgula é recusado em qualquer modo como ambíguo; fora do `Authorization` o valor nunca é cortado no espaço | BK-BS38, BK-BS36 | Baixo |
 
 ## 9. Testes
 
-- `go test ./bsig/` (base golden, cobertura da assinatura, 16 formas recusadas, fuzz do parser, registro, vínculo, monitor, WebSocket, SW da aplicação, DPoP forjado, configuração).
+- `go test ./bsig/` (base golden, cobertura da assinatura, 16 formas recusadas, fuzz do parser, registro, vínculo, monitor, WebSocket, SW da aplicação, DPoP forjado, configuração; `header_test.go`: token no `Authorization`, grafia do esquema, token no cookie e no cabeçalho, credencial ambígua, monitor, configuração).
 - Bateria de navegador (`tools/bsig-lab/browsers.ts`) contra `possessio-bslab`: primeiro acesso, login, formulário, fetch POST com corpo, XHR, imagem, WebSocket, cookie roubado sem assinatura, cookie roubado em outro navegador, armazenamento limpo, SW da aplicação, desafio anti-robô sob ataque e o DVWA do laboratório legado.
 
 Resultados de 2026-12-01 (Mac, tudo a partir do Sabrent):

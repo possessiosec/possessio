@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"sort"
 	"strings"
 
@@ -307,8 +308,9 @@ func Parse(raw []byte) (*Model, error) {
 			return nil, errBad("key_id")
 		}
 	}
-	m.Learned = int(num(obj["learned"]))
-	m.Sources = int(num(obj["sources"]))
+	var c counts
+	m.Learned = c.num("learned", obj["learned"])
+	m.Sources = c.num("sources", obj["sources"])
 	sites, ok := obj["sites"].(map[string]any)
 	if !ok {
 		return nil, errBad("sites")
@@ -330,8 +332,9 @@ func Parse(raw []byte) (*Model, error) {
 			}
 			chunked, _ := ro["chunked"].(bool)
 			r := &Route{Media: bools(ro["media"]), Encodings: bools(ro["encodings"]), Chunked: chunked,
-				Names: map[string]*Name{}, MaxFields: int(num(ro["max_fields"])), MaxParts: int(num(ro["max_parts"])),
-				MaxPartHeaders: int(num(ro["max_part_headers"])), MaxList: ints(ro["max_list"])}
+				Names: map[string]*Name{}, MaxFields: c.num("max_fields", ro["max_fields"]),
+				MaxParts: c.num("max_parts", ro["max_parts"]), MaxPartHeaders: c.num("max_part_headers", ro["max_part_headers"]),
+				MaxList: c.ints("max_list", ro["max_list"])}
 			names, ok := ro["names"].(map[string]any)
 			if !ok {
 				return nil, errBad("names")
@@ -343,12 +346,15 @@ func Parse(raw []byte) (*Model, error) {
 				}
 				i, _ := no["ints"].(bool)
 				rep, _ := no["repeated"].(bool)
-				r.Names[nk] = &Name{N: int(num(no["n"])), Types: bools(no["types"]), Classes: bools(no["classes"]),
-					MaxLen: int(num(no["max_len"])), Distinct: ints(no["distinct"]), Ints: i, Repeated: rep}
+				r.Names[nk] = &Name{N: c.num("n", no["n"]), Types: bools(no["types"]), Classes: bools(no["classes"]),
+					MaxLen: c.num("max_len", no["max_len"]), Distinct: c.ints("distinct", no["distinct"]), Ints: i, Repeated: rep}
 			}
 			site.Routes[rk] = r
 		}
 		m.Sites[sk] = site
+	}
+	if c.bad != "" {
+		return nil, errBad(c.bad)
 	}
 	return m, nil
 }
@@ -371,12 +377,35 @@ func validKeyID(s string) bool {
 
 func errBad(what string) error { return errors.New("positive: model field " + what + " is malformed") }
 
-func num(v any) int64 {
+// maxCount é o teto de uma contagem lida do JSON (2^31 − 1): a conversão para int nunca trunca, em nenhuma
+// plataforma.
+const maxCount = math.MaxInt32
+
+// counts lê contagens do JSON estrito. Ausente, de outro tipo ou negativa vira 0, como sempre; acima de maxCount o
+// documento é recusado (bad guarda o primeiro campo), em vez de truncar em silêncio numa plataforma de 32 bits.
+type counts struct{ bad string }
+
+func (c *counts) num(field string, v any) int {
 	n, _ := v.(int64)
 	if n < 0 {
 		return 0
 	}
-	return n
+	if n > maxCount {
+		if c.bad == "" {
+			c.bad = field
+		}
+		return 0
+	}
+	return int(n)
+}
+
+func (c *counts) ints(field string, v any) map[string]int {
+	out := map[string]int{}
+	o, _ := v.(map[string]any)
+	for k, n := range o {
+		out[k] = c.num(field, n)
+	}
+	return out
 }
 
 func bools(v any) map[string]bool {
@@ -386,15 +415,6 @@ func bools(v any) map[string]bool {
 		if t, _ := b.(bool); t {
 			out[k] = true
 		}
-	}
-	return out
-}
-
-func ints(v any) map[string]int {
-	out := map[string]int{}
-	o, _ := v.(map[string]any)
-	for k, n := range o {
-		out[k] = int(num(n))
 	}
 	return out
 }

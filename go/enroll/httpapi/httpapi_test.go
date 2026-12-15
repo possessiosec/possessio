@@ -597,3 +597,15 @@ func TestRegistryDownIsUnavailable(t *testing.T) {
 		t.Fatalf("cadastro fora: %d %v", r.status, r.body)
 	}
 }
+
+// logf neutraliza quebra de linha e controle no ponto único de saída: um valor do pedido nunca forja outra linha de
+// log (CodeQL go/log-injection); a linha JSON comum passa intacta.
+func TestLogfOneLine(t *testing.T) {
+	var got []string
+	s := &Server{Log: func(l string) { got = append(got, l) }}
+	s.logf(`{"event":"enroll","op":"revoke"}`)
+	s.logf("{\"device_id\":\"a\nFAKE\r\x00\"}")
+	if len(got) != 2 || got[0] != `{"event":"enroll","op":"revoke"}` || got[1] != `{"device_id":"a\nFAKE\r?"}` {
+		t.Fatalf("logf: %q", got)
+	}
+}

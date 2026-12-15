@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 	"unicode/utf16"
+	"unicode/utf8"
 )
 
 // MaxSafe é o maior inteiro aceito no JSON (2^53 - 1).
@@ -226,11 +227,24 @@ func parseJSON(b []byte, maxDepth int, refuseNul bool) (v any, err error) {
 
 func (p *jparser) fail(t string) { panic(&Ambiguous{t, ""}) }
 
-func (p *jparser) peek() int {
+// peek devolve o byte na posição atual; ok é falso no fim da entrada.
+func (p *jparser) peek() (c byte, ok bool) {
 	if p.i < len(p.b) {
-		return int(p.b[p.i])
+		return p.b[p.i], true
 	}
-	return -1
+	return 0, false
+}
+
+// is diz se o byte atual existe e é c.
+func (p *jparser) is(c byte) bool {
+	b, ok := p.peek()
+	return ok && b == c
+}
+
+// digit diz se o byte atual existe e é um dígito decimal.
+func (p *jparser) digit() bool {
+	b, ok := p.peek()
+	return ok && isDigit(b)
 }
 
 func (p *jparser) ws() {
@@ -251,7 +265,10 @@ func (p *jparser) value(depth int) any {
 		p.fail("depth")
 	}
 	p.ws()
-	c := p.peek()
+	c, ok := p.peek()
+	if !ok {
+		p.fail("invalid_json")
+	}
 	switch c {
 	case '{':
 		return p.object(depth)
@@ -280,13 +297,13 @@ func (p *jparser) object(depth int) *Object {
 	p.i++
 	m := newObject()
 	p.ws()
-	if p.peek() == '}' {
+	if p.is('}') {
 		p.i++
 		return m
 	}
 	for {
 		p.ws()
-		if p.peek() != '"' {
+		if !p.is('"') {
 			p.fail("invalid_json")
 		}
 		k := p.str()
@@ -294,17 +311,17 @@ func (p *jparser) object(depth int) *Object {
 			p.fail("duplicate_key")
 		}
 		p.ws()
-		if p.peek() != ':' {
+		if !p.is(':') {
 			p.fail("invalid_json")
 		}
 		p.i++
 		m.put(k, p.value(depth+1))
 		p.ws()
-		switch p.peek() {
+		switch c, _ := p.peek(); c {
 		case ',':
 			p.i++
 			p.ws()
-			if p.peek() == '}' {
+			if p.is('}') {
 				p.fail("trailing_comma")
 			}
 			continue
@@ -320,18 +337,18 @@ func (p *jparser) array(depth int) []any {
 	p.i++
 	l := []any{}
 	p.ws()
-	if p.peek() == ']' {
+	if p.is(']') {
 		p.i++
 		return l
 	}
 	for {
 		l = append(l, p.value(depth+1))
 		p.ws()
-		switch p.peek() {
+		switch c, _ := p.peek(); c {
 		case ',':
 			p.i++
 			p.ws()
-			if p.peek() == ']' {
+			if p.is(']') {
 				p.fail("trailing_comma")
 			}
 			continue
@@ -345,7 +362,7 @@ func (p *jparser) array(depth int) []any {
 
 func (p *jparser) literal(w string) {
 	for k := 0; k < len(w); k++ {
-		if p.peek() != int(w[k]) {
+		if !p.is(w[k]) {
 			p.fail("invalid_json")
 		}
 		p.i++
@@ -373,7 +390,10 @@ func (p *jparser) str() string {
 				return sb.String()
 			}
 			p.i++
-			e := p.peek()
+			e, ok := p.peek()
+			if !ok {
+				p.fail("invalid_json")
+			}
 			p.i++
 			switch e {
 			case '"':
@@ -396,11 +416,11 @@ func (p *jparser) str() string {
 				u := p.hex4()
 				switch {
 				case u >= 0xd800 && u <= 0xdbff:
-					if p.peek() != '\\' {
+					if !p.is('\\') {
 						p.fail("lone_surrogate")
 					}
 					p.i++
-					if p.peek() != 'u' {
+					if !p.is('u') {
 						p.fail("lone_surrogate")
 					}
 					p.i++
@@ -459,21 +479,21 @@ func hexDigit(c byte) (byte, bool) {
 	return 0, false
 }
 
-func isDigit(c int) bool { return c >= '0' && c <= '9' }
+func isDigit(c byte) bool { return c >= '0' && c <= '9' }
 
 func (p *jparser) number() any {
 	start := p.i
-	if p.peek() == '-' {
+	if p.is('-') {
 		p.i++
 	}
 	intStart := p.i
-	if p.peek() == '0' {
+	if p.is('0') {
 		p.i++
-		if isDigit(p.peek()) {
+		if p.digit() {
 			p.fail("leading_zero")
 		}
-	} else if p.peek() >= '1' && p.peek() <= '9' {
-		for isDigit(p.peek()) {
+	} else if p.digit() {
+		for p.digit() {
 			p.i++
 		}
 	} else {
@@ -482,32 +502,32 @@ func (p *jparser) number() any {
 	intPart := string(p.b[intStart:p.i])
 	integer := true
 	frac := ""
-	if p.peek() == '.' {
+	if p.is('.') {
 		integer = false
 		p.i++
 		fs := p.i
-		if !isDigit(p.peek()) {
+		if !p.digit() {
 			p.fail("invalid_json")
 		}
-		for isDigit(p.peek()) {
+		for p.digit() {
 			p.i++
 		}
 		frac = string(p.b[fs:p.i])
 	}
 	exp := 0
-	if p.peek() == 'e' || p.peek() == 'E' {
+	if p.is('e') || p.is('E') {
 		integer = false
 		p.i++
 		neg := false
-		if p.peek() == '+' || p.peek() == '-' {
-			neg = p.peek() == '-'
+		if p.is('+') || p.is('-') {
+			neg = p.is('-')
 			p.i++
 		}
 		es := p.i
-		if !isDigit(p.peek()) {
+		if !p.digit() {
 			p.fail("invalid_json")
 		}
-		for isDigit(p.peek()) {
+		for p.digit() {
 			p.i++
 		}
 		if p.i-es > 3 {
@@ -541,44 +561,17 @@ func (p *jparser) number() any {
 }
 
 // decodeUTF8 é o decodificador estrito: recusa forma longa, surrogates codificados, bytes soltos e acima de U+10FFFF.
+// utf8.DecodeRune já é estrito nesses quatro pontos e devolve RuneError com tamanho 1 para cada um; U+FFFD escrito de
+// verdade vem com tamanho 3 e passa. Como o texto inteiro é UTF-8 válido, a string é os próprios bytes.
 func decodeUTF8(b []byte, path string) (string, error) {
-	var sb strings.Builder
-	sb.Grow(len(b))
 	for i := 0; i < len(b); {
-		c := int(b[i])
-		if c < 0x80 {
-			sb.WriteByte(byte(c))
-			i++
-			continue
-		}
-		var n, cp int
-		switch {
-		case c >= 0xc2 && c <= 0xdf:
-			n, cp = 1, c&0x1f
-		case c >= 0xe0 && c <= 0xef:
-			n, cp = 2, c&0x0f
-		case c >= 0xf0 && c <= 0xf4:
-			n, cp = 3, c&0x07
-		default:
+		r, n := utf8.DecodeRune(b[i:])
+		if r == utf8.RuneError && n <= 1 {
 			return "", &Ambiguous{"invalid_utf8", path}
 		}
-		if i+n >= len(b) {
-			return "", &Ambiguous{"invalid_utf8", path}
-		}
-		for k := 1; k <= n; k++ {
-			cc := int(b[i+k])
-			if cc&0xc0 != 0x80 {
-				return "", &Ambiguous{"invalid_utf8", path}
-			}
-			cp = cp<<6 | cc&0x3f
-		}
-		if (n == 2 && cp < 0x800) || (n == 3 && (cp < 0x10000 || cp > 0x10ffff)) || (cp >= 0xd800 && cp <= 0xdfff) {
-			return "", &Ambiguous{"invalid_utf8", path}
-		}
-		sb.WriteRune(rune(cp))
-		i += n + 1
+		i += n
 	}
-	return sb.String(), nil
+	return string(b), nil
 }
 
 // ---- forma canônica (CanonicalJson) ----

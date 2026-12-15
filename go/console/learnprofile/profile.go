@@ -313,9 +313,14 @@ var denyExec = []string{"/bin/sh", "/bin/bash", "/bin/dash", "/usr/bin/sh", "/us
 	"/usr/bin/python*", "/usr/bin/perl", "/usr/bin/php*", "/usr/bin/ruby*", "/usr/bin/curl", "/usr/bin/wget", "/bin/nc*", "/usr/bin/nc*",
 	"/usr/bin/ncat", "/usr/bin/socat", "/usr/bin/telnet"}
 
+// quote cita um caminho com espaço para o perfil AppArmor. reSafe já recusa aspas e barra invertida nos caminhos
+// aprendidos, e mesmo assim as duas são escapadas (\" e \\, que o analisador do AppArmor entende dentro de aspas):
+// um caminho nunca fecha a citação e vira regra.
 func quote(p string) string {
 	if strings.ContainsAny(p, " \t") {
-		return `"` + p + `"`
+		e := strings.ReplaceAll(p, `\`, `\\`)
+		e = strings.ReplaceAll(e, `"`, `\"`)
+		return `"` + e + `"`
 	}
 	return p
 }

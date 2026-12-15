@@ -17,8 +17,11 @@ import (
 // browserSig monta a assinatura do navegador (S-0046) a partir de POSSESSIO_BSIG_CONFIG (JSON do operador) e
 // POSSESSIO_BSIG_TICKET_KEY (base64url, ≥ 32 bytes, igual em todas as réplicas). nil sem POSSESSIO_BSIG_CONFIG.
 //
-//	{"sessionCookies": ["SESSIONID"], "sessionCookiePath": "/", "appWorkers": ["/sw.js"],
-//	 "crossOrigins": ["https://api.example.com"], "insecureCookies": false}
+//	{"sessionCookies": ["SESSIONID"], "sessionHeaders": ["authorization"], "sessionCookiePath": "/",
+//	 "appWorkers": ["/sw.js"], "crossOrigins": ["https://api.example.com"], "insecureCookies": false}
+//
+// sessionHeaders (opcional): cabeçalhos que levam a credencial de sessão da aplicação, como o Authorization de
+// uma aplicação de página única; ficam vinculados à chave do navegador como os cookies (BK-BS34).
 //
 // insecureCookies (cookies sem Secure) só é aceito no laboratório, para http://localhost.
 func browserSig(lookup func(string) (string, bool), lab bool, clock server.Clock, replay server.ReplayCache) (*bsig.Service, error) {
@@ -55,6 +58,9 @@ func browserSig(lookup func(string) (string, bool), lab bool, clock server.Clock
 	}
 	c := bsig.Config{Clock: clock, Replay: replay}
 	if c.SessionCookies, err = strs("sessionCookies"); err != nil {
+		return nil, err
+	}
+	if c.SessionHeaders, err = strs("sessionHeaders"); err != nil {
 		return nil, err
 	}
 	if c.AppWorkers, err = strs("appWorkers"); err != nil {

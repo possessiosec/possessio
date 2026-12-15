@@ -17,3 +17,6 @@ github.com/corazawaf/coraza-coreruleset/v4
 # WebSocket da biblioteca do time do Go (golang.org/x/net/websocket) no laboratório do browser-sign, no lugar do
 # handshake manual com SHA-1. Já vinha como indireta via grpc (v0.62.0, sem vulnerabilidade conhecida no OSV).
 golang.org/x/net
+# Chamadas de sistema da sonda de capacidade (ops/capacity, probe_linux.go e probe_darwin.go importam golang.org/x/sys/unix).
+# Já vinha como indireta (v0.50.0); passa a direta.
+golang.org/x/sys

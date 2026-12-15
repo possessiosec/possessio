@@ -6,6 +6,7 @@ package positive
 import (
 	"encoding/hex"
 	"fmt"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -389,5 +390,45 @@ func TestLearnerFinish(t *testing.T) {
 	}
 	if few.Add(ex.Extract(get("/a/%zz")), "a") {
 		t.Error("a request that does not decode taught")
+	}
+}
+
+// Uma contagem acima de 2^31 − 1 no arquivo do modelo ou na linha de aprendizado é recusada, não truncada numa
+// plataforma de 32 bits (CodeQL go/incorrect-integer-conversion); o teto exato ainda passa.
+func TestCountsOutOfRangeRefused(t *testing.T) {
+	m := learned(post("/api", "application/json", `{"a":[1,2],"b":"x y"}`))
+	raw, err := m.Marshal()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, field := range []string{"learned", "max_fields", "max_len"} {
+		re := regexp.MustCompile(`"` + field + `":\d+`)
+		if !re.Match(raw) {
+			t.Fatalf("o modelo não tem %s: %s", field, raw)
+		}
+		over := re.ReplaceAll(raw, []byte(`"`+field+`":2147483648`))
+		if _, err := Parse(over); err == nil || !strings.Contains(err.Error(), field) {
+			t.Errorf("%s acima do teto: %v", field, err)
+		}
+		at := re.ReplaceAll(raw, []byte(`"`+field+`":2147483647`))
+		if _, err := Parse(at); err != nil {
+			t.Errorf("%s no teto: %v", field, err)
+		}
+	}
+
+	s := ex.Extract(post("/login", "application/x-www-form-urlencoded", "user=ana&pass=x"))
+	line, ok := ShapeLine("req-2", s)
+	if !ok {
+		t.Fatal("no line")
+	}
+	re := regexp.MustCompile(`"fields":\d+`)
+	if !re.MatchString(line) {
+		t.Fatalf("a linha não tem fields: %s", line)
+	}
+	if _, _, ok := ParseShapeLine(re.ReplaceAllString(line, `"fields":2147483648`)); ok {
+		t.Error("linha com fields acima do teto aceita")
+	}
+	if _, back, ok := ParseShapeLine(re.ReplaceAllString(line, `"fields":2147483647`)); !ok || back.Fields != 2147483647 {
+		t.Errorf("linha com fields no teto: %v %d", ok, back.Fields)
 	}
 }

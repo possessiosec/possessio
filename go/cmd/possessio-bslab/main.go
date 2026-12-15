@@ -4,7 +4,7 @@
 // Command possessio-bslab é o laboratório da assinatura do navegador (S-0046). Só laboratório: chaves sorteadas,
 // cadastro e replay em memória, cookies sem Secure em http://localhost. Biblioteca padrão apenas.
 //
-//	possessio-bslab proxy  -listen 127.0.0.1:18443 -backend http://127.0.0.1:18090 -cookies PHPSESSID [-mode enforce]
+//	possessio-bslab proxy  -listen 127.0.0.1:18443 -backend http://127.0.0.1:18090 -cookies PHPSESSID [-headers authorization] [-mode enforce]
 //	possessio-bslab legacy -listen 127.0.0.1:18091 [-app-sw]
 //
 // proxy faz o papel do Envoy com ext_authz: cada pedido vai ao gate.Check em processo (com o corpo inteiro), e o
@@ -63,6 +63,7 @@ func proxy(args []string) {
 	cookies := fs.String("cookies", "PHPSESSID", "cookies de sessão da aplicação, separados por vírgula")
 	mode := fs.String("mode", "enforce", "modo da rota do navegador: enforce ou monitor")
 	appSW := fs.String("app-sw", "", "caminhos de Service Worker da aplicação, separados por vírgula")
+	headers := fs.String("headers", "", "cabeçalhos com a credencial de sessão (ex.: authorization), separados por vírgula")
 	underAttack := fs.Bool("challenge", false, "liga o desafio anti-robô em modo sob ataque (o SW resolve sozinho)")
 	tlsCA := fs.String("tls-ca", "", "serve HTTPS com uma CA de laboratório sorteada e grava a CA neste arquivo")
 	_ = fs.Parse(args)
@@ -108,8 +109,12 @@ func proxy(args []string) {
 	if *appSW != "" {
 		workers = strings.Split(*appSW, ",")
 	}
+	var sessHeaders []string
+	if *headers != "" {
+		sessHeaders = strings.Split(*headers, ",")
+	}
 	svc, err := bsig.New(bsig.Config{Clock: clock, Replay: replay, SessionCookies: strings.Split(*cookies, ","),
-		TicketKey: tk, Insecure: strings.HasPrefix(*origin, "http://"), AppWorkers: workers})
+		SessionHeaders: sessHeaders, TicketKey: tk, Insecure: strings.HasPrefix(*origin, "http://"), AppWorkers: workers})
 	if err != nil {
 		log.Fatal(err)
 	}

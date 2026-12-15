@@ -32,6 +32,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
 
 	"possessiosec.com/possessio/go/enroll"
 	"possessiosec.com/possessio/go/jsonstrict"
@@ -121,7 +122,18 @@ func (s *Server) now() time.Time {
 	return time.Now()
 }
 
+// logf grava uma linha de log. Os campos já vão por strconv.Quote, e mesmo assim quebra de linha e controle são
+// neutralizados aqui, no ponto único de saída: nenhum valor vindo do pedido (o caminho, o id) forja outra linha
+// (CodeQL go/log-injection).
 func (s *Server) logf(line string) {
+	line = strings.ReplaceAll(line, "\n", `\n`)
+	line = strings.ReplaceAll(line, "\r", `\r`)
+	line = strings.Map(func(r rune) rune {
+		if unicode.IsControl(r) {
+			return '?'
+		}
+		return r
+	}, line)
 	if s.Log != nil {
 		s.Log(line)
 		return

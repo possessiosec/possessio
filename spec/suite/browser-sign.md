@@ -2,21 +2,21 @@
 
 **English** · [Português (Brasil)](browser-sign.pt-BR.md)
 
-ADR: [S-0046](adr/S-0046-browser-sign.md). Rules `BK-BS01..BS52`. Threats `ST-490..ST-509` (§8). Code: `go/bsig`, `go/gate/bsig.go`, `go/cmd/possessio-bslab` (lab). Browser battery: `tools/bsig-lab/browsers.ts`.
+ADR: [S-0046](adr/S-0046-browser-sign.md). Rules `BK-BS01..BS52`. Threats `ST-490..ST-509` and `ST-950..ST-954` (§8). Code: `go/bsig`, `go/gate/bsig.go`, `go/cmd/possessio-bslab` (lab). Browser battery: `tools/bsig-lab/browsers.ts`.
 
 ## 1. Problem
 
-A legacy web app keeps the session in a cookie. Whoever steals the cookie (malware, an extension, XSS, a proxy) uses the session from another browser and the server cannot tell. The app does not change, the user installs nothing and clicks nothing. DBSC solves this only in Chrome with a TPM; DPoP needs an SDK in the app.
+A legacy web app keeps the session in a cookie or, in a single-page app, in a token that the JavaScript sends in the `Authorization` header. Whoever steals the cookie or the token (malware, an extension, XSS, a proxy) uses the session from another browser and the server cannot tell. The app does not change, the user installs nothing and clicks nothing. DBSC solves this only in Chrome with a TPM; DPoP needs an SDK in the app.
 
 ## 2. The solution in one sentence
 
-The gate serves the browser a bootstrap page that registers a Service Worker. The SW creates a **non-extractable** ECDSA P-256 key in WebCrypto, keeps it in the origin's IndexedDB and signs every request with RFC 9421 (HTTP Message Signatures), covering the RFC 9530 `Content-Digest` of the body, the method, the URL, a nonce and the time. The gate checks everything before forwarding and binds the app's session cookie to the key that used it first. The app does not change and the user does nothing.
+The gate serves the browser a bootstrap page that registers a Service Worker. The SW creates a **non-extractable** ECDSA P-256 key in WebCrypto, keeps it in the origin's IndexedDB and signs every request with RFC 9421 (HTTP Message Signatures), covering the RFC 9530 `Content-Digest` of the body, the method, the URL, a nonce and the time. The gate checks everything before forwarding and binds the app's session cookie (and, when configured, the token of a header such as `Authorization`) to the key that used it first. The app does not change and the user does nothing.
 
 ## 3. Turning it on
 
 - New route `"require": "browser-sig"`: the browser without DPoP is decided by the signature; a native device with DPoP still proves everything in the core, as on a `dpop` route (BK-BS01).
 - Re-onboarding route with `"browserSig": true`: the signature runs before the re-onboarding flow, which keeps terminating DBSC when Chrome offers it (BK-BS02). `browserSig` on any other route type is refused at load.
-- In `possessio-gate`: `POSSESSIO_BSIG_CONFIG` (JSON with `sessionCookies`, `sessionCookiePath`, `appWorkers`, `crossOrigins`) and `POSSESSIO_BSIG_TICKET_KEY` (base64url, ≥ 32 bytes, the same on every replica). Without `POSSESSIO_BSIG_CONFIG`, no `browser-sig` route loads.
+- In `possessio-gate`: `POSSESSIO_BSIG_CONFIG` (JSON with `sessionCookies`, `sessionHeaders`, `sessionCookiePath`, `appWorkers`, `crossOrigins`) and `POSSESSIO_BSIG_TICKET_KEY` (base64url, ≥ 32 bytes, the same on every replica). Without `POSSESSIO_BSIG_CONFIG`, no `browser-sig` route loads.
 - The edge must send the body to the gate (ext_authz with `with_request_body`), as re-onboarding already requires.
 
 ## 4. Rules
@@ -54,6 +54,11 @@ The gate serves the browser a bootstrap page that registers a Service Worker. Th
 - **BK-BS31** A bound cookie on an unsigned request, or with an invalid signature, is refused in every mode (`bsig.UNSIGNED_BOUND` or the signature reason). Same principle as BK-X3: what is bound does not go back.
 - **BK-BS32** A bound cookie signed by another key: refused in every mode (`bsig.SESSION_KEY_MISMATCH`) and the gate deletes the cookie **in that** browser. The binding is never undone along this path, or the thief would undo it.
 - **BK-BS33** A browser that lost its key (cleared storage, new profile) hits the same case: the SW turns the refusal of a navigation into a redirect to the same address, the cookie is already gone and the app shows its login. Logging in again is the only action, the same as for an expired session.
+- **BK-BS34** `sessionHeaders` (optional) lists headers that carry the app's session credential, such as the `Authorization` of a single-page app. Lowercase names with letters, digits and hyphens only; the signature's own headers, `cookie`, `dpop`, `host` and transport headers are refused at load.
+- **BK-BS35** A session header value is bound to the key like a session cookie (BK-BS30..BS33): a labelled hash, never the value; bound on the first signed request on `enforce`; unsigned or signed by another key, refused on every mode. The gate does not delete the token in the browser (it lives in page storage); the refusal is enough, and a new login yields another token.
+- **BK-BS36** In `Authorization` the credential is the value without the scheme and surrounding spaces: `Bearer x`, `bearer x` and `BEARER  x` are the same. In any other session header the credential is the whole value without surrounding spaces (`tok x` is not `x`). The scheme's spelling does not escape the binding. An `Authorization` with no scheme is already refused by the gate core.
+- **BK-BS37** With session headers configured, a session cookie value also counts as the same credential: a token bound through the header is bound in the cookie and vice versa. Apps such as Juice Shop read the same token from both places.
+- **BK-BS38** An ambiguous session credential is refused on every mode (`bsig.SESSION_AMBIGUOUS`): a repeated session header, a session header value with a comma (Envoy hands repeated headers to the gate joined by commas in one value, ST-954), or more than 8 distinct credentials in the request. The gate cannot tell which one the app reads, and a thief would hide the stolen one among others. Before, cookies beyond 8 were silently ignored. Two `Authorization` headers are already refused by the gate core (`token.MULTIPLE`).
 
 ### The app's own Service Worker
 
@@ -119,10 +124,15 @@ Identity headers removed → own paths (`/.possessio/bs/`) → route → native 
 | ST-507 | I | The cookie hash in the store helps find the session | Labeled hash only; session cookies have high entropy | BK-BS30 | Low |
 | ST-508 | D | A body larger than what the edge shows the gate prevents the check | Refused with `bsig.BODY_UNSEEN`; large-upload paths go in their own route | BK-BS15 | Medium: operations |
 | ST-509 | D | The gate forgets its keys (restart, new replica) and everyone is refused | The SW registers again on `bsig.UNKNOWN_KEY` and retries; in-memory bindings vanish on restart | BK-BS18 | Medium until the shared store |
+| ST-950 | S | Session token (`Authorization` header) stolen and used from another browser, with or without that browser's signature | Token bound to the key like the cookie; unsigned or another key, refused on every mode | BK-BS34, BS35 | Low, with `sessionHeaders` configured |
+| ST-951 | S | Thief changes the scheme's spelling (`bearer`, spaces) so the token looks like another credential | Credential without scheme and spaces; with no scheme the core refuses | BK-BS36 | Low |
+| ST-952 | S | Thief carries the stolen token in the cookie when it was bound through the header, or the reverse | The same value is the same credential in both places | BK-BS37 | Low |
+| ST-953 | S, E | Thief hides the stolen credential among many others (repeated cookies, repeated header) so it is not checked | More than 8 credentials or a repeated header is refused on every mode | BK-BS38 | Low |
+| ST-954 | S, E | Thief repeats a session header other than `Authorization` (the stolen token plus another value) and signs with their own key: Envoy hands the gate one value joined by commas, which looks like a new credential, while the app may read only the first header and accept the stolen token | A session header value with a comma is refused on every mode as ambiguous; outside `Authorization` the value is never cut at a space | BK-BS38, BK-BS36 | Low |
 
 ## 9. Tests
 
-- `go test ./bsig/` (golden base, signature coverage, 16 refused forms, parser fuzz, registration, binding, monitor, WebSocket, the app's SW, forged DPoP, configuration).
+- `go test ./bsig/` (golden base, signature coverage, 16 refused forms, parser fuzz, registration, binding, monitor, WebSocket, the app's SW, forged DPoP, configuration; `header_test.go`: token in `Authorization`, scheme spelling, token in cookie and header, ambiguous credential, monitor, configuration).
 - Browser battery (`tools/bsig-lab/browsers.ts`) against `possessio-bslab`: first visit, login, form, fetch POST with a body, XHR, image, WebSocket, stolen cookie without a signature, stolen cookie in another browser, cleared storage, the app's SW, anti-bot challenge under attack and the legacy lab's DVWA.
 
 Results of 2026-12-01 (Mac, everything from the Sabrent drive):

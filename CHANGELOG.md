@@ -27,6 +27,14 @@ Formato [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/), versionamen
 
 - A borda recusa com 400 um byte de controle no `:path` antes de qualquer filtro, em qualquer modo do WAF e com o filtro do WAF removido: no caminho, todo controle C0 e DEL, cru, `%XX`, atrás de cadeias de `%25` e como `%u00XX`; na query, os mesmos sem TAB, LF e CR. Fecha o vetor da CVE-2026-141133 do nginx (`root`/`alias` montado de variável com NUL, `$document_root` devolvido com memória do worker) sem assinatura. Rota nova no bloco `early-routes` gerado pelo `possessio-l7`, levada à referência, ao modelo de produção, ao lab e a cada aplicação do `apps.sh`.
 - O `possessio-waf` recusa com 400 (regra local 18060) byte de controle no caminho, na query, em nomes e valores de cabeçalho e no corpo de formulário ou JSON, antes do CRS e em `monitor` também; TAB, LF e CR de textarea passam na query, nos valores e no corpo; multipart e corpo binário não são lidos. Medido no Envoy 1.36.13: os codecs já recusam controles crus e o `normalize_path` recusa `%00` no caminho, mas `%00` na query, `%2500`, `%u0000` e os outros controles codificados passavam. Ameaça ST-769.
+### Mudado (`golang.org/x/sys` direta, branch `fix/go-xsys-direto`)
+
+- `golang.org/x/sys` passa de indireta a direta em `go/go.mod` (v0.50.0, sem mudar a versão), porque `ops/capacity` a importa; entra na lista `tools/ci/go-deps-allow.txt`.
+### Corrigido (achados CodeQL de 450b0508, branch `fix/codeql-450b`)
+
+- Aspas (go/unsafe-quoting): o braço status quo de `possessio-transicao` passa a ser gerado como dados (JSON, que o Envoy lê como YAML), sem colar valor entre aspas; `Content-Disposition` do perfil aprendido sai por `mime.FormatMediaType`; `quote` do perfil AppArmor escapa `"` e `\`.
+- Conversão de inteiro (go/incorrect-integer-conversion): contagens do modelo positivo do WAF e da linha de aprendizado acima de 2^31 − 1 são recusadas em vez de truncadas; `decodeUTF8` do guard usa `utf8.DecodeRune`, igualmente estrito, e o `peek` do parser do guard devolve `(byte, ok)` em vez de converter para `int` com sentinela.
+- Injeção em log (go/log-injection): `possessio-gate` passa os erros por `logSafe`, e `logf` do enroll neutraliza quebra de linha e controle no ponto único de saída.
 
 ### Adicionado (segundo salto `possessio-relay`, BK-RY10..RY40, branch `feat/salto-relay`)
 
