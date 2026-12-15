@@ -15,6 +15,9 @@ case "$1" in
     [ -s "$pred" ] || { echo "stub cosign: predicate vazio" >&2; exit 1; }
     exit 0 ;;
   verify)
+    if in_list "$last" "${STUB_COSIGN_PRIVATE:-}"; then
+      echo "Error: GET https://ghcr.io/token?scope=repository%3Ax%3Apull: UNAUTHORIZED: authentication required" >&2; exit 1
+    fi
     if [ "${STUB_COSIGN_FAIL:-0}" = 1 ] || in_list "$last" "${STUB_COSIGN_UNSIGNED:-}"; then
       echo "Error: no matching signatures" >&2; exit 1
     fi

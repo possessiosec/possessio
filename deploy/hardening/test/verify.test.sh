@@ -22,6 +22,8 @@ h_not_called "digest-pinned não chama cosign" "envoyproxy/envoy"
 
 STUB_COSIGN_UNSIGNED="$SUITE" h_run "$S" --policy "$P" "$SUITE"; h_expect "imagem sem assinatura é recusada" 1 "assinatura"
 STUB_COSIGN_NOATTEST="$SUITE" h_run "$S" --policy "$P" "$SUITE"; h_expect "imagem sem atestação é recusada" 1 "atestação"
+# Homologação na Magalu: imagens da release privadas no registro. A mensagem tem de dizer isso, não "sem assinatura".
+STUB_COSIGN_PRIVATE="$SUITE" h_run "$S" --policy "$P" "$SUITE"; h_expect "registro que exige login é dito como imagem privada" 1 "imagem não é pública"
 POSSESSIO_SIGNER_IDENTITY='' h_run "$S" --policy "$P" "$SUITE"; h_expect "sem identidade configurada falha fechado" 1 "POSSESSIO_SIGNER_IDENTITY"
 h_run "$S" --policy "$P" quay.io/outro/img@sha256:1111111111111111111111111111111111111111111111111111111111111111; h_expect "imagem fora da política é recusada" 1 "sem política"
 

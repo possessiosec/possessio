@@ -92,11 +92,11 @@ echo "== Docker Engine sozinho (docker-install.sh)"
 dk() { local p=$1; shift; H_OUT=$(env -i PATH="$p" HOME="$H_TMP" TMPDIR="$H_TMP" STUB_LOG="$STUB_LOG" POSSESSIO_HOST_ROOT="$R" \
   $STUBENV "$SH" "$C/docker-install.sh" "$@" 2>&1); H_RC=$?; }
 BN=$(bin uname)
-for os in "ubuntu 24.04" "rocky 9.5" "almalinux 9.4" "rhel 9.6"; do
+for os in "ubuntu 24.04" "rocky 9.5" "almalinux 9.4" "rhel 9.6" "ol 9.8"; do  # ol: homologação na Magalu
   set -- $os; host "$R" "$1" "$2" none
   STUBENV="" dk "$BN" can-install; h_expect "sem Docker, $os: instala sozinho" 0
 done
-for os in "debian 12" "ubuntu 22.04" "rocky 8.10" "ol 9.4"; do
+for os in "debian 12" "ubuntu 22.04" "ol 8.10" "rocky 8.10"; do
   set -- $os; host "$R" "$1" "$2" none
   STUBENV="" dk "$BN" can-install; h_expect "sem Docker, $os: fora da instalação automática" 1
 done
@@ -199,6 +199,16 @@ STUBENV="$DOCKER STUB_DF_KIB=52428800" run "$BD" check
 h_expect "6 GiB recusados com o que falta de memória" 1 "faltam 1 GiB de memória: tem 6 GiB, precisa 7 GiB"
 h_expect "2 núcleos recusados" 1 "faltam 1 núcleo(s) de CPU: tem 2, precisa 3"
 h_expect "50 GiB recusados com o que falta de disco" 1 "faltam 23 GiB de disco livre: tem 50 GiB, precisa 73 GiB"
+# Homologação na Oracle 9.8 da Magalu: disco de 100 GiB com a raiz numa partição de 36 GiB. A recusa diz onde está o
+# espaço e como usá-lo, em vez de só "faltam 43 GiB".
+LSBLK='vda 107374182400 disk 
+vda1 1048576 part vda
+vda4 38440304640 part vda
+vg_main-lv_root 34145337344 lvm vda4
+vdb 53687091200 disk '
+STUBENV="$DOCKER STUB_DF_KIB=52428800 STUB_LSBLK=$(printf %s "$LSBLK" | tr '\n ' ';,')" run "$(bin uname docker cosign timedatectl ss apparmor_parser systemctl df lsblk)" check
+h_expect "espaço do disco fora das partições: diz como estender a raiz" 1 "o disco vda tem 64,2 GiB fora das partições"
+printf '%s' "$H_OUT" | grep -q "disco vdb" && h_failed "disco sem partição tratado como espaço da raiz" "$H_OUT" || h_pass "disco vazio à parte não vira sugestão de estender a raiz"
 echo "MemTotal:       10485760 kB" >"$R/proc/meminfo"
 printf 'processor\t: %s\n' 0 1 2 3 >"$R/proc/cpuinfo"
 STUBENV=$DOCKER run "$BD" check --idp keycloak
@@ -402,6 +412,14 @@ for a in "sysctl --system" "liga o auditd" "SSH" "unattended-upgrades" "AppArmor
   printf '%s' "$H_OUT" | grep -qi "$a" || h_failed "harden inclui: $a" "$H_OUT"
 done
 h_pass "harden cobre sysctl, auditd, SSH, atualização automática, LSM, firewall, core dump, journal e Docker"
+# Oracle 9 na Magalu traz 01-permitrootlogin.conf ("prohibit-password"): no sshd vale a primeira ocorrência, então o
+# arquivo da suíte precisa vir antes de qualquer 01-* para o "PermitRootLogin no" valer; o 10- antigo sai.
+printf '%s' "$H_OUT" | grep -q 'arquivo /etc/ssh/sshd_config.d/00-possessio.conf' && h_pass "SSH da suíte lido antes dos arquivos da imagem" || h_failed "SSH da suíte depois de 01-*" "$H_OUT"
+mkdir -p "$R/etc/ssh/sshd_config.d" && : >"$R/etc/ssh/sshd_config.d/10-possessio.conf"
+STUBENV="STUB_DOCKER_VERSION=27.3.1" hp "$BH" harden --dry-run --allow-port 9443
+printf '%s' "$H_OUT" | grep -q 'remove o 10-possessio.conf antigo' && h_pass "arquivo SSH antigo da suíte removido na atualização" || h_failed "10-possessio.conf antigo fica" "$H_OUT"
+rm -f "$R/etc/ssh/sshd_config.d/10-possessio.conf"; : >"$STUB_LOG"
+STUBENV="STUB_DOCKER_VERSION=27.3.1" hp "$BH" harden --dry-run --allow-port 9443
 [ -s "$STUB_LOG" ] && grep -qv '^uname\|^docker --version\|^sshd -T\|^sysctl -n' "$STUB_LOG" && h_failed "dry-run não executa nada" "$(cat "$STUB_LOG")" || h_pass "dry-run não executa nada"
 # Ubuntu 22.04: o apport é só script SysV; o harden também tem de desligá-lo (bateria de SOs, 2026-12-01)
 mkdir -p "$R/etc/init.d" && : >"$R/etc/init.d/apport"

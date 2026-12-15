@@ -19,7 +19,7 @@
 - **设备持有（Device Possession）：** 会话只在创建它的设备上有效，依靠 DPoP（[RFC 9449](https://www.rfc-editor.org/rfc/rfc9449)）、基于 mTLS 的证书绑定令牌（[RFC 8705](https://www.rfc-editor.org/rfc/rfc8705)）、通行密钥（passkey）和 DBSC。被盗的令牌在另一台设备上无法使用，用 `curl` 也不行。
 - **主动欺骗（Active Deception）：** 带有强攻击信号的流量会被引导到一个使用合成数据的隔离区。默认关闭。
 
-> **状态：0.1.3，预发布。** 尚未经过外部安全审计。在生产环境使用前，请阅读 [SECURITY.zh-Hans.md](SECURITY.zh-Hans.md)。
+> **状态：0.1.x，预发布。** 尚未经过外部安全审计。在生产环境使用前，请阅读 [SECURITY.zh-Hans.md](SECURITY.zh-Hans.md)。
 >
 > **使用风险自负。** Possessio 作为对社区的支持免费提供，按原样提供且不附带任何担保；Under Protection 不对安装或使用造成的损害承担责任，并可随时更新本项目。见 [DISCLAIMER.zh-Hans.md](DISCLAIMER.zh-Hans.md)。
 >
@@ -34,7 +34,8 @@
 在一台专用于保护的 Linux 机器上进行。若未安装 Docker，安装程序会从 Docker 官方仓库安装 Docker Engine（Ubuntu 24.04 以及 RHEL、Rocky、AlmaLinux 9）。首次运行前，请先安装受保护基座：通过 Tetragon 官方发行包安装 Tetragon，或安装 Shirudo；使用 Tetragon 时，安装程序先以监控模式启动。两者都没有时安装程序会停止，且没有跳过的选项。先下载入口命令，校验、阅读之后再运行：
 
 ```bash
-V=0.1.3   # 发布版本
+# 最新发布：页面会重定向到 .../releases/tag/vX.Y.Z
+V=$(curl -fsSL --proto =https -o /dev/null -w '%{url_effective}' https://github.com/possessiosec/possessio/releases/latest); V=${V##*/v}; echo "release v$V"
 R=https://github.com/possessiosec/possessio/releases/download/v$V
 curl -fsSL --proto =https -O "$R/possessio-install.sh" -O "$R/possessio-install.sh.sigstore.json"
 # cosign 固定为 v2.6.5 及其 SHA-256（arm64 上用 cosign-linux-arm64 和

@@ -47,6 +47,7 @@ case "$n" in
       "status --check") [ -n "${STUB_SHIRUDO_OK:-}" ] || exit 1 ;;
       "upatch list") printf '%s\n' "${STUB_SHIRUDO_UPATCHES:-}" | tr ',' '\n' ;;
     esac ;;
+  lsblk) [ -n "${STUB_LSBLK:-}" ] && printf '%s\n' "$STUB_LSBLK" | tr ';,' '\n ' ;;
   df) printf '%s\n' 'Filesystem 1024-blocks Used Available Capacity Mounted on' "/dev/x 999999999 1 ${STUB_DF_KIB:-209715200} 1% /" ;;
   semanage|restorecon|chcon|setenforce|augenrules) ;;
 esac

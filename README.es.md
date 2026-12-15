@@ -19,7 +19,7 @@ Protección para aplicaciones web heredadas y apps móviles, sin tocar su códig
 - **Posesión del dispositivo:** la sesión solo vale en el dispositivo que la creó, con DPoP ([RFC 9449](https://www.rfc-editor.org/rfc/rfc9449)), mTLS con tokens vinculados al certificado ([RFC 8705](https://www.rfc-editor.org/rfc/rfc8705)), passkeys y DBSC. Un token robado no funciona en otro dispositivo, ni con `curl`.
 - **Engaño activo:** el tráfico con una señal fuerte de ataque se desvía a una zona aislada con datos sintéticos. Desactivado por defecto.
 
-> **Estado: 0.1.3, prelanzamiento.** Todavía sin auditoría de seguridad externa. Lea [SECURITY.es.md](SECURITY.es.md) antes de usarlo en producción.
+> **Estado: 0.1.x, prelanzamiento.** Todavía sin auditoría de seguridad externa. Lea [SECURITY.es.md](SECURITY.es.md) antes de usarlo en producción.
 >
 > **Uso por su cuenta y riesgo.** Possessio se ofrece gratuitamente como apoyo a la comunidad, tal cual y sin garantía; Under Protection no se responsabiliza de daños por instalarlo o usarlo y puede actualizar el proyecto en cualquier momento. Vea [DISCLAIMER.es.md](DISCLAIMER.es.md).
 >
@@ -34,7 +34,8 @@ Protección para aplicaciones web heredadas y apps móviles, sin tocar su códig
 En una máquina Linux dedicada a la protección. Si falta Docker, el instalador instala Docker Engine desde el repositorio oficial de Docker (Ubuntu 24.04 y RHEL, Rocky y AlmaLinux 9). Antes de la primera ejecución, instale una base protegida: Tetragon desde el paquete oficial de su release o Shirudo; con Tetragon, el instalador empieza en modo de observación. Sin una de las dos, el instalador se detiene, sin opción para omitirlo. Descargue el comando de entrada, verifíquelo, léalo y solo entonces ejecútelo:
 
 ```bash
-V=0.1.3   # versión de la release
+# última release: la página redirige a .../releases/tag/vX.Y.Z
+V=$(curl -fsSL --proto =https -o /dev/null -w '%{url_effective}' https://github.com/possessiosec/possessio/releases/latest); V=${V##*/v}; echo "release v$V"
 R=https://github.com/possessiosec/possessio/releases/download/v$V
 curl -fsSL --proto =https -O "$R/possessio-install.sh" -O "$R/possessio-install.sh.sigstore.json"
 # cosign fijado en v2.6.5 y en su SHA-256 (en arm64: cosign-linux-arm64 y

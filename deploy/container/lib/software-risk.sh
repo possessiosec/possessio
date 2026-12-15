@@ -20,7 +20,7 @@ risk_show() {
     sed 's/^/  # /' "$RISK_TEXT_FILE" | fold -s -w "$((UI_W - 4))" >/dev/tty
     printf '\n  %s%s\n\n' '##################################################################' "$C0" >/dev/tty
   else
-    sed 's/^/  ! /' "$RISK_TEXT_FILE"
+    sed 's/^/  ! /' "$RISK_TEXT_FILE"; echo
   fi
   ui_log "risco mostrado: $(head -1 "$RISK_TEXT_FILE") (sha256 $(risk_sha "$RISK_TEXT_FILE"))"
 }

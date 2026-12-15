@@ -438,6 +438,17 @@ detect_capacity() {
   done
   DECEIVE=$(printf '%s\n' "$out" | sed -n 's/^dec|//p' | tail -1)
   [ "$DECEIVE" = on ] || DECEIVE=off
+  # Imagem de nuvem com a raiz menor que o disco (Oracle 9 na Magalu: 36 de 100 GiB): diz onde está o espaço.
+  if printf '%s\n' "$out" | grep -q '^block|capacity.disk|' && has lsblk; then
+    lsblk -b -n -r -o NAME,SIZE,TYPE,PKNAME 2>/dev/null | awk '
+      function gib(b,   g, s) { g = int(b / 1073741824 * 100 + 0.999999) / 100; s = sprintf("%.2f", g); sub(/0+$/, "", s); sub(/\.$/, "", s); sub(/\./, ",", s); return s }
+      $3 == "disk" { size[$1] = $2; order[++n] = $1 }
+      $3 == "part" && $4 != "" { used[$4] += $2; parts[$4]++ }
+      END { for (i = 1; i <= n; i++) { d = order[i]; left = size[d] - used[d]
+        if (parts[d] > 0 && left >= 1073741824) print d "|" gib(left) } }' | while IFS='|' read -r dk gb; do
+      add info capacity.disk "o disco $dk tem $gb GiB fora das partições: estenda a raiz para usá-los (growpart /dev/$dk <partição>; com LVM, pvresize e lvextend -r -l +100%FREE; sem LVM, xfs_growfs / ou resize2fs) e rode de novo"
+    done
+  fi
 }
 
 detect_bundle() { # o que o perfil precisa e vem do operador ou do Vault Agent (BK-CD26)

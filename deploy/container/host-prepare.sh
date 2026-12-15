@@ -284,7 +284,12 @@ KbdInteractiveAuthentication no"
   if [ -d "$ROOT/etc/ssh" ]; then
     printf '%s\n' "# possessio (S-0040): SSH só com chave, sem root; túnel só local (-L, o caminho até a console), nunca reverso" "Port $ssh_port" ${ssh_keep:+"Port $ssh_keep"} "PermitRootLogin no" \
       ${pw:+"$pw"} "X11Forwarding no" "AllowTcpForwarding local" "AllowAgentForwarding no" "MaxAuthTries 3" \
-      "ClientAliveInterval 300" "ClientAliveCountMax 2" "LogLevel VERBOSE" | put 0600 /etc/ssh/sshd_config.d/10-possessio.conf
+      "ClientAliveInterval 300" "ClientAliveCountMax 2" "LogLevel VERBOSE" | put 0600 /etc/ssh/sshd_config.d/00-possessio.conf
+    # No sshd vale a primeira ocorrência: imagens de nuvem trazem 01-permitrootlogin.conf (Oracle 9), então a suíte vem
+    # em 00-; o 10- de versões anteriores perderia para elas e sai.
+    if [ -f "$ROOT/etc/ssh/sshd_config.d/10-possessio.conf" ]; then
+      act "remove o 10-possessio.conf antigo (agora 00-possessio.conf)" rm -f "$ROOT/etc/ssh/sshd_config.d/10-possessio.conf"
+    fi
     # RHEL 8 e outros sem Include: a linha entra no topo (a primeira ocorrência vale no sshd).
     # openSUSE/SLES 16 não têm /etc/ssh/sshd_config: o do fornecedor (/usr/etc/ssh) já inclui o sshd_config.d.
     if [ ! -f "$ROOT/etc/ssh/sshd_config" ]; then

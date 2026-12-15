@@ -75,6 +75,10 @@ awk '/o hardening desliga o login SSH como root/{d=NR} /host-prepare.sh" harden/
 # conferência vem antes de qualquer mudança no host (etapa 1 em diante).
 awk '/nenhuma conta com sudo tem chave/{d=NR} /^ui_step 1 /{s=NR} END{exit !(d && s && d<s)}' "$C/wizard.sh" && grep -q "grep -Eqx 'sudo|wheel|admin'" "$C/wizard.sh" \
   && h_pass "conta de entrada com sudo e chave conferida antes da etapa 1" || h_failed "conferência da conta de entrada"
+# Homologação no Rocky 9.9: dnf atualiza e pede reinício (saída 3), e a etapa 2 mostrava "erro" antes da etapa 3
+# reiniciar normalmente. Reinício pedido não é erro da atualização.
+! grep -q 'ui_run "atualizações aplicadas" sh "$HERE/host-prepare.sh" update' "$C/wizard.sh" && grep -q 'hp_update()' "$C/wizard.sh" \
+  && h_pass "atualização dnf que pede reinício não aparece como erro" || h_failed "reinício pedido mostrado como erro na etapa 2"
 grep -q 'if \[ -n "${POSSESSIO_RELEASE_DIGEST:-}" \]; then' "$C/wizard.sh" \
   && h_pass "entry.env só gravado pelo comando de entrada (o digest não se perde)" || h_failed "entry.env regravado sem o digest"
 # Retomar depois do reinício pelo comando que o assistente imprime: identidade e digest guardados antes da etapa 3.
@@ -89,6 +93,8 @@ echo "== KMS virtual: aceite do risco (S-0045, BK-KM06, ST-474)"
 rk() { H_OUT=$(env -i PATH="$PATH" "$@" sh -c ". '$C/lib/ui.sh'; UI_LOG='$T/risk.log'; ui_init; UI_INTERACTIVE=0; RISK_TEXT_FILE='$C/software-kms-risk.txt'
   . '$C/lib/software-risk.sh'; risk_ask vault-local gate-assertion '$T/risk/software-risk.json'" </dev/null 2>&1); H_RC=$?; }
 rk; h_expect "sem terminal e sem aceite no arquivo de respostas: recusa" 1 "POSSESSIO_ACCEPT_SOFTWARE_KEY=DE_ACORDO"
+# Homologação na Magalu: o texto sem quebra no fim colava a próxima linha do registro ("exportável.18:38:28 erro").
+grep -q 'exportável\.[0-9]' <<<"$H_OUT" && h_failed "texto do risco cola na linha seguinte" "$H_OUT" || h_pass "texto do risco termina em quebra de linha"
 [ ! -e "$T/risk/software-risk.json" ] && h_pass "nada gravado sem aceite" || h_failed "gravou sem aceite"
 rk POSSESSIO_ACCEPT_SOFTWARE_KEY=sim POSSESSIO_RISK_BY=ana; h_expect "aceite precisa ser DE_ACORDO literal" 1 "DE_ACORDO"
 rk POSSESSIO_ACCEPT_SOFTWARE_KEY=DE_ACORDO POSSESSIO_RISK_BY='ana;rm'; h_expect "quem aceita com caractere de shell: recusa" 1 "nome simples"

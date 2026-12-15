@@ -120,7 +120,11 @@ for ref in "${refs[@]}"; do
   fi
   need_cosign || exit 1
   if ! "$cosign" verify --certificate-identity-regexp "$identity" --certificate-oidc-issuer "$issuer" "$ref" >/dev/null 2>"${TMPDIR:-/tmp}/verify.$$"; then
-    echo "recusado: $ref sem assinatura válida de $identity: $(tail -1 "${TMPDIR:-/tmp}/verify.$$")"
+    if grep -qiE 'authentication required|UNAUTHORIZED|denied: ' "${TMPDIR:-/tmp}/verify.$$"; then
+      echo "recusado: $ref: o registro exige login, a imagem não é pública (a release precisa publicar as imagens abertas)"
+    else
+      echo "recusado: $ref sem assinatura válida de $identity: $(tail -1 "${TMPDIR:-/tmp}/verify.$$")"
+    fi
     bad=$((bad + 1))
     rm -f "${TMPDIR:-/tmp}/verify.$$"
     continue

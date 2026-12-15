@@ -92,8 +92,8 @@ if [ -z "$WHY" ]; then
   case "$ID:$VER" in
     ubuntu:24.04) FAMILY=deb DIST=ubuntu; [ -n "$CODENAME" ] || CODENAME=noble ;;
     rhel:9|rhel:9.*) FAMILY=rpm DIST=rhel ;;
-    rocky:9|rocky:9.*|almalinux:9|almalinux:9.*) FAMILY=rpm DIST=centos ;; # o Docker manda Rocky e Alma ao repositório centos
-    *) WHY="${PRETTY:-$ID $VER} fora da instalação automática do Docker (só Ubuntu 24.04 e RHEL, Rocky e AlmaLinux 9)" ;;
+    rocky:9|rocky:9.*|almalinux:9|almalinux:9.*|ol:9|ol:9.*) FAMILY=rpm DIST=centos ;; # o Docker manda Rocky e Alma ao repositório centos; Oracle 9 usa o mesmo
+    *) WHY="${PRETTY:-$ID $VER} fora da instalação automática do Docker (só Ubuntu 24.04 e RHEL, Rocky, AlmaLinux e Oracle Linux 9)" ;;
   esac
 fi
 

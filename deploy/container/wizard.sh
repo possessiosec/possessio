@@ -153,7 +153,11 @@ apt_progress() { # apt com Status-Fd: a barra segue o dpkg de verdade
   ui_run "pacotes sem uso removidos" apt-get -y -q autoremove --purge
 }
 if command -v apt-get >/dev/null 2>&1; then apt_progress || die "atualização falhou"
-else ui_run "atualizações aplicadas" sh "$HERE/host-prepare.sh" update; rc=$?; [ "$rc" = 0 ] || [ "$rc" = 3 ] || die "atualização falhou"; fi
+else
+  # saída 3 = atualizou e pede reinício: a etapa 3 cuida disso, não é erro da atualização.
+  hp_update() { sh "$HERE/host-prepare.sh" update; r=$?; [ "$r" = 3 ] && return 0; return "$r"; }
+  ui_run "atualizações aplicadas" hp_update || die "atualização falhou"
+fi
 mark updated
 
 # ------------------------------------------------------------------ 3. reinício
