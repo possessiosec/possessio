@@ -23,6 +23,7 @@ Possessio 将 OAuth 访问令牌绑定到一把永不离开设备的密钥上。
 | 在 Android 应用中加入 DPoP 或 mTLS | [快速入门：Android](getting-started/android.md) |
 | 在 JVM 后端中验证证明和绑定令牌 | [快速入门：JVM 集成](getting-started/server-jvm.md) |
 | 了解后端需要提供什么 | [服务器要求](server-requirements.md) |
+| 无需供应商协助安装防护机 | [自行安装](self-install.md) |
 | 在不影响现有应用版本的情况下启用 | [上线方案](rollout.md) |
 | 了解哪些已交付、哪些仅有规范 | [现状与路线图](roadmap.md) |
 | 通过示意图、动画和实测结果了解套件 | [图解导览](visual-tour.md) |

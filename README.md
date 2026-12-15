@@ -17,7 +17,7 @@ Protection for legacy web applications and mobile apps, without touching their c
 - **Device Possession:** a session only works on the device that created it, through DPoP ([RFC 9449](https://www.rfc-editor.org/rfc/rfc9449)), mTLS with certificate-bound tokens ([RFC 8705](https://www.rfc-editor.org/rfc/rfc8705)), passkeys and DBSC. A stolen token does not work on another device, nor with `curl`.
 - **Active Deception:** traffic with a strong attack signal is diverted to an isolated zone with synthetic data. Off by default.
 
-> **Status: 0.1.0, pre-release.** No external security audit yet. Read [SECURITY.md](SECURITY.md) before using it in production.
+> **Status: 0.1.2, pre-release.** No external security audit yet. Read [SECURITY.md](SECURITY.md) before using it in production.
 >
 > **Use at your own risk.** Possessio is offered free of charge as a contribution to the community, as is and without warranty; Under Protection is not liable for damage from installing or using it and may update the project at any time. See [DISCLAIMER.md](DISCLAIMER.md).
 >
@@ -29,10 +29,10 @@ Protection for legacy web applications and mobile apps, without touching their c
 
 ## Install
 
-On a Linux machine dedicated to the protection. If Docker is missing, the installer installs Docker Engine from Docker's official repository (Ubuntu 24.04 and RHEL, Rocky and AlmaLinux 9). Download the entry command, check it, read it, and only then run it:
+On a Linux machine dedicated to the protection. If Docker is missing, the installer installs Docker Engine from Docker's official repository (Ubuntu 24.04 and RHEL, Rocky and AlmaLinux 9). Before the first run, install a protected base: Tetragon from its official release package or Shirudo; with Tetragon, the installer puts the suite's policies in monitor mode. Without one of them the installer stops, with no option to skip it ([self-installation guide](docs/self-install.md#2-what-to-prepare)). Download the entry command, check it, read it, and only then run it:
 
 ```bash
-V=0.1.0   # release version
+V=0.1.2   # release version
 R=https://github.com/possessiosec/possessio/releases/download/v$V
 curl -fsSL --proto =https -O "$R/possessio-install.sh" -O "$R/possessio-install.sh.sigstore.json"
 # cosign pinned to v2.6.5 and its SHA-256 (on arm64: cosign-linux-arm64 and
@@ -49,7 +49,7 @@ sudo sh possessio-install.sh --version "$V" --release-url "$R" \
   --issuer https://token.actions.githubusercontent.com
 ```
 
-Never feed the download straight into a shell: then nothing checks the script itself. On an isolated network, bring the bundle and its signature and use `--bundle possessio-stack-<version>.tar.gz --key <public key>`.
+Never feed the download straight into a shell: then nothing checks the script itself. Installation on an isolated network (without internet access) is not supported yet in this release.
 
 ### The machine to ask for
 
@@ -65,6 +65,7 @@ A new VM dedicated to the protection, in front of the web server; never the appl
 4. **Host check, with no option to force it.** An operating system from a closed list that its vendor still maintains (Ubuntu LTS 22.04 to 26.04, Debian 12 and 13, RHEL, Rocky, Alma and Oracle 8 to 10, CentOS Stream 9 and 10, Amazon Linux 2023, openSUSE Leap 16.0, SLES 15 SP7 and 16), an amd64 or arm64 CPU, kernel 4.18 or newer with seccomp and cgroup v2, Docker Engine 20.10 or newer with Compose 2.20 or newer (installed from Docker's official repository when missing, with its signing key checked against the pinned fingerprint; an older Docker is never replaced, the installer stops and says what to upgrade; Podman is refused with the reason) and AppArmor or SELinux enforcing.
 5. **Capacity.** It refuses a machine that cannot hold the stack, the data quotas and a canary of the next version at the same time, and says how much of each resource is missing. Default profile: **7 GiB of RAM, 3 cores and 75 GiB free** (11 GiB of RAM with the optional Keycloak).
 6. **Installation.** AppArmor or SELinux and seccomp profiles for the edge, the image trust policy, the internal PKI and secrets; every image is checked by digest and signature before it starts. At the end it prints a one-time link for the first administrator to register a passkey in the console.
+7. **First day.** Every application starts in observation: the gate records what it would refuse and only refuses what is always refused (malformed requests, traffic limits). Each part moves to blocking on its own criteria ([self-installation guide, §4](docs/self-install.md#4-observation-and-blocking)). Device possession for mobile apps works through the SDKs; for the browsers of a legacy web application, passkey and DBSC login is not mounted by the default installation yet.
 
 ### Updates
 
@@ -107,7 +108,7 @@ The library specification, with the rules that client and server must apply iden
 ## iOS
 
 ```swift
-.package(url: "<repository URL>", from: "0.1.0")
+.package(url: "<repository URL>", from: "0.1.2")
 ```
 
 ```swift
@@ -138,8 +139,8 @@ After renewing the certificate, call `client.resetConnections()`. On first launc
 
 ```kotlin
 dependencies {
-    implementation("dev.possessio:possessio-okhttp:0.1.0")
-    implementation("dev.possessio:possessio-android:0.1.0")
+    implementation("dev.possessio:possessio-okhttp:0.1.2")
+    implementation("dev.possessio:possessio-android:0.1.2")
 }
 ```
 

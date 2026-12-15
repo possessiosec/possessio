@@ -63,6 +63,24 @@ H_OUT=$(sh "$C/wizard.sh" --help 2>&1); H_RC=$?; h_expect "ajuda lista as nove e
 H_OUT=$(env PATH="$B:$PATH" sh "$C/wizard.sh" --bogus 2>&1); H_RC=$?; h_expect "argumento desconhecido é erro de uso" 2 "argumento desconhecido"
 grep -q "ANS_KEYS=" "$C/wizard.sh" && ! grep -Eq '^\s*\. "\$answers"|source "\$answers"' "$C/wizard.sh" \
   && h_pass "respostas lidas por lista de chaves, nunca executadas" || h_failed "respostas executadas"
+# Achados na homologação: a porta do SSH era suposta (22) e o hardening tirava o login como root sem saber
+# se havia outra conta para entrar. Leitura do código, como os outros testes do assistente.
+grep -q 'sshd -T' "$C/wizard.sh" && grep -q 'ui_ask POSSESSIO_SSH_PORT' "$C/wizard.sh" && ! grep -q 'ssh_port=${POSSESSIO_SSH_PORT:-22}' "$C/wizard.sh" \
+  && h_pass "porta do SSH perguntada, com a porta em uso como padrão" || h_failed "porta do SSH suposta"
+awk '/ui_ask POSSESSIO_SSH_PORT/{a=NR} /host-prepare.sh" harden/{h=NR} END{exit !(a && h && a<h)}' "$C/wizard.sh" \
+  && h_pass "porta perguntada antes do hardening" || h_failed "porta depois do hardening"
+awk '/o hardening desliga o login SSH como root/{d=NR} /host-prepare.sh" harden/{h=NR} END{exit !(d && h && d<h)}' "$C/wizard.sh" \
+  && h_pass "sem outra conta além de root, para antes do hardening" || h_failed "hardening sem conferir a conta de entrada"
+# Achado na homologação: a conta de entrada precisa de sudo e, quando a senha vai ser desligada, de chave própria; e a
+# conferência vem antes de qualquer mudança no host (etapa 1 em diante).
+awk '/nenhuma conta com sudo tem chave/{d=NR} /^ui_step 1 /{s=NR} END{exit !(d && s && d<s)}' "$C/wizard.sh" && grep -q "grep -Eqx 'sudo|wheel|admin'" "$C/wizard.sh" \
+  && h_pass "conta de entrada com sudo e chave conferida antes da etapa 1" || h_failed "conferência da conta de entrada"
+grep -q 'if \[ -n "${POSSESSIO_RELEASE_DIGEST:-}" \]; then' "$C/wizard.sh" \
+  && h_pass "entry.env só gravado pelo comando de entrada (o digest não se perde)" || h_failed "entry.env regravado sem o digest"
+# Retomar depois do reinício pelo comando que o assistente imprime: identidade e digest guardados antes da etapa 3.
+awk '/entry.env/{e=e?e:NR} /systemctl reboot/{r=NR} END{exit !(e && r && e<r)}' "$C/wizard.sh" && grep -q 'POSSESSIO_ENTRY_BUNDLE=$BUNDLE' "$C/wizard.sh" \
+  && h_pass "identidade do assinante e digest guardados antes do reinício, presos ao mesmo pacote" || h_failed "retomada perde a identidade do assinante"
+grep -Eq 'ssh.*-L 9440.*SUDO_USER:-root' "$C/wizard.sh" && h_failed "mensagem final sugere root@" || h_pass "mensagem final sem root@ (root perde o SSH)"
 # A borda gerada passa no check-edge-tls: os marcadores existem no modelo de produção.
 grep -q '# possessio:routes-begin' "$H_ROOT/deploy/hardening/mtls/envoy-production.yaml" && grep -q '# possessio:backends-end' "$H_ROOT/deploy/hardening/mtls/envoy-production.yaml" \
   && h_pass "modelo da borda com marcadores de rotas e destinos" || h_failed "marcadores"
@@ -471,6 +489,15 @@ o=$(gen POSSESSIO_EDGE_CLIENT_IP=proxies POSSESSIO_EDGE_PROXY_CIDRS=198.51.100.0
 printf '%s\n' "$o" | grep -qx 'POSSESSIO_EDGE_PROXY_CIDRS=198.51.100.0/24' && printf '%s\n' "$o" | grep -qx 'POSSESSIO_EDGE_PROXY_HOPS=2' \
   && h_pass "apps.env gerado com faixas e saltos do proxy" || h_failed "apps.env sem faixas/saltos" "$o"
 gen POSSESSIO_EDGE_CLIENT_IP=direct | grep -q 'POSSESSIO_EDGE_PROXY' && h_failed "direct grava faixas de proxy" || h_pass "direct não grava faixas de proxy"
+# Rodar o assistente de novo mantém o apps.env que já existe (aplicações acrescentadas pela console, rotas já em
+# enforce) e guarda uma cópia datada; só a primeira vez gera do zero.
+awk '/^# Aplicações: o apps.env/,/^chmod 0644 \/etc\/possessio\/apps.env$/' "$C/wizard.sh" | sed "s|/etc/possessio|$T/re|g" >"$T/rerun.sh"
+mkdir -p "$T/re"; printf 'POSSESSIO_APPS=3\nPOSSESSIO_APP_3_MODE=enforce\n' >"$T/re/apps.env"
+( ui_info() { :; }; POSSESSIO_MODE_DAYS=14; POSSESSIO_APPS=1; . "$T/rerun.sh" ) >/dev/null 2>&1
+grep -qx 'POSSESSIO_APP_3_MODE=enforce' "$T/re/apps.env" && h_pass "assistente de novo mantém o apps.env existente" || h_failed "assistente de novo reescreve o apps.env" "$(cat "$T/re/apps.env")"
+bkm=$(for f in "$T/re"/apps.env.*; do stat -f %Lp "$f" 2>/dev/null || stat -c %a "$f"; done | head -1)
+[ "$bkm" = 600 ] && h_pass "cópia datada do apps.env só para root (0600)" || h_failed "cópia datada do apps.env com modo $bkm"
+ls "$T/re"/apps.env.* >/dev/null 2>&1 && h_pass "assistente de novo guarda cópia datada do apps.env" || h_failed "assistente de novo sem cópia do apps.env"
 # host.env: toda chave que o instalador, o assistente e o apps.sh gravam é lida pelo start.sh. No ensaio,
 # cada subida avisava "chave ignorada em host.env: POSSESSIO_DECEIVE" e "...POSSESSIO_DECEIVE_LANGS".
 re=$(sed -n "/^load_env \"\${POSSESSIO_HOST_ENV/{n;s/^ *'\\(.*\\)'\$/\\1/p;}" "$H_ROOT/deploy/hardening/compose/start.sh")

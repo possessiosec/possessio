@@ -56,7 +56,7 @@ func TestParseAppsRefuses(t *testing.T) {
 		"shell in value":              strings.Replace(appsEnv, "dvwa.example.com", "dvwa.example.com$(id)", 1),
 		"port 0":                      strings.Replace(appsEnv, ":8443", ":0", 1),
 		"port too big":                strings.Replace(appsEnv, ":8443", ":70000", 1),
-		"repeated path":               strings.Replace(appsEnv, "PREFIX=/api", "PREFIX=/", 1),
+		"repeated path":               strings.Replace(strings.Replace(appsEnv, "PREFIX=/api", "PREFIX=/", 1), "APP_2_HOST=api.example.com", "APP_2_HOST=dvwa.example.com", 1),
 		"repeated name":               strings.Replace(appsEnv, "APP_2_NAME=api", "APP_2_NAME=dvwa", 1),
 		"monitor no owner":            strings.Replace(appsEnv, "POSSESSIO_APP_1_OWNER=sec@example.com\n", "", 1),
 		"deadline 45 days":            strings.Replace(appsEnv, "2026-12-13", "2027-01-13", 1),
@@ -195,7 +195,7 @@ func TestAppsPreviewRefusals(t *testing.T) {
 	for name, tweak := range map[string]func(m map[string]any){
 		"no owner":   func(m map[string]any) { delete(m, "owner") },
 		"bad port":   func(m map[string]any) { m["port"] = 0 },
-		"same path":  func(m map[string]any) { m["prefix"] = "/" },
+		"same path":  func(m map[string]any) { m["prefix"], m["host"] = "/", "dvwa.example.com" },
 		"bad scheme": func(m map[string]any) { m["scheme"] = "ftp" },
 		"bad host":   func(m map[string]any) { m["host"] = "a b" },
 		"newline":    func(m map[string]any) { m["internal"] = "10.0.0.1\nPOSSESSIO_APPS=9" },

@@ -14,15 +14,19 @@
 
 ## 如何报告
 
-请勿为漏洞提交公开 issue。请通过仓库的私密安全渠道（仓库发布后为 GitHub Security Advisories）提交报告，并包括：
+请勿为漏洞提交公开 issue。请以私密方式提交报告：
+
+<!-- security-contact:start (swap this block if the channel changes) -->
+**安全联系方式：** [在 GitHub 上私密报告漏洞](https://github.com/possessiosec/possessio/security/advisories/new)（GitHub Security Advisories）。
+<!-- security-contact:end -->
+
+请包括：
 
 - 受影响的版本和平台；
 - 复现步骤或概念验证；
 - 预期影响。
 
 我们会在 5 个工作日内首次答复。协调披露：修复后共同商定披露日期，最长不超过 90 天。
-
-> 在正式发布之前，安全联系方式尚未确定。请在首个版本发布前补充。
 
 ## 范围与保证
 

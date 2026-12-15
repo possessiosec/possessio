@@ -66,6 +66,50 @@ load_answers "$STATE_DIR/answers.env"
 ui_banner "instalação da máquina da proteção · $(sed -n 's/^POSSESSIO_VERSION=//p' "$BUNDLE/release.env" 2>/dev/null | head -1)"
 ui_info "registro desta instalação: $UI_LOG"
 [ "$UI_INTERACTIVE" = 1 ] || ui_info "modo não interativo: respostas do arquivo ou o padrão de cada pergunta"
+# Contexto do comando de entrada (identidade do assinante e digest do pacote conferido): guardado já na primeira
+# rodada, porque o reinício da etapa 3 vem antes do arquivo de respostas, e o assistente retomado pelo comando que ele
+# mesmo imprime não recebe essas variáveis. Sem elas, o verify.sh recusa as imagens na etapa 8. Só vale para o mesmo
+# pacote: outro pacote passa de novo pelo comando de entrada.
+ENTRY="$STATE_DIR/entry.env"
+if [ -n "${POSSESSIO_RELEASE_DIGEST:-}" ]; then
+  { env | grep -E '^POSSESSIO_(SIGNER_IDENTITY|SIGNER_ISSUER|RELEASE_DIGEST)=' | sort; echo "POSSESSIO_ENTRY_BUNDLE=$BUNDLE"; } >"$ENTRY"
+  chmod 0600 "$ENTRY"
+elif [ -f "$ENTRY" ] && grep -qx "POSSESSIO_ENTRY_BUNDLE=$BUNDLE" "$ENTRY"; then
+  while IFS= read -r l || [ -n "$l" ]; do
+    k=${l%%=*}; v=${l#*=}
+    case "$k" in POSSESSIO_SIGNER_IDENTITY|POSSESSIO_SIGNER_ISSUER|POSSESSIO_RELEASE_DIGEST) eval "[ -n \"\${$k:-}\" ]" || export "$k=$v" ;; esac
+  done <"$ENTRY"
+  ui_info "retomando com a identidade do assinante e o digest do pacote conferidos na primeira rodada"
+fi
+
+# Acesso SSH, antes de qualquer mudança no host (atualização, reinício, Docker, hardening).
+# Porta: o firewall fecha todas as outras e o sshd passa a ouvir só nela. Padrão = a porta em que o sshd ouve agora
+# (sshd -T), nunca um 22 suposto; sem terminal vale o padrão ou POSSESSIO_SSH_PORT do arquivo de respostas.
+ssh_now=$(sshd -T 2>/dev/null | awk '$1 == "port" { print $2; exit }')
+ui_ask POSSESSIO_SSH_PORT "porta do SSH desta máquina (o firewall fecha todas as outras)" "${ssh_now:-22}" '[0-9]{1,5}'
+export POSSESSIO_SSH_PORT
+ssh_port=$POSSESSIO_SSH_PORT
+# Conta de entrada: o hardening grava PermitRootLogin no e, se alguma conta tem authorized_keys, desliga a senha.
+# Precisa sobrar uma conta que não é root, está em sudo, wheel ou admin e consegue entrar depois: com chave própria
+# quando a senha vai ser desligada; com senha só quando ninguém tem chave.
+is_admin() { id -nG "$1" 2>/dev/null | tr ' ' '\n' | grep -Eqx 'sudo|wheel|admin'; }
+keys_anywhere=0
+for d in /root /home/*; do [ -s "$d/.ssh/authorized_keys" ] && keys_anywhere=1; done
+admin_user=""
+for c in "${SUDO_USER:-}" /home/*; do
+  u=${c##*/}
+  [ -n "$u" ] && [ "$u" != root ] && [ "$u" != '*' ] && is_admin "$u" || continue
+  h=$(getent passwd "$u" 2>/dev/null | cut -d: -f6)
+  if [ -n "$h" ] && [ -s "$h/.ssh/authorized_keys" ]; then admin_user=$u; break; fi
+  [ "$keys_anywhere" = 0 ] && [ "$u" = "${SUDO_USER:-}" ] && { admin_user=$u; break; }
+done
+if [ -z "$admin_user" ] && ! done_step hardened; then
+  if [ "$keys_anywhere" = 1 ]; then
+    die "o hardening desliga o login SSH como root e a senha do SSH, e nenhuma conta com sudo tem chave em ~/.ssh/authorized_keys. Ponha a sua chave numa conta com sudo, entre por ela e rode o mesmo comando com sudo; nada foi mudado neste host"
+  else
+    die "o hardening desliga o login SSH como root, e não há outra conta com sudo para entrar depois. Crie um usuário com sudo e a sua chave em ~/.ssh/authorized_keys, entre por ele e rode o mesmo comando com sudo; nada foi mudado neste host"
+  fi
+fi
 
 # ------------------------------------------------------------------ 1. host e pacote
 ui_step 1 $TOTAL "Conferir o pacote e o que este host consegue aplicar"
@@ -135,10 +179,11 @@ ui_step 4 $TOTAL "Endurecer o sistema operacional"
 # Docker Engine antes do hardening, que endurece o daemon.json dele. Docker existente só é conferido, nunca trocado.
 ui_run "Docker Engine (repositório oficial do Docker, chave conferida)" sh "$HERE/docker-install.sh" ensure \
   || die "Docker Engine não ficou pronto (motivo no registro: $UI_LOG)"
-ssh_port=${POSSESSIO_SSH_PORT:-22}
 total=24 i=0
 fifo="$STATE_DIR/harden.fifo"; rm -f "$fifo"; mkfifo "$fifo"
-sh "$HERE/host-prepare.sh" harden --ssh-port "$ssh_port" --allow-port 9443 >"$fifo" 2>>"$UI_LOG" &
+# Porta nova: a atual (sshd -T) segue aberta até o administrador entrar pela nova (aviso no fim).
+ssh_keep=""; [ -n "${ssh_now:-}" ] && [ "$ssh_now" != "$ssh_port" ] && ssh_keep=$ssh_now
+sh "$HERE/host-prepare.sh" harden --ssh-port "$ssh_port" ${ssh_keep:+--ssh-keep-port "$ssh_keep"} --allow-port 9443 >"$fifo" 2>>"$UI_LOG" &
 pid=$!
 while IFS= read -r l; do
   printf '%s\n' "$l" >>"$UI_LOG"
@@ -269,6 +314,14 @@ ui_run "matrícula de servidores pela console" sh "$HERE/enroll.sh" setup ${POSS
 # e prazo) e a borda (um host virtual e um destino por aplicação). Mudanças depois: console prepara, apps.sh apply aplica.
 now=$(date -u +%Y-%m-%dT%H:%M:%SZ)
 exp=$(date -u -d "+$POSSESSIO_MODE_DAYS days" +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || date -u -v+"$POSSESSIO_MODE_DAYS"d +%Y-%m-%dT%H:%M:%SZ)
+# Rodar de novo não refaz a lista: depois da instalação a fonte é o apps.env (a console prepara, apps.sh apply
+# aplica), e reescrever das respostas apagaria aplicações acrescentadas e voltaria rotas em enforce para monitor.
+# O arquivo existente fica como está, com uma cópia datada ao lado; só a primeira vez gera do zero.
+if [ -s /etc/possessio/apps.env ]; then
+  bk="/etc/possessio/apps.env.$(date -u +%Y%m%dT%H%M%SZ)"
+  cp -p /etc/possessio/apps.env "$bk" && chmod 0600 "$bk"
+  ui_info "aplicações: mantido o /etc/possessio/apps.env existente (cópia datada ao lado); mude pela console e apps.sh apply"
+else
 {
   echo "POSSESSIO_APPS=$POSSESSIO_APPS"
   n=1
@@ -287,6 +340,7 @@ exp=$(date -u -d "+$POSSESSIO_MODE_DAYS days" +%Y-%m-%dT%H:%M:%SZ 2>/dev/null ||
     *) printf 'POSSESSIO_EDGE_CLIENT_IP=%s\n' "$POSSESSIO_EDGE_CLIENT_IP" ;;
   esac
 } >/etc/possessio/apps.env
+fi
 chmod 0644 /etc/possessio/apps.env
 sh "$HERE/apps.sh" render /etc/possessio/apps.env /etc/possessio/possessio-gate.json /etc/possessio/envoy.yaml "$CUR/deploy/hardening/mtls/envoy-production.yaml" \
   /etc/possessio/compose.relay.yaml 2>>"$UI_LOG" || die "aplicações inválidas (veja o registro)"
@@ -296,7 +350,7 @@ chmod 0644 /etc/possessio/possessio-gate.json /etc/possessio/envoy.yaml
 # Só na primeira vez: rodar o assistente de novo não rebaixa um WAF já promovido (BK-WAF35, só um humano rebaixa).
 [ -f /etc/possessio/possessio-waf.json ] || printf '{"mode":"monitor"}\n' >/etc/possessio/possessio-waf.json; chmod 0644 /etc/possessio/possessio-waf.json
 "$CUR/deploy/hardening/check-edge-tls.sh" - </etc/possessio/envoy.yaml >>"$UI_LOG" 2>&1 || die "configuração da borda não passou no check-edge-tls"
-ui_ok "borda: $POSSESSIO_APPS aplicação(ões), TLS restrito, WAF e gate antes do destino; gate em monitor até $exp"
+ui_ok "borda: $(sed -n 's/^POSSESSIO_APPS=//p' /etc/possessio/apps.env) aplicação(ões), TLS restrito, WAF e gate antes do destino; gate em monitor até $exp"
 # Decisões para o start.sh: segredos persistentes, configuração gerada, Vault local.
 kms_env=POSSESSIO_LOCAL_VAULT=1
 [ "$POSSESSIO_KMS" = cloud ] && kms_env="POSSESSIO_GATE_ASSERTION_KEY=$POSSESSIO_KMS_REF"
@@ -377,15 +431,17 @@ for _ in 1 2 3 4 5 6 7 8 9 10; do
   [ -n "$link" ] && break; sleep 1
 done
 ip=$(hostname -I 2>/dev/null | awk '{ print $1 }')
+sshp=""; [ "$ssh_port" = 22 ] || sshp=" -p $ssh_port"
 printf '\n'
 ui_info "Primeiro administrador: abra a console pelo túnel SSH, que deixa o endereço exato que a passkey exige:"
 if [ "$UI_FANCY" = 1 ]; then
-  printf '    %sssh -L 9440:127.0.0.1:9440 %s@%s%s\n' "$CB" "${SUDO_USER:-root}" "${ip:-este-host}" "$C0"
+  printf '    %sssh%s -L 9440:127.0.0.1:9440 %s@%s%s\n' "$CB" "$sshp" "${admin_user:-<usuário>}" "${ip:-este-host}" "$C0"
   [ -n "$link" ] && printf '    %s%s%s  %s(uso único, 15 min)%s\n' "$CG$CB" "$link" "$C0" "$CD" "$C0" || printf '    %s(a console já tem administrador: entre em http://localhost:9440)%s\n' "$CD" "$C0"
 else
-  ui_line "    ssh -L 9440:127.0.0.1:9440 ${SUDO_USER:-root}@${ip:-este-host}"
+  ui_line "    ssh$sshp -L 9440:127.0.0.1:9440 ${admin_user:-<usuário>}@${ip:-este-host}"
   ui_line "    ${link:-http://localhost:9440 (já há administrador)}"
 fi
+[ -z "${ssh_keep:-}" ] || ui_info "SSH: a porta antiga $ssh_keep segue aberta. Entre pela nova (ssh -p $ssh_port) e só então feche a antiga: sudo sh /opt/possessio/current/deploy/container/install.sh prepare --ssh-port $ssh_port"
 ui_info "Sensores dos servidores legados: entram pela porta 9443 deste host. Na console, Cadastrar servidores legados > Novo código mostra a linha que instala e matricula cada um."
 ui_info "Link vencido? sudo docker restart \$(sudo docker ps -q --filter label=possessio.component=console)"
 mark finished

@@ -22,7 +22,7 @@ server only gets `possessio-sensor` (and optionally the fence), from the package
 | `enroll.sh` | Server enrollment from the console: `setup` creates the minimal enrollment CA (key only in the collector's secret), the directory shared by collector and console and the collector address in `host.env`; `start.sh` then adds `compose.enroll.yaml`. `status` prints the address and pin the console shows. The wizard runs `setup`. |
 | `update.sh` | Automatic update: `fetch` finds the newest release, checks the signature and offers it to the `possessio-ops` guard; `exec` runs the switches the guard asks for (in-place, with rollback); `status`. systemd timer and path with `install.sh apply --auto-update` |
 | `bundle.sh` | Deterministic operator bundle from a commit, with `SHA256SUMS`; signed with `cosign sign-blob` in the release |
-| `test/` | `run.sh`: 92 cases against fake hosts (root in a directory, stubs), in `sh` and `dash`, plus shellcheck |
+| `test/` | `run.sh`: cases against fake hosts (root in a directory, stubs), in `sh` and `dash`, plus shellcheck |
 
 ## Guided installation (one command)
 
@@ -31,10 +31,11 @@ before running anything; the wizard updates the system, reboots when needed, har
 installs, verifies every image and ends with the first administrator's one-time passkey link.
 
 ```bash
-curl -fsSLO https://<release>/possessio-install.sh && sha256sum -c possessio-install.sh.sha256
+# download possessio-install.sh and possessio-install.sh.sigstore.json, then verify it with cosign verify-blob
+#   (the exact commands are in the Install section of the root README)
 sudo sh possessio-install.sh --version <v> --release-url https://<release> \
      --identity '<CI identity regex>' --issuer https://token.actions.githubusercontent.com
-# isolated network:  sudo sh possessio-install.sh --bundle possessio-stack-<v>.tar.gz --key release.pub
+# isolated network: not supported yet in this version (the release publishes no public key or image bundle)
 # automation:        ... -- --answers answers.env        (the wizard saves one in /var/lib/possessio-install)
 ```
 

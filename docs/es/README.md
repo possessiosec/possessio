@@ -23,6 +23,7 @@ Possessio ata los access tokens de OAuth a una clave que nunca sale del disposit
 | Agregar DPoP o mTLS a una app Android | [Inicio rápido: Android](getting-started/android.md) |
 | Validar pruebas y tokens vinculados en un backend JVM | [Inicio rápido: integración JVM](getting-started/server-jvm.md) |
 | Saber qué debe ofrecer su backend | [Requisitos del servidor](server-requirements.md) |
+| Instalar la máquina de protección sin el proveedor | [Instalación propia](self-install.md) |
 | Activarlo sin romper versiones existentes de la app | [Despliegue](rollout.md) |
 | Ver qué existe hoy y qué está solo especificado | [Estado y hoja de ruta](roadmap.md) |
 | Ver la suite en diagramas, animaciones y resultados medidos | [Recorrido visual](visual-tour.md) |

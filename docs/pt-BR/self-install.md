@@ -1,7 +1,7 @@
 <!-- Copyright 2026 Under Protection · SPDX-License-Identifier: AGPL-3.0-only -->
 # Instalação própria
 
-[English](../self-install.md) · **Português (Brasil)**
+[English](../self-install.md) · **Português (Brasil)** · [Español](../es/self-install.md) · [简体中文](../zh-Hans/self-install.md)
 
 Este guia serve para quem vai instalar a máquina da proteção **sem acesso do fornecedor**. Ele diz qual VM pedir, o que preparar antes, a ordem dos comandos, como começar em observação e passar a bloqueio, como desfazer e o que fazer quando algo trava. A referência técnica completa está em [deploy/container/README.pt-BR.md](../../deploy/container/README.pt-BR.md).
 
@@ -15,7 +15,7 @@ A proteção roda numa **VM própria, nova, na frente do servidor web**. Nunca i
 |---|---|
 | **Ubuntu Server 24.04 LTS, amd64** (recomendado) | Padrão. AppArmor já vem ligado, kernel recente com eBPF e BTF. |
 | RHEL 9, Rocky Linux 9 ou AlmaLinux 9, amd64 | Quando a equipe já opera a família Red Hat. SELinux precisa estar em `enforcing`. |
-| Ubuntu 22.04/26.04, Debian 12/13, RHEL/Rocky/Alma 8 e 10 | Aceitos. A lista é fechada: um sistema fora dela é recusado e não há opção para forçar. |
+| Ubuntu 22.04/26.04, Debian 12/13, RHEL/Rocky/Alma/Oracle 8 a 10, CentOS Stream 9/10, Amazon Linux 2023, openSUSE Leap 16.0, SLES 15 SP7 e 16 | Aceitos enquanto o fornecedor mantém. O Docker só é instalado sozinho no Ubuntu 24.04 e no RHEL/Rocky/Alma 9; nos outros, instale o Docker antes. A lista é fechada: um sistema fora dela é recusado e não há opção para forçar. |
 
 Use a imagem oficial mínima do provedor de nuvem ou do hipervisor, sem painéis de controle nem agentes extras. CPU `amd64` ou `arm64`; `armv7` e `i386` são recusados.
 
@@ -33,10 +33,21 @@ Por que o disco é grande: o instalador reserva espaço para quatro versões das
 ## 2. O que preparar antes
 
 1. **Docker Engine 20.10 ou mais novo com o plugin Compose 2.20 ou mais novo.** Se a VM não tem Docker, o instalador instala o Docker Engine e o plugin Compose do repositório oficial do Docker (`download.docker.com`) no Ubuntu 24.04 e no RHEL, Rocky e AlmaLinux 9, depois de conferir a chave de assinatura do repositório pela impressão digital fixada; nunca roda script baixado. Nos outros sistemas, instale você mesmo pelo repositório oficial do Docker. Docker existente nunca é atualizado nem trocado: se estiver velho, o instalador para e diz o que atualizar. Depois o instalador endurece o `daemon.json` do Docker. Podman e Docker rootless são recusados. Para desligar a instalação automática (por exemplo, com espelho próprio em rede isolada), use `POSSESSIO_DOCKER_INSTALL=no`.
-2. **Base protegida, obrigatória:** Tetragon (base provisória) ou Shirudo (base completa) instalado e rodando antes do Possessio. Sem nenhum dos dois o instalador para e não há opção para pular. No Ubuntu 24.04, o Tetragon entra pelo pacote oficial da release dele (tarball com `install.sh`); rode a primeira instalação com `--tetragon monitor`.
-3. **Saída de rede** da VM para: repositórios do sistema, `download.docker.com`, o endereço da release do Possessio, o registro das imagens do Possessio, `cgr.dev` (Redis, PostgreSQL), `registry-1.docker.io` (Envoy), `quay.io` (só com o Keycloak opcional), `github.com` (cosign e Tetragon), e os serviços públicos do Sigstore (`fulcio.sigstore.dev`, `rekor.sigstore.dev`, `tuf-repo-cdn.sigstore.dev`) para conferir as assinaturas. Sem internet, use o pacote para rede isolada (§3, alternativa).
+2. **Base protegida, obrigatória:** Tetragon (base provisória) ou Shirudo (base completa) instalado e rodando antes do Possessio. Sem nenhum dos dois o instalador para e não há opção para pular. No Ubuntu 24.04, o Tetragon entra pelo pacote oficial da release dele (tarball com `install.sh`). Confira que o agente está rodando (`systemctl is-active tetragon`): um diretório `/etc/tetragon` que sobrou não conta. O instalador começa as políticas da suíte no Tetragon em modo de observação sozinho. A v1.8.0 do Tetragon era a release mais nova quando este guia foi escrito; os SHA-256 abaixo vêm da página dessa release. Este guia ainda não diz como obter o Shirudo.
+
+   ```bash
+   V=1.8.0; A=amd64   # ou arm64
+   curl -fsSL --proto =https -O https://github.com/cilium/tetragon/releases/download/v$V/tetragon-v$V-$A.tar.gz
+   case $A in amd64) S=e88691c5f05a2a61aba58974a080603050b924c7f13ecc06f3d05172feb05f59 ;;
+              arm64) S=f894ff7fc0fe1d7c778bee183fd6710b4b70fc3269ce06994e8637c485c1f2af ;; esac
+   echo "$S  tetragon-v$V-$A.tar.gz" | sha256sum -c
+   tar -xzf tetragon-v$V-$A.tar.gz && (cd tetragon-v$V-$A && sudo ./install.sh)
+   systemctl is-active tetragon   # precisa responder active
+   ```
+3. **Saída de rede** da VM para: repositórios do sistema, `download.docker.com`, o endereço da release do Possessio, o registro das imagens do Possessio, `cgr.dev` (Redis, PostgreSQL), `registry-1.docker.io` (Envoy), `quay.io` (só com o Keycloak opcional), `github.com` (cosign e Tetragon), e os serviços públicos do Sigstore (`fulcio.sigstore.dev`, `rekor.sigstore.dev`, `tuf-repo-cdn.sigstore.dev`) para conferir as assinaturas. A instalação sem internet ainda não é suportada nesta versão.
 4. **Entrada de rede**: a borda escuta em **8443** (aponte a origem da CDN para a porta 8443; a Cloudflare aceita essa porta) e os sensores dos servidores legados entram por **9443**. O instalador liga o firewall da VM liberando só SSH, 8443 e 9443. Restrinja 8443 às faixas da CDN no firewall da nuvem e SSH à rede de administração.
-   **Informe a porta SSH real** quando o assistente perguntar: o firewall nega todo o resto e você perde o acesso se a porta estiver errada.
+   **Informe a porta SSH real** quando o assistente perguntar (ele sugere a porta em que o `sshd` ouve agora): o firewall nega todo o resto e você perde o acesso se a porta estiver errada.
+   **Entre com um usuário que tenha sudo e chave SSH**, não como root: o hardening desliga o login SSH como root. Se nenhuma conta com sudo conseguir entrar depois (com chave própria sempre que alguma conta da máquina tiver chave, porque aí o login por senha também é desligado), o assistente para antes de mudar qualquer coisa e avisa.
 5. **Relógio sincronizado** (chrony ou systemd-timesyncd).
 6. **Do servidor da aplicação**: endereço interno e porta de cada aplicação, e a plataforma (marque `iis-aspnet` para IIS/ASP.NET). Depois de ligar, o servidor da aplicação deve aceitar HTTP **só** vindo da VM da proteção.
 7. **DNS e certificado** do nome público, ou a CDN na frente (Cloudflare é o padrão suportado).
@@ -44,13 +55,18 @@ Por que o disco é grande: o instalador reserva espaço para quatro versões das
 
 ## 3. Instalação
 
-Rode como root, de um terminal (o assistente é interativo e mostra o progresso de cada etapa).
+Rode com sudo, de um terminal (o assistente é interativo e mostra o progresso de cada etapa).
 
 ```bash
-# 1. baixar e conferir o comando de entrada ANTES de rodar
-curl -fsSLO https://<release>/possessio-install.sh
-curl -fsSLO https://<release>/possessio-install.sh.sha256
-sha256sum -c possessio-install.sh.sha256
+# 1. baixar o comando de entrada e a assinatura dele, e conferir ANTES de rodar
+curl -fsSL --proto =https -O https://<release>/possessio-install.sh -O https://<release>/possessio-install.sh.sigstore.json
+# cosign fixado na v2.6.5 e no SHA-256 dele (em arm64: cosign-linux-arm64, 426193b4c5da4d4d643e822f48fe0cc8a476ca1782a272704831f5a0cef716d7)
+curl -fsSL --proto =https -o cosign https://github.com/sigstore/cosign/releases/download/v2.6.5/cosign-linux-amd64
+echo 'c3b4f5410e608af03a5eb0aaac84a4313d8da131248e08ff1759ac70c79d1644  cosign' | sha256sum -c && chmod +x cosign
+./cosign verify-blob --bundle possessio-install.sh.sigstore.json \
+  --certificate-identity-regexp '^https://github\.com/possessiosec/possessio/\.github/workflows/release\.yml@refs/tags/v' \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com possessio-install.sh
+less possessio-install.sh   # curto de propósito: leia antes de rodar como root
 
 # 2. instalar (confere a assinatura do pacote antes de extrair qualquer coisa)
 sudo sh possessio-install.sh --version <versão> --release-url https://<release> \
@@ -62,7 +78,7 @@ O assistente faz, nesta ordem: confere host e pacote → atualiza o sistema → 
 
 Nunca rode `curl ... | sh`: assim nada confere o próprio script.
 
-**Alternativa sem internet:** copie para a VM o `possessio-stack-<versão>.tar.gz` e a chave pública da release e rode `sudo sh possessio-install.sh --bundle possessio-stack-<versão>.tar.gz --key release.pub`.
+**Sem internet:** ainda não é suportada nesta versão. A release ainda não publica a chave pública nem um pacote com as imagens.
 
 **Sem Vault na empresa:** o assistente oferece o Vault local (`vault-local.sh`). Ele serve para ambiente pequeno: a chave de desselar fica no disco da VM, então quem for root na VM tem a chave de asserção do gate. Em produção grande, use o Vault ou o KMS da empresa.
 
@@ -88,6 +104,28 @@ Tudo nasce em **observação**, exceto o que é sempre recusado (pedidos malform
 
 Não existe comando de desinstalação. Para recomeçar do zero, crie uma VM nova.
 
+### Cópia de segurança
+
+Antes de uma atualização à mão, antes de rodar o assistente de novo e de tempos em tempos, copie o estado da máquina. Pare a pilha antes, para o PostgreSQL ser copiado de forma consistente:
+
+```bash
+sudo systemctl stop possessio-stack.service possessio-waf-log.service
+sudo test -d /srv/possessio/vault && sudo docker stop possessio-vault   # só com o Vault local
+sudo sh -c 'umask 077; exec tar -czf possessio-backup-$(date -u +%Y%m%d).tar.gz \
+     /etc/possessio /srv/possessio /var/lib/possessio /var/lib/possessio-install'
+sudo test -d /srv/possessio/vault && sudo /opt/possessio/current/deploy/container/vault-local.sh up   # só com o Vault local: sobe e dessela
+sudo systemctl start possessio-stack.service possessio-waf-log.service
+sudo test -d /srv/possessio/vault && sudo /opt/possessio/current/deploy/container/vault-local.sh connect   # só com o Vault local
+```
+
+| Caminho | O que guarda |
+|---|---|
+| `/etc/possessio` | configuração (`host.env`, `apps.env`, WAF, gate), PKI interna e CA, segredos |
+| `/srv/possessio` | dados: PostgreSQL, log de decisões do gate (trilha de auditoria), coletor, console, log do WAF; com o Vault local, os dados dele e a chave de abertura |
+| `/var/lib/possessio`, `/var/lib/possessio-install` | estado de atualização e operação, respostas salvas do assistente |
+
+O arquivo leva os segredos e, com o Vault local, a chave que abre a chave de asserção do gate: guarde-o cifrado e fora da VM. Para restaurar numa VM nova da mesma versão, instale a mesma release, pare a pilha, extraia o arquivo em `/` e suba a pilha. Restaurar entre versões ainda não foi testado.
+
 ## 6. Quando trava
 
 Códigos de saída: `0` ok, `1` algo bloqueia ou uma ação falhou, `2` uso errado, `3` reinicie a máquina.
@@ -101,9 +139,9 @@ Códigos de saída: `0` ok, `1` algo bloqueia ou uma ação falhou, `2` uso erra
 | runtime rootless / Podman | Use o Docker Engine com o daemon de root. |
 | SELinux em permissive / sem LSM | RHEL e derivados: `setenforce 1` e `SELINUX=enforcing` em `/etc/selinux/config`. Ubuntu/Debian: confira se o AppArmor está ativo (`aa-status`). |
 | faltam N núcleos / memória / disco | Aumente a VM no valor que a mensagem mostra. Sem folga para o engano ativo, ele fica desligado e a instalação segue. |
-| sem base protegida | Instale o Tetragon (pacote oficial) ou o Shirudo e rode de novo, com `--tetragon monitor` na primeira vez. |
+| sem base protegida | Instale o Tetragon (pacote oficial) ou o Shirudo, confira que o agente está rodando e rode o mesmo comando de novo. |
 | reinício pendente (saída 3) | Reinicie e rode o mesmo comando de novo. |
-| sem cosign / cosign diferente do fixado | O assistente instala a versão fixada e confere o SHA-256. Se a saída para `github.com` estiver bloqueada, libere ou use o pacote para rede isolada. |
+| sem cosign / cosign diferente do fixado | O assistente instala a versão fixada e confere o SHA-256. Se a saída para `github.com` estiver bloqueada, libere. |
 | assinatura da imagem ou do pacote não confere | **Pare.** Não force. Baixe de novo da página oficial e confira a identidade do CI. Se persistir, abra chamado. |
 | relógio não sincronizado | Ligue chrony ou systemd-timesyncd e rode de novo. |
 
@@ -111,7 +149,7 @@ Para pedir ajuda sem dar acesso à máquina, mande a saída de `sudo deploy/cont
 
 ## 7. Limites conhecidos
 
-- **Ensaio numa VM Ubuntu 24.04 amd64 (4 vCPU, 16 GB):** o `check` reconheceu sistema, kernel, Docker, Compose e memória e mostrou cada bloqueio com o motivo; o disco pedido foi de 73 GiB (por isso o mínimo de 80 GB); o `prepare --dry-run` listou atualização, sysctl, auditd, chrony, ufw e o endurecimento do Docker. Os 132 testes do assistente passaram. O ensaio não reiniciou a máquina, não carregou AppArmor e não subiu as imagens.
+- **Ensaio numa VM Ubuntu 24.04 amd64 (4 vCPU, 16 GB):** o `check` reconheceu sistema, kernel, Docker, Compose e memória e mostrou cada bloqueio com o motivo; o disco pedido foi de 73 GiB (por isso o mínimo de 80 GB); o `prepare --dry-run` listou atualização, sysctl, auditd, chrony, ufw e o endurecimento do Docker. Os testes offline do instalador passaram. O ensaio não reiniciou a máquina, não carregou AppArmor e não subiu as imagens.
 
-- O instalador tem testes automáticos contra hosts simulados (em `sh` e `dash`) e foi homologado numa VM real Ubuntu arm64. Os caminhos de SELinux, `dnf` e hosts amd64 têm só os testes simulados. Faça um ensaio numa VM descartável igual à de produção antes da primeira instalação.
+- O instalador tem testes automáticos contra hosts simulados (em `sh` e `dash`) e foi homologado numa VM real Ubuntu arm64. Os caminhos de SELinux e `dnf` têm só os testes simulados; em amd64, só rodou o ensaio de `check` e `prepare --dry-run` acima. A conferência keyless das imagens da release ainda não rodou num host real. Faça um ensaio numa VM descartável igual à de produção antes da primeira instalação.
 - Login com passkey e DBSC diante da aplicação legada existe como módulo, mas ainda não é montado pelo gate da instalação padrão.

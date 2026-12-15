@@ -19,7 +19,7 @@
 - **设备持有（Device Possession）：** 会话只在创建它的设备上有效，依靠 DPoP（[RFC 9449](https://www.rfc-editor.org/rfc/rfc9449)）、基于 mTLS 的证书绑定令牌（[RFC 8705](https://www.rfc-editor.org/rfc/rfc8705)）、通行密钥（passkey）和 DBSC。被盗的令牌在另一台设备上无法使用，用 `curl` 也不行。
 - **主动欺骗（Active Deception）：** 带有强攻击信号的流量会被引导到一个使用合成数据的隔离区。默认关闭。
 
-> **状态：0.1.0，预发布。** 尚未经过外部安全审计。在生产环境使用前，请阅读 [SECURITY.zh-Hans.md](SECURITY.zh-Hans.md)。
+> **状态：0.1.2，预发布。** 尚未经过外部安全审计。在生产环境使用前，请阅读 [SECURITY.zh-Hans.md](SECURITY.zh-Hans.md)。
 >
 > **使用风险自负。** Possessio 作为对社区的支持免费提供，按原样提供且不附带任何担保；Under Protection 不对安装或使用造成的损害承担责任，并可随时更新本项目。见 [DISCLAIMER.zh-Hans.md](DISCLAIMER.zh-Hans.md)。
 >
@@ -31,10 +31,10 @@
 
 ## 安装
 
-在一台专用于保护的 Linux 机器上进行。若未安装 Docker，安装程序会从 Docker 官方仓库安装 Docker Engine（Ubuntu 24.04 以及 RHEL、Rocky、AlmaLinux 9）。先下载入口命令，校验、阅读之后再运行：
+在一台专用于保护的 Linux 机器上进行。若未安装 Docker，安装程序会从 Docker 官方仓库安装 Docker Engine（Ubuntu 24.04 以及 RHEL、Rocky、AlmaLinux 9）。首次运行前，请先安装受保护基座：通过 Tetragon 官方发行包安装 Tetragon，或安装 Shirudo；使用 Tetragon 时，安装程序先以监控模式启动。两者都没有时安装程序会停止，且没有跳过的选项。先下载入口命令，校验、阅读之后再运行：
 
 ```bash
-V=0.1.0   # 发布版本
+V=0.1.2   # 发布版本
 R=https://github.com/possessiosec/possessio/releases/download/v$V
 curl -fsSL --proto =https -O "$R/possessio-install.sh" -O "$R/possessio-install.sh.sigstore.json"
 # cosign 固定为 v2.6.5 及其 SHA-256（arm64 上用 cosign-linux-arm64 和
@@ -51,7 +51,7 @@ sudo sh possessio-install.sh --version "$V" --release-url "$R" \
   --issuer https://token.actions.githubusercontent.com
 ```
 
-切勿把下载内容直接交给 shell 执行：那样没有任何东西会校验脚本本身。在隔离网络中，请带上安装包及其签名，并使用 `--bundle possessio-stack-<版本>.tar.gz --key <公钥>`。
+切勿把下载内容直接交给 shell 执行：那样没有任何东西会校验脚本本身。本版本尚不支持在隔离网络（无互联网访问）中安装。
 
 ### 需要准备的机器
 
@@ -67,6 +67,7 @@ sudo sh possessio-install.sh --version "$V" --release-url "$R" \
 4. **主机检查，不提供强制跳过选项。** 操作系统必须来自一份封闭列表且仍在厂商维护期内（Ubuntu LTS 22.04 至 26.04、Debian 12 和 13、RHEL、Rocky、Alma 和 Oracle 8 至 10、CentOS Stream 9 和 10、Amazon Linux 2023、openSUSE Leap 16.0、SLES 15 SP7 和 16），CPU 为 amd64 或 arm64，内核 4.18 或更新并支持 seccomp 和 cgroup v2，使用 Docker Engine 20.10 或更新版本及 Compose 2.20 或更新版本（缺失时从 Docker 官方仓库安装，签名密钥按固定指纹校验；已有的旧版 Docker 绝不替换，安装程序会停止并说明需要升级什么；Podman 会被拒绝并说明原因），且 AppArmor 或 SELinux 处于 enforce 模式。
 5. **容量。** 如果机器无法同时承载组件栈、数据配额和下一版本的金丝雀，安装会被拒绝，并说明每项资源还缺多少。默认配置：**7 GiB 内存、3 个核心、75 GiB 可用磁盘**（启用可选的 Keycloak 时需 11 GiB 内存）。
 6. **安装。** 边缘的 AppArmor 或 SELinux 配置及 seccomp 配置、镜像信任策略、内部 PKI 和密钥；每个镜像启动前都按摘要和签名进行校验。最后会给出一次性链接，供第一位管理员在控制台注册通行密钥。
+7. **第一天。** 每个应用都从观察模式开始：gate 记录它本会拒绝的请求，只拒绝始终拒绝的请求（格式错误的请求、流量限制）。各部分按各自的标准转为阻断。移动应用的设备持有通过 SDK 生效；对于旧版 Web 应用的浏览器，默认安装尚未启用通行密钥和 DBSC 登录。
 
 ### 更新
 
@@ -109,7 +110,7 @@ SDK 将 OAuth 令牌绑定到设备，由服务器进行校验。DPoP 和 mTLS �
 ## iOS
 
 ```swift
-.package(url: "<仓库 URL>", from: "0.1.0")
+.package(url: "<仓库 URL>", from: "0.1.2")
 ```
 
 ```swift
@@ -140,8 +141,8 @@ let (data, response) = try await client.data(for: request, accessToken: accessTo
 
 ```kotlin
 dependencies {
-    implementation("dev.possessio:possessio-okhttp:0.1.0")
-    implementation("dev.possessio:possessio-android:0.1.0")
+    implementation("dev.possessio:possessio-okhttp:0.1.2")
+    implementation("dev.possessio:possessio-android:0.1.2")
 }
 ```
 

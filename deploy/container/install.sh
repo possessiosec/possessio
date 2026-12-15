@@ -297,10 +297,17 @@ detect_shields() { # BK-CD16: eBPF, Tetragon e Falco relatados; a base protegida
   if [ "$btf" = 1 ] && ver_ge "${kv:-0}" 5.4; then add info ebpf "kernel ${kv} com BTF: Tetragon possível"
   else add info ebpf "kernel ${kv:-?} $( [ "$btf" = 1 ] && echo com || echo sem ) BTF: Tetragon pede 5.4+ com BTF"; fi
   TETRAGON=0
-  for p in /var/run/tetragon/tetragon.sock /var/run/cilium/tetragon/tetragon.sock /etc/tetragon /var/log/tetragon/tetragon.log; do
+  # Só o agente conta como base: o socket dele ou o processo rodando. Um /etc/tetragon vazio (ou de uma instalação
+  # desfeita) não contém nada e não passa como base provisória.
+  for p in /var/run/tetragon/tetragon.sock /var/run/cilium/tetragon/tetragon.sock; do
     [ -e "$ROOT$p" ] && { TETRAGON=1; add info tetragon "Tetragon presente ($p)"; break; }
   done
-  [ "$TETRAGON" = 1 ] || add info tetragon "Tetragon ausente"
+  if [ "$TETRAGON" = 0 ] && [ -z "$ROOT" ] && command -v pgrep >/dev/null 2>&1 && pgrep -x tetragon >/dev/null 2>&1; then
+    TETRAGON=1; add info tetragon "Tetragon rodando (processo tetragon)"
+  fi
+  if [ "$TETRAGON" = 0 ] && [ -e "$ROOT/etc/tetragon" ]; then
+    add info tetragon "achei /etc/tetragon, mas nenhum agente Tetragon rodando (sem socket nem processo): não conta como base"
+  elif [ "$TETRAGON" = 0 ]; then add info tetragon "Tetragon ausente"; fi
   [ -n "$tetragon" ] && [ "$TETRAGON" = 0 ] && add block tetragon.request "--tetragon pedido, mas nenhum agente Tetragon foi encontrado"
   f=""; for p in /etc/falco/falco.yaml /run/falco/falco.sock /var/run/falco; do [ -e "$ROOT$p" ] && { f=$p; break; }; done
   if [ -n "$f" ]; then add info falco "Falco presente ($f)"; else add info falco "Falco ausente (opcional)"; fi

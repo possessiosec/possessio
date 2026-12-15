@@ -10,7 +10,8 @@
 #
 #   host-prepare.sh status                 # achados nível|id|detalhe (lido por install.sh check)
 #   host-prepare.sh update [--dry-run]     # atualiza tudo; sai 3 se precisa reiniciar antes de seguir
-#   host-prepare.sh harden [--dry-run] [--ssh-port N] [--allow-port N]...
+#   host-prepare.sh harden [--dry-run] [--ssh-port N] [--ssh-keep-port N] [--allow-port N]...
+#     --ssh-keep-port: porta antiga do SSH que segue aberta (sshd e firewall) até a nova ser confirmada
 #
 # Saída: 0 ok; 1 falha ou bloqueio; 2 uso; 3 reinício necessário. POSSESSIO_HOST_ROOT=DIR só nos testes.
 # shellcheck disable=SC2016
@@ -20,11 +21,12 @@ if [ "$(id -u)" = 0 ] && [ -z "${POSSESSIO_HOST_ROOT:-}" ]; then PATH="/usr/loca
 ROOT=${POSSESSIO_HOST_ROOT:-}
 cmd=${1:-status}
 [ $# -gt 0 ] && shift
-dry=0 ssh_port=22 extra_ports="" accept_no_updates="" tetragon=0
+dry=0 ssh_port=22 ssh_keep="" extra_ports="" accept_no_updates="" tetragon=0
 while [ $# -gt 0 ]; do
   case "$1" in
     --dry-run) dry=1 ;;
     --ssh-port) ssh_port=${2:-}; shift ;;
+    --ssh-keep-port) ssh_keep=${2:-}; shift ;;
     --allow-port) extra_ports="$extra_ports ${2:-}"; shift ;;
     --accept-no-updates) accept_no_updates=${2:-}; shift ;;
     --tetragon) tetragon=1 ;;
@@ -34,7 +36,14 @@ while [ $# -gt 0 ]; do
   shift
 done
 case "$cmd" in status|update|harden) ;; *) echo "host-prepare: use status, update ou harden" >&2; exit 2 ;; esac
-for p in $ssh_port $extra_ports; do case "$p" in ''|*[!0-9]*) echo "host-prepare: porta inválida: $p" >&2; exit 2 ;; esac; done
+for p in $ssh_port $ssh_keep $extra_ports; do
+  case "$p" in ''|*[!0-9]*) echo "host-prepare: porta inválida: $p" >&2; exit 2 ;; esac
+  [ "${#p}" -le 5 ] && [ "$p" -ge 1 ] && [ "$p" -le 65535 ] || { echo "host-prepare: porta inválida: $p (use 1 a 65535)" >&2; exit 2; }
+done
+# Troca de porta do SSH não tranca o administrador fora: a porta antiga segue no sshd e no firewall até ele entrar pela
+# nova e rodar o harden de novo sem --ssh-keep-port.
+[ "$ssh_keep" = "$ssh_port" ] && ssh_keep=""
+[ -z "$ssh_keep" ] || extra_ports="$extra_ports $ssh_keep"
 
 has() { command -v "$1" >/dev/null 2>&1; }
 say() { printf '%s|%s|%s\n' "$1" "$2" "$3"; }
@@ -273,7 +282,7 @@ do_harden() {
   ssh_has_keys && pw="PasswordAuthentication no
 KbdInteractiveAuthentication no"
   if [ -d "$ROOT/etc/ssh" ]; then
-    printf '%s\n' "# possessio (S-0040): SSH só com chave, sem root; túnel só local (-L, o caminho até a console), nunca reverso" "Port $ssh_port" "PermitRootLogin no" \
+    printf '%s\n' "# possessio (S-0040): SSH só com chave, sem root; túnel só local (-L, o caminho até a console), nunca reverso" "Port $ssh_port" ${ssh_keep:+"Port $ssh_keep"} "PermitRootLogin no" \
       ${pw:+"$pw"} "X11Forwarding no" "AllowTcpForwarding local" "AllowAgentForwarding no" "MaxAuthTries 3" \
       "ClientAliveInterval 300" "ClientAliveCountMax 2" "LogLevel VERBOSE" | put 0600 /etc/ssh/sshd_config.d/10-possessio.conf
     # RHEL 8 e outros sem Include: a linha entra no topo (a primeira ocorrência vale no sshd).

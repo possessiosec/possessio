@@ -6,13 +6,15 @@
 # pacote da release, instala o cosign fixado (SHA-256 conferido), VERIFICA A ASSINATURA do pacote e só então extrai
 # e chama o assistente (deploy/container/wizard.sh). Nada baixado é executado sem verificação.
 #
-#   curl -fsSLO https://<release>/possessio-install.sh && sha256sum -c possessio-install.sh.sha256
+#   curl -fsSLO https://<release>/possessio-install.sh -O https://<release>/possessio-install.sh.sigstore.json
+#   cosign verify-blob --bundle possessio-install.sh.sigstore.json --certificate-identity-regexp '<identidade do CI>' \
+#        --certificate-oidc-issuer https://token.actions.githubusercontent.com possessio-install.sh
 #   sudo sh possessio-install.sh --version 0.4.0 --release-url https://<release> \
 #        --identity '<regex da identidade do CI>' --issuer https://token.actions.githubusercontent.com
-#   sudo sh possessio-install.sh --bundle possessio-stack-0.4.0.tar.gz --key lab-cosign.pub   # rede isolada
+#   sudo sh possessio-install.sh --bundle possessio-stack-0.4.0.tar.gz --key lab-cosign.pub   # laboratório; rede isolada ainda não suportada
 #   ... -- --answers respostas.env                                                              # argumentos do assistente
 #
-# Baixe e confira este script antes de rodar (sha256sum -c): ele roda como root. Nunca o encadeie direto num
+# Baixe e confira a assinatura deste script antes de rodar (cosign verify-blob): ele roda como root. Nunca o encadeie direto num
 # interpretador a partir do download: aí nada confere o próprio script. As perguntas do assistente leem do terminal.
 set -eu
 # sudo no RHEL e derivados (secure_path) não inclui /usr/local/bin, onde ficam cosign e docker-compose.
@@ -34,7 +36,7 @@ while [ $# -gt 0 ]; do
     --identity) identity=${2:-}; shift ;;
     --issuer) issuer=${2:-}; shift ;;
     --) shift; break ;;
-    -h|--help) sed -n '5,16p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h|--help) sed -n '5,18p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) echo "possessio-install: argumento desconhecido: $1 (argumentos do assistente vão depois de --)" >&2; exit 2 ;;
   esac
   shift

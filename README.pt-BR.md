@@ -17,7 +17,7 @@ Proteção para aplicações web legadas e apps móveis, sem mexer no código de
 - **Posse do aparelho:** a sessão só vale no aparelho que a criou, com DPoP ([RFC 9449](https://www.rfc-editor.org/rfc/rfc9449)), mTLS com tokens vinculados ao certificado ([RFC 8705](https://www.rfc-editor.org/rfc/rfc8705)), passkey e DBSC. Um token roubado não funciona em outro aparelho, nem com `curl`.
 - **Engano ativo:** quem chega com sinal forte de ataque é desviado para uma zona isolada com dados sintéticos. Desligado por padrão.
 
-> **Estado: 0.1.0, pré-lançamento.** Ainda sem auditoria de segurança externa. Leia [SECURITY.pt-BR.md](SECURITY.pt-BR.md) antes de usar em produção.
+> **Estado: 0.1.2, pré-lançamento.** Ainda sem auditoria de segurança externa. Leia [SECURITY.pt-BR.md](SECURITY.pt-BR.md) antes de usar em produção.
 >
 > **Uso por sua conta e risco.** O Possessio é oferecido gratuitamente, como apoio à comunidade, no estado em que se encontra e sem garantia; a Under Protection não se responsabiliza por danos da instalação ou do uso e pode atualizar o projeto a qualquer momento. Veja o [DISCLAIMER.pt-BR.md](DISCLAIMER.pt-BR.md).
 >
@@ -29,10 +29,10 @@ Proteção para aplicações web legadas e apps móveis, sem mexer no código de
 
 ## Instalar
 
-Numa máquina Linux só para a proteção. Sem Docker, o instalador instala o Docker Engine do repositório oficial do Docker (Ubuntu 24.04 e RHEL, Rocky e AlmaLinux 9). Baixe o comando de entrada, confira, leia e só então rode:
+Numa máquina Linux só para a proteção. Sem Docker, o instalador instala o Docker Engine do repositório oficial do Docker (Ubuntu 24.04 e RHEL, Rocky e AlmaLinux 9). Antes da primeira execução, instale uma base protegida: o Tetragon pelo pacote oficial da release dele ou o Shirudo; com o Tetragon, o instalador começa em modo de observação. Sem uma das duas o instalador para, sem opção para pular ([guia de instalação própria](docs/pt-BR/self-install.md#2-o-que-preparar-antes)). Baixe o comando de entrada, confira, leia e só então rode:
 
 ```bash
-V=0.1.0   # versão da release
+V=0.1.2   # versão da release
 R=https://github.com/possessiosec/possessio/releases/download/v$V
 curl -fsSL --proto =https -O "$R/possessio-install.sh" -O "$R/possessio-install.sh.sigstore.json"
 # cosign fixado em v2.6.5 e no SHA-256 (em arm64: cosign-linux-arm64 e
@@ -49,7 +49,7 @@ sudo sh possessio-install.sh --version "$V" --release-url "$R" \
   --issuer https://token.actions.githubusercontent.com
 ```
 
-Nunca passe o download direto para um shell: aí nada confere o próprio script. Em rede isolada, traga o pacote e a assinatura e use `--bundle possessio-stack-<versão>.tar.gz --key <chave pública>`.
+Nunca passe o download direto para um shell: aí nada confere o próprio script. A instalação em rede isolada (sem acesso à internet) ainda não é suportada nesta versão.
 
 ### A máquina que se pede
 
@@ -65,6 +65,7 @@ Uma VM nova, só da proteção, na frente do servidor web; nunca o próprio serv
 4. **Checagem do host, sem opção de forçar.** Sistema de uma lista fechada e ainda mantido pelo fornecedor (Ubuntu LTS 22.04 a 26.04, Debian 12 e 13, RHEL, Rocky, Alma e Oracle 8 a 10, CentOS Stream 9 e 10, Amazon Linux 2023, openSUSE Leap 16.0, SLES 15 SP7 e 16), CPU amd64 ou arm64, kernel 4.18 ou mais novo com seccomp e cgroup v2, Docker Engine 20.10 ou mais novo com Compose 2.20 ou mais novo (instalado do repositório oficial do Docker quando falta, com a chave de assinatura conferida pela impressão digital fixada; Docker antigo nunca é trocado, o instalador para e diz o que atualizar; Podman é recusado com o motivo) e AppArmor ou SELinux em enforce.
 5. **Capacidade.** Recusa a máquina que não aguenta a pilha, as cotas de dados e um canário da versão seguinte ao mesmo tempo, e diz quanto falta de cada recurso. Perfil padrão: **7 GiB de RAM, 3 núcleos e 75 GiB livres** (11 GiB de RAM com o Keycloak opcional).
 6. **Instalação.** Perfis AppArmor ou SELinux e seccomp da borda, política de confiança das imagens, PKI interna e segredos; cada imagem é conferida por digest e assinatura antes de subir. No fim sai o link de uso único para o primeiro administrador cadastrar a passkey na console.
+7. **Primeiro dia.** Toda aplicação começa em observação: o gate registra o que recusaria e só recusa o que é sempre recusado (requisição malformada, limites de tráfego). Cada parte passa a bloquear pelos próprios critérios ([guia de instalação própria, §4](docs/pt-BR/self-install.md#4-observação-e-bloqueio)). A posse do aparelho para apps móveis funciona pelos SDKs; para os navegadores de uma aplicação web legada, o login com passkey e DBSC ainda não é montado pela instalação padrão.
 
 ### Atualizações
 
@@ -107,7 +108,7 @@ A especificação da biblioteca, com as regras que cliente e servidor precisam a
 ## iOS
 
 ```swift
-.package(url: "<url do repositório>", from: "0.1.0")
+.package(url: "<url do repositório>", from: "0.1.2")
 ```
 
 ```swift
@@ -138,8 +139,8 @@ Depois de renovar o certificado, chame `client.resetConnections()`. No primeiro 
 
 ```kotlin
 dependencies {
-    implementation("dev.possessio:possessio-okhttp:0.1.0")
-    implementation("dev.possessio:possessio-android:0.1.0")
+    implementation("dev.possessio:possessio-okhttp:0.1.2")
+    implementation("dev.possessio:possessio-android:0.1.2")
 }
 ```
 

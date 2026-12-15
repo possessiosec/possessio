@@ -21,7 +21,7 @@ token vem do IdP do cliente. No servidor legado entra só o `possessio-sensor` (
 | `enroll.sh` | Cadastro de servidores pela console: `setup` cria a CA mínima de matrícula (chave só no segredo do coletor), o diretório dividido entre coletor e console e o endereço do coletor no `host.env`; o `start.sh` então soma o `compose.enroll.yaml`. `status` mostra o endereço e o pin que a console exibe. O wizard roda o `setup`. |
 | `update.sh` | Atualização automática: `fetch` busca a release mais nova, confere a assinatura e oferece à guarda do `possessio-ops`; `exec` executa as trocas pedidas pela guarda (in-place, com volta); `status`. Timer e path do systemd com `install.sh apply --auto-update` |
 | `bundle.sh` | Pacote determinístico do operador a partir de um commit, com `SHA256SUMS`; assinado com `cosign sign-blob` na release |
-| `test/` | `run.sh`: 92 casos contra hosts falsos (raiz num diretório, stubs), em `sh` e `dash`, mais shellcheck |
+| `test/` | `run.sh`: casos contra hosts falsos (raiz num diretório, stubs), em `sh` e `dash`, mais shellcheck |
 
 ## Instalação guiada (um comando)
 
@@ -30,10 +30,11 @@ rodar qualquer coisa; o assistente atualiza o sistema, reinicia quando precisa, 
 instala, verifica cada imagem e termina com o link de uso único para a passkey do primeiro administrador.
 
 ```bash
-curl -fsSLO https://<release>/possessio-install.sh && sha256sum -c possessio-install.sh.sha256
+# baixe possessio-install.sh e possessio-install.sh.sigstore.json e confira com cosign verify-blob
+#   (os comandos exatos estão na seção Instalação do README raiz)
 sudo sh possessio-install.sh --version <v> --release-url https://<release> \
      --identity '<regex da identidade do CI>' --issuer https://token.actions.githubusercontent.com
-# rede isolada:  sudo sh possessio-install.sh --bundle possessio-stack-<v>.tar.gz --key release.pub
+# rede isolada: ainda não suportada nesta versão (a release não publica chave pública nem pacote com imagens)
 # automação:     ... -- --answers respostas.env      (o assistente salva um em /var/lib/possessio-install)
 ```
 

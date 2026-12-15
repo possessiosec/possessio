@@ -12,15 +12,19 @@ Antes da 1.0 a API pode mudar entre versões menores.
 
 ## Como reportar
 
-Não abra issue pública para vulnerabilidades. Envie o relato pelo canal privado de segurança do repositório (GitHub Security Advisories, quando o repositório for publicado) com:
+Não abra issue pública para vulnerabilidades. Envie o relato em particular:
+
+<!-- security-contact:start (swap this block if the channel changes) -->
+**Contato de segurança:** [relate uma vulnerabilidade em particular no GitHub](https://github.com/possessiosec/possessio/security/advisories/new) (GitHub Security Advisories).
+<!-- security-contact:end -->
+
+Inclua:
 
 - versão e plataforma afetadas;
 - passos para reproduzir ou prova de conceito;
 - impacto esperado.
 
 Resposta inicial em até 5 dias úteis. Divulgação coordenada: combinamos a data depois da correção, com prazo máximo de 90 dias.
-
-> Até a publicação, o contato de segurança ainda não foi definido. Preencha antes do primeiro release.
 
 ## Escopo e garantias
 

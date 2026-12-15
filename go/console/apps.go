@@ -42,6 +42,10 @@ type App struct {
 	// BackendHost is the fixed Host the application receives (BK-WAF50); empty means the public address. The
 	// screen never sets it: an admin writes it in apps.env and the console keeps it.
 	BackendHost string `json:"backend_host,omitempty"`
+	// Relay is the second hop in front of the application (relay.md, BK-RY30): "", observe, block or off; empty
+	// means observe, as in apps.sh. The screen never sets it: the installer or an admin writes it and the console
+	// keeps it, so an edit made on the screen never turns a relay off or out of block.
+	Relay string `json:"relay,omitempty"`
 }
 
 // AppsCommand is what the admin runs on the protection server.
@@ -50,7 +54,7 @@ const AppsCommand = "sudo /opt/possessio/current/deploy/container/apps.sh apply 
 const maxApps = 9
 
 var (
-	appKeyRe   = regexp.MustCompile(`^POSSESSIO_(APPS|EDGE_(CLIENT_IP|PROXY_CIDRS|PROXY_HOPS|ORIGIN_PROOF)|CHALLENGE_(PROVIDER|WHEN|SITE_KEY|HOSTNAME|ACTION)|APP_[1-9]_(NAME|HOST|BACKEND_HOST|UPSTREAM|PREFIX|MODE|OWNER|SET_AT|EXPIRES|PLATFORM))$`)
+	appKeyRe   = regexp.MustCompile(`^POSSESSIO_(APPS|EDGE_(CLIENT_IP|PROXY_CIDRS|PROXY_HOPS|ORIGIN_PROOF)|CHALLENGE_(PROVIDER|WHEN|SITE_KEY|HOSTNAME|ACTION)|APP_[1-9]_(NAME|HOST|BACKEND_HOST|UPSTREAM|PREFIX|MODE|OWNER|SET_AT|EXPIRES|PLATFORM|RELAY))$`)
 	appValueRe = regexp.MustCompile(`^[A-Za-z0-9.:/@_+,-]*$`)
 	appNameRe  = regexp.MustCompile(`^[a-z][a-z0-9-]{0,30}$`)
 	appHostRe  = regexp.MustCompile(`^[A-Za-z0-9]([A-Za-z0-9-]{0,62}\.)*[A-Za-z0-9-]{1,63}$`)
@@ -93,7 +97,7 @@ func parseApps(text string) ([]App, error) {
 	for i := 1; i <= n; i++ {
 		g := func(f string) string { return kv[fmt.Sprintf("POSSESSIO_APP_%d_%s", i, f)] }
 		a := App{Name: g("NAME"), Host: g("HOST"), Prefix: g("PREFIX"), Mode: g("MODE"), Owner: g("OWNER"), SetAt: g("SET_AT"), Expires: g("EXPIRES"),
-			Platform: g("PLATFORM"), BackendHost: g("BACKEND_HOST")}
+			Platform: g("PLATFORM"), BackendHost: g("BACKEND_HOST"), Relay: g("RELAY")}
 		if a.Mode == "" {
 			a.Mode = "monitor"
 		}
@@ -244,15 +248,26 @@ func validateApps(apps []App) error {
 			return bad(a.Name, "prefix")
 		case names[a.Name]:
 			return bad(a.Name, "name_repeated")
-		case prefixes[a.Prefix]:
+		case prefixes[strings.ToLower(a.Host)+a.Prefix]:
 			return bad(a.Name, "prefix_repeated")
 		}
-		names[a.Name], prefixes[a.Prefix] = true, true
+		// The gate routes by host, then path (apps.sh): a path repeats only on another public address.
+		names[a.Name], prefixes[strings.ToLower(a.Host)+a.Prefix] = true, true
 		if a.Platform != "" && a.Platform != "iis-aspnet" && a.Platform != "php" {
 			return bad(a.Name, "platform")
 		}
 		if a.BackendHost != "" && !backendHostOK(a.BackendHost) {
 			return bad(a.Name, "backend_host")
+		}
+		// Second hop (BK-RY31), as apps.sh: block only with the route in enforce.
+		switch a.Relay {
+		case "", "observe", "off":
+		case "block":
+			if a.Mode != "enforce" {
+				return bad(a.Name, "relay_block_needs_enforce")
+			}
+		default:
+			return bad(a.Name, "relay")
 		}
 		switch a.Mode {
 		case "enforce":
@@ -309,6 +324,9 @@ func renderApps(apps []App) string {
 		}
 		if a.BackendHost != "" {
 			fmt.Fprintf(&b, "POSSESSIO_APP_%d_BACKEND_HOST=%s\n", n, a.BackendHost)
+		}
+		if a.Relay != "" {
+			fmt.Fprintf(&b, "POSSESSIO_APP_%d_RELAY=%s\n", n, a.Relay)
 		}
 	}
 	return b.String()
@@ -504,7 +522,7 @@ func (s *Server) planApps(list []appInput) ([]App, []string, error) {
 	for _, x := range list {
 		a := App{Name: x.Name, Host: x.Host, Scheme: x.Scheme, Internal: x.Internal, Port: x.Port, Prefix: x.Prefix}
 		if o, ok := old[x.Name]; ok {
-			a.Mode, a.Owner, a.SetAt, a.Expires, a.Platform, a.BackendHost = o.Mode, o.Owner, o.SetAt, o.Expires, o.Platform, o.BackendHost
+			a.Mode, a.Owner, a.SetAt, a.Expires, a.Platform, a.BackendHost, a.Relay = o.Mode, o.Owner, o.SetAt, o.Expires, o.Platform, o.BackendHost, o.Relay
 		} else {
 			days := x.Days
 			if days == 0 {

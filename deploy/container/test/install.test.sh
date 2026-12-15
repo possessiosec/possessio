@@ -170,6 +170,11 @@ rm -rf "$R/var/run/tetragon" "$R/opt/shirudo"
 STUBENV=$DOCKER run "$BD" check --tetragon monitor; h_expect "--tetragon sem agente recusado" 1 "nenhum agente Tetragon"
 # S-0053 BK-PB01..PB05: base protegida obrigatória, sem opção de pular.
 STUBENV=$DOCKER run "$BD" check; h_expect "sem Shirudo e sem Tetragon: recusa" 1 "sem base protegida"
+# Achado na homologação: um /etc/tetragon vazio passava como base provisória. Só o agente conta.
+mkdir -p "$R/etc/tetragon"
+STUBENV=$DOCKER run "$BD" check; h_expect "/etc/tetragon sem agente não é base" 1 "sem base protegida"
+printf '%s' "$H_OUT" | grep -q "nenhum agente Tetragon rodando" && h_pass "diz que achou a configuração sem o agente" || h_failed "aviso do /etc/tetragon" "$H_OUT"
+rm -rf "$R/etc/tetragon"
 grep -Eq -- "--(skip|accept|no)-?(protected-)?base" "$C/install.sh" && h_failed "nenhuma opção para pular a base" || h_pass "nenhuma opção para pular a base"
 BS=$(bin uname docker cosign timedatectl ss apparmor_parser systemctl shirudo)
 STUBENV="$DOCKER" run "$BS" check; h_expect "Shirudo com a cadeia adulterada: recusa" 1 "status --check não confirma"
@@ -304,7 +309,7 @@ STUBENV="$DOCKER STUB_DOCKER_SECOPTS=[\"name=seccomp\",\"name=selinux\"]" run "$
 h_expect "SELinux sem semanage usa chcon com aviso" 0 "sem semanage"
 grep -q '^chcon -R -t container_file_t' "$STUB_LOG" && h_pass "chcon aplicado" || h_failed "chcon"
 
-host "$R" ubuntu 24.04 apparmor; mkdir -p "$R/etc/tetragon"
+host "$R" ubuntu 24.04 apparmor; mkdir -p "$R/etc/tetragon" "$R/var/run/tetragon" && : >"$R/var/run/tetragon/tetragon.sock"
 STUBENV=$DOCKER run "$BD" apply --tetragon enforce; h_expect "Tetragon enforce sem monitor antes recusado" 1 "só depois de uma rodada"
 STUBENV=$DOCKER run "$BD" apply --tetragon monitor; h_expect "Tetragon monitor instalado" 0 "pronto:"
 ls "$R/etc/tetragon/tetragon.tp.d/" | grep -q 'possessio-gate-exec-monitor.yaml' && h_pass "políticas standalone em monitor" || h_failed "tetragon monitor"
@@ -353,6 +358,9 @@ STUBENV="" hp "$BH" status; printf '%s' "$H_OUT" | grep -q '^block|host.reboot' 
 rm -f "$R/var/run/reboot-required"; mkdir -p "$R/boot" && : >"$R/boot/vmlinuz-6.8.0-60-generic"
 STUBENV="" hp "$BH" status; printf '%s' "$H_OUT" | grep -q 'kernel 6.8.0-60-generic instalado' && h_pass "kernel novo instalado e não carregado bloqueia" || h_failed "kernel novo" "$H_OUT"
 rm -f "$R/boot/vmlinuz-6.8.0-60-generic"
+# Achado na homologação: porta fora de 1..65535 passava até o sshd -t.
+for bad in 0 70000; do STUBENV="" hp "$BH" harden --dry-run --ssh-port "$bad"; h_expect "porta SSH $bad recusada" 2 "porta inválida"; done
+STUBENV="" hp "$BH" harden --dry-run --ssh-port 2222; [ "$H_RC" != 2 ] && h_pass "porta SSH 2222 aceita" || h_failed "porta 2222 recusada" "$H_OUT"
 
 # Host em conformidade: arquivos da base, serviços ativos, sysctl e sshd conformes.
 mkdir -p "$R/etc/modprobe.d" "$R/etc/audit/rules.d" "$R/etc/apt/apt.conf.d" "$R/etc/security/limits.d" "$R/etc/docker" "$R/etc/ssh" "$R/home/ops/.ssh"
@@ -384,6 +392,12 @@ rm -rf "$R/etc/tetragon"
 : >"$STUB_LOG"
 STUBENV="STUB_DOCKER_VERSION=27.3.1" hp "$BH" harden --dry-run --allow-port 9443
 h_expect "harden --dry-run lista as ações" 0 "ufw: nega entrada, libera 22/tcp, 8443/tcp e 9443"
+# Troca da porta do SSH: a antiga segue no firewall e no sshd até o administrador entrar pela nova.
+STUBENV="STUB_DOCKER_VERSION=27.3.1" hp "$BH" harden --dry-run --ssh-port 2222 --ssh-keep-port 22
+h_expect "porta nova do SSH mantém a antiga aberta no firewall" 0 "libera 2222/tcp, 8443/tcp e 22"
+grep -q '"Port $ssh_port" ${ssh_keep:+"Port $ssh_keep"}' "$C/host-prepare.sh" && h_pass "sshd ouve a porta antiga junto com a nova" || h_failed "sshd sem a porta antiga"
+STUBENV="STUB_DOCKER_VERSION=27.3.1" hp "$BH" harden --dry-run --ssh-port 22 --ssh-keep-port 22
+printf '%s' "$H_OUT" | grep -q "libera 22/tcp, 8443/tcp e" && h_failed "mesma porta duplicada no firewall" "$H_OUT" || h_pass "mesma porta não duplica"
 for a in "sysctl --system" "liga o auditd" "SSH" "unattended-upgrades" "AppArmor ligado no boot" "coredump" "journald.conf.d" "daemon.json"; do
   printf '%s' "$H_OUT" | grep -qi "$a" || h_failed "harden inclui: $a" "$H_OUT"
 done
