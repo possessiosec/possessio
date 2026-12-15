@@ -17,7 +17,7 @@ Protection for legacy web applications and mobile apps, without touching their c
 - **Device Possession:** a session only works on the device that created it, through DPoP ([RFC 9449](https://www.rfc-editor.org/rfc/rfc9449)), mTLS with certificate-bound tokens ([RFC 8705](https://www.rfc-editor.org/rfc/rfc8705)), passkeys and DBSC. A stolen token does not work on another device, nor with `curl`.
 - **Active Deception:** traffic with a strong attack signal is diverted to an isolated zone with synthetic data. Off by default.
 
-> **Status: 0.1.2, pre-release.** No external security audit yet. Read [SECURITY.md](SECURITY.md) before using it in production.
+> **Status: 0.1.3, pre-release.** No external security audit yet. Read [SECURITY.md](SECURITY.md) before using it in production.
 >
 > **Use at your own risk.** Possessio is offered free of charge as a contribution to the community, as is and without warranty; Under Protection is not liable for damage from installing or using it and may update the project at any time. See [DISCLAIMER.md](DISCLAIMER.md).
 >
@@ -32,7 +32,7 @@ Protection for legacy web applications and mobile apps, without touching their c
 On a Linux machine dedicated to the protection. If Docker is missing, the installer installs Docker Engine from Docker's official repository (Ubuntu 24.04 and RHEL, Rocky and AlmaLinux 9). Before the first run, install a protected base: Tetragon from its official release package or Shirudo; with Tetragon, the installer puts the suite's policies in monitor mode. Without one of them the installer stops, with no option to skip it ([self-installation guide](docs/self-install.md#2-what-to-prepare)). Download the entry command, check it, read it, and only then run it:
 
 ```bash
-V=0.1.2   # release version
+V=0.1.3   # release version
 R=https://github.com/possessiosec/possessio/releases/download/v$V
 curl -fsSL --proto =https -O "$R/possessio-install.sh" -O "$R/possessio-install.sh.sigstore.json"
 # cosign pinned to v2.6.5 and its SHA-256 (on arm64: cosign-linux-arm64 and
@@ -108,7 +108,7 @@ The library specification, with the rules that client and server must apply iden
 ## iOS
 
 ```swift
-.package(url: "<repository URL>", from: "0.1.2")
+.package(url: "<repository URL>", from: "0.1.3")
 ```
 
 ```swift
@@ -139,8 +139,8 @@ After renewing the certificate, call `client.resetConnections()`. On first launc
 
 ```kotlin
 dependencies {
-    implementation("dev.possessio:possessio-okhttp:0.1.2")
-    implementation("dev.possessio:possessio-android:0.1.2")
+    implementation("dev.possessio:possessio-okhttp:0.1.3")
+    implementation("dev.possessio:possessio-android:0.1.3")
 }
 ```
 

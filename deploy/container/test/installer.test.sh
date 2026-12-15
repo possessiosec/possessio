@@ -495,7 +495,7 @@ awk '/^# Aplicações: o apps.env/,/^chmod 0644 \/etc\/possessio\/apps.env$/' "$
 mkdir -p "$T/re"; printf 'POSSESSIO_APPS=3\nPOSSESSIO_APP_3_MODE=enforce\n' >"$T/re/apps.env"
 ( ui_info() { :; }; POSSESSIO_MODE_DAYS=14; POSSESSIO_APPS=1; . "$T/rerun.sh" ) >/dev/null 2>&1
 grep -qx 'POSSESSIO_APP_3_MODE=enforce' "$T/re/apps.env" && h_pass "assistente de novo mantém o apps.env existente" || h_failed "assistente de novo reescreve o apps.env" "$(cat "$T/re/apps.env")"
-bkm=$(for f in "$T/re"/apps.env.*; do stat -f %Lp "$f" 2>/dev/null || stat -c %a "$f"; done | head -1)
+bkm=$(for f in "$T/re"/apps.env.*; do stat -c %a "$f" 2>/dev/null || stat -f %Lp "$f"; done | head -1)
 [ "$bkm" = 600 ] && h_pass "cópia datada do apps.env só para root (0600)" || h_failed "cópia datada do apps.env com modo $bkm"
 ls "$T/re"/apps.env.* >/dev/null 2>&1 && h_pass "assistente de novo guarda cópia datada do apps.env" || h_failed "assistente de novo sem cópia do apps.env"
 # host.env: toda chave que o instalador, o assistente e o apps.sh gravam é lida pelo start.sh. No ensaio,
