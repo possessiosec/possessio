@@ -84,7 +84,7 @@ STUBENV="$DOCKER DOCKER_HOST=tcp://10.0.0.5:2375" run "$BD" check; h_expect "DOC
 STUBENV="" run "$(bin uname cosign timedatectl ss)" check; h_expect "sem runtime recusado" 1 "nenhum runtime"
 STUBENV="STUB_COMPOSE_VERSION=2.29.7" run "$BD" check; h_expect "daemon parado recusado" 1 "não respondeu"
 STUBENV="" run "$(bin uname cosign timedatectl ss)" check; h_expect "sem Docker no Ubuntu 24.04: aponta o prepare, que instala" 1 "rode install.sh prepare"
-host "$R" debian 12 apparmor
+host "$R" amzn 2023 apparmor
 STUBENV="" run "$(bin uname cosign timedatectl ss)" check; h_expect "sem Docker fora da instalação automática: mensagem de sempre" 1 "pelos repositórios oficiais"
 
 echo "== Docker Engine sozinho (docker-install.sh)"
@@ -92,14 +92,64 @@ echo "== Docker Engine sozinho (docker-install.sh)"
 dk() { local p=$1; shift; H_OUT=$(env -i PATH="$p" HOME="$H_TMP" TMPDIR="$H_TMP" STUB_LOG="$STUB_LOG" POSSESSIO_HOST_ROOT="$R" \
   $STUBENV "$SH" "$C/docker-install.sh" "$@" 2>&1); H_RC=$?; }
 BN=$(bin uname)
-for os in "ubuntu 24.04" "rocky 9.5" "almalinux 9.4" "rhel 9.6" "ol 9.8"; do  # ol: homologação na Magalu
+# Cliente pode ter qualquer sistema da lista de suporte: onde o Docker tem repositório oficial, instala sozinho.
+for os in "ubuntu 22.04" "ubuntu 24.04" "ubuntu 26.04" "debian 12" "debian 13.1" "rhel 8.10" "rhel 9.6" "rhel 10.0" \
+          "rocky 8.10" "rocky 9.5" "rocky 10.0" "almalinux 8.10" "almalinux 9.4" "almalinux 10.0" "ol 8.10" "ol 9.8" "ol 10.0" \
+          "centos 9" "centos 10"; do
   set -- $os; host "$R" "$1" "$2" none
   STUBENV="" dk "$BN" can-install; h_expect "sem Docker, $os: instala sozinho" 0
 done
-for os in "debian 12" "ubuntu 22.04" "ol 8.10" "rocky 8.10"; do
+for os in "amzn 2023" "sles 15.7" "opensuse-leap 16.0" "fedora 43" "debian 11" "ubuntu 20.04"; do
   set -- $os; host "$R" "$1" "$2" none
   STUBENV="" dk "$BN" can-install; h_expect "sem Docker, $os: fora da instalação automática" 1
 done
+host "$R" amzn 2023 none
+STUBENV="" dk "$BN" ensure; h_expect "Amazon Linux 2023: diz o pacote da própria distribuição" 1 "dnf install docker"
+host "$R" sles 15.7 none
+STUBENV="" dk "$BN" ensure; h_expect "SLES: diz o pacote da própria distribuição" 1 "zypper install docker"
+host "$R" debian 12 none
+STUBENV="" dk "$BN" ensure --dry-run
+h_expect "Debian 12 sem Docker, dry-run: repositório debian do Docker" 0 "(debian bookworm"
+host "$R" debian 13.1 none
+STUBENV="" dk "$BN" ensure --dry-run; h_expect "Debian 13: trixie" 0 "(debian trixie"
+host "$R" ubuntu 22.04 none
+STUBENV="" dk "$BN" ensure --dry-run; h_expect "Ubuntu 22.04: jammy" 0 "(ubuntu jammy"
+host "$R" ol 8.10 none
+STUBENV="" dk "$BN" ensure --dry-run; h_expect "Oracle 8: repositório rhel 8 (o centos 8 do Docker parou na 26.1)" 0 "(rhel 8)"
+host "$R" almalinux 10.0 none
+STUBENV="" dk "$BN" ensure --dry-run; h_expect "AlmaLinux 10: repositório centos 10" 0 "(centos 10)"
+host "$R" rhel 10.0 none
+STUBENV="" dk "$BN" ensure --dry-run; h_expect "RHEL 10: repositório rhel 10" 0 "(rhel 10)"
+# Derivada pelo ID_LIKE e pelo codinome da base (Linux Mint, Pop!_OS, CentOS Stream e afins).
+host "$R" linuxmint 22 none; printf 'ID_LIKE="ubuntu debian"\nUBUNTU_CODENAME=noble\n' >>"$R/etc/os-release"
+STUBENV="" dk "$BN" ensure --dry-run; h_expect "derivada do Ubuntu 24.04: repositório ubuntu noble" 0 "(ubuntu noble"
+host "$R" eurolinux 9.4 none; echo 'ID_LIKE="rhel fedora centos"' >>"$R/etc/os-release"
+STUBENV="" dk "$BN" ensure --dry-run; h_expect "derivada do RHEL 9 pelo ID_LIKE: repositório centos 9" 0 "(centos 9)"
+# ID_LIKE vale por palavra inteira, e derivada sem versão ou codinome da base mapeável recusa em vez de chutar.
+host "$R" foolinux 9.4 none; echo 'ID_LIKE="rhelx fedora"' >>"$R/etc/os-release"
+STUBENV="" dk "$BN" ensure --dry-run; h_expect "ID_LIKE rhelx não é rhel" 1 "fora da instalação automática"
+host "$R" foolinux 7.9 none; echo 'ID_LIKE="rhel fedora centos"' >>"$R/etc/os-release"
+STUBENV="" dk "$BN" ensure --dry-run; h_expect "derivada do RHEL 7: versão sem repositório, recusa" 1 "fora da instalação automática"
+host "$R" foomint 21 none; echo 'ID_LIKE="ubuntu debian"' >>"$R/etc/os-release"
+STUBENV="" dk "$BN" ensure --dry-run; h_expect "derivada do Ubuntu sem UBUNTU_CODENAME: recusa" 1 "fora da instalação automática"
+host "$R" fooos 12 none; printf 'ID_LIKE="debian"\nVERSION_CODENAME=kali-rolling\n' >>"$R/etc/os-release"
+STUBENV="" dk "$BN" ensure --dry-run; h_expect "derivada do Debian com codinome próprio: recusa" 1 "fora da instalação automática"
+# Docker quebrado no cliente: daemon parado com unidade systemd volta com enable --now; sem unidade, para e explica.
+host "$R" ubuntu 24.04 none; rm -f "$STUB_LOG.started"
+STUBENV="STUB_DOCKER_UNIT=1 STUB_COMPOSE_VERSION=2.29.7" dk "$BD" can-start; h_expect "daemon parado com unidade: dá para ligar" 0
+STUBENV="STUB_COMPOSE_VERSION=2.29.7" dk "$BD" can-start; h_expect "daemon parado sem unidade: não liga" 1
+STUBENV="STUB_DOCKER_UNIT=1 STUB_DOCKER_MASKED=1 STUB_COMPOSE_VERSION=2.29.7" dk "$BD" can-start; h_expect "serviço docker mascarado: não liga" 1
+rm -f "$STUB_LOG.started"
+STUBENV="STUB_DOCKER_UNIT=1 STUB_DOCKER_MASKED=1 STUB_DOCKER_VERSION_AFTER_START=27.3.1 STUB_COMPOSE_VERSION=2.29.7 POSSESSIO_DOCKER_WAIT=1" dk "$BD" ensure
+h_expect "serviço docker mascarado: para e diz como desmascarar" 1 "mascarado"
+[ ! -f "$STUB_LOG.started" ] && h_pass "serviço mascarado não recebe enable --now" || h_failed "serviço mascarado recebeu enable --now"
+rm -f "$STUB_LOG.started"
+STUBENV="$DOCKER" dk "$BD" can-start; h_expect "daemon de pé: nada a ligar" 1
+STUBENV="STUB_DOCKER_UNIT=1 STUB_DOCKER_VERSION_AFTER_START=27.3.1 STUB_COMPOSE_VERSION=2.29.7 POSSESSIO_DOCKER_WAIT=2" dk "$BD" ensure
+h_expect "Docker com daemon parado: liga e segue" 0 "ligado pelo instalador"
+rm -f "$STUB_LOG.started"
+grep -q 'docker-install.sh" can-start' "$C/wizard.sh" && h_pass "etapa 1 não recusa Docker parado que a etapa 4 liga" || h_failed "etapa 1 recusa Docker parado"
+host "$R" ubuntu 20.04 none
 STUBENV="" dk "$BN" ensure; h_expect "fora da lista: para com a mensagem de sempre" 1 "pelo repositório oficial do Docker"
 host "$R" ubuntu 24.04 none
 STUBENV="STUB_UNAME_M=s390x" dk "$BN" can-install; h_expect "CPU sem pacote do Docker: não instala" 1
@@ -110,7 +160,7 @@ STUBENV="STUB_DOCKER_VERSION=19.03.15 STUB_COMPOSE_VERSION=2.29.7" dk "$BD" ensu
 STUBENV="STUB_DOCKER_VERSION=27.3.1 STUB_COMPOSE_VERSION=2.12.0" dk "$BD" ensure; h_expect "Compose 2.12: para e não troca" 1 "não troca um Docker existente"
 STUBENV="STUB_DOCKER_VERSION=27.3.1" dk "$BD" ensure; h_expect "Docker sem Compose v2: aponta o docker-compose-plugin" 1 "docker-compose-plugin"
 STUBENV="STUB_DOCKER_PODMAN=1 STUB_DOCKER_VERSION=5.2.2" dk "$BD" ensure; h_expect "docker que é o Podman: não remove sozinho" 1 "Podman"
-STUBENV="STUB_COMPOSE_VERSION=2.29.7" dk "$BD" ensure; h_expect "Docker com daemon parado: não reinstala" 1 "não respondeu"
+STUBENV="STUB_COMPOSE_VERSION=2.29.7 POSSESSIO_DOCKER_WAIT=1" dk "$BD" ensure; h_expect "Docker com daemon parado que não volta: não reinstala" 1 "não respondeu"
 STUBENV="" dk "$BN" ensure --dry-run
 h_expect "Ubuntu 24.04 sem Docker, dry-run: repositório oficial e chave conferida" 0 "impressão digital 9DC858229FC7DD38854AE2D88D81803C0EBFCD88 conferida"
 printf '%s' "$H_OUT" | grep -q "docker-compose-plugin" && h_pass "dry-run instala o plugin Compose" || h_failed "dry-run sem docker-compose-plugin" "$H_OUT"
@@ -151,6 +201,18 @@ for d in "amzn 2023" "debian 12" "ubuntu 22.04" "opensuse-leap 16.0" "rocky 9.4"
   set -- $d; host "$R" "$1" "$2" apparmor
   STUBENV=$DOCKER run "$BD" check; h_expect "$1 $2 suportado" 0 "suportado até"
 done
+# Cliente com derivada (Linux Mint, Pop!_OS, EuroLinux e afins): vale a base pelo ID_LIKE e pelo codinome ou versão
+# maior, com aviso; sem base reconhecida continua recusado.
+host "$R" linuxmint 22 apparmor; printf 'ID_LIKE="ubuntu debian"\nUBUNTU_CODENAME=noble\n' >>"$R/etc/os-release"
+STUBENV=$DOCKER run "$BD" check; h_expect "derivada do Ubuntu 24.04 aceita como a base" 0 "derivada de ubuntu 24.04"
+host "$R" eurolinux 9.4 selinux; echo 'ID_LIKE="rhel fedora centos"' >>"$R/etc/os-release"
+STUBENV="$DOCKER STUB_DOCKER_SECOPTS=[\"name=seccomp\",\"name=selinux\"]" run "$BD" check; h_expect "derivada do RHEL 9 aceita como a base" 0 "derivada de rhel 9"
+host "$R" pop 20.04 apparmor; printf 'ID_LIKE="ubuntu debian"\nUBUNTU_CODENAME=focal\n' >>"$R/etc/os-release"
+STUBENV=$DOCKER run "$BD" check; h_expect "derivada de base fora da lista continua recusada" 1 "fora da lista"
+host "$R" foolinux 9.4 selinux; echo 'ID_LIKE="rhelx fedora"' >>"$R/etc/os-release"
+STUBENV="$DOCKER STUB_DOCKER_SECOPTS=[\"name=seccomp\",\"name=selinux\"]" run "$BD" check; h_expect "ID_LIKE rhelx não é derivada do RHEL" 1 "fora da lista"
+host "$R" foolinux 7.9 selinux; echo 'ID_LIKE="rhel fedora centos"' >>"$R/etc/os-release"
+STUBENV="$DOCKER STUB_DOCKER_SECOPTS=[\"name=seccomp\",\"name=selinux\"]" run "$BD" check; h_expect "derivada do RHEL 7 continua recusada" 1 "fora da lista"
 host "$R" ubuntu 22.04 apparmor
 STUBENV="$DOCKER POSSESSIO_TODAY=2027-05-01" run "$BD" check; h_expect "versão listada mas vencida: recusa com a data" 1 "fora de manutenção pelo fornecedor desde 2027-04-30"
 printf "%s" "$H_OUT" | grep -q "ubuntu 22.04," && h_failed "a versão vencida sai da lista de aceitos" || h_pass "a versão vencida sai da lista de aceitos"

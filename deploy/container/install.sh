@@ -170,6 +170,17 @@ detect_os() { # BK-CD11
   # A tabela fixa a versão maior (Enterprise Linux, Debian) ou a versão exata (Ubuntu, Leap, SLES, Alpine).
   minor=$(printf '%s' "$OS_VER" | cut -d. -f1-2)
   row=$(printf '%s\n' "$OS_TABLE" | awk -v id="$OS_ID" -v v="$OS_VER" -v m="$major" -v mm="$minor" '$1 == id && ($2 == v || $2 == m || $2 == mm) { print; exit }')
+  # Derivada (Linux Mint, Pop!_OS, EuroLinux e afins): vale a base pelo ID_LIKE e pelo codinome ou versão maior dela.
+  base=""
+  if [ -z "$row" ]; then
+    like=" $(os_field ID_LIKE) "
+    case "$like" in
+      *" ubuntu "*) case "$(os_field UBUNTU_CODENAME)" in jammy) base="ubuntu 22.04" ;; noble) base="ubuntu 24.04" ;; resolute) base="ubuntu 26.04" ;; esac ;;
+      *" debian "*) case "$(os_field VERSION_CODENAME)" in bookworm) base="debian 12" ;; trixie) base="debian 13" ;; esac ;;
+      *" rhel "*|*" centos "*) case "$major" in 8|9|10) base="rhel $major" ;; esac ;;
+    esac
+    [ -n "$base" ] && row=$(printf '%s\n' "$OS_TABLE" | awk -v b="$base" '$1 " " $2 == b { print; exit }')
+  fi
   if [ -z "$row" ]; then
     why=""; [ "$OS_ID" = alpine ] && why=" (Alpine: sem systemd para a linha de base e sem LSM ligado por padrão; use-o para o sensor, não para a proteção)"
     add block os "${pretty:-$OS_ID $OS_VER}: sistema ou versão fora da lista de suporte$why. Aceitos hoje: $accepted"
@@ -180,7 +191,8 @@ detect_os() { # BK-CD11
     add block os "${pretty:-$OS_ID $OS_VER}: fora de manutenção pelo fornecedor desde $eol. Aceitos hoje: $accepted"
     return
   fi
-  add ok os "${pretty:-$OS_ID $OS_VER}: suportado até $eol"
+  if [ -n "$base" ]; then add warn os "${pretty:-$OS_ID $OS_VER}: derivada de $base, tratada como ela (suportado até $eol); a homologação é feita na base"
+  else add ok os "${pretty:-$OS_ID $OS_VER}: suportado até $eol"; fi
   return 0
 }
 

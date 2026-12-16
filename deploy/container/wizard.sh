@@ -135,6 +135,10 @@ blocks=$(printf '%s\n' "$out" | grep -E '^  \[BLOQ \]' | grep -Ev '\] (secrets|c
 if sh "$HERE/docker-install.sh" can-install >/dev/null 2>&1; then
   blocks=$(printf '%s\n' "$blocks" | grep -Ev '\] (runtime|compose) ' || true)
   ui_info "Docker: não encontrado; será instalado do repositório oficial do Docker na etapa 4"
+elif sh "$HERE/docker-install.sh" can-start >/dev/null 2>&1; then
+  # Docker instalado com o serviço parado: a etapa 4 liga (systemctl enable --now docker) em vez de recusar aqui.
+  blocks=$(printf '%s\n' "$blocks" | grep -Ev '\] (runtime|compose) ' || true)
+  ui_info "Docker: instalado, mas o serviço está parado; será ligado na etapa 4"
 fi
 if [ -n "$blocks" ]; then printf '%s\n' "$blocks" | sed 's/^  \[BLOQ \] */    /' >&2; die "este host não pode receber a pilha ainda (itens acima)"; fi
 ui_ok "host aceito (CPU, distribuição, runtime, LSM e seccomp)"

@@ -31,7 +31,7 @@
 
 ## 安装
 
-在一台专用于保护的 Linux 机器上进行。若未安装 Docker，安装程序会从 Docker 官方仓库安装 Docker Engine（Ubuntu 24.04 以及 RHEL、Rocky、AlmaLinux 9）。首次运行前，请先安装受保护基座：通过 Tetragon 官方发行包安装 Tetragon，或安装 Shirudo；使用 Tetragon 时，安装程序先以监控模式启动。两者都没有时安装程序会停止，且没有跳过的选项。先下载入口命令，校验、阅读之后再运行：
+在一台专用于保护的 Linux 机器上进行。若未安装 Docker，安装程序会从 Docker 官方仓库安装 Docker Engine（Ubuntu 22.04 至 26.04、Debian 12 和 13、Enterprise Linux 8 至 10 及其衍生发行版）；若已安装 Docker 但服务已停止，则会启动它。首次运行前，请先安装受保护基座：通过 Tetragon 官方发行包安装 Tetragon，或安装 Shirudo；使用 Tetragon 时，安装程序先以监控模式启动。两者都没有时安装程序会停止，且没有跳过的选项。先下载入口命令，校验、阅读之后再运行：
 
 ```bash
 # 最新发布：页面会重定向到 .../releases/tag/vX.Y.Z

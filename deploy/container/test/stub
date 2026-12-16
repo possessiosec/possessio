@@ -10,7 +10,11 @@ case "$n" in
   docker)
     case "$*" in
       --version) [ -n "${STUB_DOCKER_PODMAN:-}" ] && echo "podman version 5.2.2" || echo "Docker version ${STUB_DOCKER_VERSION:-27.3.1}, build x" ;;
-      "version --format {{.Server.Version}}") [ -n "${STUB_DOCKER_VERSION:-}" ] || exit 1; echo "$STUB_DOCKER_VERSION" ;;
+      "version --format {{.Server.Version}}")
+        # STUB_DOCKER_VERSION_AFTER_START: daemon parado que volta depois de "systemctl enable --now docker".
+        if [ -z "${STUB_DOCKER_VERSION:-}" ] && [ -n "${STUB_DOCKER_VERSION_AFTER_START:-}" ] && [ -f "${STUB_LOG:-/nonexistent}.started" ]; then
+          echo "$STUB_DOCKER_VERSION_AFTER_START"; exit 0; fi
+        [ -n "${STUB_DOCKER_VERSION:-}" ] || exit 1; echo "$STUB_DOCKER_VERSION" ;;
       "info --format {{json .SecurityOptions}}") echo "${STUB_DOCKER_SECOPTS:-[\"name=apparmor\",\"name=seccomp,profile=builtin\",\"name=cgroupns\"]}" ;;
       "compose version --short") [ -n "${STUB_COMPOSE_VERSION:-}" ] || exit 1; echo "$STUB_COMPOSE_VERSION" ;;
       "ps --format {{.ID}}|{{.Image}}") [ -n "${STUB_DOCKER_PS:-}" ] && printf '%s\n' "$STUB_DOCKER_PS" ;;
@@ -36,7 +40,10 @@ case "$n" in
   cosign) [ "${1:-}" = version ] && echo "GitVersion:    ${STUB_COSIGN_VERSION:-v2.6.5}" ;;
   timedatectl) echo "${STUB_NTP:-yes}" ;;
   ss) [ -n "${STUB_PORT_BUSY:-}" ] && echo "LISTEN 0 4096 0.0.0.0:8443 0.0.0.0:*" ;;
-  systemctl) case "$*" in *is-active*|*is-enabled*) [ -n "${STUB_SERVICES_OK:-}" ] || exit 3 ;;
+  systemctl) case "$*" in "is-enabled docker") [ -n "${STUB_DOCKER_MASKED:-}" ] && { echo masked; exit 1; }; [ -n "${STUB_SERVICES_OK:-}" ] || exit 3 ;;
+    *is-active*|*is-enabled*) [ -n "${STUB_SERVICES_OK:-}" ] || exit 3 ;;
+    "enable --now docker") : >"${STUB_LOG:-/dev/null}.started" ;;
+    "cat docker"*) [ -n "${STUB_DOCKER_UNIT:-}" ] || exit 1 ;;
     "cat tetragon"*) [ -z "${STUB_NO_TETRAGON_UNIT:-}" ] || exit 1 ;; esac ;;
   sysctl) [ "${1:-}" = -n ] && { [ -n "${STUB_SYSCTL_OK:-}" ] && sed -n "s/^$2 = //p" "$STUB_BASELINE_SYSCTL" || echo 0; } ;;
   sshd) [ "${1:-}" = -T ] && [ -n "${STUB_SSHD_OK:-}" ] && printf '%s\n' "permitrootlogin no" "maxauthtries 3" "x11forwarding no" "allowtcpforwarding local" "passwordauthentication no" ;;

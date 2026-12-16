@@ -31,7 +31,7 @@ Protección para aplicaciones web heredadas y apps móviles, sin tocar su códig
 
 ## Instalar
 
-En una máquina Linux dedicada a la protección. Si falta Docker, el instalador instala Docker Engine desde el repositorio oficial de Docker (Ubuntu 24.04 y RHEL, Rocky y AlmaLinux 9). Antes de la primera ejecución, instale una base protegida: Tetragon desde el paquete oficial de su release o Shirudo; con Tetragon, el instalador empieza en modo de observación. Sin una de las dos, el instalador se detiene, sin opción para omitirlo. Descargue el comando de entrada, verifíquelo, léalo y solo entonces ejecútelo:
+En una máquina Linux dedicada a la protección. Si falta Docker, el instalador instala Docker Engine desde el repositorio oficial de Docker (Ubuntu 22.04 a 26.04, Debian 12 y 13, Enterprise Linux 8 a 10 y sus derivadas); si Docker está instalado pero detenido, lo inicia. Antes de la primera ejecución, instale una base protegida: Tetragon desde el paquete oficial de su release o Shirudo; con Tetragon, el instalador empieza en modo de observación. Sin una de las dos, el instalador se detiene, sin opción para omitirlo. Descargue el comando de entrada, verifíquelo, léalo y solo entonces ejecútelo:
 
 ```bash
 # última release: la página redirige a .../releases/tag/vX.Y.Z

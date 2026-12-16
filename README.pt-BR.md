@@ -29,7 +29,7 @@ Proteção para aplicações web legadas e apps móveis, sem mexer no código de
 
 ## Instalar
 
-Numa máquina Linux só para a proteção. Sem Docker, o instalador instala o Docker Engine do repositório oficial do Docker (Ubuntu 24.04 e RHEL, Rocky e AlmaLinux 9). Antes da primeira execução, instale uma base protegida: o Tetragon pelo pacote oficial da release dele ou o Shirudo; com o Tetragon, o instalador começa em modo de observação. Sem uma das duas o instalador para, sem opção para pular ([guia de instalação própria](docs/pt-BR/self-install.md#2-o-que-preparar-antes)). Baixe o comando de entrada, confira, leia e só então rode:
+Numa máquina Linux só para a proteção. Sem Docker, o instalador instala o Docker Engine do repositório oficial do Docker (Ubuntu 22.04 a 26.04, Debian 12 e 13, Enterprise Linux 8 a 10 e derivadas); com o Docker instalado e parado, liga o serviço. Antes da primeira execução, instale uma base protegida: o Tetragon pelo pacote oficial da release dele ou o Shirudo; com o Tetragon, o instalador começa em modo de observação. Sem uma das duas o instalador para, sem opção para pular ([guia de instalação própria](docs/pt-BR/self-install.md#2-o-que-preparar-antes)). Baixe o comando de entrada, confira, leia e só então rode:
 
 ```bash
 # última release: a página redireciona para .../releases/tag/vX.Y.Z

@@ -15,7 +15,7 @@
 |---|---|
 | **Ubuntu Server 24.04 LTS，amd64**（推荐） | 默认选择。出厂启用 AppArmor，内核较新，带 eBPF 和 BTF。 |
 | RHEL 9、Rocky Linux 9 或 AlmaLinux 9，amd64 | 团队已在运维 Red Hat 系列时。SELinux 必须处于 `enforcing`。 |
-| Ubuntu 22.04/26.04、Debian 12/13、RHEL/Rocky/Alma/Oracle 8 至 10、CentOS Stream 9/10、Amazon Linux 2023、openSUSE Leap 16.0、SLES 15 SP7 和 16 | 在厂商仍提供支持期间可用。Docker 只在 Ubuntu 24.04 和 RHEL/Rocky/Alma 9 上自动安装；其他系统请先自行安装 Docker。列表是封闭的：不在列表中的系统会被拒绝，也没有强制安装的选项。 |
+| Ubuntu 22.04/26.04、Debian 12/13、RHEL/Rocky/Alma/Oracle 8 至 10、CentOS Stream 9/10、Amazon Linux 2023、openSUSE Leap 16.0、SLES 15 SP7 和 16 | 在厂商仍提供支持期间可用。除 Amazon Linux、openSUSE 和 SLES 外，其余系统都会自动安装 Docker；在这三者上，安装程序会说明需要先安装的发行版软件包。衍生发行版（Linux Mint、Pop!_OS、EuroLinux 等）在其上游系统位于列表中时按上游系统处理，并给出提示。其他系统会被拒绝，也没有强制安装的选项。 |
 
 请使用云厂商或虚拟化平台提供的官方最小镜像，不要附带控制面板或额外代理。CPU 为 `amd64` 或 `arm64`；`armv7` 和 `i386` 会被拒绝。
 
@@ -32,7 +32,7 @@
 
 ## 2. 需要准备的内容
 
-1. **Docker Engine 20.10 或更高版本，以及 Compose 插件 2.20 或更高版本。** 如果虚拟机上没有 Docker，安装程序会在 Ubuntu 24.04 以及 RHEL、Rocky 和 AlmaLinux 9 上，从 Docker 官方仓库（`download.docker.com`）安装 Docker Engine 和 Compose 插件，安装前会用固定的指纹校验仓库签名密钥；它从不执行下载来的脚本。其他系统请自行从 Docker 官方仓库安装。已有的 Docker 不会被升级或替换：版本过旧时安装程序会停止并说明需要升级什么。之后安装程序会加固 Docker 的 `daemon.json`。Podman 和 rootless Docker 会被拒绝。要关闭自动安装（例如在隔离网络中使用自己的镜像源），设置 `POSSESSIO_DOCKER_INSTALL=no`。
+1. **Docker Engine 20.10 或更高版本，以及 Compose 插件 2.20 或更高版本。** 如果虚拟机上没有 Docker，安装程序会在 Ubuntu 22.04、24.04 和 26.04，Debian 12 和 13，以及 Enterprise Linux 8、9 和 10（RHEL、Rocky、AlmaLinux、Oracle Linux、CentOS Stream 及其衍生发行版）上，从 Docker 官方仓库（`download.docker.com`）安装 Docker Engine 和 Compose 插件，安装前会用固定的指纹校验仓库签名密钥；它从不执行下载来的脚本。在 Amazon Linux 和 SUSE 上，请先安装发行版自带的 Docker 软件包，安装程序会说明是哪个。已有的 Docker 不会被升级或替换：版本过旧时安装程序会停止并说明需要升级什么；服务处于停止状态时，安装程序会启动它一次。之后安装程序会加固 Docker 的 `daemon.json`。Podman 和 rootless Docker 会被拒绝。要关闭自动安装（例如在隔离网络中使用自己的镜像源），设置 `POSSESSIO_DOCKER_INSTALL=no`。
 2. **受保护的基础环境，必需：** 在安装 Possessio 之前，必须已安装并运行 Tetragon（临时基础）或 Shirudo（完整基础）。两者都没有时安装程序会停止，且没有跳过的选项。在 Ubuntu 24.04 上，Tetragon 来自其发布页面的官方软件包（带 `install.sh` 的 tarball）。请确认代理正在运行（`systemctl is-active tetragon`）：之前遗留的 `/etc/tetragon` 目录不算数。安装程序会自行以观察模式启动本套件在 Tetragon 中的策略。编写本指南时 Tetragon v1.8.0 是最新版本；下面的 SHA-256 来自该版本的发布页面。本指南尚未说明如何获取 Shirudo。
 
    ```bash

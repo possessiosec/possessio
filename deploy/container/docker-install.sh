@@ -5,11 +5,14 @@
 # Docker Engine na máquina da proteção (S-0040, BK-CD12, BK-CD67). Sem Docker, instala o Docker Engine e o plugin
 # Compose do repositório oficial do Docker (download.docker.com), com a chave de assinatura conferida pela impressão
 # digital fixada abaixo antes de entrar no sistema; nada de script baixado executado (get.docker.com). Cobre Ubuntu
-# 24.04 e RHEL, Rocky e AlmaLinux 9, em amd64 e arm64. Docker já instalado nunca é trocado nem atualizado aqui: se
-# estiver abaixo do mínimo, para com o motivo e o que fazer. Podman ou containerd/runc da distribuição: para também
-# (o containerd.io do Docker os substituiria). Outras distribuições: para com a mensagem de sempre.
+# 22.04, 24.04 e 26.04, Debian 12 e 13 e Enterprise Linux 8, 9 e 10 (RHEL, Rocky, AlmaLinux, Oracle, CentOS Stream e
+# derivadas pelo ID_LIKE), em amd64 e arm64. Docker já instalado nunca é trocado nem atualizado aqui: se estiver
+# abaixo do mínimo, para com o motivo e o que fazer; com o serviço parado, liga uma vez. Podman ou containerd/runc da
+# distribuição: para também (o containerd.io do Docker os substituiria). Amazon Linux e SUSE: diz o pacote da
+# própria distribuição.
 #
 #   docker-install.sh can-install           # sai 0 se não há Docker e este host recebe a instalação automática
+#   docker-install.sh can-start             # sai 0 se há Docker Engine com o serviço parado e unidade para ligá-lo
 #   docker-install.sh ensure [--dry-run]    # Docker em condição de uso: confere, ou instala quando falta
 #
 # POSSESSIO_DOCKER_INSTALL=no desliga a instalação (rede isolada com espelho próprio, por exemplo).
@@ -34,12 +37,12 @@ dry=0
 while [ $# -gt 0 ]; do
   case "$1" in
     --dry-run) dry=1 ;;
-    -h|--help) sed -n '5,18p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h|--help) sed -n '5,20p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) echo "docker-install: argumento desconhecido: $1" >&2; exit 2 ;;
   esac
   shift
 done
-case "$cmd" in can-install|ensure) ;; *) echo "docker-install: use can-install ou ensure" >&2; exit 2 ;; esac
+case "$cmd" in can-install|can-start|ensure) ;; *) echo "docker-install: use can-install, can-start ou ensure" >&2; exit 2 ;; esac
 
 has() { command -v "$1" >/dev/null 2>&1; }
 say() { printf '%s\n' "docker-install: $*"; }
@@ -62,12 +65,28 @@ OFFICIAL="instale o Docker Engine (>= $MIN_ENGINE) e o plugin Compose (>= $MIN_C
 
 # present: 0 = há algum Docker (ou imitação) neste host; o resto do script nunca o troca.
 present() { has docker || has dockerd; }
+# masked: alguém mascarou o serviço (systemctl mask docker); o instalador nunca o desmascara nem o liga.
+masked() { has systemctl && [ "$(systemctl is-enabled docker 2>/dev/null)" = masked ]; }
+has_unit() { has systemctl && systemctl cat docker >/dev/null 2>&1 && ! masked; }
+# stopped: Docker Engine (não o Podman) instalado, serviço sem responder e unidade systemd para ligá-lo.
+stopped() { present && ! docker --version 2>/dev/null | grep -qi podman && ! docker version --format '{{.Server.Version}}' >/dev/null 2>&1 && has_unit; }
 
 check_existing() { # check_existing [rótulo]: Docker já instalado, só confere; nunca atualiza nem reinstala
   if docker --version 2>/dev/null | grep -qi podman; then
     die "o comando docker é o Podman (podman-docker); a máquina da proteção usa o Docker Engine e o instalador não remove o Podman sozinho: remova podman-docker e podman e rode de novo, ou $OFFICIAL"
   fi
-  dv=$(docker version --format '{{.Server.Version}}' 2>/dev/null)
+  dv=$(docker version --format '{{.Server.Version}}' 2>/dev/null); started=""
+  # Cliente com o Docker instalado e o serviço parado (desligado no boot, máquina recém-clonada): liga uma vez e espera.
+  if [ -z "$dv" ] && masked; then
+    die "Docker instalado com o serviço mascarado (systemctl mask docker); o instalador não liga um serviço desligado de propósito: se ele deve rodar, rode 'systemctl unmask docker' e 'systemctl enable --now docker' como root e rode de novo"
+  fi
+  if [ -z "$dv" ] && has_unit; then
+    run "liga o Docker que estava parado (systemctl enable --now docker)" systemctl enable --now docker
+    i=0; while [ -z "$dv" ] && [ "$i" -lt "${POSSESSIO_DOCKER_WAIT:-30}" ]; do
+      dv=$(docker version --format '{{.Server.Version}}' 2>/dev/null); [ -n "$dv" ] && break; i=$((i + 1)); sleep 1
+    done
+    [ -n "$dv" ] && started=" (o serviço estava parado e foi ligado pelo instalador)"
+  fi
   if [ -z "$dv" ]; then
     die "Docker instalado, mas o serviço não respondeu (daemon parado ou sem permissão): rode 'systemctl enable --now docker' como root e confira 'docker version'"
   fi
@@ -80,21 +99,43 @@ check_existing() { # check_existing [rótulo]: Docker já instalado, só confere
   [ -n "$c" ] || die "Docker Engine $dv sem Compose v2; o Possessio não mexe num Docker existente: instale o pacote docker-compose-plugin do repositório oficial do Docker e rode de novo"
   ver_ge "$(num_version "$cv")" "$MIN_COMPOSE" \
     || die "Compose $cv abaixo de $MIN_COMPOSE; o Possessio não troca um Docker existente sozinho: atualize docker-compose-plugin pelo repositório oficial do Docker e rode de novo"
-  say "Docker Engine $dv e Compose $cv ($c) ${1:-já instalados; nada a fazer}"
+  say "Docker Engine $dv e Compose $cv ($c) ${1:-já instalados; nada a fazer}$started"
 }
 
 # ------------------------------------------------------------------ alvo da instalação automática
 
 ID=$(os_field ID); VER=$(os_field VERSION_ID); CODENAME=$(os_field VERSION_CODENAME); PRETTY=$(os_field PRETTY_NAME)
-FAMILY="" DIST="" WHY=""
+LIKE=" $(os_field ID_LIKE) "; UCODE=$(os_field UBUNTU_CODENAME); MAJOR=${VER%%.*}
+FAMILY="" DIST="" REL="" WHY=""
+# Alvo no repositório oficial do Docker: deb (ubuntu|debian + codinome) ou rpm (rhel|centos + versão maior).
+# Enterprise Linux 8 vai ao repositório rhel: o centos/8 do Docker parou na 26.1. Derivadas entram pelo ID_LIKE e
+# pelo codinome ou versão maior da base (Linux Mint, Pop!_OS, CentOS Stream, EuroLinux e afins).
+deb_target() { # deb_target <ubuntu|debian> <codinome>
+  case "$1:$2" in ubuntu:jammy|ubuntu:noble|ubuntu:resolute|debian:bookworm|debian:trixie) FAMILY=deb DIST=$1 CODENAME=$2 ;; *) return 1 ;; esac
+}
+el_target() { # el_target <rhel|clone> <versão maior>
+  case "$2" in 8) FAMILY=rpm DIST=rhel REL=8 ;; 9|10) FAMILY=rpm REL=$2; if [ "$1" = rhel ]; then DIST=rhel; else DIST=centos; fi ;; *) return 1 ;; esac
+}
 case "$(uname -m 2>/dev/null)" in x86_64|amd64|aarch64|arm64) ;; *) WHY="CPU $(uname -m 2>/dev/null) fora da instalação automática (só amd64 e arm64)" ;; esac
 if [ -z "$WHY" ]; then
   case "$ID:$VER" in
-    ubuntu:24.04) FAMILY=deb DIST=ubuntu; [ -n "$CODENAME" ] || CODENAME=noble ;;
-    rhel:9|rhel:9.*) FAMILY=rpm DIST=rhel ;;
-    rocky:9|rocky:9.*|almalinux:9|almalinux:9.*|ol:9|ol:9.*) FAMILY=rpm DIST=centos ;; # o Docker manda Rocky e Alma ao repositório centos; Oracle 9 usa o mesmo
-    *) WHY="${PRETTY:-$ID $VER} fora da instalação automática do Docker (só Ubuntu 24.04 e RHEL, Rocky, AlmaLinux e Oracle Linux 9)" ;;
+    ubuntu:22.04) deb_target ubuntu jammy ;;
+    ubuntu:24.04) deb_target ubuntu noble ;;
+    ubuntu:26.04) deb_target ubuntu resolute ;;
+    debian:12|debian:12.*) deb_target debian bookworm ;;
+    debian:13|debian:13.*) deb_target debian trixie ;;
+    rhel:*) el_target rhel "$MAJOR" ;;
+    rocky:*|almalinux:*|ol:*|centos:*) el_target clone "$MAJOR" ;;
+    amzn:*) WHY="Amazon Linux não tem repositório oficial do Docker: instale o da distribuição (dnf install docker; systemctl enable --now docker) e o plugin Compose (docs.docker.com/compose/install/linux), e rode de novo" ;;
+    sles:*|opensuse-leap:*) WHY="${PRETTY:-$ID $VER} não tem repositório oficial do Docker para amd64 e arm64: instale o da distribuição (zypper install docker docker-compose; systemctl enable --now docker) e rode de novo" ;;
+    *)
+      case "$LIKE" in
+        *" ubuntu "*) [ -n "$UCODE" ] && deb_target ubuntu "$UCODE" ;;
+        *" debian "*) [ -n "$CODENAME" ] && deb_target debian "$CODENAME" ;;
+        *" rhel "*|*" centos "*) el_target clone "$MAJOR" ;;
+      esac ;;
   esac
+  [ -n "$FAMILY" ] || [ -n "$WHY" ] || WHY="${PRETTY:-$ID $VER} fora da instalação automática do Docker (Ubuntu 22.04, 24.04 e 26.04, Debian 12 e 13, Enterprise Linux 8, 9 e 10 e derivadas)"
 fi
 
 blockers() { # pacotes que o containerd.io do Docker substituiria; o instalador não os remove
@@ -150,12 +191,12 @@ install_deb() {
   run "apt-get update" apt-get $lock update -q
   # shellcheck disable=SC2086
   run "ca-certificates, curl e gpg (para conferir a chave do Docker)" apt-get $lock install -y -q --no-install-recommends ca-certificates curl gpg
-  run "chave do repositório do Docker, impressão digital $FPR_DEB conferida" get_key "$REPO/linux/ubuntu/gpg" "$FPR_DEB" /etc/apt/keyrings/docker.asc
-  run "repositório oficial do Docker em /etc/apt/sources.list.d/docker.sources ($CODENAME, $arch)" sh -c '
+  run "chave do repositório do Docker, impressão digital $FPR_DEB conferida" get_key "$REPO/linux/$DIST/gpg" "$FPR_DEB" /etc/apt/keyrings/docker.asc
+  run "repositório oficial do Docker em /etc/apt/sources.list.d/docker.sources ($DIST $CODENAME, $arch)" sh -c '
     printf "%s\n" "# possessio (S-0040): Docker Engine do repositório oficial; chave conferida pelo install" \
-      "Types: deb" "URIs: $1/linux/ubuntu" "Suites: $2" "Components: stable" "Architectures: $3" \
+      "Types: deb" "URIs: $1/linux/$4" "Suites: $2" "Components: stable" "Architectures: $3" \
       "Signed-By: /etc/apt/keyrings/docker.asc" >/etc/apt/sources.list.d/docker.sources.tmp &&
-    chmod 0644 /etc/apt/sources.list.d/docker.sources.tmp && mv -f /etc/apt/sources.list.d/docker.sources.tmp /etc/apt/sources.list.d/docker.sources' _ "$REPO" "$CODENAME" "$arch"
+    chmod 0644 /etc/apt/sources.list.d/docker.sources.tmp && mv -f /etc/apt/sources.list.d/docker.sources.tmp /etc/apt/sources.list.d/docker.sources' _ "$REPO" "$CODENAME" "$arch" "$DIST"
   # shellcheck disable=SC2086
   run "apt-get update (com o repositório do Docker)" apt-get $lock update -q
   # shellcheck disable=SC2086
@@ -168,11 +209,11 @@ install_rpm() {
   has curl || has wget || run "curl" "$pm" -y -q install curl
   run "chave do repositório do Docker, impressão digital $FPR_RPM conferida" get_key "$REPO/linux/$DIST/gpg" "$FPR_RPM" /etc/pki/rpm-gpg/possessio-docker-ce.asc
   run "importa a chave no rpm" rpm --import /etc/pki/rpm-gpg/possessio-docker-ce.asc
-  run "repositório oficial do Docker em /etc/yum.repos.d/docker-ce.repo ($DIST 9)" sh -c '
+  run "repositório oficial do Docker em /etc/yum.repos.d/docker-ce.repo ($DIST $REL)" sh -c '
     printf "%s\n" "# possessio (S-0040): Docker Engine do repositório oficial; chave conferida pelo install" \
-      "[docker-ce-stable]" "name=Docker CE Stable - \$basearch" "baseurl=$1/linux/$2/9/\$basearch/stable" "enabled=1" \
+      "[docker-ce-stable]" "name=Docker CE Stable - \$basearch" "baseurl=$1/linux/$2/$3/\$basearch/stable" "enabled=1" \
       "gpgcheck=1" "gpgkey=file:///etc/pki/rpm-gpg/possessio-docker-ce.asc" >/etc/yum.repos.d/docker-ce.repo.tmp &&
-    chmod 0644 /etc/yum.repos.d/docker-ce.repo.tmp && mv -f /etc/yum.repos.d/docker-ce.repo.tmp /etc/yum.repos.d/docker-ce.repo' _ "$REPO" "$DIST"
+    chmod 0644 /etc/yum.repos.d/docker-ce.repo.tmp && mv -f /etc/yum.repos.d/docker-ce.repo.tmp /etc/yum.repos.d/docker-ce.repo' _ "$REPO" "$DIST" "$REL"
   # shellcheck disable=SC2086
   run "instala $PKGS" "$pm" -y -q install $PKGS
 }
@@ -187,6 +228,7 @@ start_docker() {
 
 # ------------------------------------------------------------------ principal
 
+if [ "$cmd" = can-start ]; then stopped && exit 0; exit 1; fi
 if [ "$cmd" = can-install ]; then
   present && exit 1
   installable >/dev/null && exit 0
