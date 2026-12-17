@@ -7,6 +7,7 @@ import (
 	"bytes"
 	"compress/gzip"
 	"encoding/base64"
+	"encoding/binary"
 	"strings"
 	"testing"
 	"unicode/utf16"
@@ -18,7 +19,7 @@ import (
 func utf7Whole(s string) string {
 	var raw []byte
 	for _, u := range utf16.Encode([]rune(s)) {
-		raw = append(raw, byte(u>>8), byte(u))
+		raw = binary.BigEndian.AppendUint16(raw, u)
 	}
 	return "+" + base64.RawStdEncoding.EncodeToString(raw)
 }

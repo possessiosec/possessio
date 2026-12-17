@@ -505,6 +505,12 @@ const maxWork = 32 * maxScan
 
 const maxDecodeDepth = 4
 
+// b64StdRune: letra, dígito, "+" ou "/" em ASCII, o alfabeto do base64 padrão sem preenchimento; compara a runa
+// direto, sem convertê-la em byte.
+func b64StdRune(r rune) bool {
+	return r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || r == '+' || r == '/'
+}
+
 func isB64(c byte) bool { return alnum(c) || c == '-' || c == '_' || c == '+' || c == '/' || c == '=' }
 
 func (s *scanner) text(t string, depth int) {
@@ -579,7 +585,7 @@ const minPacked = 24
 // estranho já é visto por text.
 func (s *scanner) packed(v string) {
 	v = lenientUnescape(v)
-	if !strings.ContainsFunc(v, func(r rune) bool { return r > 0x7f || !isB64(byte(r)) || r == '=' || r == '-' || r == '_' }) {
+	if !strings.ContainsFunc(v, func(r rune) bool { return !b64StdRune(r) }) {
 		return // nada a pular: text já lê o valor como está
 	}
 	url, std := make([]byte, 0, len(v)), make([]byte, 0, len(v))

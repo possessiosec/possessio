@@ -13,8 +13,14 @@ import (
 // de binário (anexo), de texto, cortado em "=", em formulário e em muitos textos JSON.
 func costBodies() map[string]string {
 	bin := make([]byte, 46<<10)
+	// byte(i*131 + i>>7) sem conversão: a soma em uint8 dá a volta como o byte.
+	var a, b uint8
 	for i := range bin {
-		bin[i] = byte(i*131 + i>>7)
+		bin[i] = a + b
+		a += 131
+		if i&127 == 127 {
+			b++
+		}
 	}
 	return map[string]string{
 		"anexo binário em base64 num JSON": `{"f":"` + base64.StdEncoding.EncodeToString(bin) + `"}`,

@@ -4,6 +4,10 @@ Formato [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/), versionamen
 
 ## [Unreleased]
 
+### Corrigido (conversões apontadas pelo gosec G115 na busca de tokens)
+
+- `go/gate/stray.go`: o teste de alfabeto base64 compara a runa direto, sem convertê-la em byte; o resultado é o mesmo para toda runa. Nos testes, `utf7Whole` monta os bytes com `binary.BigEndian.AppendUint16` e o corpo binário do teste de custo é gerado em `uint8`, com os mesmos bytes de antes.
+
 ### Corrigido (escolha por host depois de um bundle do sync, branch `fix/policy-origens`)
 
 - `go/gate/policy.go`: o `ApplyPolicy` recalcula as origens declaradas com as rotas do bundle. Antes ficavam as do arquivo: com o arquivo de um app só e um bundle que trazia o app de outro host no mesmo caminho, o pedido ao host novo caía na escolha só por caminho e podia levar a rota do outro app (em `monitor`, sem prova). Teste `TestApplyPolicyRecomputesOrigins`.
