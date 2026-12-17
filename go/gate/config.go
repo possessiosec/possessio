@@ -11,6 +11,7 @@ package gate
 import (
 	"encoding/base64"
 	"errors"
+	"fmt"
 	"sort"
 	"strings"
 	"time"
@@ -269,9 +270,15 @@ func ParseConfig(text string, now time.Time, modules map[string]bool) (*Config, 
 	}
 	if dp := r.obj(root, "dpop", false); dp != nil {
 		if v, ok := r.num(dp, "maxAgeSeconds"); ok {
+			if v < 1 || v > int64(server.MaxProofAge/time.Second) {
+				return nil, cerr("DPOP_WINDOW", fmt.Sprintf("dpop.maxAgeSeconds %d fora de 1..300 (desde a v0.1.12; o padrão é 300)", v))
+			}
 			c.MaxAge = time.Duration(v) * time.Second
 		}
 		if v, ok := r.num(dp, "skewSeconds"); ok {
+			if v < 0 || v > int64(server.MaxProofSkew/time.Second) {
+				return nil, cerr("DPOP_WINDOW", fmt.Sprintf("dpop.skewSeconds %d fora de 0..60 (desde a v0.1.12; o padrão é 60)", v))
+			}
 			c.Skew = time.Duration(v) * time.Second
 		}
 	}

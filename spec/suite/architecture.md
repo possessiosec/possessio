@@ -345,7 +345,7 @@ DPoP works unchanged in every option, because the proof is in an HTTP header and
 
 | Concern | Rule | ID |
 |---|---|---|
-| Replay across instances | `jti`, nonce windows and challenges live in one shared cache with atomic set-if-absent; never per instance | BK-E44 |
+| Replay across instances | `jti`, nonce windows and challenges live in one shared cache with atomic set-if-absent; never per instance. A used `jti` is kept for the longest proof window the configuration accepts (`maxAgeSeconds` up to 300, `skewSeconds` up to 60), not for the current one, so a reload or another instance with a longer window cannot accept it again | BK-E44 |
 | Sticky sessions | Not required and not relied on; any instance can serve any request | BK-E45 |
 | Health checks | Go to a separate port or path outside mTLS and outside the gate; they never carry identity and never reach the legacy backend through the gate | BK-E46 |
 | Clocks | All proxies, gates and the IdP synced by NTP; alarm above 2 s drift, because `iat` windows are seconds | BK-E47 |

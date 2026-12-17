@@ -169,6 +169,10 @@ func NewWith(cfg *Config, clock server.Clock, replay server.ReplayCache, registr
 	if cfg.Agents.Mode != "off" && o.Agents == nil {
 		panic("agents ligado exige a conferência de agentes, que não foi registrada")
 	}
+	if replay == nil {
+		// um cache só para a vida do gate: cada recarga monta outro validador, e ele não pode começar sem memória
+		replay = server.NewMemoryReplayCache(clock)
+	}
 	g := &Gate{clock: clock, mods: mods, exts: o.Extensions, browser: o.Browser, bsig: o.BrowserSignature,
 		replay:   replay,
 		key:      key,

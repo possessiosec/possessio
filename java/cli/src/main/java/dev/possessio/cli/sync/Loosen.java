@@ -99,9 +99,16 @@ final class Loosen {
       if (MODE_RANK.get(n.mode()) < MODE_RANK.get(o.mode())) out.add(id + ": mode " + o.mode() + " -> " + n.mode());
       else if (relaxed(n.mode()) && relaxed(o.mode()) && n.expiresAt().isAfter(o.expiresAt())) out.add(id + ": " + n.mode() + " extended");
     }
+    // Mesma regra do Go: a primeira rota da origem padrão declara um host novo e muda a escolha por host do gate.
+    boolean defaultOriginKnown = st.policy().routes().isEmpty()
+        || st.policy().routes().stream().anyMatch(o -> o.origin().isEmpty());
     for (RouteSpec n : b.policy.routes()) {
       if (old.containsKey(n.id())) continue;
       String id = "route " + n.id();
+      if (n.origin().isEmpty() && !defaultOriginKnown) {
+        indeterminate = true;
+        out.add(id + ": first route on the default origin changes host selection");
+      }
       boolean isRelaxed = relaxed(n.mode());
       if (isRelaxed) out.add(id + ": new in " + n.mode());
       boolean weaker = !asStrict(n, DEFAULT);

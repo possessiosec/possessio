@@ -86,6 +86,12 @@ type NonceVerifier interface{ IsValid(nonce string) bool }
 // Clock devolve o instante atual.
 type Clock func() time.Time
 
+// Tetos do prazo de uma prova na configuração do gate. São também os padrões.
+const (
+	MaxProofAge  = 300 * time.Second
+	MaxProofSkew = 60 * time.Second
+)
+
 // ValidatorConfig — padrões iat até 300 s no passado e 60 s no futuro, nonce opcional.
 type ValidatorConfig struct {
 	Clock        Clock
@@ -105,10 +111,10 @@ func NewValidator(c ValidatorConfig) *Validator {
 		c.Clock = time.Now
 	}
 	if c.MaxAge == 0 {
-		c.MaxAge = 300 * time.Second
+		c.MaxAge = MaxProofAge
 	}
 	if c.ClockSkew == 0 {
-		c.ClockSkew = 60 * time.Second
+		c.ClockSkew = MaxProofSkew
 	}
 	if c.Replay == nil {
 		c.Replay = NewMemoryReplayCache(c.Clock)
@@ -139,7 +145,10 @@ func (v *Validator) Validate(req DPoPRequest) (*ValidatedProof, error) {
 func (v *Validator) Record(p *ValidatedProof) (bool, error) {
 	// O prazo do proof é contado em segundos inteiros e o do cache em milissegundos a partir de agora: sem o
 	// segundo a mais, a entrada podia vencer até 999 ms antes de o proof deixar de ser aceito.
-	return v.c.Replay.FirstSeen(p.JKT, p.JTI, v.c.MaxAge+v.c.ClockSkew+time.Second)
+	// Nunca menos que o teto: o prazo pode aumentar numa recarga, ou ser maior em outro gate que usa o mesmo cache, e
+	// uma prova usada com o prazo curto ainda seria aceita com o longo.
+	window := max(v.c.MaxAge+v.c.ClockSkew, MaxProofAge+MaxProofSkew)
+	return v.c.Replay.FirstSeen(p.JKT, p.JTI, window+time.Second)
 }
 
 // Check faz todas as checagens de Validate sem gravar o jti (o gate grava só no fim, BK-E21).

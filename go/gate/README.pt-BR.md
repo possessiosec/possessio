@@ -126,6 +126,8 @@ na recarga mantém o último válido e dispara alarme.
 }
 ```
 
+`dpop.maxAgeSeconds` vai de 1 a 300 e `dpop.skewSeconds` de 0 a 60; fora disso o arquivo é recusado.
+
 - `require`: `dpop`, `dpop+device`, `dpop+device+mtls`, `dbsc`, `dbsc-or-dpop` (BK-E23), além de `acr` e
   operações `stepUp` opcionais. Caminho que não casa com nenhuma rota recebe `require: dpop` em `enforce` (BK-X1).
 - `mode` diferente de `enforce` exige `owner` e `expiresAt` ≤ `setAt` + 30 dias (BK-X4); depois de `expiresAt` a

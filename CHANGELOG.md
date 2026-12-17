@@ -4,6 +4,14 @@ Formato [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/), versionamen
 
 ## [Unreleased]
 
+### Corrigido (prova usada depois de uma recarga e escolha por host no sync, branch `fix/revisao-externa`)
+
+- `go/server` e `go/gate`: a prova já usada fica guardada pelo maior prazo que a configuração aceita. Antes valia o prazo do momento, e uma recarga que aumentasse `dpop.maxAgeSeconds` ou `dpop.skewSeconds` deixava passar de novo uma prova já usada. Teste `TestUsedProofStaysUsedAcrossReload`.
+- `go/gate`: quem usa a biblioteca sem informar o cache de provas passa a ter um só, pela vida do gate; antes cada recarga começava com um vazio. O serviço `possessio-gate` sempre informa o seu e não tinha esse defeito.
+- **Muda a configuração aceita:** `dpop.maxAgeSeconds` vai de 1 a 300 e `dpop.skewSeconds` de 0 a 60. Fora disso o arquivo é recusado com `config.DPOP_WINDOW`, e a mensagem diz o valor lido e a faixa; os padrões (300 e 60) não mudam, e o instalador e `deploy/` só escrevem os padrões. Numa atualização com valor fora da faixa: na partida o gate não sobe (`não subo: configuração inválida`, saída 2) e a guarda de atualização volta à versão anterior; na recarga o gate mantém a última configuração válida e grava `config-alarm` na trilha. Teste `TestReloaderRefusesProofWindowOutOfRange`.
+- `go/cpsync` e `java/cli`: a primeira rota da origem padrão, quando todas as outras são de outro host, passa a pedir a segunda assinatura. Ela muda a escolha por host e podia levar à rota padrão um pedido que antes caía numa rota mais estrita. Dois casos novos no contrato do sync.
+- `go/battery`: `TestOneSignatureNeverLetsMoreThrough` confere a regra das duas assinaturas pelo efeito: sorteia mudanças de política, decide os mesmos pedidos com a antiga e a nova no gate, e falha se uma mudança aceita com uma assinatura deixar passar algo a mais.
+
 ### Corrigido (conversões apontadas pelo gosec G115 na busca de tokens)
 
 - `go/gate/stray.go`: o teste de alfabeto base64 compara a runa direto, sem convertê-la em byte; o resultado é o mesmo para toda runa. Nos testes, `utf7Whole` monta os bytes com `binary.BigEndian.AppendUint16` e o corpo binário do teste de custo é gerado em `uint8`, com os mesmos bytes de antes.

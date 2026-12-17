@@ -210,6 +210,11 @@ add({ id: "loosen-crl-entry-removed", rule: "BK-R14", description: "tirar um rev
 add({ id: "crl-entry-removed-two-signatures", rule: "BK-R14", description: "tirar um revogado com a segunda assinatura", state: stRevoked, bundle: await envelope(canon(payload({ crl: { revoked: [OTHER_X5T] } })), [CONTROL, LOCAL]), expect: { decision: "apply", loosening: true } });
 add({ id: "crl-same-entries-one-signature", rule: "BK-R11", description: "a mesma lista de revogados, em outra ordem, não afrouxa", state: stRevoked, bundle: await envelope(canon(payload({ crl: { revoked: [OTHER_X5T, X5T_REVOKED] } })), [CONTROL]), expect: { decision: "apply", loosening: false } });
 add({ id: "registry-delta", rule: "BK-R11", description: "delta do cadastro opcional", bundle: await envelope(canon(payload({ registryDelta: { since: 0, revoked: ["device-7"] } })), [CONTROL]), expect: { decision: "apply", loosening: false } });
+// A primeira rota da origem padrão declara um host novo: os outros caminhos dele saem das rotas antigas e caem na padrão.
+const otherHost = { ...initial, policy: { antiDowngrade: true, routes: [{ ...pix, origin: "https://pix.example.com", backend: "pix" }] } };
+const firstDefault = withRoutes([{ ...pix, origin: "https://pix.example.com", backend: "pix" }, { id: "cards", match: "/cards/**", require: "dpop+device", backend: "default" }]);
+add({ id: "loosen-first-default-origin-route", rule: "BK-R14", description: "primeira rota da origem padrão, ao lado de rotas de outro host, com uma assinatura", state: otherHost, bundle: await envelope(firstDefault, [CONTROL]), expect: { decision: "refuse", reason: "floor.SECOND_SIGNATURE" } });
+add({ id: "first-default-origin-route-two-signatures", rule: "BK-R14", description: "a mesma rota com a segunda assinatura", state: otherHost, bundle: await envelope(firstDefault, [CONTROL, LOCAL]), expect: { decision: "apply", loosening: true } });
 
 // 5. organização (BK-R10)
 add({ id: "org-mismatch", rule: "BK-R10", description: "org do bundle diferente da identidade mTLS do gate", bundle: await envelope(canon(payload({ org: "globex" })), [{ key: ROOT_KEY, role: "control" }]), expect: { decision: "refuse", reason: "bundle.ORG_MISMATCH" } });

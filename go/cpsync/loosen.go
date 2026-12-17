@@ -152,12 +152,23 @@ func classifyPolicyChange(st *State, b *Bundle) (out []string, indeterminate boo
 			out = append(out, id+": "+n.Mode+" extended")
 		}
 	}
+	// O gate escolhe a rota pelo host quando há mais de uma origem (RouteForHost). Se nenhuma rota antiga era da origem
+	// padrão, a primeira que for declara um host novo: nos outros caminhos dele, e nos hosts que ninguém declara, o
+	// pedido deixa de seguir as rotas antigas e cai na rota padrão, que pode ser mais fraca. Rota nova com origem
+	// escrita já pede a assinatura local mais abaixo.
+	defaultOriginKnown := len(st.Policy.Routes) == 0
+	for _, o := range st.Policy.Routes {
+		defaultOriginKnown = defaultOriginKnown || o.Origin == ""
+	}
 	for i := range b.Policy.Routes {
 		n := &b.Policy.Routes[i]
 		if old[n.ID] != nil {
 			continue
 		}
 		id := "route " + n.ID
+		if n.Origin == "" && !defaultOriginKnown {
+			unproven(id + ": first route on the default origin changes host selection")
+		}
 		isRelaxed := relaxed(n.Mode)
 		if isRelaxed {
 			out = append(out, id+": new in "+n.Mode)

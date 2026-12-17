@@ -345,7 +345,7 @@ O DPoP funciona sem mudanças em todas as opções, porque a proof vai em um hea
 
 | Preocupação | Regra | ID |
 |---|---|---|
-| Replay entre instâncias | `jti`, janelas de nonce e challenges vivem em um único cache compartilhado com set-if-absent atômico; nunca por instância | BK-E44 |
+| Replay entre instâncias | `jti`, janelas de nonce e challenges vivem em um único cache compartilhado com set-if-absent atômico; nunca por instância. O `jti` usado fica guardado pelo maior prazo que a configuração aceita (`maxAgeSeconds` até 300, `skewSeconds` até 60), não pelo prazo atual: uma recarga ou outra instância com prazo maior não o aceita de novo | BK-E44 |
 | Sticky sessions | Não são necessárias nem usadas; qualquer instância pode atender qualquer requisição | BK-E45 |
 | Health checks | Vão para uma porta ou caminho separado, fora do mTLS e fora do gate; nunca carregam identidade e nunca chegam ao backend legado pelo gate | BK-E46 |
 | Relógios | Todos os proxies, gates e o IdP sincronizados por NTP; alarme acima de 2 s de deriva, porque as janelas de `iat` são de segundos | BK-E47 |

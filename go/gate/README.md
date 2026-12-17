@@ -124,6 +124,8 @@ the last valid one and raises an alarm.
 }
 ```
 
+`dpop.maxAgeSeconds` goes from 1 to 300 and `dpop.skewSeconds` from 0 to 60; anything else refuses the file.
+
 - `require`: `dpop`, `dpop+device`, `dpop+device+mtls`, `dbsc`, `dbsc-or-dpop` (BK-E23), plus optional `acr` and
   `stepUp` operations. A path that matches no route gets `require: dpop` in `enforce` (BK-X1).
 - `mode` other than `enforce` needs `owner` and `expiresAt` ≤ `setAt` + 30 days (BK-X4); after `expiresAt` the

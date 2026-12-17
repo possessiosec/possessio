@@ -4,9 +4,11 @@
 package main
 
 import (
+	"bytes"
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
+	"log"
 	"os"
 	"path/filepath"
 	"strings"
@@ -117,6 +119,37 @@ func TestReloadEvery(t *testing.T) {
 		"0": 60 * time.Second, "-1": 60 * time.Second, "x": 60 * time.Second} {
 		if got := reloadEvery(envOf(map[string]string{"POSSESSIO_GATE_RELOAD_SECONDS": v})); got != want {
 			t.Fatalf("%q: %s", v, got)
+		}
+	}
+}
+
+// Atualização com prazo de prova fora da faixa nova (dpop.maxAgeSeconds 1..300, skewSeconds 0..60): a recarga recusa,
+// mantém a última válida, deixa alarme na trilha e diz no log qual valor e qual faixa.
+func TestReloaderRefusesProofWindowOutOfRange(t *testing.T) {
+	r, ev, path := reloadFixture(t, true)
+	before := r.gate.Config().Hash
+	var buf bytes.Buffer
+	log.SetOutput(&buf)
+	defer log.SetOutput(os.Stderr)
+	for _, dp := range []string{`"maxAgeSeconds":600`, `"skewSeconds":120`} {
+		text := strings.Replace(reloadBase, `"callers"`, `"dpop":{`+dp+`},"callers"`, 1) + `[{"id":"accounts","match":"/v1/accounts/**","require":"dpop"}]}`
+		if err := os.WriteFile(path, []byte(text), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if r.reloadNow() {
+			t.Fatalf("%s: arquivo fora da faixa entrou em vigor", dp)
+		}
+		if r.gate.Config().Hash != before {
+			t.Fatalf("%s: a configuração em vigor mudou", dp)
+		}
+	}
+	if ev.kinds() != "config-alarm,config-alarm" {
+		t.Fatal(ev.kinds())
+	}
+	out := buf.String()
+	for _, want := range []string{"config.DPOP_WINDOW", "dpop.maxAgeSeconds 600 fora de 1..300", "dpop.skewSeconds 120 fora de 0..60", "mantendo o último válido"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("log sem %q: %s", want, out)
 		}
 	}
 }
