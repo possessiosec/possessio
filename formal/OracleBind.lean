@@ -6,6 +6,7 @@ import OracleBind.Fence
 import OracleBind.EdgeCert
 import OracleBind.Vpatch
 import OracleBind.Guard
+import OracleBind.AppSession
 import OracleBind.Deceive
 import OracleBind.CrlNumber
 import OracleBind.Adapter

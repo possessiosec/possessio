@@ -16,6 +16,7 @@ package main
 import (
 	"bufio"
 	"context"
+	"encoding/base64"
 	"encoding/json" // only for the lab's own result lines; never security input
 	"flag"
 	"fmt"
@@ -172,6 +173,7 @@ type loadConfig struct {
 	XFF        string
 	DevicePool int
 	BodySize   int
+	Costly     int
 	Headers    http.Header
 	Timeout    time.Duration
 }
@@ -197,6 +199,7 @@ func parseLoad(args []string) (loadConfig, error) {
 	fs.StringVar(&c.XFF, "xff", "", "fixed x-forwarded-for")
 	fs.IntVar(&c.DevicePool, "device-pool", 0, "x-lab-device from N distinct devices")
 	fs.IntVar(&c.BodySize, "body", 0, "request body bytes")
+	fs.IntVar(&c.Costly, "costly", 0, "POST a body of up to this many bytes that costs the gate's token search the most (0: off)")
 	fs.DurationVar(&c.Timeout, "timeout", 10*time.Second, "per-request timeout")
 	fs.Var(&hs, "H", "header k:v (repeatable)")
 	if err := fs.Parse(args); err != nil {
@@ -216,6 +219,9 @@ func parseLoad(args []string) (loadConfig, error) {
 		return c, fmt.Errorf("-path-name %q: unknown; valid: %s", c.Path, strings.Join(labPathNames(), ", "))
 	}
 	c.Target = hostport
+	if c.Costly > 0 {
+		c.Method = "POST"
+	}
 	for _, h := range hs {
 		k, v, ok := strings.Cut(h, ":")
 		if !ok {
@@ -230,6 +236,7 @@ func parseLoad(args []string) (loadConfig, error) {
 // Possessio Envoy and the legacy app reached directly. The flag picks a name; there is no free URL.
 var labTargets = map[string]string{
 	"envoy":  "envoy:8080",
+	"limits": "envoy-limits:8080", // the same proxy without the WAF, the gate and the per-device bucket
 	"legacy": "legacy:8081",
 }
 
@@ -238,6 +245,8 @@ func labBase(hostport string) string {
 	switch hostport {
 	case "envoy:8080":
 		return "http://envoy:8080/"
+	case "envoy-limits:8080":
+		return "http://envoy-limits:8080/"
 	case "legacy:8081":
 		return "http://legacy:8081/"
 	}
@@ -336,6 +345,9 @@ func runLoad(ctx context.Context, c loadConfig) Result {
 		interval = time.Duration(float64(time.Second) * float64(c.C) / float64(c.Rate))
 	}
 	body := strings.Repeat("a", c.BodySize)
+	if c.Costly > 0 {
+		body = costlyBody(c.Costly)
+	}
 	start := time.Now()
 	for w := 0; w < c.C; w++ {
 		wg.Add(1)
@@ -358,7 +370,7 @@ func runLoad(ctx context.Context, c loadConfig) Result {
 				i := w + n*c.C
 				n++
 				var rb io.Reader
-				if c.BodySize > 0 {
+				if body != "" {
 					rb = strings.NewReader(body)
 				}
 				// método, destino e caminho vêm de listas fixas (labMethod, labBase, labPath), nunca da flag
@@ -368,6 +380,9 @@ func runLoad(ctx context.Context, c loadConfig) Result {
 					return
 				}
 				req.URL.Path = labPath(c.Path)
+				if c.Costly > 0 {
+					req.Header.Set("content-type", "application/json")
+				}
 				for k, v := range c.Headers {
 					req.Header[k] = v
 				}
@@ -412,6 +427,17 @@ func runLoad(ctx context.Context, c loadConfig) Result {
 		LatencyMs:       map[string]float64{"p50": percentile(okLat, 50), "p95": percentile(okLat, 95), "p99": percentile(okLat, 99)},
 		AllLatencyP99Ms: percentile(allLat, 99)}
 	return r
+}
+
+// costlyBody is the body that costs the gate's token search the most, of the shapes tried: base64 of text with "+",
+// "%2B" and "-" every 60 letters, so every layer has four readings and a UTF-7 start per piece.
+func costlyBody(size int) string {
+	text := base64.StdEncoding.EncodeToString([]byte(strings.Repeat(`{"a":"v~>%2B+-_\u002b ey.x"}`, size/30)))
+	var b strings.Builder
+	for i := 0; i < len(text); i += 60 {
+		b.WriteString(text[i:min(i+60, len(text))] + "+%2B-")
+	}
+	return `["` + b.String()[:max(0, min(b.Len(), size-4))] + `"]`
 }
 
 func percentile(v []float64, p float64) float64 {
@@ -543,7 +569,7 @@ func report(r io.Reader, w io.Writer) error {
 		}
 		return "-"
 	}
-	if _, err := fmt.Fprintln(w, "| Attack | Mode | Legit ok/s (of 20) | Legit p50 / p95 / p99 ms | Legit failed | Attack answers | CPU % legacy / Envoy / WAF |"); err != nil {
+	if _, err := fmt.Fprintln(w, "| Attack | Mode | Legit ok/s (of 20) | Legit p50 / p95 / p99 ms | Legit failed | Attack answers | CPU % legacy / Envoy / WAF / gate |"); err != nil {
 		return err
 	}
 	if _, err := fmt.Fprintln(w, "|---|---|---|---|---|---|---|"); err != nil {
@@ -586,8 +612,12 @@ func report(r io.Reader, w io.Writer) error {
 					num(rw.attack, "still_open"), num(rw.attack, "refused"))
 			}
 		}
-		if _, err := fmt.Fprintf(w, "| %s | %s | %s | %s | %s | %s | %s / %s / %s |\n", attack, mode, legit, lat, failed, ans,
-			cpu(rw.usage, "legacy"), cpu(rw.usage, "envoy"), cpu(rw.usage, "waf")); err != nil {
+		proxy := "envoy"
+		if mode == "limits" {
+			proxy = "envoy-limits"
+		}
+		if _, err := fmt.Fprintf(w, "| %s | %s | %s | %s | %s | %s | %s / %s / %s / %s |\n", attack, mode, legit, lat, failed, ans,
+			cpu(rw.usage, "legacy"), cpu(rw.usage, proxy), cpu(rw.usage, "waf"), cpu(rw.usage, "gate")); err != nil {
 			return err
 		}
 	}

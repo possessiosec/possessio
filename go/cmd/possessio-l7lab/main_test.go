@@ -187,7 +187,7 @@ func TestReportOneRowPerAttackAndMode(t *testing.T) {
 		t.Fatal(err)
 	}
 	got := b.String()
-	for _, want := range []string{"| flood-one | direct | 10.0 | 5 / 9 / 12 | 50 % | 200: 5, 503: 4 | 50 / - / - |",
+	for _, want := range []string{"| flood-one | direct | 10.0 | 5 / 9 / 12 | 50 % | 200: 5, 503: 4 | 50 / - / - / - |",
 		"| slowloris | normal | - | - | - | closed by server: 3, still open: 0, refused: 0 |"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("missing %q in\n%s", want, got)

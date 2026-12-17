@@ -159,6 +159,34 @@ const C: CodeTarget[] = [
     ],
   },
   {
+    mode: "app-session", obs: "app-session-observations.json", file: "../go/gate/appsession.go", dir: "../go", pkg: "./gate", test: "TestAppSessionFormalModel", mutants: [
+      ["código sessão: outro usuário passa", `		} else if owner != proven {
+			foreign = true
+		}`, `		} else if owner != proven && proven == "" {
+			foreign = true
+		}`],
+      ["código sessão: cookie sozinho passa", `	if foreign && proven == "" {
+		return g.deny(e, "session.PROOF_REQUIRED", 401, www(wwwProof))
+	}`, `	if foreign && proven == "" {
+		return d
+	}`],
+      ["código sessão: guarda mudo passa", `		owner, err := g.owners.Owner(k, a.TTL)
+		if err != nil {
+			return g.unavailable(e, "unavailable.SESSION_OWNERS")
+		}`, `		owner, err := g.owners.Owner(k, a.TTL)
+		if err != nil {
+			return d
+		}`],
+      ["código sessão: recusa anterior vira passagem", `	if !d.Forward || len(a.names) == 0 {
+		return d
+	}`, `	d.Forward = true`],
+      ["código sessão: quem não provou vira dono", `e.failure != "" || e.unavailable != ""`, `e.unavailable != ""`],
+      ["código sessão: prazo não renovado", `	s.m[key] = ownedSession{v.owner, now.Add(ttl)}
+	return v.owner, nil`, `	return v.owner, nil`],
+      ["código sessão: ninguém vira dono", `	for _, k := range unowned {`, `	for _, k := range unowned[:0] {`],
+    ],
+  },
+  {
     mode: "deceive", obs: "deceive-observations.json", file: "../go/deceive/diversion.go", dir: "../go", pkg: "./deceive", test: "TestDeceiveFormalModel", mutants: [
       ["código deceive: sessão presa volta ao backend", `		if now.Before(s.until) {
 			if d.capacity.HasRoom(e.Source) {`, `		if false && now.Before(s.until) {

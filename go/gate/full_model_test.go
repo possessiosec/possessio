@@ -450,10 +450,11 @@ func observeFull(g *Gate, reg *fixtureRegistry, replayDown bool, recorded *recor
 	o["authState"], o["authReason"] = states[auth.state], auth.reason
 	o["legacyBrowser"] = legacyBrowserAuthorization(require, proofState, req.Headers["authorization"])
 	o["identitySpelling"] = identitySpelling(req.Headers, e.remove)
-	stray := strayTokens(req.RawPath, req.Headers)
+	work := newWorkBudget()
+	stray := strayTokensIn(req.RawPath, req.Headers, work)
 	bodyUnknown := !req.BodySeen
 	if len(req.Body) > 0 {
-		st, unknown := strayBody(req.Body, req.Headers)
+		st, unknown := strayBodyIn(req.Body, req.Headers, work)
 		stray.merge(st)
 		bodyUnknown = bodyUnknown || unknown
 	}

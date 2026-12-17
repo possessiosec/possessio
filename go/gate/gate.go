@@ -92,6 +92,7 @@ type Gate struct {
 	stale    atomic.Bool // prazo do último bundle do sync passou (BK-R13)
 	clock    server.Clock
 	replay   server.ReplayCache
+	owners   SessionOwners // dono de cada sessão da aplicação (S-0070)
 	key      server.AssertionKey
 	fetch    func() (string, error) // Options.JwksFetch; nil = a fonte da configuração
 	base     *engines               // motores da configuração de partida (Config sem eng)
@@ -108,6 +109,7 @@ type Gate struct {
 	flow     *flow.Scorer             // sinal de caminho aprendido (S-0030); nil = sem sinal
 	feed     *HistoryFeed             // feed da história do aparelho (S-0043); nil = sem feed
 	bsig     BrowserSignature         // assinatura do navegador (S-0046); nil = sem essas rotas
+	slow     chan struct{}            // vagas das buscas de token caras (slowLane)
 	agents   AgentVerifier            // agentes que assinam os pedidos (S-0058); nil = bloco agents desligado
 }
 
@@ -136,6 +138,9 @@ type Options struct {
 	BrowserSignature BrowserSignature
 	// Agents confere a assinatura dos agentes de IA (S-0058, go/botauth). Obrigatório com o bloco agents ligado.
 	Agents AgentVerifier
+	// SessionOwners guarda o dono de cada sessão da aplicação (S-0070). nil = o próprio cache de replay, se ele
+	// também guardar donos (Redis); senão, memória.
+	SessionOwners SessionOwners
 }
 
 // New monta o gate com as opções padrão.
@@ -183,6 +188,15 @@ func NewWith(cfg *Config, clock server.Clock, replay server.ReplayCache, registr
 		flow:     newFlowScorer(&cfg.Flow, o.FlowModel),
 		feed:     o.HistoryFeed,
 		agents:   o.Agents,
+		slow:     slowLane(),
+	}
+	g.owners = o.SessionOwners
+	if g.owners == nil {
+		if s, ok := replay.(SessionOwners); ok {
+			g.owners = s
+		} else {
+			g.owners = NewMemorySessionOwners(clock)
+		}
 	}
 	g.base = g.engines(cfg, nil)
 	g.cfg.Store(cfg)
@@ -229,6 +243,7 @@ type eval struct {
 	bound          bool
 	boundUnknown   bool
 	bodyBlock      bool       // corpo não inspecionado em rota de token, em monitor/off: recusa no fim
+	bodyRefuse     bool       // gate.refuseUnseenBody: corpo não visto inteiro recusa até o pedido conforme
 	stray          strayToken // token achado fora do Authorization
 	proof          *server.ValidatedProof
 	scheme, token  *string
@@ -247,6 +262,21 @@ func (e *eval) fail(reason string, status int, h map[string]string) {
 	if e.failure == "" {
 		e.failure, e.failureStatus, e.failureHeaders = reason, status, h
 	}
+}
+
+// searchTokens varre caminho, cabeçalhos e corpo com um saldo só. busy: a busca é cara e a fila das caras não andou.
+func (g *Gate) searchTokens(req *CheckRequest) (st strayToken, unread, busy bool) {
+	work := newWorkBudget()
+	work.slow = g.slow
+	defer work.leave()
+	st = strayTokensIn(req.RawPath, req.Headers, work)
+	// O corpo que chegou (inteiro ou parcial) é varrido sempre: a parte vista já pode trazer o token.
+	if len(req.Body) > 0 {
+		var bd strayToken
+		bd, unread = strayBodyIn(req.Body, req.Headers, work)
+		st.merge(bd)
+	}
+	return st, unread, work.busy
 }
 
 func (e *eval) down(reason string) {
@@ -298,7 +328,7 @@ func (g *Gate) Check(req *CheckRequest) (d Decision) {
 		}
 		g.record(e, d)
 	}()
-	return g.decide(e)
+	return g.appSession(e, g.decide(e))
 }
 
 func (g *Gate) decide(e *eval) Decision {
@@ -355,14 +385,13 @@ func (g *Gate) decide(e *eval) Decision {
 	}
 	// Token fora do Authorization: com cnf é vinculado sem prova; access_token na query nunca vale em rota de
 	// token. Na rota do navegador legado o access_token é da aplicação e segue com ela.
-	e.stray = strayTokens(req.RawPath, req.Headers)
-	// O corpo que chegou (inteiro ou parcial) é varrido sempre: a parte vista já pode trazer o token.
-	bodyUnknown := !req.BodySeen
-	if len(req.Body) > 0 {
-		st, unknown := strayBody(req.Body, req.Headers)
-		e.stray.merge(st)
-		bodyUnknown = bodyUnknown || unknown
+	// Um saldo de trabalho para o pedido inteiro: caminho, cabeçalhos e corpo tiram dele.
+	stray, unread, busy := g.searchTokens(req)
+	if busy {
+		return g.unavailable(e, "unavailable.BUSY")
 	}
+	e.stray = stray
+	bodyUnknown := !req.BodySeen || unread
 	// Formulário ou JSON que não chegou inteiro (ou que o gate não sabe abrir)
 	// pode levar um token que o backend lê; numa rota de token, "não sei" não passa em monitor nem em off.
 	// A recusa vem depois das extensões (o guard explica a própria recusa de corpo), antes de qualquer passagem.
@@ -380,6 +409,7 @@ func (g *Gate) decide(e *eval) Decision {
 			}
 		}
 	}
+	e.bodyRefuse = e.cfg.RefuseUnseenBody && bodyUnknown && bodyCanCarryToken(req.Headers, len(req.Body) > 0)
 	e.bodyBlock = bodyUnknown && e.mode != "enforce" && strings.Contains(require, "dpop") && bodyCanCarryToken(req.Headers, len(req.Body) > 0)
 	// Authorization de outro esquema (Basic, "Token token=", Digest) pode carregar um token que o backend lê:
 	// com cnf é vinculado sem prova; o sujeito vai ao cadastro.
@@ -713,7 +743,9 @@ func (g *Gate) decide(e *eval) Decision {
 	// escondido no corpo seria aceito sem prova. O pedido que cumpriu a exigência da rota passa igual em enforce,
 	// onde o corpo não é inspecionado; recusá-lo só em modo relaxado quebrava o cliente conforme (aceito pelo mantenedor;
 	// regra inteira em spec/suite/adapters.md, "O corpo do pedido").
-	if out.Forward && e.bodyBlock && (e.failure != "" || e.unavailable != "") {
+	// gate.refuseUnseenBody recusa também o conforme: quem prova o próprio aparelho poderia levar o token de outra
+	// pessoa na parte que o gate não viu.
+	if out.Forward && (e.bodyRefuse || e.bodyBlock && (e.failure != "" || e.unavailable != "")) {
 		out = g.deny(e, "request.BODY_NOT_INSPECTED", 413, nil)
 		g.observe(e, out)
 		return out

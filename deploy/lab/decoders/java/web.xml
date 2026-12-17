@@ -1,0 +1,5 @@
+<web-app xmlns="https://jakarta.ee/xml/ns/jakartaee" version="6.0">
+  <servlet><servlet-name>all</servlet-name><jsp-file>/index.jsp</jsp-file>
+    <multipart-config><max-file-size>1048576</max-file-size></multipart-config></servlet>
+  <servlet-mapping><servlet-name>all</servlet-name><url-pattern>/*</url-pattern></servlet-mapping>
+</web-app>

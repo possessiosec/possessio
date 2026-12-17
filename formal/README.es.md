@@ -5,7 +5,7 @@
 > Traducción de la versión en inglés. Si difieren, prevalece la [versión en inglés](README.md).
 
 Modelos en Lean 4 de las reglas de `spec/README.md` y pruebas de que tienen las propiedades de
-seguridad que la biblioteca promete. **356 teoremas**, ningún `sorry`, solo los axiomas estándar de
+seguridad que la biblioteca promete. **364 teoremas**, ningún `sorry`, solo los axiomas estándar de
 Lean (`propext`, `Classical.choice`, `Quot.sound`), verificados por `bun formal/check.ts`.
 
 ```bash
@@ -71,7 +71,7 @@ cd formal && lake build && lake exe vectors   # o, desde la raíz: bun formal/ch
 | `EdgeCert.lean` | `accept_implies_preParse`, `cert_der_too_large_rejected`, `chain_der_too_large_rejected`, `chain_too_deep_rejected`, `too_many_sans_rejected`, `too_many_extensions_rejected`, `unknown_critical_rejected`, `no_device_ca_anchor_rejected`, `weak_signature_rejected`, `weak_rsa_rejected`, `ed25519_rejected`, `tighter_limits_accept_less` | El certificado del cliente solo se acepta tras el chequeo de tamaño previo al parseo; exceder cualquier límite, una extensión crítica desconocida, SHA-1, MD5, RSA de menos de 2048 bits o Ed25519 en cualquier posición, o la falta de ancla en la CA de dispositivos rechazan; apretar límites nunca acepta más (BK-EX10..EX19) |
 | | `base_block_kept`, `block_has_reason`, `monitor_never_blocks_beyond_base`, `expired_package_inert`, `rollback_refused`, `non_deny_rule_rejects_package`, `bad_signature_refused` | El parche virtual del WAF solo aprieta: ningún paquete libera lo que la base bloquea; `monitor` o un paquete vencido no cambian nada; se rechaza el paquete entero con serie no creciente, regla que no sea `deny` o firma inválida (BK-EX50..EX59) |
 
-Los demás teoremas son lemas auxiliares; los 356 están en `Audit.lean`, que los lista desde el entorno de Lean. Las filas nuevas de `Gate.lean`, `Sync.lean` y `Fence.lean` y la sección "Link with the code" están, por ahora, solo en [inglés](README.md).
+Los demás teoremas son lemas auxiliares; los 364 están en `Audit.lean`, que los lista desde el entorno de Lean. Las filas nuevas de `Gate.lean`, `Sync.lean` y `Fence.lean` y la sección "Link with the code" están, por ahora, solo en [inglés](README.md).
 
 `lake exe vectors` ejecuta el modelo ejecutable contra `spec/vectors/vectors.json` (los mismos
 vectores de las pruebas en Swift, Kotlin, del servidor y de la integración JVM): las conversiones DER y las coordenadas base64url coinciden.

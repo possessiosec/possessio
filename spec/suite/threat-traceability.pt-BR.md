@@ -6,12 +6,12 @@
 
 A tabela é uma busca por identificadores. **Atacada pela bateria**: um caso da bateria cita a ameaça. **Citada por testes**: algum teste cita a ameaça. **Testes das regras dela**: algum teste cita ao menos uma das regras que a mitigam. **Só no modelo formal**: só o Lean a cita. **Sem teste automatizado**: nada a cita; é lacuna de cobertura, não falha conhecida. Um teste que cita uma ameaça mostra que alguém escreveu um teste com ela em mente, não que o teste basta. Parte das ameaças foi escrita depois do caso de bateria que as cita.
 
-**627 ameaças** definidas em tabela, 316 delas com nota de risco antes da mitigação.
+**635 ameaças** definidas em tabela, 324 delas com nota de risco antes da mitigação.
 
 | | atacada pela bateria | citada por testes | testes das regras dela | só no modelo formal | sem teste automatizado |
 |---|---|---|---|---|---|
-| Todas | 69 | 193 | 211 | 4 | 150 |
-| Com nota de risco | 61 | 80 | 132 | 4 | 39 |
+| Todas | 69 | 200 | 212 | 4 | 150 |
+| Com nota de risco | 61 | 87 | 133 | 4 | 39 |
 
 | ST | Ameaça | Risco | Regras | Bateria | Testes que citam | Regras com teste | Lean | Estado |
 |---|---|---|---|---|---|---|---|---|
@@ -642,3 +642,11 @@ A tabela é uma busca por identificadores. **Atacada pela bateria**: um caso da 
 | ST-1081 | Um certificado de outra CA vira certificado da CA mínima pela renovação | — | 1 | — | 1 | 1/1 | — | citada por testes |
 | ST-1082 | A linha única é alterada ou seus valores carregam código de shell | — | 1 | — | 2 | 1/1 | — | citada por testes |
 | ST-1083 | A console mostra endereço ou pin velhos do coletor e servidores se matriculam no coletor errado | — | 1 | — | 1 | 1/1 | — | citada por testes |
+| ST-1090 | Um cliente com credenciais próprias válidas junta o cookie roubado da aplicação de outro cliente e é atendido como ele | Critical | 2 | — | 1 | 0/2 | ✓ | citada por testes |
+| ST-1091 | O cookie roubado vai sozinho numa rota em `monitor` ou `off` | High | 1 | — | 1 | 0/1 | ✓ | citada por testes |
+| ST-1092 | O cookie é escrito de outro jeito, para o backend ler a mesma sessão e o gate outra, ou vai no caminho ou na query | High | 2 | — | 1 | 0/2 | ✓ | citada por testes |
+| ST-1093 | Derrubam o Redis para as sessões perderem o dono | Medium | 1 | — | 1 | 0/1 | ✓ | citada por testes |
+| ST-1094 | O ladrão usa o cookie antes do dono e vira o dono | High | 1 | — | 1 | 1/1 | ✓ | citada por testes |
+| ST-1095 | Pedidos sem credencial montados para encarecer a busca de tokens do gate (base64 aninhado, "+" em sequências longas) ocupam todos os processadores,… | High | 2 | — | 1 | 2/2 | — | citada por testes |
+| ST-1096 | Um campo `_method` ou `access_token` depois de muitos outros no corpo não é visto pelo gate, e o backend executa outro método ou lê o token | Low | 1 | — | 1 | 1/1 | — | citada por testes |
+| ST-1097 | O custo da inspeção do WAF cresce com o tamanho do corpo | Medium | 2 | — | — | 1/2 | — | testes das regras dela |

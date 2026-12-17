@@ -89,4 +89,35 @@ printf '%s\n' "POSSESSIO_ENROLL=1" "POSSESSIO_PKI_DIR=$PK" "POSSESSIO_COLLECTOR_
 POSSESSIO_HOST_ENV=$HE h_run "$S"; h_expect "matrícula ligada sobe" 0
 h_called "soma o compose.enroll.yaml" "compose.enroll.yaml up -d"
 
+
+# S-0070: a ACL do Redis que o instalador gravou antes do dono da sessão ganha ~possessio:appsess:* e +getex, e o
+# Redis é recriado para lê-la; a ACL já nova e a de outro formato ficam como estão, sem recriar nada.
+SD="$H_TMP/secrets"; mkdir -p "$SD"; A="$SD/redis-users.acl"
+HX=0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
+printf 'user default off\nuser health on nopass -@all +ping\nuser possessio-gate on #%s ~possessio:jti:* -@all +set +auth +ping\n' "$HX" >"$A"
+chmod 0600 "$A"
+: >"$STUB_LOG"
+POSSESSIO_SECRETS_DIR=$SD h_run "$S"; h_expect "ACL antiga é atualizada na subida" 0 "ACL do Redis atualizada"
+want="user possessio-gate on #$HX ~possessio:jti:* ~possessio:appsess:* -@all +set +getex +auth +ping"
+[ "$(sed -n 3p "$A")" = "$want" ] && h_pass "só o padrão novo e +getex entram" || h_failed "linha do gate" "$(cat "$A")"
+[ "$(sed -n 1,2p "$A")" = "$(printf 'user default off\nuser health on nopass -@all +ping')" ] && [ "$(wc -l <"$A" | tr -d ' ')" = 3 ] \
+  && h_pass "as outras linhas ficam iguais" || h_failed "outras linhas" "$(cat "$A")"
+[ "$(ls -l "$A" | cut -c1-10)" = "-rw-------" ] && h_pass "modo do arquivo preservado" || h_failed "modo" "$(ls -l "$A")"
+h_called "recria o Redis para ler a ACL" "--no-deps --force-recreate redis"
+: >"$STUB_LOG"
+POSSESSIO_SECRETS_DIR=$SD h_run "$S"; h_expect "ACL já nova sobe sem mexer" 0
+[ "$(sed -n 3p "$A")" = "$want" ] && h_pass "ACL nova não muda" || h_failed "ACL nova mudou" "$(cat "$A")"
+h_not_called "ACL nova não recria o Redis" "--force-recreate redis"
+printf 'user possessio-gate on >segredo ~possessio:jti:* -@all +set +ping\n' >"$A"
+: >"$STUB_LOG"
+POSSESSIO_SECRETS_DIR=$SD h_run "$S"; h_expect "ACL de outro formato sobe sem mexer" 0
+[ "$(cat "$A")" = "user possessio-gate on >segredo ~possessio:jti:* -@all +set +ping" ] && h_pass "ACL de outro formato fica como está" || h_failed "ACL de outro formato mudou" "$(cat "$A")"
+h_not_called "ACL de outro formato não recria o Redis" "--force-recreate redis"
+
+printf 'user possessio-gate on #%s ~possessio:jti:* -@all +set +auth +ping +info\n' "$HX" >"$A"
+: >"$STUB_LOG"
+POSSESSIO_SECRETS_DIR=$SD h_run "$S"; h_expect "linha do gate editada pelo operador sobe sem mexer" 0
+grep -q "appsess" "$A" && h_failed "linha editada mudou" "$(cat "$A")" || h_pass "linha editada fica como está"
+h_not_called "linha editada não recria o Redis" "--force-recreate redis"
+
 h_done

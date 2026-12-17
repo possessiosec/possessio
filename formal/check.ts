@@ -106,6 +106,7 @@ const MODULES: [string, string, string, number][] = [
   ["client-cert", "client-cert-observations.json", "go/server (ClientCertPolicy.Check)", 1000],
   ["vpatch", "vpatch-observations.json", "go/waf/vpatch (Verify)", 1000],
   ["guard", "guard-observations.json", "go/guard (Evaluate)", 1000],
+  ["app-session", "app-session-observations.json", "go/gate (appSession)", 1000],
   ["deceive", "deceive-observations.json", "go/deceive (Diversion.Decide)", 1000],
   ["crl-number", "crl-number-observations.json", "go/pki (CRLPublisher)", 300],
   ["adapter", "adapter-observations.json", "go/adapter/core (Adapter.Check)", 1000],

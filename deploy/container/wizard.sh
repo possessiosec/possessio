@@ -314,7 +314,7 @@ for k in redis-gate-password postgres-gate-password; do [ -f "$SEC/$k" ] || open
 [ -f "$SEC/deceive-key" ] || openssl rand -hex 32 | tr -d '\n' | w 0400 65532 deceive-key
 [ -f "$SEC/postgres-admin-password" ] || openssl rand -hex 24 | tr -d '\n' | w 0400 70 postgres-admin-password
 h=$(openssl dgst -sha256 -r "$SEC/redis-gate-password" | cut -d' ' -f1)
-printf 'user default off\nuser health on nopass -@all +ping\nuser possessio-gate on #%s ~possessio:jti:* -@all +set +auth +ping\n' "$h" | w 0400 65532 redis-users.acl
+printf 'user default off\nuser health on nopass -@all +ping\nuser possessio-gate on #%s ~possessio:jti:* ~possessio:appsess:* -@all +set +getex +auth +ping\n' "$h" | w 0400 65532 redis-users.acl
 w 0400 65532 gate-tls.key <"$CA/gate/gate.key"; w 0400 65532 redis-tls.key <"$CA/redis/redis.key"
 w 0400 65532 collector-tls.key <"$CA/collector/collector.key"; w 0600 70 postgres-tls.key <"$CA/postgres/postgres.key"
 ui_ok "segredos em $SEC (0400, dono de cada serviço); CA interna em $CA"

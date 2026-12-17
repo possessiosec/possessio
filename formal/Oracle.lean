@@ -228,6 +228,7 @@ def main (args : List String) : IO UInt32 := do
       | "client-cert" => OracleBind.each cases OracleBind.EdgeCert.run
       | "vpatch" => OracleBind.each cases OracleBind.Vpatch.run
       | "guard" => OracleBind.each cases OracleBind.Guard.run
+      | "app-session" => OracleBind.each cases OracleBind.AppSession.run
       | "deceive" => OracleBind.each cases OracleBind.Deceive.run
       | "crl-number" => OracleBind.each cases OracleBind.CrlNumber.run
       | "adapter" => OracleBind.each cases OracleBind.Adapter.run

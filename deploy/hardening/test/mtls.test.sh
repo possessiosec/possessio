@@ -62,7 +62,7 @@ if [ "${POSSESSIO_HARDENING_DOCKER:-0}" = 1 ]; then
   printf 'pw-pg-gate' >"$P/postgres-password"
   printf 'pw-admin' >"$P/postgres-admin-password"
   h=$(printf 'pw-gate' | shasum -a 256 | cut -d' ' -f1)
-  printf 'user default off\nuser health on nopass -@all +ping\nuser possessio-gate on #%s ~possessio:jti:* -@all +set +auth +ping\n' "$h" >"$P/users.acl"
+  printf 'user default off\nuser health on nopass -@all +ping\nuser possessio-gate on #%s ~possessio:jti:* ~possessio:appsess:* -@all +set +getex +auth +ping\n' "$h" >"$P/users.acl"
   printf "ALTER ROLE possessio_gate PASSWORD 'pw-pg-gate';\n" >"$P/20-password.sql"
   chmod a+r "$P"/redis-password "$P"/postgres-password "$P"/postgres-admin-password "$P"/users.acl "$P"/20-password.sql
   cleanup_docker() { "$docker" rm -f possessio-it-redis possessio-it-postgres >/dev/null 2>&1; "$docker" network rm "$net" >/dev/null 2>&1; }

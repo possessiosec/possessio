@@ -1,0 +1,6105 @@
+[
+ {
+  "Name": "legítimo: anexo binário em base64 num JSON",
+  "Reason": "",
+  "Subs": null,
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "proof.MISSING"
+ },
+ {
+  "Name": "legítimo: base64 de texto cortado em =",
+  "Reason": "",
+  "Subs": null,
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "proof.MISSING"
+ },
+ {
+  "Name": "legítimo: formulário de valores base64",
+  "Reason": "",
+  "Subs": null,
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "proof.MISSING"
+ },
+ {
+  "Name": "legítimo: muitos textos base64 num JSON",
+  "Reason": "",
+  "Subs": null,
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "proof.MISSING"
+ },
+ {
+  "Name": "legítimo: texto comum de 256 KB",
+  "Reason": "",
+  "Subs": null,
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "proof.MISSING"
+ },
+ {
+  "Name": "legítimo: um base64 de texto de 256 KB",
+  "Reason": "",
+  "Subs": null,
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "proof.MISSING"
+ },
+ {
+  "Name": "ataque: aninhado no cabeçalho só",
+  "Reason": "request.TOO_LARGE_TO_INSPECT",
+  "Subs": null,
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "request.TOO_LARGE_TO_INSPECT"
+ },
+ {
+  "Name": "ataque: base64 aninhado, cheio",
+  "Reason": "request.TOO_LARGE_TO_INSPECT",
+  "Subs": null,
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "request.TOO_LARGE_TO_INSPECT"
+ },
+ {
+  "Name": "ataque: começos de JWT",
+  "Reason": "request.TOO_LARGE_TO_INSPECT",
+  "Subs": null,
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "request.TOO_LARGE_TO_INSPECT"
+ },
+ {
+  "Name": "ataque: começos de JWT, cheio",
+  "Reason": "request.TOO_LARGE_TO_INSPECT",
+  "Subs": null,
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "request.TOO_LARGE_TO_INSPECT"
+ },
+ {
+  "Name": "ataque: sinais de mais",
+  "Reason": "request.TOO_LARGE_TO_INSPECT",
+  "Subs": null,
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "request.TOO_LARGE_TO_INSPECT"
+ },
+ {
+  "Name": "vetor 000",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 001",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 002",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "ataque: vetor 003",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1",
+   "u-2"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 004",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 005",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 006",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 007",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 008",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1",
+   "u-2"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 009",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1",
+   "u-2"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 010",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 011",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1",
+   "u-2"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 012",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1",
+   "u-2"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 013",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 014",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 015",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 016",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 017",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1",
+   "u-2"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 018",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 019",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 020",
+  "Reason": "",
+  "Subs": [
+   "u-2"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "proof.MISSING"
+ },
+ {
+  "Name": "vetor 021",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 022",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 023",
+  "Reason": "",
+  "Subs": null,
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "proof.MISSING"
+ },
+ {
+  "Name": "vetor 024",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 025",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 026",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 027",
+  "Reason": "",
+  "Subs": [
+   "u-2"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "proof.MISSING"
+ },
+ {
+  "Name": "vetor 028",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 029",
+  "Reason": "",
+  "Subs": [
+   "u-2"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "proof.MISSING"
+ },
+ {
+  "Name": "vetor 030",
+  "Reason": "",
+  "Subs": [
+   "u-2"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "proof.MISSING"
+ },
+ {
+  "Name": "vetor 031",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "ataque: vetor 032",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 033",
+  "Reason": "",
+  "Subs": [
+   "u-2"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "proof.MISSING"
+ },
+ {
+  "Name": "vetor 034",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 035",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 036",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1",
+   "u-2"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 037",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 038",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 039",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 040",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 041",
+  "Reason": "",
+  "Subs": null,
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "proof.MISSING"
+ },
+ {
+  "Name": "vetor 042",
+  "Reason": "",
+  "Subs": null,
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "proof.MISSING"
+ },
+ {
+  "Name": "vetor 043",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1",
+   "u-2"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 044",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 045",
+  "Reason": "",
+  "Subs": null,
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "proof.MISSING"
+ },
+ {
+  "Name": "vetor 046",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 047",
+  "Reason": "",
+  "Subs": null,
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "proof.MISSING"
+ },
+ {
+  "Name": "vetor 048",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1",
+   "u-2"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 049",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1",
+   "u-2"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 050",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 051",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1",
+   "u-2"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 052",
+  "Reason": "",
+  "Subs": [
+   "u-2"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "proof.MISSING"
+ },
+ {
+  "Name": "vetor 053",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1",
+   "u-2"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 054",
+  "Reason": "",
+  "Subs": null,
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "proof.MISSING"
+ },
+ {
+  "Name": "vetor 055",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1",
+   "u-2"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 056",
+  "Reason": "",
+  "Subs": [
+   "u-2"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "proof.MISSING"
+ },
+ {
+  "Name": "vetor 057",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1",
+   "u-2"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 058",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 059",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 060",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1",
+   "u-2"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 061",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 062",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1",
+   "u-2"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 063",
+  "Reason": "",
+  "Subs": null,
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "proof.MISSING"
+ },
+ {
+  "Name": "vetor 064",
+  "Reason": "",
+  "Subs": [
+   "u-2"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "proof.MISSING"
+ },
+ {
+  "Name": "vetor 065",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1",
+   "u-2"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 066",
+  "Reason": "",
+  "Subs": null,
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "proof.MISSING"
+ },
+ {
+  "Name": "vetor 067",
+  "Reason": "",
+  "Subs": [
+   "u-2"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "proof.MISSING"
+ },
+ {
+  "Name": "vetor 068",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 069",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 070",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1",
+   "u-2"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 071",
+  "Reason": "",
+  "Subs": [
+   "u-2"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "proof.MISSING"
+ },
+ {
+  "Name": "vetor 072",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1",
+   "u-2"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 073",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 074",
+  "Reason": "",
+  "Subs": [
+   "u-2"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "proof.MISSING"
+ },
+ {
+  "Name": "vetor 075",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 076",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 077",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 078",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 079",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 080",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 081",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 082",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 083",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 084",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 085",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 086",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 087",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 088",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 089",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 090",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 091",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 092",
+  "Reason": "",
+  "Subs": null,
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "proof.MISSING"
+ },
+ {
+  "Name": "vetor 093",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1",
+   "u-2"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 094",
+  "Reason": "",
+  "Subs": null,
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "proof.MISSING"
+ },
+ {
+  "Name": "vetor 095",
+  "Reason": "",
+  "Subs": null,
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "proof.MISSING"
+ },
+ {
+  "Name": "vetor 096",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 097",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1",
+   "u-2"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 098",
+  "Reason": "",
+  "Subs": null,
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "proof.MISSING"
+ },
+ {
+  "Name": "vetor 099",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 100",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 101",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1",
+   "u-2"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 102",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 103",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1",
+   "u-2"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 104",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 105",
+  "Reason": "",
+  "Subs": [
+   "u-2"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "proof.MISSING"
+ },
+ {
+  "Name": "vetor 106",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 107",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1",
+   "u-2"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 108",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 109",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 110",
+  "Reason": "",
+  "Subs": null,
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "proof.MISSING"
+ },
+ {
+  "Name": "vetor 111",
+  "Reason": "",
+  "Subs": null,
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "proof.MISSING"
+ },
+ {
+  "Name": "vetor 112",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 113",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "ataque: vetor 114",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 115",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1",
+   "u-2"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 116",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 117",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 118",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 119",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 120",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1",
+   "u-2"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 121",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1",
+   "u-2"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 122",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 123",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 124",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 125",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1",
+   "u-2"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 126",
+  "Reason": "",
+  "Subs": [
+   "u-2"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "proof.MISSING"
+ },
+ {
+  "Name": "vetor 127",
+  "Reason": "",
+  "Subs": null,
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "proof.MISSING"
+ },
+ {
+  "Name": "vetor 128",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1",
+   "u-2"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 129",
+  "Reason": "",
+  "Subs": [
+   "u-2"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "proof.MISSING"
+ },
+ {
+  "Name": "vetor 130",
+  "Reason": "",
+  "Subs": [
+   "u-2"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "proof.MISSING"
+ },
+ {
+  "Name": "vetor 131",
+  "Reason": "",
+  "Subs": null,
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "proof.MISSING"
+ },
+ {
+  "Name": "vetor 132",
+  "Reason": "",
+  "Subs": [
+   "u-2"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "proof.MISSING"
+ },
+ {
+  "Name": "ataque: vetor 133",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1",
+   "u-2"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 134",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 135",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 136",
+  "Reason": "",
+  "Subs": null,
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "proof.MISSING"
+ },
+ {
+  "Name": "vetor 137",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1",
+   "u-2"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 138",
+  "Reason": "",
+  "Subs": [
+   "u-2"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "proof.MISSING"
+ },
+ {
+  "Name": "vetor 139",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1",
+   "u-2"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 140",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 141",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 142",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 143",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1",
+   "u-2"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 144",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 145",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 146",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 147",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1",
+   "u-2"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 148",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 149",
+  "Reason": "",
+  "Subs": [
+   "u-2"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "proof.MISSING"
+ },
+ {
+  "Name": "vetor 150",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1",
+   "u-2"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 151",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 152",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 153",
+  "Reason": "",
+  "Subs": [
+   "u-2"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "proof.MISSING"
+ },
+ {
+  "Name": "vetor 154",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1",
+   "u-2"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 155",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1",
+   "u-2"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 156",
+  "Reason": "",
+  "Subs": [
+   "u-2"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "proof.MISSING"
+ },
+ {
+  "Name": "vetor 157",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 158",
+  "Reason": "",
+  "Subs": null,
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "proof.MISSING"
+ },
+ {
+  "Name": "vetor 159",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 160",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1",
+   "u-2"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 161",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1",
+   "u-2"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 162",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1",
+   "u-2"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 163",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 164",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "ataque: vetor 165",
+  "Reason": "",
+  "Subs": [
+   "u-2"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "proof.MISSING"
+ },
+ {
+  "Name": "vetor 166",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 167",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 168",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 169",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "ataque: vetor 170",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1",
+   "u-2"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 171",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1",
+   "u-2"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 172",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 173",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 174",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 175",
+  "Reason": "",
+  "Subs": [
+   "u-2"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "proof.MISSING"
+ },
+ {
+  "Name": "vetor 176",
+  "Reason": "",
+  "Subs": null,
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "proof.MISSING"
+ },
+ {
+  "Name": "vetor 177",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 178",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1",
+   "u-2"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 179",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1",
+   "u-2"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 180",
+  "Reason": "",
+  "Subs": null,
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "proof.MISSING"
+ },
+ {
+  "Name": "vetor 181",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1",
+   "u-2"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 182",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 183",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 184",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 185",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1",
+   "u-2"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 186",
+  "Reason": "",
+  "Subs": [
+   "u-2"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "proof.MISSING"
+ },
+ {
+  "Name": "vetor 187",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1",
+   "u-2"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 188",
+  "Reason": "",
+  "Subs": [
+   "u-2"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "proof.MISSING"
+ },
+ {
+  "Name": "vetor 189",
+  "Reason": "",
+  "Subs": [
+   "u-2"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "proof.MISSING"
+ },
+ {
+  "Name": "vetor 190",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1",
+   "u-2"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 191",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 192",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 193",
+  "Reason": "",
+  "Subs": [
+   "u-2"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "proof.MISSING"
+ },
+ {
+  "Name": "vetor 194",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 195",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 196",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 197",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 198",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 199",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 200",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1",
+   "u-2"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 201",
+  "Reason": "",
+  "Subs": [
+   "u-2"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "proof.MISSING"
+ },
+ {
+  "Name": "vetor 202",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1",
+   "u-2"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 203",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 204",
+  "Reason": "",
+  "Subs": [
+   "u-2"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "proof.MISSING"
+ },
+ {
+  "Name": "vetor 205",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1",
+   "u-2"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 206",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 207",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1",
+   "u-2"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 208",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 209",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1",
+   "u-2"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 210",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1",
+   "u-2"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 211",
+  "Reason": "",
+  "Subs": null,
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "proof.MISSING"
+ },
+ {
+  "Name": "vetor 212",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1",
+   "u-2"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 213",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 214",
+  "Reason": "",
+  "Subs": [
+   "u-2"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "proof.MISSING"
+ },
+ {
+  "Name": "vetor 215",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "ataque: vetor 216",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1",
+   "u-2"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 217",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1",
+   "u-2"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "ataque: vetor 218",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 219",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1",
+   "u-2"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 220",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 221",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1",
+   "u-2"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 222",
+  "Reason": "",
+  "Subs": null,
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "proof.MISSING"
+ },
+ {
+  "Name": "vetor 223",
+  "Reason": "",
+  "Subs": [
+   "u-2"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "proof.MISSING"
+ },
+ {
+  "Name": "vetor 224",
+  "Reason": "",
+  "Subs": [
+   "u-2"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "proof.MISSING"
+ },
+ {
+  "Name": "vetor 225",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 226",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 227",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1",
+   "u-2"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "ataque: vetor 228",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 229",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 230",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 231",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 232",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "ataque: vetor 233",
+  "Reason": "",
+  "Subs": [
+   "u-2"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "proof.MISSING"
+ },
+ {
+  "Name": "ataque: vetor 234",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 235",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1",
+   "u-2"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 236",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1",
+   "u-2"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 237",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 238",
+  "Reason": "",
+  "Subs": [
+   "u-2"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "proof.MISSING"
+ },
+ {
+  "Name": "vetor 239",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 240",
+  "Reason": "",
+  "Subs": [
+   "u-2"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "proof.MISSING"
+ },
+ {
+  "Name": "vetor 241",
+  "Reason": "token.QUERY",
+  "Subs": [
+   "u-2"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.QUERY"
+ },
+ {
+  "Name": "vetor 242",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 243",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 244",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 245",
+  "Reason": "",
+  "Subs": [
+   "u-2"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "proof.MISSING"
+ },
+ {
+  "Name": "vetor 246",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 247",
+  "Reason": "",
+  "Subs": [
+   "u-2"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "proof.MISSING"
+ },
+ {
+  "Name": "vetor 248",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 249",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 250",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1",
+   "u-2"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 251",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1",
+   "u-2"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 252",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1",
+   "u-2"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "ataque: vetor 253",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 254",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 255",
+  "Reason": "",
+  "Subs": null,
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "proof.MISSING"
+ },
+ {
+  "Name": "vetor 256",
+  "Reason": "",
+  "Subs": [
+   "u-2"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "proof.MISSING"
+ },
+ {
+  "Name": "vetor 257",
+  "Reason": "",
+  "Subs": [
+   "u-2"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "proof.MISSING"
+ },
+ {
+  "Name": "vetor 258",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 259",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 260",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1",
+   "u-2"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 261",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1",
+   "u-2"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 262",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1",
+   "u-2"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 263",
+  "Reason": "",
+  "Subs": null,
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "proof.MISSING"
+ },
+ {
+  "Name": "vetor 264",
+  "Reason": "",
+  "Subs": [
+   "u-2"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "proof.MISSING"
+ },
+ {
+  "Name": "vetor 265",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 266",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 267",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 268",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 269",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "ataque: vetor 270",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 271",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1",
+   "u-2"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 272",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 273",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 274",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1",
+   "u-2"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 275",
+  "Reason": "",
+  "Subs": null,
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "proof.MISSING"
+ },
+ {
+  "Name": "vetor 276",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 277",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "ataque: vetor 278",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1",
+   "u-2"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 279",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1",
+   "u-2"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 280",
+  "Reason": "",
+  "Subs": [
+   "u-2"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "proof.MISSING"
+ },
+ {
+  "Name": "vetor 281",
+  "Reason": "",
+  "Subs": [
+   "u-2"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "proof.MISSING"
+ },
+ {
+  "Name": "vetor 282",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 283",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1",
+   "u-2"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "ataque: vetor 284",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1",
+   "u-2"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 285",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 286",
+  "Reason": "",
+  "Subs": null,
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "proof.MISSING"
+ },
+ {
+  "Name": "vetor 287",
+  "Reason": "",
+  "Subs": null,
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "proof.MISSING"
+ },
+ {
+  "Name": "vetor 288",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 289",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 290",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 291",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 292",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 293",
+  "Reason": "",
+  "Subs": [
+   "u-2"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "proof.MISSING"
+ },
+ {
+  "Name": "vetor 294",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 295",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 296",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 297",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 298",
+  "Reason": "",
+  "Subs": [
+   "u-2"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "proof.MISSING"
+ },
+ {
+  "Name": "vetor 299",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 300",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 301",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 302",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1",
+   "u-2"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "ataque: vetor 303",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 304",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 305",
+  "Reason": "token.QUERY",
+  "Subs": [
+   "u-2"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.QUERY"
+ },
+ {
+  "Name": "vetor 306",
+  "Reason": "",
+  "Subs": null,
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "proof.MISSING"
+ },
+ {
+  "Name": "vetor 307",
+  "Reason": "",
+  "Subs": null,
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "proof.MISSING"
+ },
+ {
+  "Name": "vetor 308",
+  "Reason": "",
+  "Subs": [
+   "u-2"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "proof.MISSING"
+ },
+ {
+  "Name": "vetor 309",
+  "Reason": "",
+  "Subs": null,
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "proof.MISSING"
+ },
+ {
+  "Name": "vetor 310",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 311",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 312",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 313",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 314",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1",
+   "u-2"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 315",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1",
+   "u-2"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 316",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 317",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1",
+   "u-2"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "ataque: vetor 318",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1",
+   "u-2"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 319",
+  "Reason": "",
+  "Subs": [
+   "u-2"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "proof.MISSING"
+ },
+ {
+  "Name": "vetor 320",
+  "Reason": "",
+  "Subs": null,
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "proof.MISSING"
+ },
+ {
+  "Name": "vetor 321",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 322",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1",
+   "u-2"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 323",
+  "Reason": "",
+  "Subs": [
+   "u-2"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "proof.MISSING"
+ },
+ {
+  "Name": "vetor 324",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 325",
+  "Reason": "",
+  "Subs": [
+   "u-2"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "proof.MISSING"
+ },
+ {
+  "Name": "vetor 326",
+  "Reason": "",
+  "Subs": null,
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "proof.MISSING"
+ },
+ {
+  "Name": "vetor 327",
+  "Reason": "",
+  "Subs": null,
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "proof.MISSING"
+ },
+ {
+  "Name": "vetor 328",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1",
+   "u-2"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "ataque: vetor 329",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1",
+   "u-2"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 330",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 331",
+  "Reason": "",
+  "Subs": [
+   "u-2"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "proof.MISSING"
+ },
+ {
+  "Name": "vetor 332",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 333",
+  "Reason": "",
+  "Subs": [
+   "u-2"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "proof.MISSING"
+ },
+ {
+  "Name": "vetor 334",
+  "Reason": "",
+  "Subs": [
+   "u-2"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "proof.MISSING"
+ },
+ {
+  "Name": "vetor 335",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 336",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 337",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1",
+   "u-2"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 338",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1",
+   "u-2"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 339",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 340",
+  "Reason": "",
+  "Subs": null,
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "proof.MISSING"
+ },
+ {
+  "Name": "ataque: vetor 341",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1",
+   "u-2"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 342",
+  "Reason": "",
+  "Subs": [
+   "u-2"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "proof.MISSING"
+ },
+ {
+  "Name": "vetor 343",
+  "Reason": "",
+  "Subs": [
+   "u-2"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "proof.MISSING"
+ },
+ {
+  "Name": "vetor 344",
+  "Reason": "",
+  "Subs": null,
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "proof.MISSING"
+ },
+ {
+  "Name": "vetor 345",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1",
+   "u-2"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 346",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1",
+   "u-2"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 347",
+  "Reason": "",
+  "Subs": [
+   "u-2"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "proof.MISSING"
+ },
+ {
+  "Name": "vetor 348",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1",
+   "u-2"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 349",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 350",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 351",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1",
+   "u-2"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 352",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1",
+   "u-2"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 353",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1",
+   "u-2"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 354",
+  "Reason": "",
+  "Subs": null,
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "proof.MISSING"
+ },
+ {
+  "Name": "vetor 355",
+  "Reason": "",
+  "Subs": [
+   "u-2"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "proof.MISSING"
+ },
+ {
+  "Name": "vetor 356",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1",
+   "u-2"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 357",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1",
+   "u-2"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 358",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 359",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1",
+   "u-2"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 360",
+  "Reason": "",
+  "Subs": [
+   "u-2"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "proof.MISSING"
+ },
+ {
+  "Name": "vetor 361",
+  "Reason": "",
+  "Subs": [
+   "u-2"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "proof.MISSING"
+ },
+ {
+  "Name": "vetor 362",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 363",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 364",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1",
+   "u-2"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 365",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1",
+   "u-2"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 366",
+  "Reason": "",
+  "Subs": [
+   "u-2"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "proof.MISSING"
+ },
+ {
+  "Name": "vetor 367",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1",
+   "u-2"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 368",
+  "Reason": "",
+  "Subs": [
+   "u-2"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "proof.MISSING"
+ },
+ {
+  "Name": "vetor 369",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1",
+   "u-2"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 370",
+  "Reason": "",
+  "Subs": null,
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "proof.MISSING"
+ },
+ {
+  "Name": "vetor 371",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1",
+   "u-2"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 372",
+  "Reason": "",
+  "Subs": [
+   "u-2"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "proof.MISSING"
+ },
+ {
+  "Name": "vetor 373",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1",
+   "u-2"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "ataque: vetor 374",
+  "Reason": "",
+  "Subs": [
+   "u-2"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "proof.MISSING"
+ },
+ {
+  "Name": "vetor 375",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 376",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1",
+   "u-2"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 377",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 378",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1",
+   "u-2"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 379",
+  "Reason": "",
+  "Subs": null,
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "proof.MISSING"
+ },
+ {
+  "Name": "vetor 380",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 381",
+  "Reason": "",
+  "Subs": null,
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "proof.MISSING"
+ },
+ {
+  "Name": "vetor 382",
+  "Reason": "",
+  "Subs": [
+   "u-2"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "proof.MISSING"
+ },
+ {
+  "Name": "vetor 383",
+  "Reason": "",
+  "Subs": [
+   "u-2"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "proof.MISSING"
+ },
+ {
+  "Name": "vetor 384",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 385",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1",
+   "u-2"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 386",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 387",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1",
+   "u-2"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 388",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 389",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 390",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 391",
+  "Reason": "",
+  "Subs": null,
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "proof.MISSING"
+ },
+ {
+  "Name": "vetor 392",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 393",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1",
+   "u-2"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 394",
+  "Reason": "",
+  "Subs": [
+   "u-2"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "proof.MISSING"
+ },
+ {
+  "Name": "vetor 395",
+  "Reason": "",
+  "Subs": null,
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "proof.MISSING"
+ },
+ {
+  "Name": "vetor 396",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 397",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 398",
+  "Reason": "",
+  "Subs": [
+   "u-2"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "proof.MISSING"
+ },
+ {
+  "Name": "vetor 399",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 400",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 401",
+  "Reason": "",
+  "Subs": null,
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "proof.MISSING"
+ },
+ {
+  "Name": "vetor 402",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 403",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1",
+   "u-2"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 404",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1",
+   "u-2"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 405",
+  "Reason": "",
+  "Subs": [
+   "u-2"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "proof.MISSING"
+ },
+ {
+  "Name": "vetor 406",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 407",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 408",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1",
+   "u-2"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 409",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1",
+   "u-2"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 410",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 411",
+  "Reason": "",
+  "Subs": null,
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "proof.MISSING"
+ },
+ {
+  "Name": "vetor 412",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1",
+   "u-2"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 413",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "ataque: vetor 414",
+  "Reason": "",
+  "Subs": [
+   "u-2"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "proof.MISSING"
+ },
+ {
+  "Name": "vetor 415",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 416",
+  "Reason": "",
+  "Subs": [
+   "u-2"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "proof.MISSING"
+ },
+ {
+  "Name": "vetor 417",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1",
+   "u-2"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 418",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1",
+   "u-2"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 419",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 420",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1",
+   "u-2"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 421",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1",
+   "u-2"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 422",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 423",
+  "Reason": "",
+  "Subs": null,
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "proof.MISSING"
+ },
+ {
+  "Name": "vetor 424",
+  "Reason": "",
+  "Subs": [
+   "u-2"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "proof.MISSING"
+ },
+ {
+  "Name": "vetor 425",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1",
+   "u-2"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 426",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 427",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1",
+   "u-2"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 428",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 429",
+  "Reason": "",
+  "Subs": null,
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "proof.MISSING"
+ },
+ {
+  "Name": "vetor 430",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1",
+   "u-2"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 431",
+  "Reason": "",
+  "Subs": [
+   "u-2"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "proof.MISSING"
+ },
+ {
+  "Name": "vetor 432",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 433",
+  "Reason": "",
+  "Subs": null,
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "proof.MISSING"
+ },
+ {
+  "Name": "vetor 434",
+  "Reason": "",
+  "Subs": null,
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "proof.MISSING"
+ },
+ {
+  "Name": "vetor 435",
+  "Reason": "",
+  "Subs": [
+   "u-2"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "proof.MISSING"
+ },
+ {
+  "Name": "ataque: vetor 436",
+  "Reason": "",
+  "Subs": [
+   "u-2"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "proof.MISSING"
+ },
+ {
+  "Name": "vetor 437",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 438",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1",
+   "u-2"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 439",
+  "Reason": "",
+  "Subs": null,
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "proof.MISSING"
+ },
+ {
+  "Name": "vetor 440",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1",
+   "u-2"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 441",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 442",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 443",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1",
+   "u-2"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 444",
+  "Reason": "",
+  "Subs": [
+   "u-2"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "proof.MISSING"
+ },
+ {
+  "Name": "vetor 445",
+  "Reason": "",
+  "Subs": null,
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "proof.MISSING"
+ },
+ {
+  "Name": "vetor 446",
+  "Reason": "",
+  "Subs": [
+   "u-2"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "proof.MISSING"
+ },
+ {
+  "Name": "vetor 447",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 448",
+  "Reason": "",
+  "Subs": null,
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "proof.MISSING"
+ },
+ {
+  "Name": "vetor 449",
+  "Reason": "",
+  "Subs": [
+   "u-2"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "proof.MISSING"
+ },
+ {
+  "Name": "vetor 450",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 451",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1",
+   "u-2"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 452",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 453",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 454",
+  "Reason": "",
+  "Subs": null,
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "proof.MISSING"
+ },
+ {
+  "Name": "vetor 455",
+  "Reason": "",
+  "Subs": null,
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "proof.MISSING"
+ },
+ {
+  "Name": "vetor 456",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1",
+   "u-2"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 457",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1",
+   "u-2"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 458",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 459",
+  "Reason": "",
+  "Subs": [
+   "u-2"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "proof.MISSING"
+ },
+ {
+  "Name": "vetor 460",
+  "Reason": "",
+  "Subs": [
+   "u-2"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "proof.MISSING"
+ },
+ {
+  "Name": "vetor 461",
+  "Reason": "",
+  "Subs": [
+   "u-2"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "proof.MISSING"
+ },
+ {
+  "Name": "vetor 462",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 463",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 464",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1",
+   "u-2"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 465",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1",
+   "u-2"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 466",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 467",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 468",
+  "Reason": "",
+  "Subs": [
+   "u-2"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "proof.MISSING"
+ },
+ {
+  "Name": "vetor 469",
+  "Reason": "",
+  "Subs": null,
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "proof.MISSING"
+ },
+ {
+  "Name": "vetor 470",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 471",
+  "Reason": "",
+  "Subs": null,
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "proof.MISSING"
+ },
+ {
+  "Name": "vetor 472",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1",
+   "u-2"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 473",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 474",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 475",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1",
+   "u-2"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 476",
+  "Reason": "",
+  "Subs": [
+   "u-2"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "proof.MISSING"
+ },
+ {
+  "Name": "vetor 477",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 478",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 479",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 480",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 481",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 482",
+  "Reason": "",
+  "Subs": [
+   "u-2"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "proof.MISSING"
+ },
+ {
+  "Name": "vetor 483",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 484",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 485",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1",
+   "u-2"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 486",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 487",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 488",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 489",
+  "Reason": "",
+  "Subs": [
+   "u-2"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "proof.MISSING"
+ },
+ {
+  "Name": "vetor 490",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1",
+   "u-2"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 491",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1",
+   "u-2"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 492",
+  "Reason": "",
+  "Subs": [
+   "u-2"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "proof.MISSING"
+ },
+ {
+  "Name": "vetor 493",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1",
+   "u-2"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 494",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 495",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 496",
+  "Reason": "",
+  "Subs": null,
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "proof.MISSING"
+ },
+ {
+  "Name": "vetor 497",
+  "Reason": "",
+  "Subs": null,
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "proof.MISSING"
+ },
+ {
+  "Name": "vetor 498",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1",
+   "u-2"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 499",
+  "Reason": "",
+  "Subs": null,
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "proof.MISSING"
+ },
+ {
+  "Name": "vetor 500",
+  "Reason": "",
+  "Subs": null,
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "proof.MISSING"
+ },
+ {
+  "Name": "vetor 501",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 502",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 503",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 504",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1",
+   "u-2"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 505",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1",
+   "u-2"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 506",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 507",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1",
+   "u-2"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 508",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 509",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1",
+   "u-2"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 510",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1",
+   "u-2"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 511",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1",
+   "u-2"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 512",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 513",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "ataque: vetor 514",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1",
+   "u-2"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 515",
+  "Reason": "",
+  "Subs": [
+   "u-2"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "proof.MISSING"
+ },
+ {
+  "Name": "vetor 516",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "ataque: vetor 517",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 518",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 519",
+  "Reason": "",
+  "Subs": null,
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "proof.MISSING"
+ },
+ {
+  "Name": "vetor 520",
+  "Reason": "",
+  "Subs": [
+   "u-2"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "proof.MISSING"
+ },
+ {
+  "Name": "vetor 521",
+  "Reason": "",
+  "Subs": [
+   "u-2"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "proof.MISSING"
+ },
+ {
+  "Name": "vetor 522",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 523",
+  "Reason": "",
+  "Subs": null,
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "proof.MISSING"
+ },
+ {
+  "Name": "vetor 524",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 525",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1",
+   "u-2"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 526",
+  "Reason": "",
+  "Subs": null,
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "proof.MISSING"
+ },
+ {
+  "Name": "ataque: vetor 527",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1",
+   "u-2"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 528",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 529",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 530",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 531",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1",
+   "u-2"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 532",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "ataque: vetor 533",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 534",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 535",
+  "Reason": "",
+  "Subs": null,
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "proof.MISSING"
+ },
+ {
+  "Name": "vetor 536",
+  "Reason": "",
+  "Subs": null,
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "proof.MISSING"
+ },
+ {
+  "Name": "vetor 537",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 538",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 539",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 540",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "ataque: vetor 541",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 542",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 543",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 544",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 545",
+  "Reason": "",
+  "Subs": [
+   "u-2"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "proof.MISSING"
+ },
+ {
+  "Name": "vetor 546",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1",
+   "u-2"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 547",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1",
+   "u-2"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 548",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 549",
+  "Reason": "",
+  "Subs": [
+   "u-2"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "proof.MISSING"
+ },
+ {
+  "Name": "vetor 550",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 551",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 552",
+  "Reason": "",
+  "Subs": [
+   "u-2"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "proof.MISSING"
+ },
+ {
+  "Name": "vetor 553",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 554",
+  "Reason": "",
+  "Subs": null,
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "proof.MISSING"
+ },
+ {
+  "Name": "vetor 555",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1",
+   "u-2"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 556",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 557",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 558",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1",
+   "u-2"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 559",
+  "Reason": "",
+  "Subs": [
+   "u-2"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "proof.MISSING"
+ },
+ {
+  "Name": "vetor 560",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 561",
+  "Reason": "",
+  "Subs": null,
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "proof.MISSING"
+ },
+ {
+  "Name": "vetor 562",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 563",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1",
+   "u-2"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 564",
+  "Reason": "",
+  "Subs": null,
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "proof.MISSING"
+ },
+ {
+  "Name": "vetor 565",
+  "Reason": "",
+  "Subs": [
+   "u-2"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "proof.MISSING"
+ },
+ {
+  "Name": "vetor 566",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 567",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1",
+   "u-2"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 568",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 569",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 570",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1",
+   "u-2"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 571",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 572",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 573",
+  "Reason": "",
+  "Subs": [
+   "u-2"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "proof.MISSING"
+ },
+ {
+  "Name": "vetor 574",
+  "Reason": "",
+  "Subs": [
+   "u-2"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "proof.MISSING"
+ },
+ {
+  "Name": "vetor 575",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 576",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 577",
+  "Reason": "",
+  "Subs": [
+   "u-2"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "proof.MISSING"
+ },
+ {
+  "Name": "vetor 578",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 579",
+  "Reason": "",
+  "Subs": null,
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "proof.MISSING"
+ },
+ {
+  "Name": "vetor 580",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 581",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 582",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 583",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 584",
+  "Reason": "",
+  "Subs": [
+   "u-2"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "proof.MISSING"
+ },
+ {
+  "Name": "vetor 585",
+  "Reason": "",
+  "Subs": null,
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "proof.MISSING"
+ },
+ {
+  "Name": "vetor 586",
+  "Reason": "",
+  "Subs": null,
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "proof.MISSING"
+ },
+ {
+  "Name": "vetor 587",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1",
+   "u-2"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 588",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 589",
+  "Reason": "",
+  "Subs": [
+   "u-2"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "proof.MISSING"
+ },
+ {
+  "Name": "vetor 590",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1",
+   "u-2"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 591",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1",
+   "u-2"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 592",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1",
+   "u-2"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 593",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 594",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1",
+   "u-2"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 595",
+  "Reason": "",
+  "Subs": null,
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "proof.MISSING"
+ },
+ {
+  "Name": "vetor 596",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 597",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1",
+   "u-2"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 598",
+  "Reason": "token.OUTSIDE_AUTHORIZATION",
+  "Subs": [
+   "u-1"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "token.OUTSIDE_AUTHORIZATION"
+ },
+ {
+  "Name": "vetor 599",
+  "Reason": "",
+  "Subs": [
+   "u-2"
+  ],
+  "Unknown": false,
+  "Kind": "deny",
+  "Why": "proof.MISSING"
+ }
+]

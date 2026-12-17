@@ -138,12 +138,14 @@ type Config struct {
 	JwksInline        string
 	JwksURI           string
 	MaxAge, Skew      time.Duration
+	RefuseUnseenBody  bool            // corpo que pode levar token e não foi visto inteiro: recusa também o pedido conforme
 	Callers           map[string]bool // id → borda
 	XfccBy            string
 	CertificateHeader string
 	DefaultOrigin     string
 	Challenge         *challenge.Config // sempre presente: sem bloco, nativo só sob ataque (S-0032)
 	Flow              FlowConfig        // sinal de caminho aprendido (S-0030); sem bloco, off
+	AppSessions       AppSessions       // dono da sessão da aplicação (S-0070); sem bloco, off
 	Agents            AgentsConfig      // agentes de IA que assinam os pedidos (S-0058); sem bloco, off
 	Routes            []*Route
 	PlainHeaders      map[string]PlainHeaders
@@ -254,6 +256,13 @@ func ParseConfig(text string, now time.Time, modules map[string]bool) (*Config, 
 		}
 		c.AssertionLifetime = time.Duration(life) * time.Second
 	}
+	if v, has := g["refuseUnseenBody"]; has {
+		b, ok := v.(bool)
+		if !ok {
+			return nil, cerr("UNSEEN_BODY", "gate.refuseUnseenBody é true ou false")
+		}
+		c.RefuseUnseenBody = b
+	}
 	tok := r.obj(root, "token", true)
 	if r.err != nil {
 		return nil, r.err
@@ -306,6 +315,10 @@ func ParseConfig(text string, now time.Time, modules map[string]bool) (*Config, 
 	}
 	// sinal de caminho aprendido (S-0030): sem bloco, desligado; só off e monitor existem (BK-F40)
 	if c.Flow, err = parseFlow(root); err != nil {
+		return nil, err
+	}
+	// dono da sessão da aplicação (S-0070): sem bloco, desligado
+	if c.AppSessions, err = parseAppSessions(r, root); err != nil {
 		return nil, err
 	}
 	if e := r.obj(root, "edge", false); e != nil {

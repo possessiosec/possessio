@@ -3,7 +3,7 @@
 [English](README.md) · **Português (Brasil)** · [Español](README.es.md) · [简体中文](README.zh-Hans.md)
 
 Modelos em Lean 4 das regras de `spec/README.md` e provas de que elas têm as propriedades de
-segurança que a biblioteca promete. **356 teoremas**, nenhum `sorry`, só os axiomas padrão do
+segurança que a biblioteca promete. **364 teoremas**, nenhum `sorry`, só os axiomas padrão do
 Lean (`propext`, `Classical.choice`, `Quot.sound`), conferidos por `bun formal/check.ts`.
 
 ```bash
@@ -71,6 +71,7 @@ cd formal && lake build && lake exe vectors   # ou, da raiz: bun formal/check.ts
 | | `monitor_patch_never_denies`, `retired_patch_is_inert`, `enforced_patch_denies`, `contract_violation_denies`, `tighten_within_contract` | Patch em `monitor` ou aposentado não tem efeito; patch ativo em `enforce` que casa recusa; um aperto aceito pelo compilador só estreita os limites do contrato (BK-G13, BK-G31, BK-G35) |
 | | `demotion_never_turns_off`, `expired_patch_stays_in_force`, `retire_needs_quiet_window` | O rebaixamento automático só vai para `monitor`; patch vencido continua valendo; aposentar exige 14 dias de observação sem casamento (BK-G33..G35) |
 | | `widening_never_automatic`, `promotion_needs_readiness`, `no_promotion_within_7_days_of_demotion` | A promoção automática nunca alarga, exige prontidão e contrato atual, e nunca roda nos 7 dias depois de um rebaixamento automático (S-0014 C, BK-G62, BK-G65, BK-G66) |
+| `AppSession.lean` | `never_loosens`, `owned_session_needs_its_owner`, `store_down_never_passes`, `stolen_session_refused`, `refused_claims_nothing`, `first_proven_user_wins_even_if_thief` | A regra da sessão da aplicação nunca transforma recusa em passagem; sessão com dono só passa com a prova do dono, também no pedido seguinte ao que criou o dono; guarda mudo nunca deixa passar; pedido recusado não vira dono; vale o primeiro uso é o limite aceito (BK-AS01..AS03, BK-AS06, BK-AS08) |
 | `Deceive.lean` | `off_is_normal`, `exception_is_normal`, `divert_needs_signal_or_held`, `full_zone_never_diverts` | Com o módulo em `off` ou a origem na exceção, vale a decisão do próprio gate; só sinal de alta confiança abre desvio; com a zona cheia nada é desviado (BK-V10, BK-V11, BK-V13, BK-V14) |
 | | `monitor_never_diverts_new_session`, `held_session_never_returns`, `new_diversion_holds_for_max_session` | `monitor` não desvia sessão nova; sessão presa dentro do prazo nunca volta ao backend real com o módulo ligado e a origem não liberada; um desvio novo fica preso por `maxSession` (BK-V11, BK-V15) |
 | | `recheck_never_leaves_off`, `recheck_never_turns_off`, `enforce_only_with_readiness`, `regression_returns_to_monitor`, `demote_from_enforce`, `demote_never_raises`, `demote_never_turns_off` | Nada automático tira uma rota de `off` nem a põe lá; `enforce` só pela prontidão; regressão, falso positivo, release ou schema novo devolvem `enforce` a `monitor` (BK-V11, BK-V17, BK-V41) |
@@ -91,7 +92,7 @@ cd formal && lake build && lake exe vectors   # ou, da raiz: bun formal/check.ts
 | | `base_block_kept`, `adding_package_never_unblocks`, `block_has_reason`, `monitor_package_inert`, `monitor_never_blocks_beyond_base`, `expired_package_inert`, `invalid_package_inert` | O patch virtual do WAF só aperta: nenhum pacote libera o que a base bloqueia, e todo bloqueio novo vem de uma regra `deny` de um pacote válido, em `enforce` e no prazo; `monitor`, pacote vencido ou inválido não mudam nada (BK-EX51, BK-EX53, BK-EX54) |
 | | `rollback_refused`, `non_deny_rule_rejects_package`, `bad_signature_refused`, `expired_at_load_refused`, `admitted_validity_at_most_14_days` | O pacote é recusado inteiro com série igual ou menor que a última, com qualquer regra que não seja `deny`, com assinatura inválida ou já vencido; o admitido vale no máximo 14 dias (BK-EX50, BK-EX52, BK-EX55) |
 
-Os demais teoremas são lemas auxiliares. O `Audit.lean` lista os 356 a partir do ambiente do próprio Lean, e o `check.ts` falha se essa contagem for diferente da de declarações `theorem` nos fontes ou se algum fonte declarar `axiom`, `opaque`, `unsafe`, `native_decide` ou `implemented_by`.
+Os demais teoremas são lemas auxiliares. O `Audit.lean` lista os 364 a partir do ambiente do próprio Lean, e o `check.ts` falha se essa contagem for diferente da de declarações `theorem` nos fontes ou se algum fonte declarar `axiom`, `opaque`, `unsafe`, `native_decide` ou `implemented_by`.
 
 Alguns teoremas valem pela forma de uma definição e ficam como registro de uma regra, não como evidência: `client_cannot_choose_mode` (a função de decisão não tem entrada do cliente para ler), `clear_removes_rule`, `anti_downgrade_floor`. Os teoremas `old_*` e `configValid_alone_unbounded` são contraexemplos guardados de propósito: cada um registra um jeito de uma regra antiga deixar algo passar.
 
@@ -133,12 +134,13 @@ A mesma ligação da decisão do gate vale para outros nove módulos. Para cada 
 | Certificado do cliente no servidor | `go/server` (`ClientCertPolicy.Check`) | `EdgeCert.lean` | 1.500 cadeias | 9 de 9 |
 | Patch virtual do WAF | `go/waf/vpatch` (`Verify`) | `EdgeCert.lean` | 1.500 pacotes | 8 de 8 |
 | Guard | `go/guard` (`Evaluate`) | `Guard.lean` | 1.500 pedidos | 5 de 5 |
+| Dono da sessão da aplicação | `go/gate` (`appSession`) | `AppSession.lean` | 1.200 sequências | 7 de 7 |
 | Desvio para a zona de deception | `go/deceive` (`Diversion.Decide`) | `Deceive.lean` | 1.200 sequências | 7 de 7 |
 | Contador de `cRLNumber` | `go/pki` (`CRLPublisher`) | `CrlNumber.lean` | 400 sequências | 5 de 5 |
 | Adaptador de gateway | `go/adapter/core` (`Adapter.Check`) | `Adapter.lean` | 1.500 pedidos | 9 de 9 |
 | Cadeia da trilha de auditoria | `go/audit` (`VerifyChain`) | `AuditChain.lean` | 1.200 trilhas | 4 de 4 |
 
-Os erros plantados são trocas pequenas no código Go (uma comparação, uma checagem apagada, um caso trocado de lugar), feitas por `bun formal/module-mutants.ts`. Para cada troca, o script grava de novo as observações e conta como pega quando o modelo passa a discordar do código ou quando o próprio teste Go falha. No total, 58 de 58. Aceitar SHA-1 ou extensão crítica desconhecida no certificado do cliente não muda a decisão, porque o verificador x509 do Go recusa as duas logo depois; a troca é pega porque o modelo também dá o motivo da recusa (`refusal`, na ordem do código), e o motivo muda. Nas trocas feitas no próprio modelo, 30 de 30 são pegas por um teorema ou por uma entrada gravada. As sequências do fence incluem comandos que repetem um id já visto com sequência nova, dentro da janela em que o fence ainda guarda o id; o fence esquece o id dois minutos depois de vencido, e o modelo não descreve esse esquecimento.
+Os erros plantados são trocas pequenas no código Go (uma comparação, uma checagem apagada, um caso trocado de lugar), feitas por `bun formal/module-mutants.ts`. Para cada troca, o script grava de novo as observações e conta como pega quando o modelo passa a discordar do código ou quando o próprio teste Go falha. No total, 65 de 65. Aceitar SHA-1 ou extensão crítica desconhecida no certificado do cliente não muda a decisão, porque o verificador x509 do Go recusa as duas logo depois; a troca é pega porque o modelo também dá o motivo da recusa (`refusal`, na ordem do código), e o motivo muda. Nas trocas feitas no próprio modelo, 30 de 30 são pegas por um teorema ou por uma entrada gravada. As sequências do fence incluem comandos que repetem um id já visto com sequência nova, dentro da janela em que o fence ainda guarda o id; o fence esquece o id dois minutos depois de vencido, e o modelo não descreve esse esquecimento.
 
 **O que a ligação corrigiu nos modelos.** Escrever a ligação mostrou modelos que diziam mais, ou menos, do que o código faz. Nos três primeiros o modelo passou a seguir o código e os teoremas foram refeitos sobre ele; no adaptador o modelo do código entrou ao lado do de referência:
 

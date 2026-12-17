@@ -3,7 +3,7 @@
 **English** · [Português (Brasil)](README.pt-BR.md) · [Español](README.es.md) · [简体中文](README.zh-Hans.md)
 
 Lean 4 models of the rules in `spec/README.md` and proofs that they have the security
-properties the library promises. **356 theorems**, no `sorry`, only Lean's standard axioms
+properties the library promises. **364 theorems**, no `sorry`, only Lean's standard axioms
 (`propext`, `Classical.choice`, `Quot.sound`), checked by `bun formal/check.ts`.
 
 ```bash
@@ -71,6 +71,7 @@ cd formal && lake build && lake exe vectors   # or, from the root: bun formal/ch
 | | `monitor_patch_never_denies`, `retired_patch_is_inert`, `enforced_patch_denies`, `contract_violation_denies`, `tighten_within_contract` | A patch in `monitor` or retired has no effect; an active one in `enforce` that matches refuses; a tightening the compiler accepted only narrows the contract's bounds (BK-G13, BK-G31, BK-G35) |
 | | `demotion_never_turns_off`, `expired_patch_stays_in_force`, `retire_needs_quiet_window` | The automatic demotion only goes to `monitor`; an expired patch stays in force; retirement needs 14 days of observation with no match (BK-G33..G35) |
 | | `widening_never_automatic`, `promotion_needs_readiness`, `no_promotion_within_7_days_of_demotion` | Automatic promotion never widens, needs readiness and a current contract, and never runs within 7 days of an automatic demotion (S-0014 C, BK-G62, BK-G65, BK-G66) |
+| `AppSession.lean` | `never_loosens`, `owned_session_needs_its_owner`, `store_down_never_passes`, `stolen_session_refused`, `refused_claims_nothing`, `first_proven_user_wins_even_if_thief` | The rule on the application's session never turns a refusal into a pass; a session with an owner passes only with the owner's proof, also in the request after the one that created the owner; a silent store never lets it pass; a refused request owns nothing; first use wins is the accepted limit (BK-AS01..AS03, BK-AS06, BK-AS08) |
 | `Deceive.lean` | `off_is_normal`, `exception_is_normal`, `divert_needs_signal_or_held`, `full_zone_never_diverts` | With the module `off` or the source excepted, the gate's own decision applies; only a high-confidence signal opens a diversion; with the zone full nothing is diverted (BK-V10, BK-V11, BK-V13, BK-V14) |
 | | `monitor_never_diverts_new_session`, `held_session_never_returns`, `new_diversion_holds_for_max_session` | `monitor` diverts no new session; a held session within its time never returns to the real backend while the module is on and the source not released; a new diversion is held for `maxSession` (BK-V11, BK-V15) |
 | | `recheck_never_leaves_off`, `recheck_never_turns_off`, `enforce_only_with_readiness`, `regression_returns_to_monitor`, `demote_from_enforce`, `demote_never_raises`, `demote_never_turns_off` | Nothing automatic takes a route out of `off` or puts it there; `enforce` only through readiness; a regression, false positive, release or schema change returns `enforce` to `monitor` (BK-V11, BK-V17, BK-V41) |
@@ -91,7 +92,7 @@ cd formal && lake build && lake exe vectors   # or, from the root: bun formal/ch
 | | `base_block_kept`, `adding_package_never_unblocks`, `block_has_reason`, `monitor_package_inert`, `monitor_never_blocks_beyond_base`, `expired_package_inert`, `invalid_package_inert` | WAF virtual patches only tighten: no package lets through what the base blocks, and every new block comes from a `deny` rule of a valid package in `enforce` within its time; `monitor`, expired or invalid packages change nothing (BK-EX51, BK-EX53, BK-EX54) |
 | | `rollback_refused`, `non_deny_rule_rejects_package`, `bad_signature_refused`, `expired_at_load_refused`, `admitted_validity_at_most_14_days` | A package is refused whole with a serial at or below the last one, with any rule that is not `deny`, with a bad signature or already expired; an admitted one lasts at most 14 days (BK-EX50, BK-EX52, BK-EX55) |
 
-The remaining theorems are auxiliary lemmas. `Audit.lean` lists all 356 from Lean's own environment, and `check.ts` fails if that count differs from the `theorem` declarations in the sources or if any source declares an `axiom`, `opaque`, `unsafe`, `native_decide` or `implemented_by`.
+The remaining theorems are auxiliary lemmas. `Audit.lean` lists all 364 from Lean's own environment, and `check.ts` fails if that count differs from the `theorem` declarations in the sources or if any source declares an `axiom`, `opaque`, `unsafe`, `native_decide` or `implemented_by`.
 
 Some theorems hold by the shape of a definition and are kept as documentation of a rule, not as evidence: `client_cannot_choose_mode` (the decision function has no client input to read), `clear_removes_rule`, `anti_downgrade_floor`. The theorems named `old_*` and `configValid_alone_unbounded` are counterexamples kept on purpose: each records a way an earlier rule let something through.
 
@@ -124,7 +125,7 @@ vectors as the Swift, Kotlin, server and JVM integration tests): DER conversions
 
 ### Modules bound to the code (`OracleBind/`)
 
-The binding used for the gate decision now covers nine more modules. For each one, a Go test asks every piece of the module separately, runs the real decision on the same case and writes both to `spec/contract/<module>-observations.json`. The test fails if the committed file is not what the code produces today. `check.ts` runs the model on every recorded entry (`lake exe oracle <module>`) and fails on any difference. For stateful modules each entry is a sequence of steps, and the model is checked on the result of every step and the state after it.
+The binding used for the gate decision now covers ten more modules. For each one, a Go test asks every piece of the module separately, runs the real decision on the same case and writes both to `spec/contract/<module>-observations.json`. The test fails if the committed file is not what the code produces today. `check.ts` runs the model on every recorded entry (`lake exe oracle <module>`) and fails on any difference. For stateful modules each entry is a sequence of steps, and the model is checked on the result of every step and the state after it.
 
 | Module | Code | Model | Entries | Planted code errors caught |
 |---|---|---|---|---|
@@ -133,12 +134,13 @@ The binding used for the gate decision now covers nine more modules. For each on
 | Client certificate on the server | `go/server` (`ClientCertPolicy.Check`) | `EdgeCert.lean` | 1,500 chains | 9 of 9 |
 | WAF virtual patch | `go/waf/vpatch` (`Verify`) | `EdgeCert.lean` | 1,500 packages | 8 of 8 |
 | Guard | `go/guard` (`Evaluate`) | `Guard.lean` | 1,500 requests | 5 of 5 |
+| Owner of the application's session | `go/gate` (`appSession`) | `AppSession.lean` | 1,200 sequences | 7 of 7 |
 | Diversion to the deception zone | `go/deceive` (`Diversion.Decide`) | `Deceive.lean` | 1,200 sequences | 7 of 7 |
 | `cRLNumber` counter | `go/pki` (`CRLPublisher`) | `CrlNumber.lean` | 400 sequences | 5 of 5 |
 | Gateway adapter | `go/adapter/core` (`Adapter.Check`) | `Adapter.lean` | 1,500 requests | 9 of 9 |
 | Audit trail hash chain | `go/audit` (`VerifyChain`) | `AuditChain.lean` | 1,200 trails | 4 of 4 |
 
-The planted errors are small changes to the Go code (a comparison, a deleted check, a reordered case) made by `bun formal/module-mutants.ts`. For each change the script records the observations again and counts it as caught when the model starts to disagree with the code or the Go test itself fails. In total, 58 of 58. Accepting SHA-1 or an unknown critical extension in the client certificate does not change the decision, because Go's x509 verifier refuses both right after; it is caught because the model also gives the refusal reason (`refusal`, in the code's order) and the reason changes. Of the changes made to the models themselves, 30 of 30 are caught by a theorem or a recorded entry. The fence sequences include commands that reuse an id already seen with a new sequence number, within the window in which the fence still keeps the id; the fence forgets an id two minutes after it expires, and the model does not describe that forgetting.
+The planted errors are small changes to the Go code (a comparison, a deleted check, a reordered case) made by `bun formal/module-mutants.ts`. For each change the script records the observations again and counts it as caught when the model starts to disagree with the code or the Go test itself fails. In total, 65 of 65. Accepting SHA-1 or an unknown critical extension in the client certificate does not change the decision, because Go's x509 verifier refuses both right after; it is caught because the model also gives the refusal reason (`refusal`, in the code's order) and the reason changes. Of the changes made to the models themselves, 30 of 30 are caught by a theorem or a recorded entry. The fence sequences include commands that reuse an id already seen with a new sequence number, within the window in which the fence still keeps the id; the fence forgets an id two minutes after it expires, and the model does not describe that forgetting.
 
 **What the binding corrected in the models.** Writing the binding exposed models that said more, or less, than the code does. In the first three the model now follows the code and the theorems were redone on it; for the adapter the code model was added next to the reference one:
 

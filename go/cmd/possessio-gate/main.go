@@ -242,6 +242,14 @@ func main() {
 		if err != nil {
 			fatal("Redis", err)
 		}
+		// S-0070: com appSessions ligado, ACL sem o dono da sessão impede a subida, com o que falta na mensagem
+		stop, warn := gate.SessionOwnersAtStart(cfg, r)
+		if stop != nil {
+			fatal("Redis", stop)
+		}
+		if warn != nil {
+			log.Printf("possessio-gate: AVISO: dono da sessão da aplicação sem Redis na partida; pedidos com sessão são recusados até ele voltar: %s", logSafe(warn.Error()))
+		}
 		replay = r
 	}
 	var registry gate.Registry

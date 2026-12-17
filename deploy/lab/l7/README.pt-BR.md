@@ -47,6 +47,26 @@ isso o breaker do cluster do WAF é gerado com o dobro do teto do backend; com o
 primeiro e recusou todo mundo.
 
 
+## O que os limites do proxy dão sozinhos (`compare.sh`, modo `limits`)
+
+O `compare.sh` também roda um segundo Envoy, com a mesma imagem, a mesma configuração e o mesmo perfil `normal`, em que o
+WAF, o gate e o balde por aparelho ficam desligados. Sobram os baldes por endereço e por certificado, as recusas baratas,
+os prazos e os tetos de conexão, que qualquer operador pode ligar sem o Possessio. Compare com o `normal` para ver o que o
+resto acrescenta. `L7_MODES="limits normal"` roda só esses dois.
+
+## O pedido que mais custa ao gate (`costly-<taxa>`)
+
+Por padrão, um substituto responde no lugar do gate, porque os outros cenários medem o proxy. Com `L7_REAL_GATE=1`, o
+`possessio-gate` de verdade (um processador) entra no lugar dele, e `costly-<taxa>` manda, sem credencial e de 4000
+endereços, o corpo que mais custa à busca de tokens entre as formas testadas. `L7_NO_WAF=1` tira o WAF do caminho e sobe o
+buffer de conexão para 64 KiB, o pior caso para o gate. `L7_GATE_SRC` compila o gate de outra cópia de `go/`, para
+comparar duas versões.
+
+```sh
+L7_REAL_GATE=1 L7_NO_WAF=1 L7_COSTLY_BYTES=64000 L7_MODES=normal \
+  L7_ATTACKS="none costly-10 costly-100 costly-400" deploy/lab/l7/compare.sh
+```
+
 ## Com e sem Possessio (2026-11-29, `compare.sh`)
 
 O mesmo legado lento (8 workers, no máximo 256 conexões abertas, `/slow` segura um worker por 400 ms), atacado direto

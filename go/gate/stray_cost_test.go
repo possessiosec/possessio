@@ -33,21 +33,20 @@ func costBodies() map[string]string {
 }
 
 // Teto de custo da leitura tolerante: o trabalho de decodificação de um corpo legítimo cresce no máximo duas vezes o
-// tamanho dele (bem abaixo de maxWork, 32 vezes o maior corpo), e nenhum vira recusa por orçamento. Um anexo binário
-// não passa da decodificação (hasText).
+// tamanho dele (abaixo de maxRequestWork, o saldo do pedido), e nenhum vira recusa por orçamento. Um anexo binário
+// não passa da decodificação (looseText).
 func TestTolerantReadingWorkCeiling(t *testing.T) {
 	for name, b := range costBodies() {
-		sc := newScanner()
+		sc := newScanner(newWorkBudget())
 		sc.text(b, 0)
-		sc.packedBody(b)
-		if used := maxWork - sc.work; used > 2*len(b) || sc.tooLarge {
+		if used := sc.used - sc.recv; used > 2*len(b) || sc.tooLarge { // só o decodificado e testado
 			t.Errorf("%s: %d bytes de trabalho para %d de corpo (recusa por orçamento: %v)", name, used, len(b), sc.tooLarge)
 		}
 	}
 	bin := costBodies()["anexo binário em base64 num JSON"]
-	sc := newScanner()
-	sc.packedBody(bin)
-	if used := maxWork - sc.work; used > len(bin)/8 {
+	sc := newScanner(newWorkBudget())
+	sc.loose(bin, 1)
+	if used := sc.used; used > len(bin)/8 {
 		t.Errorf("anexo binário: %d bytes de trabalho na leitura tolerante, o binário foi lido como texto", used)
 	}
 }
@@ -61,5 +60,36 @@ func BenchmarkStrayBodyLegitimateWorstCases(b *testing.B) {
 				strayBody(bb, h)
 			}
 		})
+	}
+}
+
+// Cada decodificador conta ao menos um passo por byte que lê: um laço que deixa de contar some do teste de escala
+// (a contagem cai linear), e é aqui que aparece.
+func TestDecodersCountTheirSteps(t *testing.T) {
+	inputs := map[string]string{
+		"percent": strings.Repeat("a%41b%zz", 512),
+		"JSON":    strings.Repeat(`aA\/b\\`, 512),
+		"UTF-7":   strings.Repeat("texto comum fora do segmento +AC4- ", 128), // quase tudo fora de "+…-": cada byte conta
+		"base64":  base64.StdEncoding.EncodeToString([]byte(strings.Repeat("texto comum sem token ", 128))),
+	}
+	for name, in := range inputs {
+		var n int
+		switch name {
+		case "percent":
+			lenientUnescapeN(in, &n)
+		case "JSON":
+			jsonUnescapeN(in, &n)
+		case "UTF-7":
+			utf7DecodeN(in, &n)
+		case "base64":
+			sc := newScanner(newWorkBudget())
+			if sc.loose(in, maxDecodeDepth); sc.used == 0 {
+				t.Fatal("base64 de texto não decodificou")
+			}
+			n = sc.steps
+		}
+		if n < len(in) {
+			t.Errorf("%s: %d passos para %d bytes lidos: o laço não está contando", name, n, len(in))
+		}
 	}
 }

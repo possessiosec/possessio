@@ -174,9 +174,20 @@ func TestHexAndJSONEscapes(t *testing.T) {
 	}
 }
 
-func TestDecodeB64TextTable(t *testing.T) {
+func TestLooseTextTable(t *testing.T) {
 	const s = "texto com mais de vinte e quatro letras"
 	enc := func(x string) string { return strings.TrimRight(b64u.EncodeToString([]byte(x)), "=") }
+	read := func(v string) string {
+		var bits []byte
+		for i := range len(v) {
+			if b := sixBits[v[i]]; b < 64 {
+				bits = append(bits, b)
+			}
+		}
+		out := ""
+		looseText(bits, func(d string) { out += d })
+		return out
+	}
 	for in, want := range map[string]string{
 		enc(s + "\x01" + s):   s + " " + s,
 		enc(s + "\x7f" + s):   s + " " + s,
@@ -184,14 +195,14 @@ func TestDecodeB64TextTable(t *testing.T) {
 		enc(s + "\t\n\r\x00"): s + "\t\n\r\x00",
 		enc(s+"aaa") + "A":    s + "aaa", // 42 bytes: sobra um caractere
 	} {
-		if got, ok := decodeB64Text(in); !ok || got != want {
-			t.Errorf("%q: %q %v, quero %q", in, got, ok, want)
+		if got := read(in); got != want {
+			t.Errorf("%q: %q, quero %q", in, got, want)
 		}
 	}
-	if _, ok := decodeB64Text(enc(strings.Repeat("\xff\x01\x02", 30))); ok {
+	if read(enc(strings.Repeat("\xff\x01\x02", 30))) != "" {
 		t.Error("binário foi lido como texto")
 	}
-	if _, ok := decodeB64Text("****"); ok {
+	if read("****") != "" {
 		t.Error("fora do alfabeto foi lido como texto")
 	}
 }

@@ -6,12 +6,12 @@
 
 The table is a search for identifiers. **Attacked by the battery**: a battery case cites the threat. **Cited by tests**: some test cites the threat. **Tests of its rules**: some test cites at least one of the rules that mitigate it. **Formal model only**: only the Lean development cites it. **No automated test**: nothing cites it; a coverage gap, not a known flaw. A test that cites a threat shows that someone wrote a test with it in mind, not that the test is sufficient. Some threats were written after the battery case that cites them.
 
-**627 threats** defined in a table, 316 of them rated for risk before mitigation.
+**635 threats** defined in a table, 324 of them rated for risk before mitigation.
 
 | | attacked by the battery | cited by tests | tests of its rules | formal model only | no automated test |
 |---|---|---|---|---|---|
-| All | 69 | 193 | 211 | 4 | 150 |
-| Rated | 61 | 80 | 132 | 4 | 39 |
+| All | 69 | 200 | 212 | 4 | 150 |
+| Rated | 61 | 87 | 133 | 4 | 39 |
 
 | ST | Threat | Risk | Rules | Battery | Tests citing it | Rules with tests | Lean | Status |
 |---|---|---|---|---|---|---|---|---|
@@ -642,3 +642,11 @@ The table is a search for identifiers. **Attacked by the battery**: a battery ca
 | ST-1081 | A certificate from another CA is turned into a minimal-CA certificate through renewal | — | 1 | — | 1 | 1/1 | — | cited by tests |
 | ST-1082 | The one-line command is altered or its values smuggle shell code | — | 1 | — | 2 | 1/1 | — | cited by tests |
 | ST-1083 | The console shows a stale collector address or pin and servers enroll with the wrong collector | — | 1 | — | 1 | 1/1 | — | cited by tests |
+| ST-1090 | A customer with valid credentials of their own adds the stolen application cookie of another customer and is served as them | Critical | 2 | — | 1 | 0/2 | ✓ | cited by tests |
+| ST-1091 | The stolen cookie is sent alone on a route in `monitor` or `off` | High | 1 | — | 1 | 0/1 | ✓ | cited by tests |
+| ST-1092 | The cookie is respelled so that the backend reads the same session and the gate another one, or sent in the path or query | High | 2 | — | 1 | 0/2 | ✓ | cited by tests |
+| ST-1093 | Redis is taken down so that sessions lose their owners | Medium | 1 | — | 1 | 0/1 | ✓ | cited by tests |
+| ST-1094 | The thief uses the cookie before its owner does and becomes the owner | High | 1 | — | 1 | 1/1 | ✓ | cited by tests |
+| ST-1095 | Unauthenticated requests built to make the gate's token search expensive (nested base64, "+" in long runs) take every processor, and legitimate req… | High | 2 | — | 1 | 2/2 | — | cited by tests |
+| ST-1096 | A `_method` or `access_token` field placed after many others in the body is not seen by the gate, and the backend runs another method or reads the … | Low | 1 | — | 1 | 1/1 | — | cited by tests |
+| ST-1097 | The cost of the WAF's inspection grows with the size of the body | Medium | 2 | — | — | 1/2 | — | tests of its rules |

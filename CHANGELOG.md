@@ -4,6 +4,34 @@ Formato [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/), versionamen
 
 ## [Unreleased]
 
+### Segurança (gate: leitura dos formatos alternativos)
+
+- Melhora a detecção de credenciais em formatos alternativos.
+- Limita o custo de inspeção por pedido: além dos bytes, a varredura conta os passos dos laços (3 milhões por pedido), e as buscas mais longas esperam vaga numa fila à parte; sem vaga em 100 ms o pedido recebe 503 `unavailable.BUSY`, falha fechada.
+- Opção `gate.refuseUnseenBody`: recusa, em todo modo, o corpo que pode levar um token e que o gate não viu inteiro. Desligada por padrão.
+- `deploy/lab/decoders`: confronto da leitura do gate com PHP, Node, Python e Java reais.
+- Documentação: na configuração de referência do Envoy o corpo que chega ao gate é de até 32 KiB (buffer de conexão).
+
+### Adicionado (gate: dono da sessão da aplicação, S-0070)
+
+- Bloco opcional `appSessions` na configuração do gate: os cookies de sessão declarados ficam presos ao primeiro usuário que os apresenta com prova de posse, e depois só passam com a prova desse usuário. A regra só recusa; sem o bloco, nada muda. Detalhes em `spec/suite/app-session.md`.
+- O guarda dos donos usa o Redis do gate: a ACL do usuário `possessio-gate` ganha `~possessio:appsess:*` e `+getex`. O instalador já grava a ACL nova; numa instalação existente, `start.sh` atualiza a ACL que o instalador gravou e recria o Redis. Uma ACL em outro formato fica como está, e com o bloco ligado o gate não sobe sem a permissão, com o que falta na mensagem. Redis fora do ar recusa os pedidos com sessão (`unavailable.SESSION_OWNERS`).
+
+### Alterado (gate: orçamento de varredura por pedido)
+
+- Mudança de comportamento: o trabalho de varredura de tokens fora do `Authorization` passa a ter um saldo único por pedido, de 768 KiB e 3 milhões de passos, dividido entre caminho, cabeçalhos e corpo e contando o recebido, o decodificado e testado e o lido em cada texto JSON. Antes eram 8 MiB por scanner, dois por pedido, e um pedido sem credencial montado para gastar tudo custava centenas de milissegundos de CPU (perto do timeout de 250 ms do `ext_authz`). Estourar o saldo continua sendo recusa `request.TOO_LARGE_TO_INSPECT`, falha fechada.
+- O saldo foi calibrado no corpus legítimo (corpos de 62 a 256 KB com base64, formulário, JSON e binário, mais cabeçalhos comuns e cookie de sessão de 4 KB): o maior gasta 467.992 bytes e 2.072.341 passos, folga de 1,5x nos dois; nenhum cai no orçamento.
+- A varredura não repete trabalho: uma sequência base64 já decodificada e um texto JSON já lido por `packed` não são tratados de novo. O teste diferencial `TestStrayScanDecisionsUnchanged` compara 611 pedidos (corpus legítimo, piores casos e 600 vetores com semente fixa) com as decisões gravadas: motivo, sujeitos, corpo não inspecionado e decisão do `Check` iguais; os vetores que a leitura nova passou a recusar estão marcados como ataque.
+
+### Alterado (testes de custo do gate)
+
+- O teste de custo do pedido sem credencial (R4-11) mede trabalho, não tempo de parede: os passos da varredura, no saldo do pedido, com teto de `maxRequestSteps` mais a folga de um texto. O número não depende da máquina nem da carga; com tempo de parede ia de 5 ms a 19 ms conforme a carga. Os pedidos legítimos do corpus usam no máximo 2/3 do saldo de passos.
+- A varredura conta também os passos (iterações dos laços, inclusive os dos decodificadores). Um teste de escala exige que a mesma forma de pedido com 4 vezes o tamanho custe no máximo 4,5 vezes os passos e a memória alocada: um laço ou uma cópia quadrática numa camada reprova, sem relógio.
+
+### Alterado (relay: resíduo da ST-772)
+
+- `spec/suite/relay.md`: o resíduo da ST-772 passa de Baixo a Médio. A prova DPoP cobre método e caminho; query e corpo são os que a borda mostra ao gate.
+
 ### Corrigido (prova usada depois de uma recarga e escolha por host no sync, branch `fix/revisao-externa`)
 
 - `go/server` e `go/gate`: a prova já usada fica guardada pelo maior prazo que a configuração aceita. Antes valia o prazo do momento, e uma recarga que aumentasse `dpop.maxAgeSeconds` ou `dpop.skewSeconds` deixava passar de novo uma prova já usada. Teste `TestUsedProofStaysUsedAcrossReload`.

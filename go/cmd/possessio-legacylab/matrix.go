@@ -239,8 +239,12 @@ func (m *matrix) extra(rep *report, alice, bob identity, stolen func() string) {
 		if mode == "enforce" {
 			rep.addReason("K1", "dvwa", "cookie de sessão da aplicação sem token, rota em enforce: recusado pelo gate", "401, motivo dpop.MISSING ou token.MISSING", reason, reason, r,
 				logged && refused(r) && reason != "?" && reason != "-")
+		} else if appSessions() {
+			const want = "session.PROOF_REQUIRED"
+			rep.addReason("K2", "dvwa", "cookie de sessão da alice sem token, rota em monitor: recusado, a sessão tem dona", "401, motivo "+want, want, reason, r,
+				logged && refused(r))
 		} else {
-			rep.add("K2", "dvwa", "cookie de sessão da aplicação sem token, rota em monitor: entra (limite: o modo relaxado não protege a sessão da própria aplicação)",
+			rep.add("K2", "dvwa", "cookie de sessão da aplicação sem token, rota em monitor, sem appSessions: entra (limite do modo relaxado)",
 				"200 da aplicação", r, logged && home(r))
 		}
 	}

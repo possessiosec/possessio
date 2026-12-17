@@ -6,6 +6,7 @@
 # cliente (aplicativo legítimo e atacante), grava o resultado e derruba. Sai com erro se alguma verificação falhar.
 #
 #   deploy/lab/legacy/run.sh            roda e derruba
+#   POSSESSIO_LAB_APP_SESSIONS=off deploy/lab/legacy/run.sh   sem o dono da sessão da aplicação (S-0070)
 #   KEEP=1 deploy/lab/legacy/run.sh     deixa de pé para olhar (derrube com: docker compose -f ... down -v)
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)
@@ -74,8 +75,8 @@ if [ -z "$dirty" ] && [ -n "$pacote" ] && [ -x "$root/tools/pacote/verificar.sh"
 fi
 if [ -z "$dirty" ]; then dirty=false; [ -z "$(git -C "$root" status --porcelain 2>/dev/null)" ] || dirty=true; fi
 {
-  printf '{"commit":"%s","dirty":%s,"arch":"%s","go":"%s","docker":"%s","compose":"%s","images":[' \
-    "$commit" "$dirty" "$arch" "$(cd "$root/go" && go env GOVERSION)" \
+  printf '{"appSessions":"%s","commit":"%s","dirty":%s,"arch":"%s","go":"%s","docker":"%s","compose":"%s","images":[' \
+    "${POSSESSIO_LAB_APP_SESSIONS:-on}" "$commit" "$dirty" "$arch" "$(cd "$root/go" && go env GOVERSION)" \
     "$(docker version --format '{{.Server.Version}}')" "$(docker compose version --short)"
   $compose config --images | sort -u | sed 's/.*/"&"/' | paste -sd, -
   printf ']}\n'

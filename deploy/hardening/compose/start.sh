@@ -111,5 +111,22 @@ trap 'rm -f "$refs"' EXIT
 # Vault local do instalador (S-0040, BK-CD66): de pé e desselado antes do gate, ligado à rede kms depois.
 vlocal="$bundle/deploy/container/vault-local.sh"
 if [ "${POSSESSIO_LOCAL_VAULT:-}" = 1 ]; then "$vlocal" up || { echo "start: Vault local não subiu" >&2; exit 1; }; fi
+# ACL do Redis gravada antes do dono da sessão da aplicação (S-0070): a linha do possessio-gate exatamente como o
+# instalador a escrevia ganha ~possessio:appsess:* e +getex, e nada além. O Redis lê o arquivo ao subir, então é
+# recriado. Uma ACL em outro formato (Vault Agent, edição do operador) fica como está: com appSessions ligado, o gate
+# recusa subir e diz o que falta na ACL.
+acl="${POSSESSIO_SECRETS_DIR:-/run/possessio-secrets}/redis-users.acl"
+acl_old='^user possessio-gate on #[0-9a-f]\{64\} ~possessio:jti:\* -@all +set +auth +ping$'
+acl_new='s/^\(user possessio-gate on #[0-9a-f]\{64\}\) ~possessio:jti:\* -@all +set +auth +ping$/\1 ~possessio:jti:* ~possessio:appsess:* -@all +set +getex +auth +ping/'
+acl_migrated=
+if [ -f "$acl" ] && grep -q "$acl_old" "$acl"; then
+  # reescreve no lugar: dono e modo (0400, usuário do Redis) ficam os do arquivo
+  new=$(sed "$acl_new" "$acl") && printf '%s\n' "$new" >"$acl" || { echo "start: recusado, não deu para atualizar a ACL do Redis em $acl" >&2; exit 1; }
+  echo "start: ACL do Redis atualizada para o dono da sessão da aplicação (S-0070)" >&2
+  acl_migrated=1
+fi
 "${dc[@]}" "${files[@]}" up -d --no-build --pull never "$@" || exit 1
+if [ -n "$acl_migrated" ]; then
+  "${dc[@]}" "${files[@]}" up -d --no-build --pull never --no-deps --force-recreate redis || exit 1
+fi
 if [ "${POSSESSIO_LOCAL_VAULT:-}" = 1 ]; then "$vlocal" connect; fi

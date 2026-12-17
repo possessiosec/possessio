@@ -46,6 +46,26 @@ In the ceiling scenario, requests that waited longer than `stream_idle_timeout` 
 is rendered at twice the backend ceiling; with Envoy's default (1024) the WAF tripped first and refused everyone.
 
 
+## What the proxy limits alone give (`compare.sh`, mode `limits`)
+
+`compare.sh` also runs a second Envoy with the same image, configuration and `normal` profile, in which the WAF, the gate
+and the per-device bucket are disabled. What remains is the per-address and per-certificate buckets, the cheap refusals,
+the timeouts and the connection ceilings, which any operator can turn on without Possessio. Compare it with `normal` to see
+what the rest adds. `L7_MODES="limits normal"` runs only those two.
+
+## The request that costs the gate the most (`costly-<rate>`)
+
+By default a stub answers in the gate's place, because the other scenarios measure the proxy. With `L7_REAL_GATE=1` the real
+`possessio-gate` (one CPU) takes its place, and `costly-<rate>` sends, without credentials and from 4000 addresses, the body
+that costs its token search the most of the shapes tried. `L7_NO_WAF=1` takes the WAF out of the path and raises the
+connection buffer to 64 KiB, which is the worst case for the gate. `L7_GATE_SRC` builds the gate from another copy of
+`go/`, to compare two versions.
+
+```sh
+L7_REAL_GATE=1 L7_NO_WAF=1 L7_COSTLY_BYTES=64000 L7_MODES=normal \
+  L7_ATTACKS="none costly-10 costly-100 costly-400" deploy/lab/l7/compare.sh
+```
+
 ## With and without Possessio (2026-11-29, `compare.sh`)
 
 The same slow legacy (8 workers, at most 256 open connections, `/slow` holds a worker 400 ms), attacked directly

@@ -16,6 +16,7 @@ import PossessioFormal.Suite.Dbsc
 import PossessioFormal.Suite.Sensor
 import PossessioFormal.Suite.Fence
 import PossessioFormal.Suite.Guard
+import PossessioFormal.Suite.AppSession
 import PossessioFormal.Suite.Deceive
 import PossessioFormal.Suite.WafOrder
 import PossessioFormal.Suite.AuditChain

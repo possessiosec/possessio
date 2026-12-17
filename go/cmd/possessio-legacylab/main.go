@@ -167,6 +167,10 @@ func cmdPKI(dir string) {
 
 // ---- config ----
 
+// appSessions diz se a execução liga o dono da sessão da aplicação (S-0070). POSSESSIO_LAB_APP_SESSIONS=off roda sem
+// ele, para medir a diferença: o resultado esperado de L1 e K2 muda junto.
+func appSessions() bool { return os.Getenv("POSSESSIO_LAB_APP_SESSIONS") != "off" }
+
 func cmdConfig(dir, idpIssuer, jwksURI, origin string) {
 	now := time.Now().UTC().Truncate(time.Second)
 	at, exp := now.Format(time.RFC3339), now.Add(7*24*time.Hour).Format(time.RFC3339)
@@ -202,6 +206,10 @@ func cmdConfig(dir, idpIssuer, jwksURI, origin string) {
 			modeRoute("gitea", "dpop", "off"), modeRoute("gitea", "dpop", "monitor"), modeRoute("gitea", "dpop", "enforce"),
 		},
 		"plainHeaders": []any{plain("gitea")},
+	}
+	if appSessions() {
+		// sessão de cada aplicação presa ao usuário que a provou primeiro (S-0070)
+		cfg["appSessions"] = map[string]any{"cookies": []any{"PHPSESSID", "i_like_gitea"}}
 	}
 	raw := must(json.MarshalIndent(cfg, "", "  "))
 	if err := stateDir(dir).WriteFile("possessio-gate.json", append(raw, '\n'), 0o644); err != nil { // configuração de laboratório, sem segredo
@@ -680,12 +688,20 @@ func cmdRun(l *lab, out string, users [2][2]string, env map[string]any) {
 			return r
 		})
 		rep.addReason("A6", "dvwa", "falta só o certificado certo: token e chave da alice com o certificado do aparelho do bob", "401 ou 403, motivo "+wantA6, wantA6, got, r, refused(r))
-		// Limite conhecido, registrado como tal: a borda não enxerga a sessão da própria aplicação. Um usuário
-		// conforme (bob, com aparelho) que apresente o cookie de sessão da alice é atendido pela aplicação como alice.
+		// Um usuário conforme (bob, com aparelho) que apresenta o cookie de sessão da alice: sem appSessions a borda não
+		// enxerga a sessão da aplicação, e ela atende bob como alice; com ele, a sessão é da alice e bob é recusado.
 		bobTok := must(l.token(bob[0], bob[1], bobKey, scope))
-		r, _ = l.send(call{method: "GET", url: target, token: bobTok, scheme: "DPoP", key: bobKey, cert: bobDev.cert, jar: jar})
-		rep.add("L1", "limite", "bob, conforme, com o cookie de sessão da alice: a borda deixa passar (sessão da aplicação fora do alcance)", "200", r,
-			r.status == 200 && bytes.Contains(r.body, []byte("Welcome to Damn Vulnerable Web Application")))
+		r, got = l.checked(func() response {
+			r, _ := l.send(call{method: "GET", url: target, token: bobTok, scheme: "DPoP", key: bobKey, cert: bobDev.cert, jar: jar})
+			return r
+		})
+		if appSessions() {
+			const wantL1 = "session.OTHER_SUBJECT"
+			rep.addReason("L1", "dvwa", "bob, conforme, com o cookie de sessão da alice: recusado, a sessão é da alice", "403, motivo "+wantL1, wantL1, got, r, refused(r))
+		} else {
+			rep.add("L1", "limite", "bob, conforme, com o cookie de sessão da alice, sem appSessions: a aplicação atende bob como alice", "200", r,
+				r.status == 200 && bytes.Contains(r.body, []byte("Welcome to Damn Vulnerable Web Application")))
+		}
 	}
 
 	// --- revogação: quanto tempo até a borda recusar o aparelho revogado ---

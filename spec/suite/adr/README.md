@@ -53,3 +53,4 @@ S-0001 to S-0013 accepted on 2026-11-27; S-0014 accepted on 2026-11-28 with vari
 | [S-0058](S-0058-signed-agents.md) | Signed AI agents (Web Bot Auth): `agents` block in the gate, off by default; observe tags, enforce refuses only listed routes; local key directory fetched outside the gate; never loosens | proposed |
 | [S-0059](S-0059-shared-signals.md) | Shared Signals (CAEP) to the customer's identity provider: `session-revoked` on device revocation, `credential-change` on enrollment, signed SETs pushed from a bounded queue; off by default | proposed |
 | [S-0060](S-0060-deceive-agent-id.md) | Naming the AI agent inside the deception zone: closed tool label, masked-value hint, bait kind and same-session flag on the indicators; no new bait, no outbound path | proposed |
+| [S-0070](S-0070-app-session-owner.md) | Owner of the application's session: the first user who proves possession with a declared cookie owns it; only refuses; off without the block | proposed |

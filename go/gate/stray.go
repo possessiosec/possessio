@@ -10,10 +10,13 @@ import (
 	"compress/zlib"
 	"encoding/base64"
 	"io"
+	"math/bits"
 	"regexp"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 	"unicode/utf16"
 )
 
@@ -29,18 +32,24 @@ import (
 type strayToken struct {
 	reason string   // "" quando nada força recusa por si
 	subs   []string // sujeitos não verificados, só para perguntar ao cadastro
+	work   int      // bytes que a varredura tirou do saldo do pedido: recebido, decodificado e testado
+	steps  int      // iterações dos laços de varredura e decodificação: cresce linear com o pedido (escala, não teto)
 }
 
 // maxScan limita o texto varrido por pedido; passar dele é recusa, não "nada achado".
 const maxScan = 256 << 10
 
 func strayTokens(rawPath string, headers map[string][]string) strayToken {
+	return strayTokensIn(rawPath, headers, newWorkBudget())
+}
+
+// strayTokensIn varre caminho e cabeçalhos gastando do orçamento do pedido.
+func strayTokensIn(rawPath string, headers map[string][]string, work *workBudget) strayToken {
 	var out strayToken
-	sc := newScanner()
+	sc := newScanner(work)
 	// O caminho inteiro (segmentos, query e o que vier depois de #, que alguns servidores mantêm na query).
 	sc.text(rawPath, 0)
 	if _, q, ok := strings.Cut(rawPath, "?"); ok {
-		sc.packedPairs(q)
 		for _, part := range strings.FieldsFunc(q, func(r rune) bool { return r == '&' || r == ';' || r == '#' }) {
 			name, _, _ := strings.Cut(part, "=")
 			if accessTokenName(name) {
@@ -55,10 +64,6 @@ func strayTokens(rawPath string, headers map[string][]string) strayToken {
 		}
 		for _, v := range vals {
 			sc.text(v, 0)
-			sc.packed(v)
-			if name == "cookie" {
-				sc.packedPairs(v)
-			}
 		}
 		if name == "cookie" {
 			for _, joined := range cookieChunks(vals) {
@@ -73,6 +78,8 @@ func strayTokens(rawPath string, headers map[string][]string) strayToken {
 		out.reason = "token.OUTSIDE_AUTHORIZATION"
 	}
 	out.subs = sc.subs
+	out.work = sc.spent()
+	out.steps = sc.steps
 	return out
 }
 
@@ -121,11 +128,16 @@ var chunkName = regexp.MustCompile(`^(.*?)(?:\.|C)([0-9]{1,3})$`)
 
 // strayBody varre o corpo que a borda mandou como o resto do pedido (RFC 6750 §2.2: access_token em formulário;
 // Spring, Laravel e Express leem o token do corpo).
-func strayBody(body []byte, headers map[string][]string) (out strayToken, unknown bool) {
+func strayBody(body []byte, headers map[string][]string) (strayToken, bool) {
+	return strayBodyIn(body, headers, newWorkBudget())
+}
+
+// strayBodyIn varre o corpo gastando do orçamento do pedido (o mesmo dos cabeçalhos).
+func strayBodyIn(body []byte, headers map[string][]string, work *workBudget) (out strayToken, unknown bool) {
 	// O backend lê o corpo depois de descomprimir (Express descomprime por padrão), ou ignora a codificação e lê o
 	// corpo cru (PHP, Go net/http, Rack): o gate varre os dois. Codificação que o gate não abre, ou que não abre
 	// inteira, é corpo não inspecionado (o cru ainda é varrido).
-	sc := newScanner()
+	sc := newScanner(work)
 	// charset que o gate não lê (EBCDIC, por exemplo): Tomcat e ASP.NET decodificam o formulário com ele; o gate
 	// não sabe o que o backend vai ler
 	if !knownCharset(headers) {
@@ -136,12 +148,10 @@ func strayBody(body []byte, headers map[string][]string) (out strayToken, unknow
 		unknown = unknown || !complete
 		if plain != nil {
 			sc.text(string(plain), 1) // o descomprimido gasta do orçamento de trabalho, não do recebido
-			sc.packedBody(string(plain))
 			out.merge(bodyNames(plain, headers))
 		}
 	}
 	sc.text(string(body), 0)
-	sc.packedBody(string(body))
 	out.merge(bodyNames(body, headers))
 	switch {
 	case sc.tooLarge:
@@ -150,18 +160,10 @@ func strayBody(body []byte, headers map[string][]string) (out strayToken, unknow
 		out.reason = "token.OUTSIDE_AUTHORIZATION"
 	}
 	out.subs = append(out.subs, sc.subs...)
+	out.work += sc.spent()
+	out.steps += sc.steps
 	return out, unknown
 }
-
-// packedBody aplica packed aos valores de formulário e aos textos JSON do corpo.
-func (s *scanner) packedBody(t string) {
-	s.packedPairs(t)
-	for _, m := range jsonText.FindAllStringSubmatch(jsonUnescape(t), 1024) {
-		s.packed(m[1])
-	}
-}
-
-var jsonText = regexp.MustCompile(`"([^"]{24,})"`)
 
 // knownCharset: o content-type não declara charset, ou declara um que o gate lê (o texto ASCII de um token aparece
 // igual, ou depois das passagens de UTF-16/32 e UTF-7).
@@ -249,12 +251,12 @@ func bodyNames(body []byte, headers map[string][]string) strayToken {
 			names = append(names, name)
 		}
 	case strings.Contains(ct, "multipart/"):
-		for _, m := range multipartName.FindAllStringSubmatch(string(body), 64) {
+		for _, m := range dispositions(string(body), 130, multipartName) {
 			names = append(names, m[1])
 		}
 	}
 	// chaves JSON em qualquer lugar do corpo (com escapes desfeitos), como os leitores de req.body
-	for _, m := range jsonKey.FindAllStringSubmatch(jsonUnescape(string(body)), 1024) {
+	for _, m := range jsonKey.FindAllStringSubmatch(jsonUnescape(string(body)), -1) {
 		names = append(names, m[1])
 	}
 	for _, n := range names {
@@ -335,7 +337,7 @@ func methodOverrides(req *CheckRequest) (out []string, ambiguous bool) {
 	}
 	for _, text := range bodies {
 		form(text)
-		for _, m := range multipartField.FindAllStringSubmatch(text, 256) {
+		for _, m := range dispositions(text, 0, multipartField) {
 			if methodName(m[1]) {
 				v := multipartValue(text, m[0])
 				if v == nil {
@@ -346,7 +348,7 @@ func methodOverrides(req *CheckRequest) (out []string, ambiguous bool) {
 			}
 		}
 		un := jsonUnescape(text)
-		for _, m := range jsonKey.FindAllStringSubmatchIndex(un, 1024) {
+		for _, m := range jsonKey.FindAllStringSubmatchIndex(un, -1) {
 			if !methodName(un[m[2]:m[3]]) {
 				continue
 			}
@@ -362,6 +364,9 @@ func methodOverrides(req *CheckRequest) (out []string, ambiguous bool) {
 
 // methodName: o nome é lido como _method por algum backend.
 func methodName(name string) bool {
+	if strings.IndexByte(name, '%') < 0 && len(strings.TrimSpace(name)) != len("_method") {
+		return false
+	}
 	n := name
 	for range 3 {
 		n = lenientUnescape(n)
@@ -373,6 +378,32 @@ func methodName(name string) bool {
 		return r
 	}, strings.TrimSpace(n))
 	return strings.EqualFold(n, "_method")
+}
+
+// dispositions aplica re a cada Content-Disposition do texto, todos: um limite de quantos olhar esconderia o campo que
+// vem depois dele. O nome do cabeçalho é achado pelo dois-pontos, e a expressão só vê a linha dele (mais tail bytes):
+// sem um começo literal, ela percorreria o corpo inteiro devagar.
+func dispositions(text string, tail int, re *regexp.Regexp) (out [][]string) {
+	const name = "content-disposition"
+	for i := 0; i < len(text); i++ {
+		k := strings.IndexByte(text[i:], ':')
+		if k < 0 {
+			return out
+		}
+		i += k
+		if i < len(name) || !strings.EqualFold(text[i-len(name):i], name) {
+			continue
+		}
+		end := len(text)
+		if e := strings.IndexAny(text[i:], "\r\n"); e >= 0 {
+			end = i + e
+		}
+		if m := re.FindStringSubmatch(text[i-len(name) : min(end+tail, len(text))]); m != nil {
+			out = append(out, m)
+		}
+		i = end
+	}
+	return out
 }
 
 // multipartValue lê o valor da parte que começa em header (até a linha em branco e a próxima quebra).
@@ -410,6 +441,8 @@ func (s *strayToken) merge(o strayToken) {
 		s.reason = o.reason
 	}
 	s.subs = append(s.subs, o.subs...)
+	s.work += o.work
+	s.steps += o.steps
 }
 
 // accessTokenName diz se um nome de parâmetro é lido como access_token por algum backend: percent-decodificado,
@@ -489,41 +522,112 @@ type jwtScan struct {
 type scanner struct {
 	seenJWT  map[string]bool
 	seenText map[string]bool
-	budget   int // texto recebido (camada 0)
-	work     int // texto decodificado e cabeçalhos testados (camadas seguintes): limita o custo, não o pedido
+	budget   int         // texto recebido (camada 0)
+	work     *workBudget // saldo de trabalho do pedido inteiro, dividido com os outros scanners do mesmo pedido
+	used     int         // trabalho que este scanner tirou do saldo: recv, read e o decodificado e testado
+	recv     int         // texto recebido (camada 0)
+	booked   int         // passos já tirados do saldo do pedido
+	steps    int         // iterações dos laços (também os dos decodificadores): o teste de escala exige que cresça linear
 	found    bool
 	tooLarge bool
 	subs     []string
 }
 
-func newScanner() *scanner {
-	return &scanner{seenJWT: map[string]bool{}, seenText: map[string]bool{}, budget: maxScan, work: maxWork}
+// spent é o trabalho que este scanner tirou do saldo do pedido: o recebido e o decodificado e testado.
+func (s *scanner) spent() int { return s.used }
+
+// charge tira n do saldo do pedido.
+func (s *scanner) charge(n int) {
+	s.work.left -= n
+	s.used += n
 }
 
-// maxWork limita o trabalho das decodificações por pedido (cada camada pode repetir o texto): passar dele é recusa.
-const maxWork = 32 * maxScan
-
-const maxDecodeDepth = 4
-
-// b64StdRune: letra, dígito, "+" ou "/" em ASCII, o alfabeto do base64 padrão sem preenchimento; compara a runa
-// direto, sem convertê-la em byte.
-func b64StdRune(r rune) bool {
-	return r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || r == '+' || r == '/'
+func newScanner(work *workBudget) *scanner {
+	return &scanner{seenJWT: map[string]bool{}, seenText: map[string]bool{}, budget: maxScan, work: work}
 }
+
+// workBudget é o trabalho de decodificação e de busca que um pedido inteiro pode gastar: caminho, cabeçalhos e corpo
+// tiram do mesmo saldo. Passar dele é recusa (request.TOO_LARGE_TO_INSPECT), nunca passagem sem inspeção.
+type workBudget struct {
+	left  int // bytes recebidos, decodificados e testados
+	steps int // iterações dos laços: o que custa CPU sem aparecer nos bytes
+
+	slow       chan struct{} // vagas das buscas caras; nil = sem fila
+	held, busy bool
+}
+
+// Uma busca que passa de slowSteps (perto de 1 ms; um pedido comum fica muito abaixo) só continua com uma vaga, e há uma
+// vaga para cada dois processadores, ao menos uma. Sem isso, pedidos montados para custar caro ocupam todos os
+// processadores e os comuns esperam atrás deles até o prazo da borda (0,25 s). Quem não consegue vaga em slowWait é
+// recusado com 503 (unavailable.BUSY): o que não foi lido não passa.
+const (
+	slowSteps = 128 << 10
+	slowWait  = 100 * time.Millisecond
+)
+
+func slowLane() chan struct{} { return make(chan struct{}, max(1, runtime.GOMAXPROCS(0)/2)) }
+
+// enter pega a vaga quando a busca fica cara; false: não houve vaga a tempo.
+func (w *workBudget) enter() bool {
+	if w.slow == nil || w.held || maxRequestSteps-w.steps <= slowSteps {
+		return true
+	}
+	t := time.NewTimer(slowWait)
+	defer t.Stop()
+	select {
+	case w.slow <- struct{}{}:
+		w.held = true
+	case <-t.C:
+		w.busy = true
+	}
+	return w.held
+}
+
+// leave devolve a vaga.
+func (w *workBudget) leave() {
+	if w.held {
+		<-w.slow
+		w.held = false
+	}
+}
+
+func newWorkBudget() *workBudget { return &workBudget{left: maxRequestWork, steps: maxRequestSteps} }
+
+// over tira do saldo do pedido os passos dados desde a última conta e diz se a busca para: um dos dois saldos acabou, ou não há vaga.
+func (s *scanner) over() bool {
+	s.work.steps -= s.steps - s.booked
+	s.booked = s.steps
+	return s.work.left < 0 || s.work.steps < 0 || s.work.busy || !s.work.enter()
+}
+
+// maxRequestWork é o saldo de um pedido: o recebido de caminho, cabeçalhos e corpo e o decodificado e testado. O maior
+// corpo legítimo do corpus (costBodies, 256 KB de texto em base64) gasta 467.992 bytes, folga de 1,7x; abaixo de 700 KiB
+// a folga cai sob 1,5x, e acima só encarece o pedido montado para gastar tudo.
+const maxRequestWork = 768 << 10
+
+// maxRequestSteps é o saldo de passos do pedido, a conta que acompanha a CPU (2 a 3 ns por passo). Os bytes sozinhos não
+// bastam: uma forma que relê o mesmo trecho gasta CPU sem gastar bytes. O maior corpo legítimo do corpus, de 256 KB, dá
+// 2,0 milhões de passos (folga de 1,5x); os 64 KiB que a borda entrega dão um quarto disso.
+const maxRequestSteps = 3 << 20
+
+// maxDecodeDepth: camadas desfeitas por texto. Comprimido, UTF-16 e JSON gastam três antes de qualquer codificação da
+// aplicação. Quem contém o custo é o saldo do pedido.
+const maxDecodeDepth = 6
 
 func isB64(c byte) bool { return alnum(c) || c == '-' || c == '_' || c == '+' || c == '/' || c == '=' }
 
 func (s *scanner) text(t string, depth int) {
-	if t == "" || s.seenText[t] {
+	if t == "" || s.tooLarge || s.seenText[t] {
 		return
 	}
 	s.seenText[t] = true
+	s.steps += len(t) // hash do seenText e as buscas de byte abaixo
 	if depth == 0 {
 		s.budget -= len(t)
-	} else {
-		s.work -= len(t)
+		s.recv += len(t)
 	}
-	if s.budget < 0 || s.work < 0 {
+	s.charge(len(t)) // o recebido também custa: tira do saldo do pedido, além do teto por parte
+	if s.budget < 0 || s.over() {
 		s.tooLarge = true
 		return
 	}
@@ -536,131 +640,142 @@ func (s *scanner) text(t string, depth int) {
 		s.text(strings.ReplaceAll(t, "\x00", ""), depth+1)
 	}
 	if strings.IndexByte(t, '%') >= 0 {
-		if d := lenientUnescape(t); d != t {
+		if d := lenientUnescapeN(t, &s.steps); d != t {
 			s.text(d, depth+1)
+		}
+		// No formulário e na query o "+" é espaço e o sinal de mais é "%2B": desfeitos juntos, os dois se confundem.
+		if strings.IndexByte(t, '+') >= 0 && (strings.Contains(t, "%2B") || strings.Contains(t, "%2b")) {
+			s.text(lenientUnescapeN(strings.ReplaceAll(t, "+", " "), &s.steps), depth+1)
 		}
 	}
 	if strings.IndexByte(t, '\\') >= 0 {
-		if d := jsonUnescape(t); d != t {
+		if d := jsonUnescapeN(t, &s.steps); d != t {
 			s.text(d, depth+1)
 		}
 	}
 	// UTF-7 ("+AC4-" é "."; o "-" final é opcional antes de um caractere fora do base64, RFC 2152): body-parser e
 	// iconv-lite aceitam charset=utf-7 no JSON
 	if strings.IndexByte(t, '+') >= 0 {
-		if d := utf7Decode(t); d != t {
+		if d := utf7DecodeN(t, &s.steps); d != t {
 			s.text(d, depth+1)
 		}
 	}
-	// Base64 empacotando outra coisa (Basic, cookies "base64-<...>", "nome=<...>"): cada sequência longa sem ponto,
-	// partida nos "=" do meio e decodificada nos quatro alinhamentos, para nenhum prefixo esconder o resto.
-	for i := 0; i < len(t); {
-		if !isB64(t[i]) {
-			i++
-			continue
-		}
-		j := i
-		for j < len(t) && isB64(t[j]) {
-			j++
-		}
-		if j-i >= minPacked && (j >= len(t) || t[j] != '.') && (i == 0 || t[i-1] != '.') {
-			for _, run := range strings.Split(t[i:j], "=") {
-				for off := 0; off < 4 && len(run)-off >= minPacked; off++ {
-					if d, ok := decodeB64Text(run[off:]); ok {
-						s.text(d, depth+1)
-					}
-				}
-			}
-		}
-		i = j
-	}
+	s.loose(t, depth+1)
 }
 
 // minPacked é a menor sequência base64 que vale decodificar: nenhum JWT cabe em menos.
 const minPacked = 24
 
-// packed lê o valor inteiro como os decodificadores tolerantes (PHP base64_decode, Node Buffer.from): todo caractere
-// fora do alfabeto é pulado, onde quer que esteja. Sem isto, um "." ou "!" no meio esconde o token do gate e não do
-// backend. O PHP também pula "-" e "_", que o Node lê como "+" e "/": valem as duas leituras. Valor sem caractere
-// estranho já é visto por text.
-func (s *scanner) packed(v string) {
-	v = lenientUnescape(v)
-	if !strings.ContainsFunc(v, func(r rune) bool { return !b64StdRune(r) }) {
-		return // nada a pular: text já lê o valor como está
-	}
-	url, std := make([]byte, 0, len(v)), make([]byte, 0, len(v))
-	for i := 0; i < len(v); i++ {
-		if c := v[i]; isB64(c) && c != '=' {
-			url = append(url, c)
-			if c != '-' && c != '_' {
-				std = append(std, c)
+// loose lê o texto inteiro como os decodificadores tolerantes de base64 (PHP base64_decode, Node Buffer.from, Python
+// b64decode): todo caractere fora do alfabeto é pulado, onde quer que esteja. O que sobra é decodificado nos quatro
+// alinhamentos, então não importa onde o valor começa nem o que vem antes dele: segmento do caminho, nome ou valor de
+// um par, cookie em pedaços, texto de um JSON, corpo cru. Há mais de uma leitura quando o texto tem "-" ou "_" (o PHP
+// os pula, o Node os lê como "+" e "/") ou "+" (na query e no formulário é um espaço, que todos pulam).
+func (s *scanner) loose(t string, depth int) {
+	url, plus := strings.ContainsAny(t, "-_"), strings.IndexByte(t, '+') >= 0
+	// valores de 6 bits, com três de enchimento na frente: cada alinhamento completa o primeiro grupo em vez de descartar
+	// o começo, que pode ser a primeira letra do token; 63 põe bytes altos, lidos como espaço
+	run := append(make([]byte, 0, len(t)+3), 63, 63, 63)
+	for v := range 4 {
+		skipURL, skipPlus := v&1 != 0, v&2 != 0
+		if skipURL && !url || skipPlus && !plus {
+			continue
+		}
+		run = run[:3]
+		s.steps += 2 * len(t) // este laço e os de looseText sobre os quatro alinhamentos
+		for i := range len(t) {
+			c := t[i]
+			if b := sixBits[c]; b < 64 && (!skipURL || c != '-' && c != '_') && (!skipPlus || c != '+') {
+				run = append(run, b)
 			}
 		}
-	}
-	if len(url) != len(v) && len(url) >= minPacked {
-		if d, ok := decodeB64Text(string(url)); ok {
-			s.text(d, 1)
-		}
-	}
-	if len(std) != len(url) && len(std) >= minPacked {
-		if d, ok := decodeB64Text(string(std)); ok {
-			s.text(d, 1)
+		for off := 0; off < 4 && len(run)-off >= minPacked && !s.tooLarge; off++ {
+			looseText(run[off:], func(d string) {
+				s.steps += len(d)
+				s.text(d, depth)
+			})
 		}
 	}
 }
 
-// packedPairs aplica packed ao valor de cada par "nome=valor" de uma query, de um formulário ou de um cookie.
-func (s *scanner) packedPairs(t string) {
-	for _, part := range strings.FieldsFunc(t, func(r rune) bool { return r == '&' || r == ';' }) {
-		if _, val, ok := strings.Cut(part, "="); ok {
-			s.packed(val)
+// sixBits é o valor de cada caractere nos dois alfabetos base64; 255 é um caractere que os decodificadores pulam.
+var sixBits = func() (t [256]byte) {
+	for i := range t {
+		t[i] = 255
+	}
+	for i, c := range []byte("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/") {
+		t[c] = byte(i & 63)
+	}
+	t['-'], t['_'] = 62, 63
+	return t
+}()
+
+// looseText decodifica os valores de 6 bits e entrega os trechos em que um token caberia, em ordem. Um trecho abre
+// quando 7 dos últimos 16 grupos de 3 bytes são texto e fecha quando sobram no máximo dois: binário e alinhamento errado
+// (um grupo em dezoito parece texto) não chegam às camadas seguintes, e bytes estranhos no meio de um valor de dentro
+// não o escondem. Byte alto ou controle (fora NUL, que a passagem UTF-16 trata) vira espaço, para um "usuário" Latin-1
+// no Basic não esconder o resto; os caracteres que sobram no fim são ignorados, como fazem PHP e Node.
+func looseText(v []byte, emit func(string)) {
+	var seen uint16 // um bit por grupo, o mais novo embaixo
+	start, open := 0, false
+	i := 0
+	for ; i+4 <= len(v); i += 4 {
+		seen <<= 1
+		if v[i]&32|v[i+1]&8|v[i+2]&2 == 0 && textByte[v[i]<<2|v[i+1]>>4] && textByte[v[i+1]<<4|v[i+2]>>2] && textByte[v[i+2]<<6|v[i+3]] {
+			seen |= 1
 		}
+		switch n := bits.OnesCount16(seen); {
+		case !open && n >= 7:
+			open, start = true, max(start, i-4*bits.Len16(seen)) // do primeiro grupo de texto, com um de margem
+		case open && n <= 2:
+			emit(decodeSix(v[start : i+4-4*(bits.TrailingZeros16(seen)-1)])) // até o último, com um de margem
+			open, start, seen = false, i+4, 0
+		}
+	}
+	if open {
+		emit(decodeSix(v[start:]))
 	}
 }
 
-// decodeB64Text decodifica base64 (padrão ou URL) como texto: byte que não é UTF-8 válido ou controle (fora NUL,
-// que a passagem UTF-16 trata) vira espaço, para um "usuário" Latin-1 no Basic não esconder o resto. O caractere
-// que sobra no fim é ignorado, como fazem PHP e Node, e os dois alfabetos podem vir misturados.
-func decodeB64Text(run string) (string, bool) {
-	seg := urlToStd.Replace(strings.TrimRight(run, "="))
-	if len(seg)%4 == 1 {
-		seg = seg[:len(seg)-1]
+// textByte: o byte é texto ASCII, espaço em branco ou NUL.
+var textByte = func() (t [256]bool) {
+	for c := range t {
+		t[c] = c >= 0x20 && c < 0x7f || c == 0 || c == '\t' || c == '\n' || c == '\r'
 	}
-	b, err := base64.RawStdEncoding.DecodeString(seg)
-	if err != nil || !hasText(b) {
-		return "", false
-	}
-	return strings.Map(func(r rune) rune {
-		if r < 0x20 && r != '\t' && r != '\n' && r != '\r' && r != 0 || r == 0x7f {
-			return ' '
+	return t
+}()
+
+func decodeSix(v []byte) string {
+	out := make([]byte, 0, len(v)/4*3+2)
+	add := func(c byte) {
+		if !textByte[c] {
+			c = ' '
 		}
-		return r
-	}, strings.ToValidUTF8(string(b), " ")), true
-}
-
-// urlToStd leva o alfabeto URL ao padrão; montado uma vez (montar um Replacer por chamada dominava o custo).
-var urlToStd = strings.NewReplacer("-", "+", "_", "/")
-
-// hasText: há um trecho de texto em que um token caberia. Um arquivo binário em base64, ou um alinhamento errado, não
-// tem nenhum, e não vale as passagens seguintes.
-func hasText(b []byte) bool {
-	n := 0
-	for _, c := range b {
-		if c >= 0x20 && c < 0x7f || c == 0 || c == '\t' || c == '\n' || c == '\r' {
-			if n++; n >= minPacked {
-				return true
-			}
-		} else {
-			n = 0
+		out = append(out, c)
+	}
+	for ; len(v) >= 2; v = v[min(4, len(v)):] {
+		add(v[0]<<2 | v[1]>>4)
+		if len(v) > 2 {
+			add(v[1]<<4 | v[2]>>2)
+		}
+		if len(v) > 3 {
+			add(v[2]<<6 | v[3])
 		}
 	}
-	return false
+	return string(out)
 }
 
 // utf7Decode desfaz os trechos "+<base64>-" de UTF-7 (RFC 2152; "+-" é "+") e deixa o resto como está.
 func utf7Decode(t string) string {
+	var n int
+	return utf7DecodeN(t, &n)
+}
+
+// utf7DecodeN é utf7Decode contando os passos em *n.
+func utf7DecodeN(t string, n *int) string {
 	var b strings.Builder
 	for i := 0; i < len(t); i++ {
+		*n++
 		if t[i] != '+' {
 			b.WriteByte(t[i])
 			continue
@@ -668,6 +783,7 @@ func utf7Decode(t string) string {
 		j := i + 1
 		for j < len(t) && (alnum(t[j]) || t[j] == '+' || t[j] == '/') {
 			j++
+			*n++
 		}
 		if j == i+1 {
 			if j < len(t) && t[j] == '-' {
@@ -687,14 +803,18 @@ func utf7Decode(t string) string {
 			b.WriteByte('+')
 			continue
 		}
+		*n += len(seg) + len(raw) // DecodeString e utf16.Decode
 		units := make([]uint16, len(raw)/2)
 		ascii := false
 		for k := range units {
+			*n++
 			units[k] = uint16(raw[2*k])<<8 | uint16(raw[2*k+1])
 			ascii = ascii || units[k] < 0x80
 		}
 		if !ascii { // nada de um token aqui: é um "+" comum, como os de um base64
-			b.WriteByte('+')
+			// O trecho inteiro é um só para quem decodifica: recomeçar no próximo "+" de dentro dele custava o quadrado.
+			b.WriteString(t[i:j])
+			i = j - 1
 			continue
 		}
 		b.WriteString(string(utf16.Decode(units)))
@@ -709,11 +829,19 @@ func utf7Decode(t string) string {
 // lenientUnescape decodifica cada %XX válido e deixa o resto como está, como fazem os leitores de query e cookie
 // que decodificam par a par.
 func lenientUnescape(t string) string {
+	var n int
+	return lenientUnescapeN(t, &n)
+}
+
+// lenientUnescapeN é lenientUnescape contando os passos em *n.
+func lenientUnescapeN(t string, n *int) string {
+	*n += len(t) // a busca do "%"
 	if !strings.Contains(t, "%") {
 		return t
 	}
 	var b strings.Builder
 	for i := 0; i < len(t); i++ {
+		*n++
 		if t[i] == '%' && i+2 < len(t) && isHex(t[i+1]) && isHex(t[i+2]) {
 			b.WriteByte(unhex(t[i+1])<<4 | unhex(t[i+2]))
 			i += 2
@@ -739,8 +867,19 @@ func unhex(c byte) byte {
 
 // jsonUnescape desfaz os escapes de string JSON (\uXXXX, \/, \" ...) onde quer que estejam no texto.
 func jsonUnescape(t string) string {
+	var n int
+	return jsonUnescapeN(t, &n)
+}
+
+// jsonUnescapeN é jsonUnescape contando os passos em *n.
+func jsonUnescapeN(t string, steps *int) string {
+	if strings.IndexByte(t, '\\') < 0 {
+		*steps += len(t)
+		return t
+	}
 	var b strings.Builder
 	for i := 0; i < len(t); i++ {
+		*steps++
 		if t[i] != '\\' || i+1 >= len(t) {
 			b.WriteByte(t[i])
 			continue
@@ -751,6 +890,7 @@ func jsonUnescape(t string) string {
 				if n, err := strconv.ParseUint(t[i+2:i+6], 16, 16); err == nil && n <= 0xFFFF { // quatro dígitos hex: cabe em rune (gosec G115)
 					b.WriteRune(rune(n))
 					i += 5
+					*steps += 5
 					continue
 				}
 			}
@@ -758,6 +898,7 @@ func jsonUnescape(t string) string {
 		case '/', '"', '\\':
 			b.WriteByte(c)
 			i++
+			*steps++
 		default:
 			b.WriteByte(t[i])
 		}
@@ -772,12 +913,14 @@ func jsonUnescape(t string) string {
 // trabalho. Com cnf, ou cnf ilegível, é vinculado; o sub de qualquer um só vai ao cadastro.
 func (s *scanner) scanJWTs(text string) {
 	for i := 0; i < len(text) && !s.tooLarge; i++ {
+		s.steps++
 		if text[i] != '.' {
 			continue
 		}
 		p := i + 1
 		for p < len(text) && isB64(text[p]) {
 			p++
+			s.steps++
 		}
 		if p == i+1 || p >= len(text) || text[p] != '.' {
 			continue
@@ -785,29 +928,34 @@ func (s *scanner) scanJWTs(text string) {
 		q := p + 1
 		for q < len(text) && isB64(text[q]) {
 			q++
+			s.steps++
 		}
 		h := i - 1
 		for h >= 0 && isB64(text[h]) {
 			h--
+			s.steps++
 		}
 		starts := []int{}
 		if h+1 < i {
 			starts = append(starts, h+1)
 		}
 		for st := i - 2; st > h+1; st-- {
+			s.steps++
 			if text[st] == 'e' && (text[st+1] == 'y' || text[st+1] == 'w') {
 				starts = append(starts, st)
 			}
 		}
 		for _, st := range starts {
+			s.steps++
 			if text[st] != 'e' {
 				continue
 			}
-			s.work -= i - st
-			if s.work < 0 {
+			s.charge(i - st)
+			if s.work.left < 0 {
 				s.tooLarge = true
 				return
 			}
+			s.steps += i - st // a decodificação do cabeçalho
 			if !jsonHeader(text[st:i]) {
 				continue
 			}
@@ -816,6 +964,7 @@ func (s *scanner) scanJWTs(text string) {
 				break
 			}
 			s.seenJWT[cand] = true
+			s.steps += 2 * len(cand) // cnfAmbiguous e unverifiedClaims
 			if cnfAmbiguous(cand) {
 				s.found = true
 			}
@@ -860,11 +1009,8 @@ func jsonHeader(seg string) bool {
 
 // scanDecoded aplica o scanner a um texto só.
 func scanDecoded(text string) jwtScan {
-	sc := newScanner()
+	sc := newScanner(newWorkBudget())
 	sc.text(text, 0)
-	if _, cred, ok := strings.Cut(text, " "); ok { // "Basic <credencial>"
-		sc.packed(cred)
-	}
 	return jwtScan{found: sc.found || sc.tooLarge, subs: sc.subs}
 }
 
