@@ -5,6 +5,7 @@ package pcontext
 
 import (
 	"crypto/subtle"
+	"strings"
 
 	"possessiosec.com/possessio/go/server"
 )
@@ -22,6 +23,31 @@ func CheckBinding(claims map[string]any, rawQuery string, body []byte, bodyCompl
 	bh, ok := claims["bh"].(string)
 	if !ok || !bodyComplete || !same(bh, server.BindingDigest(body)) {
 		return fail("BH")
+	}
+	return nil
+}
+
+// identityClaims liga cada cabeçalho simples que o gate pode escrever (BK-X14) à claim que o sustenta.
+var identityClaims = map[string]string{
+	"x-possessio-user": "sub", "x-possessio-device": "device_id", "x-possessio-mode": "mode", "x-possessio-checks": "checks",
+}
+
+// CheckIdentity confere os cabeçalhos de identidade que acompanham a marca: cada um só vale se vier uma vez, em uma
+// grafia só, e igual à claim. Sem isto, quem controla a borda usa a marca válida da própria conta com o usuário de
+// outra pessoa no cabeçalho, e a aplicação que lê o cabeçalho acredita (BK-RY15).
+func CheckIdentity(claims map[string]any, headers map[string][]string) error {
+	seen := map[string]bool{}
+	for k, vs := range headers {
+		name := strings.ToLower(strings.ReplaceAll(k, "_", "-"))
+		claim, ok := identityClaims[name]
+		if !ok || len(vs) == 0 {
+			continue
+		}
+		want, ok := claims[claim].(string)
+		if !ok || len(vs) != 1 || seen[name] || !same(vs[0], want) {
+			return fail("IDENTITY")
+		}
+		seen[name] = true
 	}
 	return nil
 }

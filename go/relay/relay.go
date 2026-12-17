@@ -172,6 +172,9 @@ func (h *Handler) judge(r *http.Request, body []byte, complete bool) string {
 	if err == nil {
 		err = pcontext.CheckBinding(claims, r.URL.RawQuery, body, complete)
 	}
+	if err == nil {
+		err = pcontext.CheckIdentity(claims, r.Header)
+	}
 	if err != nil {
 		var pe *pcontext.Error
 		if errors.As(err, &pe) {

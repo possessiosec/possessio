@@ -41,6 +41,7 @@ sequenceDiagram
 | BK-RY12 | `pcontext.CheckBinding` recusa com `HQ` quando `hq` falta ou difere da query crua que chegou, e com `BH` quando `bh` falta, o corpo não coube no limite (64 KiB, o `with_request_body` da borda) ou o hash difere. Contexto de um gate sem esses claims é recusado. |
 | BK-RY13 | O relay confere com `pcontext.Verifier` (assinatura, `typ`, `iss`, `aud` = nome da aplicação, vida ≤ 30 s com 5 s de tolerância, `htm`, `htu` = origem pública + caminho, `jti` uma vez) e depois exige `checks` = `passed` e o vínculo. O `jti` é gasto antes do vínculo: uma marca tentada com corpo trocado não serve para outra tentativa. |
 | BK-RY14 | O relay tira a marca, em qualquer grafia que um servidor leria como o mesmo cabeçalho (maiúsculas, `_` no lugar de `-`), antes de repassar, nos dois modos. Duas marcas são `MULTIPLE`. A aplicação nunca a vê. |
+| BK-RY15 | Os cabeçalhos simples de identidade que o gate pode escrever (BK-X14: `X-Possessio-User`, `-Device`, `-Mode`, `-Checks`), quando acompanham a marca, vêm cada um uma vez, em uma grafia só, e iguais à claim da marca (`sub`, `device_id`, `mode`, `checks`); senão o motivo é `IDENTITY`. Cabeçalho de identidade com outro nome não é coberto: a aplicação que lê o usuário de outro cabeçalho confia na borda. |
 
 ### 3.2 Modos
 
@@ -66,7 +67,7 @@ sequenceDiagram
 | ID | Ameaça | Tratamento | Regras | Residual |
 |---|---|---|---|---|
 | ST-771 | Quem controla a borda (falha nova no Envoy) manda pedidos direto à aplicação legada | A aplicação só é alcançável pelo relay (redes, relay-lock, cerca/Shirudo no servidor legado); o relay exige uma marca que a borda não assina | BK-RY13, BK-RY32, BK-RY33 | Baixo |
-| ST-772 | A borda controlada reaproveita ou adapta uma marca que viu: reenvio, outro método, outro caminho, query ou corpo trocados, marca velha | `jti` uma vez, `htm`, `htu`, `hq`, `bh`, vida de 30 s | BK-RY10..RY13 | Baixo: um pedido legítimo retido e entregue uma vez, sem mudança, dentro de 30 s ainda passa (a borda continua na base de confiança para disponibilidade e sigilo dos pedidos em trânsito) |
+| ST-772 | A borda controlada reaproveita ou adapta uma marca que viu: reenvio, outro método, outro caminho, query ou corpo trocados, marca velha, outro usuário no cabeçalho de identidade | `jti` uma vez, `htm`, `htu`, `hq`, `bh`, vida de 30 s; cabeçalhos de identidade iguais às claims da marca | BK-RY10..RY13, BK-RY15 | Baixo: um pedido legítimo retido e entregue uma vez, sem mudança, dentro de 30 s ainda passa (a borda continua na base de confiança para disponibilidade e sigilo dos pedidos em trânsito) |
 | ST-773 | A borda controlada pede ao gate uma marca para um pedido que ela monta | O gate só assina `checks: passed` depois da prova de posse do cliente; o relay em `block` recusa `checks: failed`; `block` exige `enforce` | BK-RY13, BK-RY31 | Médio enquanto uma rota fica em `monitor` ou `off` (lá o relay só observa) |
 | ST-774 | O `block` é ligado com chave, origem ou audiência erradas e corta a aplicação | Block só com observação registrada que viu passagens; `check` antes do `apply`; volta para `observe` | BK-RY21, BK-RY23 | Baixo |
 | ST-775 | A marca chega à aplicação e é reaproveitada por ela ou vaza nos logs dela | Tirada em toda grafia antes de repassar | BK-RY14 | Baixo |
@@ -88,5 +89,6 @@ Fora do escopo: corpo acima de 64 KiB numa rota em `block` é recusado (o gate n
 8. RY-T08: tabela do `CheckBinding` (BK-RY12). RY-T09: o gate emite `bh` e `hq` como dizem BK-RY10 e BK-RY11, e nenhum `bh` para corpo visto pela metade, declarado e não enviado, ou chunked e não visto.
 9. RY-T11: `possessio-gate jwks` imprime só a chave pública (BK-RY33).
 10. Shell: `apps.sh` aponta a borda só para os relays, mantém o Host fixo, escreve um relay endurecido por aplicação nas redes `relay` e `legacy` sem chave, recusa `block` fora de `enforce` e valores desconhecidos, apaga o arquivo dos relays quando todos estão em off; `relay-lock status` monta a regra do `DOCKER-USER` para a bridge `public`; o instalador escreve `RELAY=observe` (BK-RY30..RY32). `check-edge-sandbox.sh` aceita os perfis do relay e recusa o diretório de observação em outro perfil ou com `**` (BK-RY40).
+11. RY-T12: com marca válida, cabeçalho de identidade trocado, repetido, vazio ou em outra grafia é recusado em `block` e registrado em `observe`; os valores da própria marca passam (BK-RY15; ST-772).
 
 Não provado aqui: AppArmor e a regra do `DOCKER-USER` num Linux de verdade (o Mac não tem nenhum dos dois); o relay dentro do perfil de produção em Compose com certificados SPIFFE.

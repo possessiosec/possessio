@@ -48,6 +48,12 @@ func (g *Gate) ApplyPolicy(routes []any, tag string, now time.Time) error {
 	sort.SliceStable(list, func(i, j int) bool { return list[i].specificity() > list[j].specificity() })
 	next := *cur
 	next.Routes = list
+	// as origens da escolha por host vêm das rotas que valem agora: com as do arquivo, o host de um app novo no bundle
+	// cairia na escolha só por caminho e levaria a rota de outro app (RouteForHost)
+	next.origins = map[string]bool{}
+	for _, r := range list {
+		next.origins[r.Origin] = true
+	}
 	next.Hash = cur.fileHash() + "+" + tag
 	if err := checkModules(&next, g.mods); err != nil {
 		return err

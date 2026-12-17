@@ -605,7 +605,7 @@ A tabela é uma busca por identificadores. **Atacada pela bateria**: um caso da 
 | ST-768 | O modelo custa caro por pedido, ou o arquivo de modelo é enorme | — | 2 | — | — | 2/2 | — | testes das regras dela |
 | ST-769 | Um NUL ou outro byte de controle, em percent-encoding (`%00`, `%2500`, `%u0000`) no caminho, na query, num cabeçalho ou num corpo de formulário ou … | High | 2 | — | 2 | 2/2 | — | citada por testes |
 | ST-771 | Quem controla a borda (falha nova no Envoy) manda pedidos direto à aplicação legada | — | 3 | — | 2 | 3/3 | — | citada por testes |
-| ST-772 | A borda controlada reaproveita ou adapta uma marca que viu: reenvio, outro método, outro caminho, query ou corpo trocados, marca velha | — | 4 | — | 3 | 4/4 | — | citada por testes |
+| ST-772 | A borda controlada reaproveita ou adapta uma marca que viu: reenvio, outro método, outro caminho, query ou corpo trocados, marca velha, outro usuár… | — | 5 | — | 4 | 5/5 | — | citada por testes |
 | ST-773 | A borda controlada pede ao gate uma marca para um pedido que ela monta | — | 2 | — | 2 | 2/2 | — | citada por testes |
 | ST-774 | O `block` é ligado com chave, origem ou audiência erradas e corta a aplicação | — | 2 | — | 4 | 2/2 | — | citada por testes |
 | ST-775 | A marca chega à aplicação e é reaproveitada por ela ou vaza nos logs dela | — | 1 | — | 1 | 1/1 | — | citada por testes |

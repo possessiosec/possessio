@@ -605,7 +605,7 @@ The table is a search for identifiers. **Attacked by the battery**: a battery ca
 | ST-768 | The model costs too much per request, or the model file is huge | — | 2 | — | — | 2/2 | — | tests of its rules |
 | ST-769 | A NUL or another control byte, percent-encoded (`%00`, `%2500`, `%u0000`) in the path, the query, a header or a form or JSON body, reaches a backen… | High | 2 | — | 2 | 2/2 | — | cited by tests |
 | ST-771 | An attacker who controls the edge (new Envoy flaw) sends requests straight to the legacy application | — | 3 | — | 2 | 3/3 | — | cited by tests |
-| ST-772 | The controlled edge reuses or adapts a mark it saw: replay, other method, other path, changed query or body, old mark | — | 4 | — | 3 | 4/4 | — | cited by tests |
+| ST-772 | The controlled edge reuses or adapts a mark it saw: replay, other method, other path, changed query or body, old mark, another user in the identity… | — | 5 | — | 4 | 5/5 | — | cited by tests |
 | ST-773 | The controlled edge asks the gate for a mark for a request it builds | — | 2 | — | 2 | 2/2 | — | cited by tests |
 | ST-774 | `block` is switched on with a wrong key, origin or audience and cuts the application | — | 2 | — | 4 | 2/2 | — | cited by tests |
 | ST-775 | The mark reaches the application and is reused by it or leaks in its logs | — | 1 | — | 1 | 1/1 | — | cited by tests |

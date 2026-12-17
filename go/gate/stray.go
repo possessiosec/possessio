@@ -40,6 +40,7 @@ func strayTokens(rawPath string, headers map[string][]string) strayToken {
 	// O caminho inteiro (segmentos, query e o que vier depois de #, que alguns servidores mantêm na query).
 	sc.text(rawPath, 0)
 	if _, q, ok := strings.Cut(rawPath, "?"); ok {
+		sc.packedPairs(q)
 		for _, part := range strings.FieldsFunc(q, func(r rune) bool { return r == '&' || r == ';' || r == '#' }) {
 			name, _, _ := strings.Cut(part, "=")
 			if accessTokenName(name) {
@@ -54,6 +55,10 @@ func strayTokens(rawPath string, headers map[string][]string) strayToken {
 		}
 		for _, v := range vals {
 			sc.text(v, 0)
+			sc.packed(v)
+			if name == "cookie" {
+				sc.packedPairs(v)
+			}
 		}
 		if name == "cookie" {
 			for _, joined := range cookieChunks(vals) {
@@ -131,10 +136,12 @@ func strayBody(body []byte, headers map[string][]string) (out strayToken, unknow
 		unknown = unknown || !complete
 		if plain != nil {
 			sc.text(string(plain), 1) // o descomprimido gasta do orçamento de trabalho, não do recebido
+			sc.packedBody(string(plain))
 			out.merge(bodyNames(plain, headers))
 		}
 	}
 	sc.text(string(body), 0)
+	sc.packedBody(string(body))
 	out.merge(bodyNames(body, headers))
 	switch {
 	case sc.tooLarge:
@@ -145,6 +152,16 @@ func strayBody(body []byte, headers map[string][]string) (out strayToken, unknow
 	out.subs = append(out.subs, sc.subs...)
 	return out, unknown
 }
+
+// packedBody aplica packed aos valores de formulário e aos textos JSON do corpo.
+func (s *scanner) packedBody(t string) {
+	s.packedPairs(t)
+	for _, m := range jsonText.FindAllStringSubmatch(jsonUnescape(t), 1024) {
+		s.packed(m[1])
+	}
+}
+
+var jsonText = regexp.MustCompile(`"([^"]{24,})"`)
 
 // knownCharset: o content-type não declara charset, ou declara um que o gate lê (o texto ASCII de um token aparece
 // igual, ou depois das passagens de UTF-16/32 e UTF-7).
@@ -522,14 +539,15 @@ func (s *scanner) text(t string, depth int) {
 			s.text(d, depth+1)
 		}
 	}
-	// UTF-7 ("+AC4-" é "."): body-parser e iconv-lite aceitam charset=utf-7 no JSON
-	if strings.IndexByte(t, '+') >= 0 && strings.IndexByte(t, '-') >= 0 {
+	// UTF-7 ("+AC4-" é "."; o "-" final é opcional antes de um caractere fora do base64, RFC 2152): body-parser e
+	// iconv-lite aceitam charset=utf-7 no JSON
+	if strings.IndexByte(t, '+') >= 0 {
 		if d := utf7Decode(t); d != t {
 			s.text(d, depth+1)
 		}
 	}
-	// Base64 empacotando outra coisa (Basic, cookies "base64-<...>"): cada sequência longa sem ponto, decodificada
-	// do começo e depois de cada "-", "_" ou "=" dos primeiros caracteres (prefixos como "base64-", "nome=").
+	// Base64 empacotando outra coisa (Basic, cookies "base64-<...>", "nome=<...>"): cada sequência longa sem ponto,
+	// partida nos "=" do meio e decodificada nos quatro alinhamentos, para nenhum prefixo esconder o resto.
 	for i := 0; i < len(t); {
 		if !isB64(t[i]) {
 			i++
@@ -539,16 +557,12 @@ func (s *scanner) text(t string, depth int) {
 		for j < len(t) && isB64(t[j]) {
 			j++
 		}
-		if run := t[i:j]; j-i >= 24 && (j >= len(t) || t[j] != '.') && (i == 0 || t[i-1] != '.') {
-			starts := []int{0}
-			for k := 0; k < len(run)-1 && k < 64 && len(starts) < 8; k++ {
-				if run[k] == '-' || run[k] == '_' || run[k] == '=' && run[k+1] != '=' {
-					starts = append(starts, k+1)
-				}
-			}
-			for _, st := range starts {
-				if d, ok := decodeB64Text(run[st:]); ok {
-					s.text(d, depth+1)
+		if j-i >= minPacked && (j >= len(t) || t[j] != '.') && (i == 0 || t[i-1] != '.') {
+			for _, run := range strings.Split(t[i:j], "=") {
+				for off := 0; off < 4 && len(run)-off >= minPacked; off++ {
+					if d, ok := decodeB64Text(run[off:]); ok {
+						s.text(d, depth+1)
+					}
 				}
 			}
 		}
@@ -556,27 +570,85 @@ func (s *scanner) text(t string, depth int) {
 	}
 }
 
+// minPacked é a menor sequência base64 que vale decodificar: nenhum JWT cabe em menos.
+const minPacked = 24
+
+// packed lê o valor inteiro como os decodificadores tolerantes (PHP base64_decode, Node Buffer.from): todo caractere
+// fora do alfabeto é pulado, onde quer que esteja. Sem isto, um "." ou "!" no meio esconde o token do gate e não do
+// backend. O PHP também pula "-" e "_", que o Node lê como "+" e "/": valem as duas leituras. Valor sem caractere
+// estranho já é visto por text.
+func (s *scanner) packed(v string) {
+	v = lenientUnescape(v)
+	if !strings.ContainsFunc(v, func(r rune) bool { return r > 0x7f || !isB64(byte(r)) || r == '=' || r == '-' || r == '_' }) {
+		return // nada a pular: text já lê o valor como está
+	}
+	url, std := make([]byte, 0, len(v)), make([]byte, 0, len(v))
+	for i := 0; i < len(v); i++ {
+		if c := v[i]; isB64(c) && c != '=' {
+			url = append(url, c)
+			if c != '-' && c != '_' {
+				std = append(std, c)
+			}
+		}
+	}
+	if len(url) != len(v) && len(url) >= minPacked {
+		if d, ok := decodeB64Text(string(url)); ok {
+			s.text(d, 1)
+		}
+	}
+	if len(std) != len(url) && len(std) >= minPacked {
+		if d, ok := decodeB64Text(string(std)); ok {
+			s.text(d, 1)
+		}
+	}
+}
+
+// packedPairs aplica packed ao valor de cada par "nome=valor" de uma query, de um formulário ou de um cookie.
+func (s *scanner) packedPairs(t string) {
+	for _, part := range strings.FieldsFunc(t, func(r rune) bool { return r == '&' || r == ';' }) {
+		if _, val, ok := strings.Cut(part, "="); ok {
+			s.packed(val)
+		}
+	}
+}
+
 // decodeB64Text decodifica base64 (padrão ou URL) como texto: byte que não é UTF-8 válido ou controle (fora NUL,
-// que a passagem UTF-16 trata) vira espaço, para um "usuário" Latin-1 no Basic não esconder o resto.
+// que a passagem UTF-16 trata) vira espaço, para um "usuário" Latin-1 no Basic não esconder o resto. O caractere
+// que sobra no fim é ignorado, como fazem PHP e Node, e os dois alfabetos podem vir misturados.
 func decodeB64Text(run string) (string, bool) {
-	seg := strings.TrimRight(run, "=")
+	seg := urlToStd.Replace(strings.TrimRight(run, "="))
 	if len(seg)%4 == 1 {
+		seg = seg[:len(seg)-1]
+	}
+	b, err := base64.RawStdEncoding.DecodeString(seg)
+	if err != nil || !hasText(b) {
 		return "", false
 	}
-	for _, enc := range []*base64.Encoding{base64.RawURLEncoding, base64.RawStdEncoding} {
-		b, err := enc.DecodeString(seg)
-		if err != nil {
-			continue
+	return strings.Map(func(r rune) rune {
+		if r < 0x20 && r != '\t' && r != '\n' && r != '\r' && r != 0 || r == 0x7f {
+			return ' '
 		}
-		t := strings.Map(func(r rune) rune {
-			if r < 0x20 && r != '\t' && r != '\n' && r != '\r' && r != 0 || r == 0x7f {
-				return ' '
+		return r
+	}, strings.ToValidUTF8(string(b), " ")), true
+}
+
+// urlToStd leva o alfabeto URL ao padrão; montado uma vez (montar um Replacer por chamada dominava o custo).
+var urlToStd = strings.NewReplacer("-", "+", "_", "/")
+
+// hasText: há um trecho de texto em que um token caberia. Um arquivo binário em base64, ou um alinhamento errado, não
+// tem nenhum, e não vale as passagens seguintes.
+func hasText(b []byte) bool {
+	n := 0
+	for _, c := range b {
+		if c >= 0x20 && c < 0x7f || c == 0 || c == '\t' || c == '\n' || c == '\r' {
+			if n++; n >= minPacked {
+				return true
 			}
-			return r
-		}, strings.ToValidUTF8(string(b), " "))
-		return t, true
+		} else {
+			n = 0
+		}
 	}
-	return "", false
+	return false
 }
 
 // utf7Decode desfaz os trechos "+<base64>-" de UTF-7 (RFC 2152; "+-" é "+") e deixa o resto como está.
@@ -610,8 +682,14 @@ func utf7Decode(t string) string {
 			continue
 		}
 		units := make([]uint16, len(raw)/2)
+		ascii := false
 		for k := range units {
 			units[k] = uint16(raw[2*k])<<8 | uint16(raw[2*k+1])
+			ascii = ascii || units[k] < 0x80
+		}
+		if !ascii { // nada de um token aqui: é um "+" comum, como os de um base64
+			b.WriteByte('+')
+			continue
 		}
 		b.WriteString(string(utf16.Decode(units)))
 		i = j - 1
@@ -778,6 +856,9 @@ func jsonHeader(seg string) bool {
 func scanDecoded(text string) jwtScan {
 	sc := newScanner()
 	sc.text(text, 0)
+	if _, cred, ok := strings.Cut(text, " "); ok { // "Basic <credencial>"
+		sc.packed(cred)
+	}
 	return jwtScan{found: sc.found || sc.tooLarge, subs: sc.subs}
 }
 

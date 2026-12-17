@@ -41,6 +41,7 @@ sequenceDiagram
 | BK-RY12 | `pcontext.CheckBinding` refuses with `HQ` when `hq` is missing or differs from the raw query that arrived, and with `BH` when `bh` is missing, the body did not fit the limit (64 KiB, the edge's `with_request_body`), or the hash differs. A context from a gate without these claims is refused. |
 | BK-RY13 | The relay verifies with `pcontext.Verifier` (signature, `typ`, `iss`, `aud` = the application name, lifetime ≤ 30 s with 5 s skew, `htm`, `htu` = public origin + path, `jti` once) and then requires `checks` = `passed` and the binding. The `jti` is spent before the binding check, so a mark tried with a changed body cannot be tried again. |
 | BK-RY14 | The relay removes the mark, under any spelling a server would read as the same header (case, `_` for `-`), before forwarding, in both modes. Two marks are `MULTIPLE`. The application never sees it. |
+| BK-RY15 | The plain identity headers the gate may write (BK-X14: `X-Possessio-User`, `-Device`, `-Mode`, `-Checks`), when they accompany the mark, must each appear once, under one spelling, and equal the claim of the mark (`sub`, `device_id`, `mode`, `checks`); otherwise the reason is `IDENTITY`. An identity header under any other name is not covered: an application that reads the user from another header trusts the edge. |
 
 ### 3.2 Modes
 
@@ -66,7 +67,7 @@ sequenceDiagram
 | ID | Threat | Treatment | Rules | Residual |
 |---|---|---|---|---|
 | ST-771 | An attacker who controls the edge (new Envoy flaw) sends requests straight to the legacy application | The application is reachable only through the relay (networks, relay-lock, fence/Shirudo on the legacy host); the relay needs a mark the edge cannot sign | BK-RY13, BK-RY32, BK-RY33 | Low |
-| ST-772 | The controlled edge reuses or adapts a mark it saw: replay, other method, other path, changed query or body, old mark | `jti` once, `htm`, `htu`, `hq`, `bh`, 30 s lifetime | BK-RY10..RY13 | Low: a legitimate request held back and delivered once, unchanged, within 30 s still passes (the edge stays trusted for availability and confidentiality of requests in transit) |
+| ST-772 | The controlled edge reuses or adapts a mark it saw: replay, other method, other path, changed query or body, old mark, another user in the identity header | `jti` once, `htm`, `htu`, `hq`, `bh`, 30 s lifetime; identity headers equal to the mark's claims | BK-RY10..RY13, BK-RY15 | Low: a legitimate request held back and delivered once, unchanged, within 30 s still passes (the edge stays trusted for availability and confidentiality of requests in transit) |
 | ST-773 | The controlled edge asks the gate for a mark for a request it builds | The gate signs `checks: passed` only after the client's proof of possession; the relay in `block` refuses `checks: failed`; `block` requires `enforce` | BK-RY13, BK-RY31 | Medium while a route stays in `monitor` or `off` (the relay can only observe there) |
 | ST-774 | `block` is switched on with a wrong key, origin or audience and cuts the application | Block starts only with a recorded observation that saw passes; `check` before `apply`; rollback to `observe` | BK-RY21, BK-RY23 | Low |
 | ST-775 | The mark reaches the application and is reused by it or leaks in its logs | Removed under every spelling before forwarding | BK-RY14 | Low |
@@ -88,5 +89,6 @@ Out of scope: bodies above 64 KiB on a `block` route are refused (the gate did n
 8. RY-T08: `CheckBinding` table (BK-RY12). RY-T09: the gate emits `bh` and `hq` as BK-RY10 and BK-RY11 say, and no `bh` for a body seen in part, declared and not sent, or chunked and not seen.
 9. RY-T11: `possessio-gate jwks` prints only the public key (BK-RY33).
 10. Shell: `apps.sh` points the edge only at the relays, keeps the fixed Host, writes one hardened relay per application on the `relay` and `legacy` networks with no key, refuses `block` outside `enforce` and unknown values, removes the relay file when every relay is off; `relay-lock status` builds the `DOCKER-USER` rule for the `public` bridge; the installer writes `RELAY=observe` (BK-RY30..RY32). `check-edge-sandbox.sh` accepts the relay profiles and refuses the observation directory in another profile or with `**` (BK-RY40).
+11. RY-T12: with a valid mark, a changed, repeated, empty or alternately spelled identity header is refused in `block` and recorded in `observe`; the mark's own values pass (BK-RY15; ST-772).
 
 Not proven here: AppArmor and the `DOCKER-USER` rule on a real Linux host (the Mac has neither); the relay inside the production Compose profile with SPIFFE certificates.

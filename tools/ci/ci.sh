@@ -129,6 +129,7 @@ lane_policy() {
   bash "$CI_DIR/test/go-reads.test.sh" "$ROOT" # a lane go só deixa de rodar com caminhos que Go não lê
   bash "$CI_DIR/test/go-skips.test.sh" # teste que não rodou não conta como passou
   bash "$CI_DIR/test/ausencias.test.sh" # renomeação, gatilhos, rerun da jvm e scanner sem relatório
+  bash "$CI_DIR/test/public-text.test.sh" # barreira de texto público: erro do git grep reprova, não passa como limpo
   need bun || return 0
   bash "$CI_DIR/test/licenca.test.sh" # regra caminho → licença do cabeçalho SPDX (S-0049)
   # a tabela de rastreabilidade das ameaças é gerada e lê o repositório inteiro (specs e testes de toda linguagem):

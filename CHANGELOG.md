@@ -4,6 +4,23 @@ Formato [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/), versionamen
 
 ## [Unreleased]
 
+### Corrigido (escolha por host depois de um bundle do sync, branch `fix/policy-origens`)
+
+- `go/gate/policy.go`: o `ApplyPolicy` recalcula as origens declaradas com as rotas do bundle. Antes ficavam as do arquivo: com o arquivo de um app só e um bundle que trazia o app de outro host no mesmo caminho, o pedido ao host novo caía na escolha só por caminho e podia levar a rota do outro app (em `monitor`, sem prova). Teste `TestApplyPolicyRecomputesOrigins`.
+
+### Segurança (identidade presa à marca no segundo salto, BK-RY15, branch `fix/relay-identidade`)
+
+- O `possessio-relay` confere os cabeçalhos simples de identidade (`X-Possessio-User`, `-Device`, `-Mode`, `-Checks`) contra a marca assinada. Antes, uma borda tomada usava a marca válida de uma conta qualquer com o usuário de outra pessoa no cabeçalho, e a aplicação que lê esse cabeçalho acreditava.
+
+### Segurança (token vinculado empacotado de um jeito que só o backend lia, BK-X3, branch `fix/gate-busca-de-tokens`)
+
+- A busca do gate por tokens fora do `Authorization` deixava passar, em todo modo, um token vinculado empacotado em base64 de formas que PHP (`base64_decode`) e Node (`Buffer.from`) leem: com um caractere estranho no meio (`.`, `!`, `~`, e `-` no PHP), com um caractere a mais no fim, ou depois de um nome com oito ou mais separadores. Também passava em JSON UTF-7 sem o `-` final, que a RFC 2152 permite omitir. O mesmo valia para a senha do Basic em `monitor` e `off`. O gate lê cada valor (cabeçalho, cookie, query, formulário, texto JSON, credencial do Basic) também como esses decodificadores, nos quatro alinhamentos do base64 e sem limite de prefixos.
+- Achado ao escrever testes para as mudanças semeadas no código que nenhum teste pegava. Custo: linear no tamanho do pedido e dentro do mesmo orçamento de trabalho; o trabalho de decodificação de um corpo legítimo fica abaixo de duas vezes o tamanho dele (`TestTolerantReadingWorkCeiling`) e nenhum vira recusa por orçamento. Nos corpos sem credencial de 62 a 256 KB de `BenchmarkStrayBodyLegitimateWorstCases`, o mais lento passa de cerca de 12 para cerca de 17 ms, e um base64 de texto de 256 KB cortado em `=` de cerca de 1,5 para cerca de 10 ms. O `Replacer` do alfabeto URL é montado uma vez e um valor sem caractere a pular não passa pela leitura tolerante.
+
+### Adicionado (testes da decisão do gate, branch `fix/gate-busca-de-tokens`)
+
+- `stray_lenient_test.go`, `stray_table_test.go` e `decision_table_test.go`: tabelas para as condições de `gate.go` e `stray.go` que uma mudança semeada alterava sem nenhum teste falhar (observação das decisões, motivos do certificado, módulos, limites de descompressão, `_method` em multipart, UTF-7, sujeitos de todo tipo).
+
 ### Adicionado (Docker Engine instalado sozinho quando falta, BK-CD12, branch `feat/docker-auto-install`)
 
 - `deploy/container/docker-install.sh`: sem Docker, o `install.sh prepare` e o assistente instalam o Docker Engine e o plugin Compose do repositório oficial do Docker (`download.docker.com`) no Ubuntu 24.04 e no RHEL, Rocky e AlmaLinux 9, em amd64 e arm64, antes do hardening do `daemon.json`. A chave do repositório só entra no sistema depois que a impressão digital bate com a fixada; nada de script baixado (`get.docker.com`). Docker existente só é conferido: abaixo do Engine 20.10 ou do Compose 2.20, para com o motivo e o que atualizar, sem trocar. Podman, `containerd`, `runc` ou `docker.io` da distribuição param a instalação em vez de serem removidos. Outras distribuições seguem com a mensagem de sempre. `POSSESSIO_DOCKER_INSTALL=no` desliga.

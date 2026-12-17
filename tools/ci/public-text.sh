@@ -17,10 +17,16 @@ if [ -n "${2:-}" ]; then
     specs+=(":(exclude)$p")
   done < "$2"
 fi
+# git grep sai 1 quando não acha nada e mais que 1 quando falha (tree-ish inválido, padrão ruim): só o 1 é "limpo".
+rc=0
 if [ -n "${1:-}" ]; then
-  hits=$(git grep -nIiE "$pattern" "$1" -- . "${specs[@]}" || true)
+  hits=$(git grep -nIiE "$pattern" "$1" -- . "${specs[@]}") || rc=$?
 else
-  hits=$(git grep -nIiE "$pattern" -- . "${specs[@]}" || true)
+  hits=$(git grep -nIiE "$pattern" -- . "${specs[@]}") || rc=$?
+fi
+if [ "$rc" -gt 1 ]; then
+  echo "public-text: git grep falhou (saída $rc); a árvore não foi conferida" >&2
+  exit 2
 fi
 if [ -n "$hits" ]; then
   printf '%s\n' "$hits" | head -50

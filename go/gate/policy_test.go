@@ -114,3 +114,26 @@ func TestEventsShareTheDecisionChain(t *testing.T) {
 		t.Fatalf("evento: %s", ls[1])
 	}
 }
+
+// Um bundle que traz o app de outro host no mesmo caminho: a escolha por host usa as origens das rotas novas. Com as
+// origens do arquivo (uma só), o host novo caía na escolha só por caminho e podia levar a rota em monitor do outro
+// app, sem prova; com as origens do bundle, leva a própria rota (dpop, enforce).
+func TestApplyPolicyRecomputesOrigins(t *testing.T) {
+	g := behaviorGate(t, monitorRoute, nil, Options{})
+	bundle := strings.TrimSuffix(monitorRoute, "]") + `,{"id":"b-accounts","match":"/v1/accounts/**","origin":"https://b.example.com","require":"dpop"}]`
+	if err := g.ApplyPolicy(routesJSON(t, bundle), "bundle-8", time.Unix(1_800_000_000, 0)); err != nil {
+		t.Fatal(err)
+	}
+	req := plainBearer()
+	req.Authority = "b.example.com"
+	if d := g.Check(req); d.RouteID != "b-accounts" || d.Mode != "enforce" || d.Forward || d.Reason != "proof.MISSING" {
+		t.Fatalf("host b com a rota do outro app: %+v", d)
+	}
+	// e o host que saiu do bundle deixa de ser declarado: cai na escolha das origens que valem agora
+	if err := g.ApplyPolicy(routesJSON(t, `[{"id":"b-only","match":"/v1/**","origin":"https://b.example.com","require":"dpop"}]`), "bundle-9", time.Unix(1_800_000_000, 0)); err != nil {
+		t.Fatal(err)
+	}
+	if o := g.Config().origins; len(o) != 1 || !o["https://b.example.com"] {
+		t.Fatalf("origens depois do bundle: %v", o)
+	}
+}
