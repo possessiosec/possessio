@@ -29,7 +29,7 @@ Protection for legacy web applications and mobile apps, without touching their c
 
 ## Install
 
-On a Linux machine dedicated to the protection. If Docker is missing, the installer installs Docker Engine from Docker's official repository (Ubuntu 22.04 to 26.04, Debian 12 and 13, Enterprise Linux 8 to 10 and their derivatives); if Docker is installed but stopped, it starts it. Before the first run, install a protected base: Tetragon from its official release package or Shirudo; with Tetragon, the installer puts the suite's policies in monitor mode. Without one of them the installer stops, with no option to skip it ([self-installation guide](docs/self-install.md#2-what-to-prepare)). Download the entry command, check it, read it, and only then run it:
+On a Linux machine dedicated to the protection. If Docker is missing, the installer installs Docker Engine from Docker's official repository (Ubuntu 22.04 to 26.04, Debian 12 and 13, Enterprise Linux 8 to 10 and their derivatives); if Docker is installed but stopped, it starts it. The installer also installs what else is mandatory: Tetragon as the protected base (from its official release package, pinned SHA-256; a present Shirudo is used instead) with the suite's policies in monitor mode, and fail2ban with the SSH and edge jails. If a minimum requirement is not met, it stops and lists each one, with no option to skip it ([self-installation guide](docs/self-install.md#2-what-to-prepare)). Open the [outbound firewall rules](docs/network-egress.md) first. Download the entry command, check it, read it, and only then run it:
 
 ```bash
 # latest release: the page redirects to .../releases/tag/vX.Y.Z

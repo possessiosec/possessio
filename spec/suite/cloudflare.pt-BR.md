@@ -15,7 +15,7 @@ Valem para todas as etapas as regras que já valem para a console (a console con
 - Um token por etapa, com o menor escopo possível, cada um num arquivo root 0600 em `/etc/possessio/secrets/`. Um token roubado de uma etapa não mexe nas outras.
 - O estado de cada etapa (ligada, desligada, com erro, última conferência) é escrito pelo servidor num arquivo de status que a console lê só para leitura. Assim a console mostra a verdade da Cloudflare sem ter credencial.
 - Tudo o que a integração cria na Cloudflare leva a marca `possessio:` na descrição ou nota, e ela só apaga o que tem essa marca.
-- Nenhuma mudança de DNS. Proxy ligado ou desligado em cada nome é decisão do admin no painel da Cloudflare.
+- Nenhuma mudança de DNS. Proxy ligado ou desligado em cada nome é decisão do admin no painel da Cloudflare. A única exceção é o registro do subdomínio isca, com token próprio e marca `possessio:trap` ([edge-trap.pt-BR.md](edge-trap.pt-BR.md), S-0066).
 
 ## 2. As etapas
 

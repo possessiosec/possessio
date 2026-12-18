@@ -31,7 +31,7 @@ type Destination struct {
 	ClientCertRef  string   `json:"client_cert_ref,omitempty"`
 	ClientKeyRef   string   `json:"client_key_ref,omitempty"`
 	AllowPlaintext bool     `json:"allow_plaintext,omitempty"`
-	Format         string   `json:"format"` // json (padrão), cef, leef
+	Format         string   `json:"format"` // json (padrão), cef, leef, ocsf
 	Facility       int      `json:"facility"`
 	PEN            int      `json:"pen"`
 	BOM            bool     `json:"bom,omitempty"`
@@ -132,7 +132,7 @@ func (d Destination) Validate(lab bool) []Problem {
 		add("siem.PORT", "port")
 	}
 	switch d.Format {
-	case "json", "cef", "leef":
+	case "json", "cef", "leef", "ocsf":
 	default:
 		add("siem.FORMAT", "format")
 	}

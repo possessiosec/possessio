@@ -38,7 +38,30 @@ type RunnerOptions struct {
 	// Posture recebe a postura de cada bundle aplicado (BK-O10); no gate, escreve a camada de runtime do l7, que o
 	// desafio e o Envoy leem. Opcional; erro vira alarme cpsync.posture_failed.
 	Posture func(PostureSpec) error
-	Clock   func() time.Time
+	// Reonboard leva ao motor do re-onboarding a postura e a política de aparelho de cada bundle aplicado, com as
+	// assinaturas conferidas (BK-O18): o motor aplica de novo a regra de só apertar com uma assinatura. Opcional; erro
+	// vira alarme cpsync.reonboard_failed.
+	Reonboard func(ReonboardUpdate) error
+	Clock     func() time.Time
+}
+
+// ReonboardUpdate é o que o bundle aplicado diz ao re-onboarding. Policy nil: o bundle não vale como política (bundle
+// gravado recusado no reinício), só a postura paranoia que ele mantém.
+type ReonboardUpdate struct {
+	Version int64
+	Posture PostureSpec
+	Policy  *ReonboardSpec
+	Signers []Signer
+}
+
+func (r *Runner) reonboard(u ReonboardUpdate) {
+	if r.o.Reonboard == nil {
+		return
+	}
+	if err := r.o.Reonboard(u); err != nil {
+		log.Printf("cpsync: ALARME: postura ou política de aparelho do bundle v%d não aplicada no re-onboarding: %v", u.Version, err)
+		r.event("cpsync.reonboard_failed", map[string]string{"version": itoa(u.Version), "posture": postureOf(u.Posture), "severity": "alarm"})
+	}
 }
 
 // Runner é o ciclo do sync: puxa, verifica, aplica no gate de forma atômica, grava, registra e vigia o prazo.
@@ -153,6 +176,7 @@ func (r *Runner) hold(raw []byte, ref *State, now time.Time, reason string) {
 			if b.Policy.Posture.Paranoia() {
 				st.Policy.Posture = b.Policy.Posture
 				f["posture_kept"] = "paranoia"
+				r.reonboard(ReonboardUpdate{Version: b.Version, Posture: b.Policy.Posture, Signers: b.Signers})
 				if r.o.Posture != nil {
 					if err := r.o.Posture(b.Policy.Posture); err != nil {
 						log.Printf("cpsync: ALARME: postura paranoia do bundle gravado v%d não aplicada: %v", b.Version, err)
@@ -224,6 +248,8 @@ func (r *Runner) apply(d Decision, now time.Time, persist bool) error {
 			r.event("cpsync.posture_failed", map[string]string{"version": itoa(b.Version), "posture": postureOf(b.Policy.Posture), "severity": "alarm"})
 		}
 	}
+	pol := b.Policy.Reonboard
+	r.reonboard(ReonboardUpdate{Version: b.Version, Posture: b.Policy.Posture, Policy: &pol, Signers: b.Signers})
 	diff := DiffSummary(prev, b)
 	if r.o.Changes != nil && persist {
 		if err := r.o.Changes.Append(ChangeEntry{At: now, Version: b.Version, PrevVersion: prev.Version, Digest: b.Digest, Diff: diff,

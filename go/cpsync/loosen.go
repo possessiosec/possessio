@@ -4,6 +4,7 @@
 package cpsync
 
 import (
+	"reflect"
 	"sort"
 	"strings"
 
@@ -16,6 +17,16 @@ var requireRank = map[string]int{"dbsc-or-dpop": 0, "dpop": 1, "dpop+device": 2,
 func stronger(n, o string) bool {
 	if n == o || o == "dbsc-or-dpop" {
 		return true
+	}
+	// S-0063: mtls (token preso ao certificado) e dpop não se comparam; dpop-or-mtls aceita qualquer um dos dois e é
+	// mais fraco que cada um; só dpop+device+mtls é mais forte que mtls.
+	switch {
+	case o == "dpop-or-mtls":
+		return n == "dpop" || n == "mtls" || n == "dpop+device" || n == "dpop+device+mtls"
+	case o == "mtls":
+		return n == "dpop+device+mtls"
+	case n == "mtls" || n == "dpop-or-mtls":
+		return false
 	}
 	rn, okN := requireRank[n]
 	ro, okO := requireRank[o]
@@ -225,6 +236,10 @@ func classifyPolicyChange(st *State, b *Bundle) (out []string, indeterminate boo
 	if st.Policy.Posture.Paranoia() && !b.Policy.Posture.Paranoia() {
 		out = append(out, "posture: paranoia -> normal") // sair de paranoia afrouxa (BK-O11)
 	}
+	if st.Policy.Posture.Paranoia() && b.Policy.Posture.Paranoia() && crsOf(b.Policy.Posture) < crsOf(st.Policy.Posture) {
+		out = append(out, "posture: crs level lowered") // BK-O14
+	}
+	out = append(out, reonboardLoosenings(st.Policy.Reonboard, b.Policy.Reonboard)...)
 	if st.Trust.HasDeviceCA && !b.Trust.HasDeviceCA {
 		out = append(out, "deviceCa: dropped")
 	}
@@ -249,6 +264,54 @@ func classifyPolicyChange(st *State, b *Bundle) (out []string, indeterminate boo
 	}
 	sort.Strings(out)
 	return out, indeterminate
+}
+
+func crsOf(p PostureSpec) int64 {
+	if p.CRSLevel == 0 {
+		return 2
+	}
+	return p.CRSLevel
+}
+
+// reonboardLoosenings compara a política de aparelho (BK-O56..O58), com os padrões preenchidos: tipo mais frouxo,
+// tetos maiores, regra do aparelho mais frouxa ou modo mais frouxo afrouxam e pedem a segunda assinatura.
+func reonboardLoosenings(oldSpec, nextSpec ReonboardSpec) []string {
+	o, n := oldSpec.Normal(), nextSpec.Normal()
+	var out []string
+	if cardinalityRank[n.Cardinality] > cardinalityRank[o.Cardinality] {
+		out = append(out, "reonboard: cardinality "+o.Cardinality+" -> "+n.Cardinality)
+	}
+	if n.MaxPasskeysPerAccount > o.MaxPasskeysPerAccount {
+		out = append(out, "reonboard: more passkeys per account")
+	}
+	if n.MaxAccountsPerPasskey > o.MaxAccountsPerPasskey {
+		out = append(out, "reonboard: more accounts per passkey")
+	}
+	if deviceLockRank[n.DeviceLock] < deviceLockRank[o.DeviceLock] {
+		out = append(out, "reonboard: device lock "+o.DeviceLock+" -> "+n.DeviceLock)
+	}
+	if dbscRank[n.DBSC] < dbscRank[o.DBSC] {
+		out = append(out, "reonboard: dbsc "+o.DBSC+" -> "+n.DBSC)
+	}
+	if bindingRank[n.Binding] < bindingRank[o.Binding] {
+		out = append(out, "reonboard: binding "+o.Binding+" -> "+n.Binding)
+	}
+	if n.PresumeDays < o.PresumeDays {
+		out = append(out, "reonboard: shorter presumption under attack")
+	}
+	prev := map[string]GrantSpec{}
+	for _, g := range o.Grants {
+		prev[g.ID] = g
+	}
+	for _, g := range n.Grants {
+		if p, ok := prev[g.ID]; !ok || p.wider(g) {
+			out = append(out, "reonboard: grant "+g.ID)
+		}
+	}
+	if modeRank[n.Mode] < modeRank[o.Mode] {
+		out = append(out, "reonboard: mode "+o.Mode+" -> "+n.Mode)
+	}
+	return out
 }
 
 // O thumbprint identifica o material da chave, mas não o vínculo publicado (kid e metadados).
@@ -314,6 +377,12 @@ func DiffSummary(st *State, b *Bundle) string {
 	if postureOf(st.Policy.Posture) != postureOf(b.Policy.Posture) {
 		s += " posture " + postureOf(st.Policy.Posture) + "->" + postureOf(b.Policy.Posture)
 	}
+	if o, n := st.Policy.Reonboard.Normal(), b.Policy.Reonboard.Normal(); !reflect.DeepEqual(o, n) {
+		s += " reonboard " + o.Cardinality + "/" + o.DeviceLock + "->" + n.Cardinality + "/" + n.DeviceLock
+		if len(o.Grants) != len(n.Grants) {
+			s += " grants " + itoa(int64(len(o.Grants))) + "->" + itoa(int64(len(n.Grants)))
+		}
+	}
 	return s
 }
 
@@ -354,4 +423,10 @@ func backendOf(r *RouteSpec) string {
 		return r.Backend
 	}
 	return r.ID
+}
+
+// wider diz se next alarga a liberação g: mais contas, mais tempo, sujeito mais largo ou função de operador.
+func (g GrantSpec) wider(next GrantSpec) bool {
+	return next.Accounts > g.Accounts || next.Until.After(g.Until) || next.CreatedAt.Before(g.CreatedAt) ||
+		g.Passkey != "" && next.Passkey != g.Passkey || g.Device != "" && next.Device != g.Device || next.Role != g.Role
 }

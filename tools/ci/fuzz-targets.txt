@@ -9,6 +9,7 @@ go server FuzzClientCert
 go server FuzzHTU
 go gate FuzzNormalizePath
 go gate FuzzGateXfcc
+go gate FuzzGateClientCert
 go bsig FuzzParse
 go botauth FuzzCheck
 go botauth FuzzParseDirectory

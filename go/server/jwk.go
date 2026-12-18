@@ -6,6 +6,7 @@ package server
 import (
 	"crypto/ecdh"
 	"crypto/ecdsa"
+	"crypto/ed25519"
 	"crypto/elliptic"
 	"errors"
 	"strings"
@@ -95,4 +96,28 @@ func P256PublicKey(value any) (*ecdsa.PublicKey, error) {
 		return nil, errJWK
 	}
 	return pub, nil
+}
+
+// Ed25519PublicKey importa uma chave pública Ed25519 de um JWK OKP (RFC 8037). Recusa membro privado, outra curva
+// e x fora da forma canônica de 43 caracteres.
+func Ed25519PublicKey(value any) (ed25519.PublicKey, error) {
+	jwk, ok := value.(map[string]any)
+	if !ok {
+		return nil, errJWK
+	}
+	if _, has := jwk["d"]; has {
+		return nil, errJWK
+	}
+	if jwk["kty"] != "OKP" || jwk["crv"] != "Ed25519" {
+		return nil, errJWK
+	}
+	xs, ok := jwk["x"].(string)
+	if !ok {
+		return nil, errJWK
+	}
+	xb, err := canonicalCoordinate(xs)
+	if err != nil {
+		return nil, err
+	}
+	return ed25519.PublicKey(xb), nil
 }

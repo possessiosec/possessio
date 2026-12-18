@@ -162,3 +162,23 @@ AppArmor is absent on RHEL and CentOS. The same learning is specified with SELin
 ## 13. Implementation
 
 Branch `feat/sensor-learn`: `go/sensor/internal/learn` (parsing, classification, rules, host state), `go/sensor/cmd/possessio-tracer`, the `learn_*` events in `possessio-collector`, `go/console/learnprofile` and the console's **Learned profile** screen. NT-126..NT-143 run with `go test`; NT-144 and NT-145 need laboratory machines and were not run.
+
+### Local textual profile comparison
+
+In the console's learned-profile view, select an earlier generated profile for the
+same subject to compare it with the displayed candidate (whose SHA-256 is shown).
+The file is read as UTF-8 in the browser and is never uploaded. This is a textual
+comparison only: it does not parse permissions or establish policy equivalence,
+and it does not approve or apply the profile.
+
+Added lines belong to the candidate; removed lines belong to the earlier file.
+Repeated lines count once per occurrence. Changes in the order of shared lines
+are reported separately. CRLF line endings and blank lines are normalized;
+indentation, comments and includes remain literal. Inputs are limited to 2 MiB
+of UTF-8 and 25,000 lines, including blank lines. Each added/removed list shows
+at most 100 examples while keeping its full count. Files without a single
+`profile possessio.<subject>` declaration matching the selected subject, or
+without a closing brace, are refused. These checks are not AppArmor validation.
+
+Run the focused comparison tests from the repository root:
+`bun test go/console/profile-diff.test.cjs`.

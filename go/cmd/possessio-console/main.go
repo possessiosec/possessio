@@ -53,6 +53,7 @@ type options struct {
 	heartbeat, poll                                                time.Duration
 	learnWindow, learnQuiet                                        int
 	tracerConfig                                                   string
+	suiteVersion, edgeLog, supportSpool, supportLogs               string
 }
 
 func parse(args []string, stderr io.Writer) (options, error) {
@@ -98,6 +99,10 @@ func parse(args []string, stderr io.Writer) (options, error) {
 	fs.StringVar(&o.keysRisk, "keys-risk", "", "software-key risk acceptance (possessio-keys accept-risk), read-only: banner and Keys screen (S-0045)")
 	fs.StringVar(&o.keysDir, "keys-dir", "", "folder of .softkms key files, read-only headers only (optional)")
 	fs.StringVar(&o.opsStatus, "ops-status", "", "possessio-ops ops-status.json (read-only): start page, storage and updates (S-0047)")
+	fs.StringVar(&o.suiteVersion, "suite-version", os.Getenv("POSSESSIO_VERSION"), "the suite's version (release.env POSSESSIO_VERSION), used in the support package name")
+	fs.StringVar(&o.edgeLog, "edge-log", "", "the edge's refusal log (Envoy 403/413, refused.log), read-only: support package")
+	fs.StringVar(&o.supportSpool, "support-spool", "", "folder where the server's support-spool copies each container's output, read-only: support package")
+	fs.StringVar(&o.supportLogs, "support-log", "", "protected application logs for the support package, name=path comma separated (file or folder, read-only)")
 	fs.StringVar(&o.auditDirs, "audit-dir", "", "other audit trail directories to show read-only, comma separated (e.g. the telemetry trail)")
 	fs.DurationVar(&o.heartbeat, "heartbeat", 60*time.Second, "sensor heartbeat interval (silence is 5 missed heartbeats)")
 	fs.DurationVar(&o.poll, "poll", time.Second, "how often the collector log is read")
@@ -142,6 +147,9 @@ func parse(args []string, stderr io.Writer) (options, error) {
 	if (o.oidcIssuer == "") != (o.oidcClient == "") || (o.oidcIssuer == "") != (o.oidcSecretFile == "") {
 		return o, errors.New("-oidc-issuer, -oidc-client-id and -oidc-client-secret-file go together")
 	}
+	if _, err := supportLogs(o.supportLogs); err != nil {
+		return o, err
+	}
 	if o.heartbeat < time.Second || o.poll < 100*time.Millisecond {
 		return o, errors.New("-heartbeat or -poll too small")
 	}
@@ -169,6 +177,7 @@ func main() {
 		fmt.Fprintln(os.Stderr, "possessio-console:", err)
 		os.Exit(1)
 	}
+	slogs, _ := supportLogs(o.supportLogs) // checked by parse
 	var tr *traffic.Stats
 	if o.gateLog != "" || o.wafLog != "" {
 		tr = traffic.New(o.gateLog != "", o.wafLog != "")
@@ -181,7 +190,8 @@ func main() {
 		Traffic: tr, EnrollDir: o.enrollDir, CollectorURL: o.collectorURL, CollectorPin: strings.ToLower(o.collectorPin), InstallURL: o.installURL, PackagesDir: o.packagesDir, OIDC: oidc,
 		HistoryDir: o.historyDir, HistoryRequests: o.historyRequests, HistoryPub: hpub, KeysRisk: o.keysRisk, KeysDir: o.keysDir, OpsStatus: o.opsStatus,
 		LearnWindowDays: o.learnWindow, LearnQuietDays: o.learnQuiet, TracerConfig: o.tracerConfig,
-		CSPDir: o.cspDir, CSPEvents: o.cspEvents, CSPState: o.cspState})
+		CSPDir: o.cspDir, CSPEvents: o.cspEvents, CSPState: o.cspState,
+		SuiteVersion: o.suiteVersion, GateLog: o.gateLog, WAFLog: o.wafLog, EdgeLog: o.edgeLog, SupportSpool: o.supportSpool, SupportLogs: slogs})
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "possessio-console:", err)
 		os.Exit(1)
@@ -254,6 +264,23 @@ func splitList(s string) []string {
 		}
 	}
 	return out
+}
+
+// supportLogs reads -support-log: name=path pairs, names unique and plain
+// (they become file names inside the package), paths absolute.
+func supportLogs(s string) ([]console.SupportLog, error) {
+	var out []console.SupportLog
+	seen := map[string]bool{}
+	for _, p := range splitList(s) {
+		n, path, ok := strings.Cut(p, "=")
+		n, path = strings.TrimSpace(n), strings.TrimSpace(path)
+		if !ok || !console.ValidSupportName(n) || seen[n] || !filepath.IsAbs(path) {
+			return nil, errors.New("-support-log: " + p + " must be name=/absolute/path (name: lower case letters, digits, . _ -, unique)")
+		}
+		seen[n] = true
+		out = append(out, console.SupportLog{Name: n, Path: filepath.Clean(path)})
+	}
+	return out, nil
 }
 
 // telemetryClient is the mTLS client of the SIEM screen, or nil.

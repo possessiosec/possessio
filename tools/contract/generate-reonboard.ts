@@ -2,7 +2,7 @@
 // Copyright 2026 Under Protection
 // SPDX-License-Identifier: AGPL-3.0-only
 // Gera spec/contract/reonboard-cases.json: casos de contrato do re-onboarding com passkey e da postura
-// paranoia (spec/suite/reonboard.md §8, OT-01..OT-34). Os casos são roteiros declarativos: o runner de cada
+// paranoia (spec/suite/reonboard.md §8, OT-01..OT-46). Os casos são roteiros declarativos: o runner de cada
 // implementação faz o papel do navegador (cookies, chave DBSC), do autenticador (chave P-256 do caso), da
 // aplicação legada, do diretório e do relay, e confere o esperado. Nada aqui depende da implementação.
 // Uso: bun tools/contract/generate-reonboard.ts
@@ -34,6 +34,11 @@ const get = (browser: string, path: string, expect: Step, extra: Step = {}): Ste
 
 const ALICE = "alicemartins";
 const BRUNO = "brunocosta";
+const DEP1 = "dependente1";
+const DEP2 = "dependente2";
+const DEP3 = "dependente3";
+const LOCK = { op: "policy", kind: "one_to_many", deviceLock: "always" };
+const grant = (id: string, extra: Step): Step => ({ id, authenticator: "A", accounts: 2, days: 7, ...extra });
 
 const cases: Case[] = [
   { id: "OT-01", rules: ["BK-O10"], description: "Bundle sem postura fica em normal", steps: [
@@ -154,7 +159,7 @@ const cases: Case[] = [
     onboard("b1", ALICE, "A", "active"),
     onboard("b2", BRUNO, "B", "active"),
     passkey("b1", "A", { status: 200, session: true }),
-    login("b1", BRUNO, { forwarded: false, status: 403, error: "policy_violation" }),
+    login("b1", BRUNO, { forwarded: false, status: 403, error: "policy_violation", divert: true }),
     { op: "signals", expect: { includes: ["S1"] } },
     passkey("b1", "A", { status: 200, next: "reverify" }),
   ] },
@@ -257,6 +262,150 @@ const cases: Case[] = [
     { op: "alarms", expect: { includes: ["directory_unavailable", "relay_failed"] } },
     passkey("b1", "B", { status: 200, session: true }),
   ] },
+  { id: "OT-35", rules: ["BK-O57", "BK-O64"], description: "Um aparelho, uma conta (always): a passkey e o aparelho só alcançam o conjunto de contas; conta fora vai para o engano; outra passkey no mesmo navegador alcança só as dela", steps: [
+    { ...LOCK, signers: [CONTROL], expect: { ok: true } },
+    onboard("b1", ALICE, "A", "active"),
+    onboard("b2", BRUNO, "B", "active"),
+    passkey("b1", "A", { status: 200, session: true }),
+    login("b1", ALICE, { forwarded: true, appCookie: true }),
+    login("b1", BRUNO, { forwarded: false, divert: true }),
+    get("b1", "/account", { forwarded: false, divert: true }),
+    { op: "signals", expect: { includes: ["S1"] } },
+    passkey("b2", "B", { status: 200, session: true }),
+    login("b2", BRUNO, { forwarded: true, appCookie: true }),
+  ] },
+  { id: "OT-36", rules: ["BK-O58"], description: "Um aparelho, uma conta (under-attack): solto em normal, liga sozinho com \"estou sob ataque\" e encerra a sessão sem chave de aparelho", steps: [
+    { op: "policy", kind: "one_to_many", deviceLock: "under-attack", dbsc: "off", signers: [CONTROL, LOCAL], expect: { ok: true } },
+    onboard("b1", ALICE, "A", "active"),
+    { op: "advance", seconds: 20 * DAY },
+    passkey("legacy", "A", { status: 200, session: true }),
+    get("legacy", "/account", { status: 200, forwarded: true }),
+    paranoia(),
+    get("legacy", "/account", { forwarded: false, status: 303, location: "/.possessio/passkey" }),
+  ] },
+  { id: "OT-37", rules: ["BK-O57", "BK-O56"], description: "Apertar a regra do aparelho vale com uma assinatura; afrouxar exige a segunda", steps: [
+    { op: "policy", kind: "one_to_many", deviceLock: "always", signers: [CONTROL], expect: { ok: true } },
+    { op: "policy", kind: "one_to_many", deviceLock: "under-attack", signers: [CONTROL], expect: { ok: false } },
+    { op: "policy", kind: "one_to_many", deviceLock: "off", signers: [CONTROL], expect: { ok: false } },
+    { op: "policy", kind: "one_to_one", deviceLock: "always", signers: [CONTROL], expect: { ok: true } },
+    { op: "policy", kind: "one_to_many", deviceLock: "always", signers: [CONTROL], expect: { ok: false } },
+    { op: "policy", kind: "one_to_many", deviceLock: "off", signers: [CONTROL, LOCAL], expect: { ok: true } },
+  ] },
+  { id: "OT-38", rules: ["BK-O64"], description: "Depois de um login bem-sucedido, o aparelho que viola a política fica no engano; a aplicação não é chamada", steps: [
+    onboard("b1", ALICE, "A", "active"),
+    onboard("b2", BRUNO, "B", "active"),
+    passkey("b1", "A", { status: 200, session: true }),
+    login("b1", ALICE, { forwarded: true, appCookie: true }),
+    login("b1", BRUNO, { forwarded: false, divert: true }),
+    get("b1", "/account", { forwarded: false, divert: true }),
+    get("b1", "/.possessio/onboard/start", { forwarded: false, divert: true }),
+    get("b2", "/account", { divert: false }),
+  ] },
+  { id: "OT-39", rules: ["BK-O64", "BK-O65"], description: "Cookie da sessão de passkey levado a outra chave DBSC (S6): só o aparelho novo vai para o engano", steps: [
+    onboard("b1", ALICE, "A", "active"),
+    paranoia(),
+    passkey("b1", "A", { status: 200, next: "reverify" }),
+    { op: "reverify", browser: "b1", login: ALICE, expect: { status: 200, session: true } },
+    login("b1", ALICE, { forwarded: true, appCookie: true }),
+    { op: "cloneBrowser", from: "b1", to: "thief", dbsc: "jkt-thief" },
+    get("thief", "/account", { forwarded: false, divert: true }),
+    get("thief", "/account", { forwarded: false, divert: true }),
+    { op: "signals", expect: { includes: ["S6"] } },
+    passkey("b1", "A", { status: 200, session: true }),
+    login("b1", ALICE, { forwarded: true, appCookie: true }),
+    get("b1", "/account", { forwarded: true, divert: false }),
+  ] },
+  { id: "OT-42", rules: ["BK-O59", "BK-O67"], description: "Liberação humana: o aparelho novo herda as contas da passkey; conta nova só entra durante a liberação, que grava as contas; depois todos os aparelhos da passkey alcançam todas", steps: [
+    { ...LOCK, signers: [CONTROL], expect: { ok: true } },
+    onboard("b1", ALICE, "A", "active"),
+    passkey("b1", "A", { status: 200, session: true }),
+    login("b1", ALICE, { forwarded: true, appCookie: true }),
+    { op: "advance", seconds: 3600 },
+    passkey("b3", "A", { status: 200, session: true }),
+    login("b3", ALICE, { forwarded: true, appCookie: true }),
+    { op: "mail", kind: "device_notice", expect: { count: 1, to: [`${ALICE}@example.com`] } },
+    { ...LOCK, grants: [grant("g1", {})], signers: [CONTROL], expect: { ok: false } },
+    { ...LOCK, grants: [grant("g1", {})], signers: [CONTROL, LOCAL], expect: { ok: true } },
+    login("b3", DEP1, { forwarded: true, appCookie: true }),
+    login("b3", DEP2, { forwarded: true, appCookie: true }),
+    { ...LOCK, signers: [CONTROL], expect: { ok: true } },
+    passkey("b1", "A", { status: 200, session: true }),
+    login("b1", DEP1, { forwarded: true, appCookie: true }),
+    login("b1", DEP2, { forwarded: true, appCookie: true }),
+    login("b1", DEP3, { forwarded: false, divert: true }),
+  ] },
+  { id: "OT-43", rules: ["BK-O68", "BK-O59"], description: "Sob ataque: conta gravada há menos de 30 dias e aparelho associado há menos de 30 dias ficam sob suspeita e pedem o código do e-mail da conta; a conta principal segue", steps: [
+    { op: "policy", kind: "one_to_many", deviceLock: "under-attack", grants: [grant("g1", { accounts: 1 })], signers: [CONTROL, LOCAL], expect: { ok: true } },
+    onboard("b1", ALICE, "A", "active"),
+    passkey("b1", "A", { status: 200, session: true }),
+    login("b1", DEP1, { forwarded: true, appCookie: true }),
+    { op: "policy", kind: "one_to_many", deviceLock: "under-attack", signers: [CONTROL], expect: { ok: true } },
+    { op: "advance", seconds: 3600 },
+    paranoia(),
+    passkey("b1", "A", { status: 200, next: "reverify" }),
+    { op: "reverify", browser: "b1", login: ALICE, expect: { status: 200, session: true } },
+    login("b1", ALICE, { forwarded: true, appCookie: true }),
+    login("b1", DEP1, { forwarded: false, status: 403, error: "link_pending", divert: false }),
+    { op: "link", browser: "b1", login: DEP1, expect: { status: 200 } },
+    login("b1", DEP1, { forwarded: true, appCookie: true }),
+    passkey("b3", "A", { status: 200, session: true }),
+    login("b3", ALICE, { forwarded: true, appCookie: true }),
+    login("b3", DEP1, { forwarded: false, status: 403, error: "link_pending", divert: false }),
+  ] },
+  { id: "OT-44", rules: ["BK-O68"], description: "Sob ataque: conta com login bem-sucedido há mais de 30 dias é presumida legítima", steps: [
+    { op: "policy", kind: "one_to_many", deviceLock: "under-attack", grants: [grant("g1", { accounts: 1 })], signers: [CONTROL, LOCAL], expect: { ok: true } },
+    onboard("b1", ALICE, "A", "active"),
+    passkey("b1", "A", { status: 200, session: true }),
+    login("b1", DEP1, { forwarded: true, appCookie: true }),
+    { op: "advance", seconds: 31 * DAY },
+    paranoia(),
+    passkey("b1", "A", { status: 200, session: true }),
+    login("b1", DEP1, { forwarded: true, appCookie: true }),
+  ] },
+  { id: "OT-45", rules: ["BK-O67"], description: "Exceção por função (operador): entra em várias contas sem gravá-las, só com passkey recente (step-up)", steps: [
+    { ...LOCK, grants: [grant("op1", { role: "operator", accounts: 0, days: 30 })], signers: [CONTROL, LOCAL], expect: { ok: true } },
+    onboard("b1", ALICE, "A", "active"),
+    passkey("b1", "A", { status: 200, session: true }),
+    login("b1", DEP1, { forwarded: true, appCookie: true }),
+    { op: "advance", seconds: 600 },
+    login("b1", DEP2, { forwarded: false, status: 303, location: "/.possessio/passkey" }),
+    passkey("b1", "A", { status: 200, session: true }),
+    login("b1", DEP2, { forwarded: true, appCookie: true }),
+    { ...LOCK, signers: [CONTROL], expect: { ok: true } },
+    passkey("b1", "A", { status: 200, session: true }),
+    login("b1", DEP1, { forwarded: false, divert: true }),
+  ] },
+  { id: "OT-46", rules: ["BK-O59"], description: "Ligação por aparelho: o aparelho novo só alcança a conta principal; as outras pedem o código do e-mail; voltar à ligação por passkey é afrouxar", steps: [
+    { ...LOCK, binding: "device", grants: [grant("g1", { accounts: 1 })], signers: [CONTROL, LOCAL], expect: { ok: true } },
+    onboard("b1", ALICE, "A", "active"),
+    passkey("b1", "A", { status: 200, session: true }),
+    login("b1", DEP1, { forwarded: true, appCookie: true }),
+    { ...LOCK, binding: "device", signers: [CONTROL], expect: { ok: true } },
+    passkey("b3", "A", { status: 200, session: true }),
+    login("b3", ALICE, { forwarded: true, appCookie: true }),
+    login("b3", DEP1, { forwarded: false, status: 403, error: "link_pending" }),
+    { op: "link", browser: "b3", login: DEP1, expect: { status: 200 } },
+    login("b3", DEP1, { forwarded: true, appCookie: true }),
+    { ...LOCK, signers: [CONTROL], expect: { ok: false } },
+  ] },
+  { id: "OT-40", rules: ["BK-O75", "BK-O71"], description: "DBSC ligado por padrão: em normal, navegador sem DBSC recebe a página de não suportado, que pede para atualizar ou trocar de navegador", steps: [
+    get("legacy", "/account", { forwarded: false, status: 303, location: "/.possessio/passkey" }),
+    get("legacy", "/.possessio/passkey", { status: 200, registerDBSC: true, bodyLacks: ["<form", "password"] }),
+    get("legacy", "/.possessio/passkey/start", { status: 403, bodyHas: ["não é suportado", "Atualize o navegador", "app.example.com"], bodyLacks: ["<form", "password", "href=\"http"] }, { headers: { "Accept-Language": "pt-BR" } }),
+    get("legacy", "/.possessio/onboard/start", { status: 403, bodyHas: ["not supported", "Update your browser"], bodyLacks: ["<form"] }, { headers: { "Accept-Language": "en" } }),
+    get("legacy", "/api/balance", { status: 403, error: "unsupported_browser", forwarded: false }, { accept: "json" }),
+    login("legacy", ALICE, { forwarded: false }),
+  ] },
+  { id: "OT-41", rules: ["BK-O75", "BK-O70"], description: "Desligar o DBSC é afrouxar: uma assinatura não basta, duas sim; em paranoia o DBSC volta a ser exigido", steps: [
+    { op: "policy", kind: "one_to_many", dbsc: "off", signers: [CONTROL], expect: { ok: false } },
+    get("legacy", "/account", { forwarded: false, status: 303 }),
+    { op: "policy", kind: "one_to_many", dbsc: "off", signers: [CONTROL, LOCAL], expect: { ok: true } },
+    get("legacy", "/account", { status: 200, forwarded: true }),
+    paranoia(),
+    get("legacy", "/account", { forwarded: false, status: 303, location: "/.possessio/passkey" }),
+    get("legacy", "/api/balance", { status: 403, error: "unsupported_browser" }, { accept: "json" }),
+    { op: "policy", kind: "one_to_many", dbsc: "required", signers: [CONTROL], expect: { ok: true } },
+  ] },
 ];
 
 const fixture = {
@@ -265,6 +414,9 @@ const fixture = {
   accounts: [
     { login: ALICE, password: `${ALICE}-pw`, email: `${ALICE}@example.com` },
     { login: BRUNO, password: `${BRUNO}-pw`, email: `${BRUNO}@example.com` },
+    { login: DEP1, password: `${DEP1}-pw`, email: `${DEP1}@example.com` },
+    { login: DEP2, password: `${DEP2}-pw`, email: `${DEP2}@example.com` },
+    { login: DEP3, password: `${DEP3}-pw`, email: `${DEP3}@example.com` },
     { login: "noaddress", password: "noaddress-pw", email: "" },
     { login: "vipaccount", password: "vipaccount-pw", email: "vipaccount@example.com", highValue: true },
     { login: "movedaccount", password: "movedaccount-pw", email: "movedaccount@example.com", previousEmail: "previous-moved@example.org", changedAt: NOW - 2 * DAY },

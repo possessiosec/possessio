@@ -5,6 +5,7 @@
 //
 //	GET  /v1/jwks            chave pública da asserção Possessio-Context (BK-X12)
 //	POST /v1/device-binding  vínculo do aparelho para o IdP no /token (BK-I24, BK-I43)
+//	POST /v1/ssf/push        SETs do provedor de identidade, entrega push do RFC 8935 (S-0063, BK-RV02)
 //
 // O chamador de /v1/device-binding é autenticado por mTLS (cadeia verificada e SAN mapeado) ou por corpo assinado
 // com Possessio-Signature: t=<unix>,kid=<id>,v1=<b64url HMAC-SHA256(chave, t + "." + corpo)>, com t a até 60 s
@@ -51,6 +52,7 @@ type Server struct {
 	Gate    Backend
 	Callers core.Callers
 	Clock   func() time.Time
+	SSF     http.Handler // receptor SSF em push; nil = rota ausente. O SET assinado autentica o transmissor.
 }
 
 // Handler é o mux do listener interno.
@@ -59,6 +61,9 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("/", func(w http.ResponseWriter, _ *http.Request) { write(w, 404, `{"error":"not_found"}`, nil) })
 	mux.HandleFunc("/v1/jwks", s.jwks)
 	mux.HandleFunc("/v1/device-binding", s.deviceBinding)
+	if s.SSF != nil {
+		mux.Handle("/v1/ssf/push", s.SSF)
+	}
 	return mux
 }
 

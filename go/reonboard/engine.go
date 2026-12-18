@@ -8,6 +8,7 @@ import (
 	"crypto/rand"
 	"encoding/base64"
 	"errors"
+	"html"
 	"io"
 	"net/http"
 	"strings"
@@ -24,6 +25,7 @@ type Request struct {
 	Body                   []byte
 	DBSC                   string // thumbprint da chave DBSC verificada nesta requisição; "" sem DBSC
 	Device                 bool   // aparelho nativo cadastrado, provado por DPoP (BK-O74)
+	DeviceKey              string // com Device, "dpop:"+thumbprint da chave DPoP provada (BK-O59)
 	Source                 string // endereço do cliente
 	Mode                   Mode   // modo configurado da rota; "" = enforce
 	// HostForwards: quem hospeda encaminha o pedido à aplicação (o gate no ext_authz). Nas rotas protegidas e
@@ -44,6 +46,11 @@ type Response struct {
 	// Deferred: com HostForwards, o motor decidiu encaminhar e o host encaminha o pedido (sem os cookies do
 	// Possessio, StripOwnCookies); Status, Body e Header vêm vazios.
 	Deferred bool
+	// Divert: o aparelho vai para a zona de engano (BK-O64). O host com zona responde com ela, usando DivertID como a
+	// sessão da zona; sem zona, responde com Status, Header e Body, a recusa de sempre. Nunca encaminha.
+	Divert       bool
+	DivertID     string
+	DivertSignal Signal
 }
 
 // Upstream é a aplicação legada.
@@ -178,6 +185,7 @@ type Engine struct {
 	recovery map[string]*recoveryCode
 	metrics  map[string]int
 	delivery []string
+	diverted map[string]*diversion // dbsc:… e pk:… → desvio para o engano (BK-O64)
 }
 
 type preSession struct {
@@ -201,6 +209,8 @@ type preSession struct {
 
 type pkSession struct {
 	id, cred, acct, dbsc string
+	native               string // "dpop:"+jkt da sessão aberta por um app nativo
+	newDevice            bool   // aparelho associado agora a uma passkey antiga: avisar no primeiro login
 	created, lastSeen    time.Time
 	failed               int
 	apps                 map[string]bool
@@ -249,6 +259,9 @@ func New(cfg Config, d Deps) (*Engine, error) {
 	if cfg.Policy.Kind == "" {
 		cfg.Policy = DefaultPolicy()
 	}
+	if !cfg.Policy.Valid() {
+		return nil, ErrConfig
+	}
 	if cfg.Country == nil {
 		cfg.Country = func(string) string { return "?" }
 	}
@@ -262,7 +275,8 @@ func New(cfg Config, d Deps) (*Engine, error) {
 	return &Engine{cfg: cfg, d: d, rp: rp, public: ps, codes: NewCodes(cfg.CodeKey, d.Clock.Now, d.Rand), limits: NewLimiter(),
 		posture: PostureState{Posture: Normal}, policy: cfg.Policy, pre: map[string]*preSession{}, pk: map[string]*pkSession{},
 		links: map[string]*appLink{}, bound: map[string]bool{}, accts: map[string]*acctState{}, offers: map[string]time.Time{},
-		early: map[string]*earlyOffer{}, recovery: map[string]*recoveryCode{}, metrics: map[string]int{}}, nil
+		early: map[string]*earlyOffer{}, recovery: map[string]*recoveryCode{}, metrics: map[string]int{},
+		diverted: map[string]*diversion{}}, nil
 }
 
 // SetPosture aplica a postura de um bundle verificado (BK-O10, BK-O11).
@@ -283,8 +297,13 @@ func (e *Engine) SetPosture(ch PostureChange) error {
 			}
 		}
 	}
+	wasLocked := e.locked()
 	e.posture = next
-	e.d.Sink.Audit("posture", map[string]string{"posture": string(next.posture()), "owner": next.Owner, "signers": signerKids(ch.Signers)})
+	if !wasLocked && e.locked() {
+		e.lockSweep() // "estou sob ataque" liga a regra do aparelho quando a política diz under-attack (BK-O58)
+	}
+	e.d.Sink.Audit("posture", map[string]string{"posture": string(next.posture()), "owner": next.Owner, "signers": signerKids(ch.Signers),
+		"device_lock": map[bool]string{true: "on", false: "off"}[e.locked()]})
 	return nil
 }
 
@@ -318,8 +337,26 @@ func (e *Engine) SetPolicy(p Policy, signers []Signer) error {
 		e.d.Sink.Audit("policy_refused", map[string]string{"reason": err.Error()})
 		return err
 	}
+	wasLocked := e.locked()
+	if e.posture.Paranoid() {
+		// BK-O67: liberação criada ou alargada sob ataque vale, mas vira alarme
+		prev := map[string]Grant{}
+		for _, g := range e.policy.Grants {
+			prev[g.ID] = g
+		}
+		for _, g := range p.Grants {
+			if o, ok := prev[g.ID]; !ok || o.wider(g) {
+				e.d.Sink.Alarm("grant_under_attack")
+				e.d.Sink.Audit("grant_under_attack", map[string]string{"grant": g.ID, "signers": signerKids(signers)})
+			}
+		}
+	}
 	e.policy = p
-	e.d.Sink.Audit("policy", map[string]string{"kind": string(p.Kind), "signers": signerKids(signers)})
+	if !wasLocked && e.locked() {
+		e.lockSweep()
+	}
+	e.d.Sink.Audit("policy", map[string]string{"kind": string(p.Kind), "device_lock": string(p.lock()), "binding": string(p.binding()),
+		"grants": itoa(len(p.Grants)), "signers": signerKids(signers)})
 	return nil
 }
 
@@ -464,14 +501,18 @@ func htmlResp(status int, body []byte) Response {
 
 func (e *Engine) lang(r Request) string { return pickLang(r.Header.Get("Accept-Language"), e.cfg.Lang) }
 
-// unsupported é a página de navegador não suportado (BK-O71), sem saída por baixo.
+// unsupported é a página de navegador não suportado, servida pelo Possessio em todo caminho sem DBSC (BK-O71,
+// BK-O75): diz que o navegador não serve e pede para atualizar ou trocar de navegador, ou usar o aplicativo oficial.
+// Sem saída por baixo; o endereço oficial vai como texto, sem link (BK-O31).
 func (e *Engine) unsupported(r Request) Response {
 	e.count("unsupported_browser")
 	if wantsJSON(r) {
 		return jsonResp(http.StatusForbidden, `{"error":"unsupported_browser"}`)
 	}
 	l := e.lang(r)
-	return htmlResp(http.StatusForbidden, page(l, catalog[l].unsupported, ""))
+	fill := strings.NewReplacer("{app}", e.cfg.AppName, "{address}", e.cfg.OfficialAddress)
+	return htmlResp(http.StatusForbidden, page(l, fill.Replace(catalog[l].unsupported),
+		"<p>"+html.EscapeString(fill.Replace(catalog[l].unsupportedHow))+"</p>"))
 }
 
 // needPasskey manda à página da passkey ou responde 401 insufficient_user_authentication (BK-O41, RFC 9470).
@@ -495,6 +536,19 @@ func (e *Engine) Handle(ctx context.Context, r Request) Response {
 	if r.Header == nil {
 		r.Header = http.Header{}
 	}
+	ownPasskey := r.Path == PasskeyPrefix || strings.HasPrefix(r.Path, PasskeyPrefix+"/")
+	if !r.Device && !ownPasskey {
+		// BK-O64, BK-O66: o aparelho já desviado só vê a zona de engano, em toda rota menos as da passkey, até o desvio
+		// vencer, ser liberado pelo operador ou o dono provar a conta (passkey suspensa + código do e-mail da conta).
+		e.mu.Lock()
+		if d := e.divertedOf(r); d != nil {
+			e.count("divert_hit")
+			resp := diverted(d.id, d.sig, e.needPasskey(r))
+			e.mu.Unlock()
+			return resp
+		}
+		e.mu.Unlock()
+	}
 	switch {
 	case r.Path == OnboardPrefix || strings.HasPrefix(r.Path, OnboardPrefix+"/"):
 		return e.onboard(ctx, r)
@@ -502,15 +556,16 @@ func (e *Engine) Handle(ctx context.Context, r Request) Response {
 		return e.passkey(ctx, r)
 	}
 	e.mu.Lock()
-	paranoid := e.posture.Paranoid()
+	strict := e.strict()
 	e.mu.Unlock()
 	public := e.public.Public(r.Path)
 	if public {
 		return e.forward(ctx, r)
 	}
-	// BK-O70, BK-O74: em paranoia todo caminho protegido exige DBSC, menos o aparelho nativo. A página vai
-	// ao fluxo da passkey, que tenta o registro do DBSC antes de qualquer formulário; a API recebe 403.
-	if paranoid && r.DBSC == "" && !r.Device {
+	// BK-O70, BK-O74, BK-O57: em paranoia, ou com o aparelho preso a uma conta, todo caminho protegido exige DBSC,
+	// menos o aparelho nativo. A página vai ao fluxo da passkey, que tenta o registro do DBSC antes de qualquer
+	// formulário; a API recebe 403.
+	if strict && r.DBSC == "" && !r.Device {
 		if wantsJSON(r) {
 			e.mu.Lock()
 			defer e.mu.Unlock()

@@ -92,8 +92,8 @@ func (r *reloader) reloadNow() bool {
 		r.audit.Event(gate.Event{At: now, Kind: "config-mode", Fields: f})
 		r.logf("rota %s: modo %s -> %s (changedBy %s)", logSafe(c.Route), c.From, c.To, logSafe(dash(c.ChangedBy)))
 	}
-	if !maps.Equal(before.Callers, next.Callers) || before.CertificateHeader != next.CertificateHeader {
-		r.logf("callers ou edge.certificateHeader mudaram; só valem depois de reiniciar o gate")
+	if !maps.Equal(before.Callers, next.Callers) || before.CertificateHeader != next.CertificateHeader || before.CertificateSource != next.CertificateSource {
+		r.logf("callers, edge.certificateSource ou edge.certificateHeader mudaram; só valem depois de reiniciar o gate")
 	}
 	r.logf("nova configuração em vigor (%s)", next.Hash)
 	return true

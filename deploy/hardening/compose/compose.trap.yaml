@@ -1,0 +1,54 @@
+# Copyright 2026 Under Protection
+# SPDX-License-Identifier: AGPL-3.0-only
+#
+# Jaula do subdomínio isca (S-0066, spec/suite/edge-trap.md). Não faz parte do padrão: o start.sh só soma este arquivo
+# ao compose.production.yaml quando POSSESSIO_TRAP=on no host.env (apps.sh apply grava a linha quando o apps.env tem
+# POSSESSIO_EDGE_TRAP_HOST em modo jail).
+#
+#   POSSESSIO_TRAP_IMAGE=registry.example.com/possessio/trap@sha256:... (assinada, como as outras)
+#
+# A jaula só recebe tráfego de quem chegou pelo nome isca: atacante e robô. Fica numa rede só dela com a borda
+# (trap, interna, sem saída), nunca em edge, core, kms ou ops: não alcança o WAF, o gate, os dados nem a aplicação. Não
+# guarda segredo além da própria chave de engano, criada no primeiro início no diretório de estado.
+
+x-hardening: &hardening
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true", "${POSSESSIO_SECOPT_DEFAULT:-apparmor=possessio-default}"]
+  restart: unless-stopped
+  logging: { driver: json-file, options: { max-size: "10m", max-file: "5" } }
+
+services:
+  # A borda ganha a rede trap. O endurecimento se repete porque o check-runtime julga cada arquivo Compose sozinho (o
+  # Compose une as listas, sem afrouxar nada).
+  envoy:
+    read_only: true
+    cap_drop: [ALL]
+    user: "65532:65532"
+    security_opt: ["no-new-privileges:true", "seccomp=${POSSESSIO_SECCOMP_DIR:-/etc/possessio/seccomp}/envoy.json", "${POSSESSIO_SECOPT_ENVOY:-apparmor=possessio-envoy}"]
+    networks: [trap]
+    depends_on: [trap]
+
+  trap:
+    <<: *hardening
+    image: ${POSSESSIO_TRAP_IMAGE:?referência registry/possessio/trap@sha256:... assinada}
+    user: "65532:65532"
+    labels: { possessio.component: trap }
+    networks: [trap]
+    environment:
+      POSSESSIO_DECEIVE_LANGS: ${POSSESSIO_DECEIVE_LANGS:-auto}
+      # Bomba de compressão só no transporte (S-0066, BK-TRAP22): MiB que o corpo infla na memória de quem descomprime
+      # gzip; vazio ou 0 = desligada (padrão). Teto de 1 a 64. Só pesa na memória de quem descomprime, nunca grava disco.
+      POSSESSIO_DECEIVE_SQUEEZE_MIB: ${POSSESSIO_DECEIVE_SQUEEZE_MIB:-0}
+      # Validade de uma senha crackável servida no dump para atribuir o atacante que volta (BK-TRAP23); padrão 90 dias.
+      POSSESSIO_DECEIVE_CRACK_TTL: ${POSSESSIO_DECEIVE_CRACK_TTL:-2160h}
+    volumes:
+      # Chave de engano da instalação (criada no primeiro início, 0600), indicadores (rotação em 64 MiB) e o registro de
+      # senhas crackáveis servidas (crack-ledger.jsonl, sobrevive a reinício).
+      - ${POSSESSIO_DATA_DIR:-/srv/possessio}/trap:/var/lib/possessio-trap
+    command: ["-listen", "0.0.0.0:9195", "-state", "/var/lib/possessio-trap"]
+    # Mesmo orçamento do engano ativo no capacity.conf (deceive_mem_mib, deceive_cpu_cores).
+    deploy: { resources: { limits: { cpus: "1", memory: 512M, pids: 64 } } }
+
+networks:
+  trap: { internal: true }

@@ -103,6 +103,8 @@ static_resources:
                 - remove: x-possessio-device
                 - remove: x-possessio-mode
                 - remove: x-possessio-checks
+                - remove: client-cert
+                - remove: client-cert-chain
           - name: envoy.filters.http.ext_authz
             typed_config:
               "@type": type.googleapis.com/envoy.extensions.filters.http.ext_authz.v3.ExtAuthz

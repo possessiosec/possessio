@@ -1,0 +1,113 @@
+{
+  "caption": "Security Control",
+  "description": "The Security Control profile describes the action and disposition reported by a security control for the activity or finding represented by an event. It applies when a control observes or intervenes, including access control, malware detection, policy enforcement, network proxy, intrusion detection, firewall, and data protection. Event-level action and disposition describe the reported outcome. The <code>firewall_rule</code> attribute identifies the rule associated with that outcome, when known, and <code>additional_firewall_rules</code> records other rule evaluations with their own actions and dispositions. If the control detected a security violation and the action or disposition is alertable, the <code>is_alert</code> flag may be set to <code>true</code>.",
+  "meta": "profile",
+  "name": "security_control",
+  "annotations": {
+    "group": "primary"
+  },
+  "attributes": {
+    "action": {
+      "caption": "Action",
+      "description": "The normalized caption of the event-level <code>action_id</code>. When <code>action_id</code> is <code>99</code> (Other), this attribute contains the source-specific action.",
+      "requirement": "optional"
+    },
+    "action_id": {
+      "caption": "Action ID",
+      "description": "The normalized action taken by the security control for the activity or finding represented by this event. An unknown action may still correspond to a known disposition. Refer to the event-level <code>disposition_id</code> for the outcome of the action.",
+      "requirement": "recommended",
+      "enum": {
+        "0": {
+          "caption": "Unknown",
+          "description": "The action was unknown. The <code>disposition_id</code> attribute may still be set to a non-unknown value, for example 'Custom Action', 'Challenge'."
+        },
+        "1": {
+          "caption": "Allowed",
+          "description": "The activity was allowed. The <code>disposition_id</code> attribute should be set to a value that conforms to this action, for example 'Allowed', 'Approved', 'Delayed', 'No Action', 'Count' etc."
+        },
+        "2": {
+          "caption": "Denied",
+          "description": "The attempted activity was denied. The <code>disposition_id</code> attribute should be set to a value that conforms to this action, for example 'Blocked', 'Rejected', 'Quarantined', 'Isolated', 'Dropped', 'Access Revoked, etc."
+        },
+        "3": {
+          "caption": "Observed",
+          "description": "The activity was observed, but neither explicitly allowed nor denied. This is common with IDS and EDR controls that report additional information on observed behavior such as TTPs. The <code>disposition_id</code> attribute should be set to a value that conforms to this action, for example 'Logged', 'Alert', 'Detected', 'Count', etc."
+        },
+        "4": {
+          "caption": "Modified",
+          "description": "The activity was modified, adjusted, or corrected. The <code>disposition_id</code> attribute should be set appropriately, for example 'Restored', 'Corrected', 'Delayed', 'Captcha', 'Tagged'."
+        },
+        "99": {
+          "caption": "Other",
+          "description": "The action is not mapped. See the <code>action</code> attribute which contains a data source specific value."
+        }
+      }
+    },
+    "additional_firewall_rules": {
+      "requirement": "optional"
+    },
+    "attacks": {
+      "requirement": "optional"
+    },
+    "authorizations": {
+      "requirement": "optional"
+    },
+    "confidence": {
+      "description": "The confidence, normalized to the caption of the confidence_id value. In the case of 'Other', it is defined by the event source.",
+      "group": "context",
+      "requirement": "optional"
+    },
+    "confidence_id": {
+      "description": "The normalized confidence refers to the accuracy of the security control or alert. An analytic with a low confidence means that the alerts may be noisy or may not be malicious in nature.",
+      "group": "context",
+      "requirement": "recommended"
+    },
+    "confidence_score": {
+      "description": "The confidence score as reported by the source or assigned by the analyst expressed on a source-specific numeric scale. This score provides finer-grained confidence information than the categorical <code>confidence_id</code> value. If <code>confidence_id</code> is 99 'Other', it should reflect the the same assessment as <code>confidence</code> if both are populated.",
+      "group": "context",
+      "requirement": "optional"
+    },
+    "disposition": {
+      "description": "The normalized caption of the event-level <code>disposition_id</code>. When <code>disposition_id</code> is <code>99</code> (Other), this attribute contains the source-specific disposition.",
+      "requirement": "optional"
+    },
+    "disposition_id": {
+      "description": "The normalized outcome reported by the security control for the activity or finding represented by this event. Dispositions in <code>additional_firewall_rules</code> describe the individual rule evaluations and do not imply this event-level outcome.",
+      "requirement": "recommended"
+    },
+    "firewall_rule": {
+      "description": "The security control rule to which the event-level action or disposition is attributed, when that attribution is known. The rule may be evaluated by a firewall, intrusion detection or prevention system, network proxy, endpoint protection system, or another security control. Other reported rule evaluations are recorded in <code>additional_firewall_rules</code>.",
+      "requirement": "optional"
+    },
+    "is_alert": {
+      "description": "Indicates that the event is considered to be an alertable signal. Should be set to <code>true</code> if <code>disposition_id = Alert</code> among other dispositions, and/or <code>risk_level_id</code> or <code>severity_id</code> of the event is elevated. Not all control events will be alertable, for example if <code>disposition_id = Exonerated</code> or <code>disposition_id = Allowed</code>.",
+      "requirement": "recommended"
+    },
+    "malware": {
+      "requirement": "optional"
+    },
+    "malware_scan_info": {
+      "requirement": "optional"
+    },
+    "policy": {
+      "description": "The policy that pertains to the control that triggered the event, if applicable. For example the name of an anti-malware policy or an access control policy.",
+      "requirement": "optional"
+    },
+    "risk_details": {
+      "group": "context",
+      "requirement": "optional"
+    },
+    "risk_level": {
+      "group": "context",
+      "requirement": "optional"
+    },
+    "risk_level_id": {
+      "group": "context",
+      "requirement": "optional"
+    },
+    "risk_score": {
+      "group": "context",
+      "requirement": "optional"
+    }
+  }
+}

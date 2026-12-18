@@ -145,10 +145,12 @@ func setup(dir string) {
 	jwk := pubJWK(idp)
 	jwk["kid"], jwk["use"], jwk["alg"] = "lab-idp-1", "sig", "ES256"
 	cfg := map[string]any{
-		"gate":          map[string]any{"issuer": "https://gate.lab.example.com", "assertionLifetimeSeconds": 30},
-		"token":         map[string]any{"issuer": "https://idp.lab.example.com/realms/lab", "audience": "api", "jwks": map[string]any{"keys": []any{jwk}}},
-		"dpop":          map[string]any{"maxAgeSeconds": 300, "skewSeconds": 60},
-		"callers":       []any{map[string]any{"id": "edge-envoy", "edge": true}},
+		"gate":    map[string]any{"issuer": "https://gate.lab.example.com", "assertionLifetimeSeconds": 30},
+		"token":   map[string]any{"issuer": "https://idp.lab.example.com/realms/lab", "audience": "api", "jwks": map[string]any{"keys": []any{jwk}}},
+		"dpop":    map[string]any{"maxAgeSeconds": 300, "skewSeconds": 60},
+		"callers": []any{map[string]any{"id": "edge-envoy", "edge": true}},
+		// o Envoy de referência escreve o XFCC (SANITIZE_SET): fonte xfcc, o adaptador opcional (S-0062)
+		"edge":          map[string]any{"certificateSource": "xfcc"},
 		"defaultOrigin": "http://127.0.0.1:8080",
 		"routes": []any{map[string]any{"id": "accounts", "match": "/v1/accounts/**", "backend": "accounts-api",
 			"require": "dpop+device", "mode": "enforce"}},

@@ -72,6 +72,10 @@ What the installer decides per host:
 | Rootless runtime | refused with AppArmor; warning with SELinux | — |
 | `armv7`, `i386`, other CPUs | refused (use the sensor packages) | — |
 
+## Support package (S-0068)
+
+In the console, **Support package** downloads a `.zip` (`YYYY-MM-DD_HH-MM_Possessio_vN.N.zip`) with the main logs of the application and of Possessio, secrets removed and personal data pseudonymised, a `resumo.json` with refusals grouped by route and reason and a `LEIA-ME.md` with a prompt ready for an AI. Container output reaches the console through `support-spool.sh` (timer `possessio-support-spool.timer`, every 5 minutes, enabled by `apply --systemd`; without systemd, `sudo deploy/container/support-spool.sh enable` or schedule `run`). To include the application's containers, list their names in `POSSESSIO_SUPPORT_CONTAINERS` in `/etc/possessio/host.env`; for application log files, mount them read-only in the console and pass `-support-log name=/path`.
+
 ## Homologation (2026-11-29)
 
 One ARM64 VM with Ubuntu 22.04 from April 2022, never updated, and Docker from the distribution: `prepare` applied 359

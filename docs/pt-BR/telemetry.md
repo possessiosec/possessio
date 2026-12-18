@@ -56,7 +56,7 @@ curl --cert operator.pem --key operator.key --cacert panel-ca.pem \
 - Remover o último destino que recebe auditoria mostra `audit_export_off`.
 - Toda mudança é evento de auditoria com o operador, os campos alterados e os digests de antes e depois, e é entregue aos destinos ainda em vigor **antes** de a troca valer. A troca só pede a credencial do painel; quem a tiver pode mover os logs, que é o risco ST-154.
 
-Por destino você escolhe `format` (`json`, `cef`, `leef`), `facility` (padrão 20, `local4`), `min_severity`, `sources` (vazio quer dizer todas menos `deceive`; eventos de deception só vão onde `deceive` está listado), `types` (prefixos como `waf.`), `server_name`, `ca_ref` (CA fixada), `client_cert_ref` e `client_key_ref` (mTLS), `max_message`, `queue_size`, `spool_bytes`.
+Por destino você escolhe `format` (`json`, `cef`, `leef`, `ocsf`), `facility` (padrão 20, `local4`), `min_severity`, `sources` (vazio quer dizer todas menos `deceive`; eventos de deception só vão onde `deceive` está listado), `types` (prefixos como `waf.`), `server_name`, `ca_ref` (CA fixada), `client_cert_ref` e `client_key_ref` (mTLS), `max_message`, `queue_size`, `spool_bytes`.
 
 ## Trilha de auditoria
 
@@ -91,6 +91,10 @@ TIME_FORMAT = %Y-%m-%dT%H:%M:%S.%3NZ
 ```
 
 Destino: `{"id":"splunk","transport":"tls","host":"hf.siem.example.com","port":6514,"format":"json"}`.
+
+### Consumidores de OCSF (Amazon Security Lake, Splunk, Elastic, Google SecOps e outros)
+
+`format: "ocsf"` manda cada evento como um objeto OCSF 1.10.0 em JSON dentro do mesmo quadro RFC 5424. A decisão do gate chega como HTTP Activity (4002), os alarmes do WAF, do sensor, do fence, do tempo de execução e da cadeia de auditoria como Detection Finding (2004), e o resto como Base Event (0); o mapeamento completo está em [spec/suite/telemetry.pt-BR.md §7.1](../../spec/suite/telemetry.pt-BR.md). Tire o cabeçalho syslog no relay (ou pegue a parte da mensagem) e entregue o JSON como está à entrada OCSF. Campos sem lugar no OCSF ficam em `unmapped` com o nome do catálogo, e uma busca que funcionava no formato JSON continua achando lá.
 
 ### IBM QRadar (LEEF 2.0)
 
@@ -142,3 +146,9 @@ Destino: `{"id":"sentinel","transport":"tls","host":"fwd.siem.example.com","port
 - `validate` devolvendo `failed` com TLS: confira o `server_name` contra o certificado do SIEM e o `ca_ref`.
 - Nenhum evento do Tetragon: o pod está sem o rótulo `possessio.component`, ou o nome da política não começa com `possessio-`.
 - `audit.chain_broken` vindo do `gate`: uma linha do log de decisão do gate foi editada ou removida; investigue isso antes de qualquer outra coisa.
+
+Para ver o formato OCSF antes de cadastrar um destino, abra **SIEM e syslog →
+Prévia de exemplo OCSF** na console. Os exemplos sintéticos de atividade HTTP,
+achado de detecção e evento base usam o mesmo formatador do envio. A prévia
+funciona sem destino configurado e não grava, envia ou lê eventos reais. Ela
+mostra o corpo JSON, não o envelope de transporte syslog.

@@ -191,10 +191,12 @@ func cmdConfig(dir, idpIssuer, jwksURI, origin string) {
 			"owner": "lab@example.com", "setAt": at, "expiresAt": exp}
 	}
 	cfg := map[string]any{
-		"gate":          map[string]any{"issuer": "https://gate.lab.example.com", "assertionLifetimeSeconds": 30},
-		"token":         map[string]any{"issuer": idpIssuer, "audience": "possessio-lab", "jwksUri": jwksURI},
-		"dpop":          map[string]any{"maxAgeSeconds": 300, "skewSeconds": 60},
-		"callers":       []any{map[string]any{"id": "edge-envoy", "edge": true}},
+		"gate":    map[string]any{"issuer": "https://gate.lab.example.com", "assertionLifetimeSeconds": 30},
+		"token":   map[string]any{"issuer": idpIssuer, "audience": "possessio-lab", "jwksUri": jwksURI},
+		"dpop":    map[string]any{"maxAgeSeconds": 300, "skewSeconds": 60},
+		"callers": []any{map[string]any{"id": "edge-envoy", "edge": true}},
+		// o Envoy de referência escreve o XFCC (SANITIZE_SET): fonte xfcc, o adaptador opcional (S-0062)
+		"edge":          map[string]any{"certificateSource": "xfcc"},
 		"defaultOrigin": origin,
 		"routes": []any{
 			// aplicação 1: toda rota exige a prova, o aparelho cadastrado e o certificado dele

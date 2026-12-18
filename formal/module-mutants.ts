@@ -26,8 +26,9 @@ const T: Target[] = [
   {
     mode: "adapter", obs: "adapter-observations.json", file: "PossessioFormal/Suite/AdapterCode.lean", mutants: [
       ["adaptador: como no modelo de referência, que descartava os cabeçalhos do desafio", `def reserved (pass fixed : List String) (h : String) : Bool := identity fixed h && !pass.contains h`, `def reserved (pass fixed : List String) (h : String) : Bool := identity fixed h`],
-      ["adaptador: como no modelo de referência, sem o XFCC montado do certificado declarado", `  translateCode pass fp fixed ch r ++ (if r.edge && r.certDeclared && declared then [xfcc] else [])`, `  translateCode pass fp fixed ch r`],
-      ["adaptador: como no modelo de referência, que só removia o XFCC que o cliente mandou", `    ++ (if keepCert r then [] else certNames ch)`, ``],
+      ["adaptador: como no modelo de referência, sem o certificado montado do declarado", `  translateCode pass fp fixed ch act r ++ (if r.edge && r.certDeclared then declared else [])`, `  translateCode pass fp fixed ch act r`],
+      ["adaptador: como no modelo de referência, que só removia o certificado que o cliente mandou", `    ++ (if keepCert r then [] else certNames ch)`, ``],
+      ["adaptador: cabeçalho de outra fonte segue da borda (S-0062)", `(!isCert ch h || certKept act r h) && (h != fp || r.edge)`, `(!isCert ch h || keepCert r) && (h != fp || r.edge)`],
     ],
   },
   {
@@ -240,6 +241,7 @@ const C: CodeTarget[] = [
 			drop(h)`],
       ["código adaptador: XFCC de quem não é borda vai ao gate", `	keepCert := r.Caller.Edge && r.Cert == nil`, `	keepCert := r.Cert == nil`],
       ["código adaptador: certificado declarado não descarta o XFCC do cliente", `	keepCert := r.Caller.Edge && r.Cert == nil`, `	keepCert := r.Caller.Edge`],
+      ["código adaptador: certificado de outra fonte vai ao gate (S-0062)", `			if !keepCert || !active[h] {`, `			if !keepCert {`],
       ["código adaptador: fingerprint TLS de fora vai ao gate", `		case h == challenge.HeaderTLSFingerprint && !r.Caller.Edge:`, `		case false:`],
       ["código adaptador: sem gate repassa", `	if a.Gate == nil {
 		return Unavailable("unavailable.GATE", stripped)

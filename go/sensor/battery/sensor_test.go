@@ -1063,7 +1063,9 @@ func init() {
 					if !strings.HasPrefix(s, "#!/bin/sh\n") {
 						probs = append(probs, n+": shebang")
 					}
-					if out, err := exec.Command("/bin/sh", "-n", p).CombinedOutput(); err != nil {
+					syntax := exec.Command("/bin/sh", "-n") // o script vai pela entrada padrão: argumentos constantes
+					syntax.Stdin = bytes.NewReader(b)
+					if out, err := syntax.CombinedOutput(); err != nil {
 						probs = append(probs, n+": sh -n "+strings.TrimSpace(string(out)))
 					}
 					for _, l := range strings.Split(s, "\n") {

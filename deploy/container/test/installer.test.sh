@@ -235,6 +235,40 @@ grep -qx 'POSSESSIO_DECEIVE_LANGS=pt,es' "$T/conf/host.env" && h_pass "recusa n�
 grep -q 'challenge-secret' "$C/wizard.sh" && grep -q 'POSSESSIO_CHALLENGE_SECRET_FILE: /run/secrets/challenge-secret' "$H_ROOT/deploy/hardening/compose/compose.production.yaml" \
   && h_pass "segredo do desafio: vazio criado pelo assistente, entregue ao gate como segredo do Compose" || h_failed "segredo do desafio no assistente/Compose"
 
+echo "== subdomínio isca (apps.sh, cloudflare.sh, compose.trap.yaml, BK-TRAP02, BK-TRAP05, BK-TRAP06, BK-TRAP08, BK-TRAP10, BK-TRAP21, S-0066)"
+grep -q 'expression: "false"  # possessio:trap-log' "$T/envoy.yaml" && ! grep -q 'possessio_trap' "$T/envoy.yaml" \
+  && h_pass "sem isca: nenhum host virtual da isca e o log da isca desligado" || h_failed "borda sem isca" "$(grep -n trap "$T/envoy.yaml")"
+cp "$T/apps.env" "$T/trap.env"; printf 'POSSESSIO_EDGE_CLIENT_IP=cloudflare\nPOSSESSIO_EDGE_TRAP_HOST=staging.example.com\n' >>"$T/trap.env"
+H_OUT=$(sh "$C/apps.sh" render "$T/trap.env" "$T/gate-trap.json" "$T/envoy-trap.yaml" 2>&1); H_RC=$?; h_expect "isca: gera a borda" 0 ""
+awk '/- name: possessio_trap$/ { v = 1 } v && /domains: \["staging.example.com", "staging.example.com:8443"\]/ { d = 1 } v && /ExtAuthzPerRoute/ { a = 1 } v && /route: \{ cluster: possessio_trap/ { r = 1 } v && /cluster: app_/ { bad = 1 } v && /possessio:routes-end/ { exit } END { exit !(d && a && r && !bad) }' "$T/envoy-trap.yaml" \
+  && h_pass "isca: host virtual só do nome, sem gate, levado à jaula e nunca a uma aplicação (ST-965)" || h_failed "host virtual da isca" "$(grep -n -A3 possessio_trap "$T/envoy-trap.yaml" | head -40)"
+grep -q "value: \"%DOWNSTREAM_REMOTE_ADDRESS_WITHOUT_PORT%\" }" "$T/envoy-trap.yaml" && grep -q 'append_action: OVERWRITE_IF_EXISTS_OR_ADD' "$T/envoy-trap.yaml" \
+  && h_pass "isca: a borda sempre reescreve o endereço que manda à jaula (ST-967)" || h_failed "cabeçalho da isca"
+grep -q "expression: \"xds.virtual_host_name == 'possessio_trap'\"  # possessio:trap-log" "$T/envoy-trap.yaml" && ! grep -q 'staging.example.com' "$T/gate-trap.json" \
+  && h_pass "isca: linha da isca no log de recusas; o nome nunca entra nas rotas do gate" || h_failed "log da isca"
+"$H_ROOT/deploy/hardening/check-edge-tls.sh" - <"$T/envoy-trap.yaml" >/dev/null 2>&1 && h_pass "borda com isca passa no check-edge-tls" || h_failed "check-edge-tls com isca"
+printf 'POSSESSIO_EDGE_TRAP_MODE=static\n' >>"$T/trap.env"
+H_OUT=$(sh "$C/apps.sh" render "$T/trap.env" "$T/gate-trap.json" "$T/envoy-trap-st.yaml" 2>&1); H_RC=$?; h_expect "isca static: gera a borda" 0 ""
+grep -q 'direct_response: { status: 404' "$T/envoy-trap-st.yaml" && ! grep -q 'cluster: possessio_trap' "$T/envoy-trap-st.yaml" \
+  && h_pass "isca static: 404 da própria borda, sem jaula" || h_failed "isca static"
+for bad in honeypot.example.com isca.example.com example.com Staging.example.com api.example.com '*.example.com'; do
+  cp "$T/apps.env" "$T/trap-bad.env"; printf 'POSSESSIO_EDGE_TRAP_HOST=%s\n' "$bad" >>"$T/trap-bad.env"
+  H_OUT=$(sh "$C/apps.sh" check "$T/trap-bad.env" 2>&1); H_RC=$?; h_expect "isca recusada: $bad" 2 ""
+done
+cp "$T/apps.env" "$T/trap-bad.env"; printf 'POSSESSIO_EDGE_TRAP_MODE=static\n' >>"$T/trap-bad.env"
+H_OUT=$(sh "$C/apps.sh" check "$T/trap-bad.env" 2>&1); H_RC=$?; h_expect "modo da isca sem nome é recusado" 2 "só com POSSESSIO_EDGE_TRAP_HOST"
+H_OUT=$(sh "$C/cloudflare.sh" --help 2>&1); H_RC=$?; h_expect "cloudflare.sh lista os comandos da isca" 2 "trap apply"
+grep -q 'trap check -env "$f" -apps "$CONF/apps.env"' "$C/cloudflare.sh" && h_pass "trap apply confere antes que a borda serve o mesmo nome" || h_failed "trap apply sem conferir a borda"
+FAKE=$(mktemp -d); printf '#!/bin/sh\necho "$@"\n' >"$FAKE/cfban"; chmod +x "$FAKE/cfban"
+H_OUT=$(POSSESSIO_CFBAN="$FAKE/cfban" POSSESSIO_CONFIG_DIR=/etc/x sh "$C/cloudflare.sh" trap suggest -n 3 2>&1); H_RC=$?
+h_expect "trap suggest passa apps.env, zona e token ao ajudante (BK-TRAP21)" 0 "trap suggest -apps /etc/x/apps.env -env /etc/x/cloudflare-trap.env -ban /etc/x/ban.env -token /etc/x/secrets/cloudflare-trap.token -n 3"
+rm -rf "$FAKE"
+grep -q 'cloudflare-trap.token' "$C/cloudflare.sh" && ! grep -q 'cloudflare-trap.token' "$C/ban.sh" && h_pass "token de DNS próprio, fora do ban.sh" || h_failed "token da isca"
+CT="$H_ROOT/deploy/hardening/compose/compose.trap.yaml"
+grep -q 'trap: { internal: true }' "$CT" && awk '/^  trap:$/ { s = 1 } s && /networks:/ { print; exit }' "$CT" | grep -q 'networks: \[trap\]' \
+  && h_pass "jaula só na rede interna trap (ST-966)" || h_failed "rede da jaula"
+grep -q 'POSSESSIO_TRAP:-off' "$H_ROOT/deploy/hardening/compose/start.sh" && grep -q 'compose.trap.yaml' "$H_ROOT/deploy/hardening/compose/start.sh" \
+  && h_pass "start.sh só soma a jaula com POSSESSIO_TRAP=on" || h_failed "start.sh sem POSSESSIO_TRAP"
 echo "== segundo salto (apps.sh, possessio-relay, relay.md, BK-RY30, BK-RY31, BK-RY32, BK-RY33, ST-771, ST-773, ST-774)"
 grep -v '_RELAY=' "$T/apps.env" >"$T/relay.env"
 H_OUT=$(sh "$C/apps.sh" render "$T/relay.env" "$T/gate-r.json" "$T/envoy-r.yaml" "" "$T/compose.relay.yaml" 2>&1); H_RC=$?
@@ -277,6 +311,22 @@ grep -q -- '-C DOCKER-USER -i br-0123456789ab ! -o br-0123456789ab -m conntrack 
 if [ "$(id -u)" != 0 ]; then H_OUT=$(sh "$C/apps.sh" relay-lock on "$T/relay.env" 2>&1); H_RC=$?; h_expect "relay-lock on exige root" 1 "rode como root"; fi
 grep -q 'POSSESSIO_APP_%s_RELAY=observe' "$C/wizard.sh" && grep -q 'compose.relay.yaml' "$C/wizard.sh" && grep -q 'start.sh" --gate-jwks' "$C/wizard.sh" \
   && h_pass "o assistente instala com relay em observação" || h_failed "assistente sem relay"
+
+echo "== desvio de arquivos sensíveis (.git, .env, dump, backup) para a jaula (apps.sh, S-0066, BK-TRAP13, ST-985)"
+{ grep -q 'possessio_trap' "$T/envoy.yaml" || grep -q 'id_ed25519' "$T/envoy.yaml"; } && h_failed "base com desvio de arquivos sem pedir" || h_pass "sem POSSESSIO_EDGE_SECRET_FILES: nada de desvio na borda"
+cp "$T/apps.env" "$T/sec.env"; echo 'POSSESSIO_EDGE_SECRET_FILES=jail' >>"$T/sec.env"
+H_OUT=$(sh "$C/apps.sh" render "$T/sec.env" "$T/gate-sec.json" "$T/envoy-sec.yaml" 2>&1); H_RC=$?; h_expect "arquivos sensíveis jail: gera a borda" 0 ""
+awk '/- name: dvwa$/ { v = 1 } v && /safe_regex/ && /git/ { re = 1 } v && /route: \{ cluster: possessio_trap/ { r = 1 } v && /ExtAuthzPerRoute/ { a = 1 } v && /cluster: app_dvwa/ { exit } END { exit !(re && r && a) }' "$T/envoy-sec.yaml" \
+  && h_pass "arquivo sensível vai à jaula antes da aplicação, sem WAF nem gate (ST-985)" || h_failed "desvio de arquivos" "$(grep -n 'safe_regex\|possessio_trap' "$T/envoy-sec.yaml" | head)"
+[ "$(grep -c 'route: { cluster: possessio_trap' "$T/envoy-sec.yaml")" -ge 2 ] && grep -q '^    - name: possessio_trap$' "$T/envoy-sec.yaml" \
+  && h_pass "o desvio existe em cada aplicação e o cluster da jaula entra uma vez, mesmo sem subdomínio isca" || h_failed "cluster da jaula com arquivos sensíveis"
+"$H_ROOT/deploy/hardening/check-edge-tls.sh" - <"$T/envoy-sec.yaml" >/dev/null 2>&1 && h_pass "borda com desvio de arquivos passa no check-edge-tls" || h_failed "check-edge-tls com arquivos sensíveis"
+cp "$T/apps.env" "$T/sec-nf.env"; echo 'POSSESSIO_EDGE_SECRET_FILES=notfound' >>"$T/sec-nf.env"
+H_OUT=$(sh "$C/apps.sh" render "$T/sec-nf.env" "$T/gate-nf.json" "$T/envoy-nf.yaml" 2>&1); H_RC=$?; h_expect "arquivos sensíveis notfound: gera a borda" 0 ""
+awk '/- name: dvwa$/ { v = 1 } v && /safe_regex/ && /git/ { re = 1 } v && re && /direct_response: \{ status: 404/ { ok = 1 } v && /cluster: app_dvwa/ { exit } END { exit !ok }' "$T/envoy-nf.yaml" \
+  && ! grep -q 'possessio_trap' "$T/envoy-nf.yaml" && h_pass "notfound: a borda devolve 404 e não acende a jaula" || h_failed "arquivos sensíveis notfound"
+cp "$T/apps.env" "$T/sec-bad.env"; echo 'POSSESSIO_EDGE_SECRET_FILES=sim' >>"$T/sec-bad.env"
+H_OUT=$(sh "$C/apps.sh" check "$T/sec-bad.env" 2>&1); H_RC=$?; h_expect "valor inválido de arquivos sensíveis é recusado" 2 "off, jail ou notfound"
 
 echo "== IP real do cliente na borda (apps.sh, BK-BAN14, S-0052)"
 grep -q 'filter_chain_match: {}  # possessio:clientip-match' "$T/envoy.yaml" && grep -q 'xff_num_trusted_hops: 0  # possessio:clientip-hops' "$T/envoy.yaml" \
@@ -500,7 +550,9 @@ grep -q '\[ -f /etc/possessio/possessio-waf.json \] || printf .{"mode":"monitor"
   && h_pass "assistente só cria o arquivo de modo do WAF, nunca o reescreve" || h_failed "assistente reescreve o modo do WAF para monitor"
 # Prontidão do WAF (BK-WAF31): o terceiro logger é a linha JSON de todo pedido, que o possessio-waf evaluate junta ao
 # log do WAF; antes só havia 403/413 e a avaliação ficava em too_early para sempre (go/waf envoy_test.go confere os campos).
-[ "$(grep -c 'access_loggers.stream.v3.StdoutAccessLog' "$EP")" = 3 ] && h_pass "recusas, prova de origem e prontidão na saída padrão" || h_failed "loggers da borda fora da saída padrão"
+# O quarto é a linha "trap" do subdomínio isca (S-0066), que a jail possessio-trap lê no journal como as recusas.
+[ "$(grep -c 'access_loggers.stream.v3.StdoutAccessLog' "$EP")" = 4 ] && ! grep -q 'FileAccessLog' "$EP" \
+  && h_pass "recusas, prova de origem, prontidão e isca na saída padrão, nenhum em arquivo" || h_failed "loggers da borda fora da saída padrão"
 grep -q 'refused.log' "$C/install.sh" "$H_ROOT/deploy/hardening/apparmor/possessio-envoy" "$C/cloudflare.sh" \
   && h_failed "instalador, perfil do Envoy ou cloudflare.sh ainda falam do refused.log" || h_pass "nenhum refused.log no instalador, no perfil e no cloudflare.sh"
 grep -q 'journalctl CONTAINER_TAG=possessio-edge' "$C/cloudflare.sh" && h_pass "cloudflare.sh aponta o journal para as linhas unproven" || h_failed "cloudflare.sh sem o journalctl"

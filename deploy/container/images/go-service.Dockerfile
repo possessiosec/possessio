@@ -9,7 +9,7 @@
 # impede baixar outra toolchain durante o build. Um alvo por serviço:
 #
 #   docker buildx build --platform linux/amd64,linux/arm64 -f deploy/container/images/go-service.Dockerfile \
-#     --target waf -t registry.example.com/possessio/waf .          # gate | waf | telemetry
+#     --target waf -t registry.example.com/possessio/waf .          # gate | waf | telemetry | trap
 ARG BUILDER=golang:1.27.5@sha256:136941523eae697a27517a6ecc060bdb3638096779dc6159a0760eb4f784a0cd
 ARG BASE=cgr.dev/chainguard/static:latest@sha256:599c3cd7597b84aa149c4282beecc8c6d4e1cb5c95dc8d982e70cd0a2a9147a2
 
@@ -25,6 +25,7 @@ RUN GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath -ldflags='-s -w -buildi
  && GOOS=$TARGETOS GOARCH=$TARGETARCH go build -tags no_fs_access -trimpath -ldflags='-s -w -buildid=' -o /out/possessio-waf ./cmd/possessio-waf \
  && GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath -ldflags='-s -w -buildid=' -o /out/possessio-telemetry ./cmd/possessio-telemetry \
  && GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath -ldflags='-s -w -buildid=' -o /out/possessio-keys ./cmd/possessio-keys \
+ && GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath -ldflags='-s -w -buildid=' -o /out/possessio-trap ./cmd/possessio-trap \
  && GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath -ldflags='-s -w -buildid=' -o /out/possessio-agents ./cmd/possessio-agents \
  && GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath -ldflags='-s -w -buildid=' -o /out/possessio-relay ./cmd/possessio-relay
 
@@ -56,6 +57,15 @@ LABEL org.opencontainers.image.title="possessio-telemetry" org.opencontainers.im
 COPY --from=build --chown=0:0 --chmod=0555 /out/possessio-telemetry /possessio-telemetry
 USER 65532:65532
 ENTRYPOINT ["/possessio-telemetry", "run", "-config", "/etc/possessio/telemetry.json"]
+
+# Jaula do subdomínio isca (S-0066, compose.trap.yaml): a zona de engano para quem chega pelo nome isca. Só escuta;
+# o diretório de estado (chave de engano e indicadores) é o único lugar gravável, montado pelo Compose.
+FROM ${BASE} AS trap
+LABEL org.opencontainers.image.title="possessio-trap" org.opencontainers.image.licenses="AGPL-3.0-only" possessio.component="trap"
+COPY --from=build --chown=0:0 --chmod=0555 /out/possessio-trap /possessio-trap
+USER 65532:65532
+EXPOSE 9195
+ENTRYPOINT ["/possessio-trap"]
 
 # Console de gerenciamento (S-0041, go/cmd/possessio-console) e coletor de referência do sensor
 # (go/sensor/cmd/possessio-collector): estágios próprios, para o BuildKit só compilar o alvo pedido. Os dois rodam

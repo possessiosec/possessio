@@ -183,7 +183,7 @@ func TestContractDeviceCertificateCases(t *testing.T) {
 			}
 		})
 	}
-	if ran != 32 {
-		t.Fatalf("%d casos device-cert-*, esperado 32", ran)
+	if ran != 66 {
+		t.Fatalf("%d casos device-cert-*, esperado 66", ran)
 	}
 }

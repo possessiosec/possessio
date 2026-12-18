@@ -50,6 +50,8 @@ type Store interface {
 	PutReview(ReviewItem) error
 	TakeReview(id string) (ReviewItem, bool, error)
 	PurgeEdges(before time.Time) (int, error)
+	DeviceLinks(device string) ([]DeviceLink, error)
+	PutDeviceLink(DeviceLink) error
 }
 
 // MemoryStore é o Store em memória.
@@ -58,11 +60,12 @@ type MemoryStore struct {
 	creds   map[string]CredentialRecord
 	edges   map[string]Edge // cred|acct
 	reviews map[string]ReviewItem
+	devices map[string]DeviceLink // device|cred|acct
 }
 
 // NewMemoryStore cria o cadastro em memória.
 func NewMemoryStore() *MemoryStore {
-	return &MemoryStore{creds: map[string]CredentialRecord{}, edges: map[string]Edge{}, reviews: map[string]ReviewItem{}}
+	return &MemoryStore{creds: map[string]CredentialRecord{}, edges: map[string]Edge{}, reviews: map[string]ReviewItem{}, devices: map[string]DeviceLink{}}
 }
 
 // Credential implementa Store.
@@ -106,6 +109,11 @@ func (s *MemoryStore) DeleteCredential(h string) error {
 			delete(s.edges, k)
 		}
 	}
+	for k, l := range s.devices {
+		if l.Cred == h {
+			delete(s.devices, k)
+		}
+	}
 	return nil
 }
 
@@ -128,6 +136,32 @@ func (s *MemoryStore) PutEdge(e Edge) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.edges[e.Cred+"|"+e.Acct] = e
+	return nil
+}
+
+// DeviceLinks implementa Store.
+func (s *MemoryStore) DeviceLinks(device string) ([]DeviceLink, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	var out []DeviceLink
+	for _, l := range s.devices {
+		if l.Device == device {
+			out = append(out, l)
+		}
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Cred+out[i].Acct < out[j].Cred+out[j].Acct })
+	return out, nil
+}
+
+// PutDeviceLink implementa Store.
+func (s *MemoryStore) PutDeviceLink(l DeviceLink) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if l.Acct == "" {
+		s.devices[l.Device+"|"+l.Cred+"|"] = l
+	} else {
+		s.devices[l.Device+"||"+l.Acct] = l
+	}
 	return nil
 }
 
@@ -157,6 +191,11 @@ func (s *MemoryStore) PurgeEdges(before time.Time) (int, error) {
 		if e.LastSeen.Before(before) {
 			delete(s.edges, k)
 			n++
+		}
+	}
+	for k, l := range s.devices {
+		if l.LastSeen.Before(before) {
+			delete(s.devices, k)
 		}
 	}
 	return n, nil
@@ -190,6 +229,9 @@ func (s *MemoryStore) Dump() string {
 	}
 	for _, e := range s.edges {
 		fmt.Fprintf(&b, "edge %s %s %s %d\n", e.Cred, e.Acct, e.Status, e.Count)
+	}
+	for _, l := range s.devices {
+		fmt.Fprintf(&b, "device %s %s %s %s\n", l.Device, l.Cred, l.Acct, l.Grant)
 	}
 	for _, r := range s.reviews {
 		fmt.Fprintf(&b, "review %s %s %s %s\n", r.ID, r.Cred, r.Acct, r.Reason)

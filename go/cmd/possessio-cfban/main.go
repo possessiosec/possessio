@@ -54,6 +54,9 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer, now func() ti
 	if cmd == "origin" {
 		return runOrigin(args[1:], stdout, stderr, now)
 	}
+	if cmd == "trap" {
+		return runTrap(args[1:], stdout, stderr)
+	}
 	if cmd == "ranges" {
 		return runRanges(args[1:], stdout, stderr, now)
 	}
@@ -175,10 +178,11 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer, now func() ti
 			return say(2, "%v", err)
 		}
 		if cmd == "ban" {
-			if err := c.Ban(ctx, a, s.Mode, o.jail); err != nil {
+			mode := s.ModeFor(o.jail)
+			if err := c.Ban(ctx, a, mode, o.jail); err != nil {
 				return say(1, "ban %s (%s) failed: %v", a, o.jail, err)
 			}
-			return say(0, "ban %s (%s): %s at Cloudflare", a, o.jail, s.Mode)
+			return say(0, "ban %s (%s): %s at Cloudflare", a, o.jail, mode)
 		}
 		n, err := c.Unban(ctx, a, o.jail)
 		if err != nil {
@@ -201,7 +205,7 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer, now func() ti
 			}
 			banned = append(banned, a)
 		}
-		rep, err := c.Sync(ctx, o.jail, s.Mode, banned, now())
+		rep, err := c.Sync(ctx, o.jail, s.ModeFor(o.jail), banned, now())
 		if err != nil {
 			return say(1, "sync %s failed: %v (kept %d, removed %d, added %d)", o.jail, err, rep.Kept, rep.Removed, rep.Added)
 		}
@@ -281,5 +285,5 @@ func readSmall(path string) ([]byte, error) {
 }
 
 func usage(w io.Writer) {
-	_, _ = fmt.Fprintln(w, "usage: possessio-cfban check|render|jails|ban|unban|sync|purge|list|verify|ranges|origin (see the package comment)")
+	_, _ = fmt.Fprintln(w, "usage: possessio-cfban check|render|jails|ban|unban|sync|purge|list|verify|ranges|origin|trap (see the package comment)")
 }

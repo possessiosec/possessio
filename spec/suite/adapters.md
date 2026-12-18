@@ -86,7 +86,7 @@ nginx understands only 2xx, 401 and 403 from `auth_request` and turns anything e
 
 ### Sensedia mapping
 
-Sensedia does not read DPoP. The interceptor sends `/v1/check`: method, URI with query, `Host`, every client header (among them `Authorization` and `DPoP`, which the gate validates) and, in `tls`, the URL-encoded PEM or the hex SHA-256 of the certificate Sensedia itself validated in mTLS. Never read the certificate from a header the client sent. The answer becomes: forward (remove `upstream.remove`, write `upstream.set`) or respond with `status`, `response.headers` and `response.body`; any failure is 503. See `deploy/adapters/sensedia`.
+Sensedia does not read DPoP. The interceptor sends `/v1/check`: method, URI with query, `Host`, every client header (among them `Authorization` and `DPoP`, which the gate validates) and, in `tls`, the URL-encoded PEM or the hex SHA-256 of the certificate Sensedia itself validated in mTLS. Never read the certificate from a header the client sent. Only the full PEM can be written as the RFC 9440 `Client-Cert`, the gate default (S-0062): with only `clientCertSha256`, set `edge.certificateSource` to `xfcc` in the gate, or have the interceptor send the whole certificate. Otherwise nothing is written and the gate treats the request as carrying no certificate, so a certificate-bound token is refused (fails closed). The answer becomes: forward (remove `upstream.remove`, write `upstream.set`) or respond with `status`, `response.headers` and `response.body`; any failure is 503. See `deploy/adapters/sensedia`.
 
 ## 4. The edge TLS terminator (`possessio edge render`)
 

@@ -504,6 +504,48 @@
       "approved_by": "maintainer",
       "approved_at": "2026-11-29",
       "expires": "2027-02-27"
+    },
+    {
+      "id": "980f1a8de3023db5ee9f52e3",
+      "tool": "gosec",
+      "rule": "G505",
+      "file": "go/deceive/zone/secrets.go",
+      "line": 12,
+      "kind": "false-positive",
+      "reason": "SHA-1 só como formato de objeto e de index do git no repositório .git falso da jaula do engano (BK-TRAP14): as ferramentas de dump recalculam esses identificadores; nenhuma proteção, integridade ou segredo depende deles.",
+      "owner": "maintainer",
+      "added": "2026-12-12",
+      "approved_by": "maintainer",
+      "approved_at": "2026-12-12",
+      "expires": "2027-03-12"
+    },
+    {
+      "id": "7ecf5acb156ab2b9cef15551",
+      "tool": "gosec",
+      "rule": "G401",
+      "file": "go/deceive/zone/secrets.go",
+      "line": 615,
+      "kind": "false-positive",
+      "reason": "SHA-1 só como formato de objeto e de index do git no repositório .git falso da jaula do engano (BK-TRAP14): as ferramentas de dump recalculam esses identificadores; nenhuma proteção, integridade ou segredo depende deles.",
+      "owner": "maintainer",
+      "added": "2026-12-12",
+      "approved_by": "maintainer",
+      "approved_at": "2026-12-12",
+      "expires": "2027-03-12"
+    },
+    {
+      "id": "46a23cd7834714315a11be4c",
+      "tool": "gosec",
+      "rule": "G401",
+      "file": "go/deceive/zone/secrets.go",
+      "line": 763,
+      "kind": "false-positive",
+      "reason": "SHA-1 só como formato de objeto e de index do git no repositório .git falso da jaula do engano (BK-TRAP14): as ferramentas de dump recalculam esses identificadores; nenhuma proteção, integridade ou segredo depende deles.",
+      "owner": "maintainer",
+      "added": "2026-12-12",
+      "approved_by": "maintainer",
+      "approved_at": "2026-12-12",
+      "expires": "2027-03-12"
     }
   ]
 }

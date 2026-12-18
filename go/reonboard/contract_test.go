@@ -3,7 +3,7 @@
 
 package reonboard
 
-// Runner dos casos neutros de spec/contract/reonboard-cases.json (OT-01..OT-34). Faz o papel do navegador,
+// Runner dos casos neutros de spec/contract/reonboard-cases.json (OT-01..OT-46). Faz o papel do navegador,
 // do autenticador, da aplicação legada, do diretório e do relay.
 
 import (
@@ -75,9 +75,11 @@ type legacyApp struct {
 	ended    int
 	cookie   string
 	n        int
+	calls    int
 }
 
 func (a *legacyApp) Do(_ context.Context, r Request) (Response, error) {
+	a.calls++
 	h := http.Header{}
 	switch {
 	case r.Path == "/login" && r.Method == http.MethodPost:
@@ -469,12 +471,34 @@ func (w *world) step(s map[string]any) (got map[string]any, resp *Response) {
 		}
 		got["alarms"] = alarms
 	case "policy":
-		p := Policy{Kind: Cardinality(str(s, "kind")), Mode: ModeEnforce}
+		p := Policy{Kind: Cardinality(str(s, "kind")), Mode: ModeEnforce, DeviceLock: DeviceLock(str(s, "deviceLock")),
+			DBSC: DBSCMode(str(s, "dbsc"))}
 		if v, ok := s["maxAccounts"].(float64); ok {
 			p.MaxAccountsPerPasskey = int(v)
 		}
 		if v, ok := s["maxPasskeys"].(float64); ok {
 			p.MaxPasskeysPerAccount = int(v)
+		}
+		p.Binding = Binding(str(s, "binding"))
+		if v, ok := s["presumeDays"].(float64); ok {
+			p.PresumeDays = int(v)
+		}
+		// liberação humana: sujeito pela passkey (nome do autenticador) e/ou pelo aparelho (nome do navegador)
+		for _, x := range listOf(s, "grants") {
+			m := x.(map[string]any)
+			g := Grant{ID: str(m, "id"), Role: str(m, "role"), Created: w.clock.Now()}
+			if v, ok := m["accounts"].(float64); ok {
+				g.Accounts = int(v)
+			}
+			g.Until = g.Created.Add(time.Duration(m["days"].(float64)) * 24 * time.Hour)
+			if a := str(m, "authenticator"); a != "" {
+				id := sha256.Sum256([]byte(a))
+				g.Passkey = HashID("cred", id[:])
+			}
+			if b := str(m, "browser"); b != "" {
+				g.Device = DeviceID("dbsc:" + w.browser(b).dbsc)
+			}
+			p.Grants = append(p.Grants, g)
 		}
 		if g, ok := s["group"].([]any); ok {
 			p.Groups = map[string]string{}
@@ -618,6 +642,11 @@ func (w *world) step(s map[string]any) (got map[string]any, resp *Response) {
 	return got, resp
 }
 
+func listOf(s map[string]any, k string) []any {
+	l, _ := s[k].([]any)
+	return l
+}
+
 func (w *world) check(id string, i int, s map[string]any, got map[string]any, resp *Response) {
 	exp, _ := s["expect"].(map[string]any)
 	fail := func(format string, a ...any) {
@@ -716,6 +745,13 @@ func (w *world) checkResp(k string, v any, r *Response, fail func(string, ...any
 		if m["next"] != v {
 			fail("next %v, esperado %v (corpo %q)", m["next"], v, r.Body)
 		}
+	case "divert":
+		if r.Divert != v.(bool) {
+			fail("desvio %v, esperado %v (corpo %q)", r.Divert, v, r.Body)
+		}
+		if r.Divert && (r.DivertID == "" || r.Forwarded || r.Deferred) {
+			fail("desvio sem id ou encaminhado")
+		}
 	case "registerDBSC":
 		if r.RegisterDBSC != v.(bool) {
 			fail("registerDBSC %v", r.RegisterDBSC)
@@ -740,6 +776,12 @@ func (w *world) checkResp(k string, v any, r *Response, fail func(string, ...any
 				if strings.HasPrefix(sc, n.(string)+"=") {
 					fail("Set-Cookie %q chegou ao navegador", sc)
 				}
+			}
+		}
+	case "bodyHas":
+		for _, n := range v.([]any) {
+			if !bytes.Contains(r.Body, []byte(n.(string))) {
+				fail("corpo sem %q", n)
 			}
 		}
 	case "bodyLacks":

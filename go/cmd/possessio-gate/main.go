@@ -143,9 +143,7 @@ func plan(lookup func(string) (string, bool)) (*startup, error) {
 		}
 	}
 	if !p.memoryReplay {
-		p.redis = gate.RedisSettings{URL: env("POSSESSIO_REDIS_URL", ""), PasswordFile: env("POSSESSIO_REDIS_PASSWORD_FILE", ""),
-			TLS: gate.TLSFiles{CA: env("POSSESSIO_REDIS_TLS_CA_FILE", ""), Cert: env("POSSESSIO_REDIS_TLS_CERT_FILE", ""),
-				Key: env("POSSESSIO_REDIS_TLS_KEY_FILE", "")}, Production: prod}
+		p.redis = redisSettings(lookup, prod)
 		if _, err := gate.OpenRedis(p.redis); err != nil {
 			return nil, err
 		}
@@ -190,6 +188,13 @@ func healthcheck(port string) int {
 func main() {
 	log.SetFlags(log.LstdFlags | log.LUTC)
 	lookup := os.LookupEnv
+	if len(os.Args) > 1 && os.Args[1] == "check-ssf-redis" {
+		if len(os.Args) != 2 {
+			_, _ = fmt.Fprintln(os.Stderr, "usage: possessio-gate check-ssf-redis")
+			os.Exit(2)
+		}
+		os.Exit(checkSSFRedis(lookup, os.Stdout))
+	}
 	if len(os.Args) > 1 && os.Args[1] == "healthcheck" {
 		port, ok := lookup("POSSESSIO_GATE_HEALTH_PORT")
 		if !ok {
@@ -357,6 +362,21 @@ func main() {
 		opts.BrowserSignature = bs
 		log.Printf("possessio-gate: assinatura do navegador ligada (S-0046)")
 	}
+	// sinais SSF/CAEP/RISC do provedor de identidade (S-0063): só com POSSESSIO_SSF_CONFIG
+	recv, ssfPush, ssfPoll, ssfMon, err := ssfSetup(lookup, clock, replay, cfg.TokenIssuer, audit)
+	if err != nil {
+		fatal("receptor SSF", err)
+	}
+	if recv != nil {
+		opts.Revocations = recv
+		log.Printf("possessio-gate: receptor SSF ligado (S-0063), push=%v poll=%v", ssfPush != nil, ssfPoll != nil)
+	}
+	if ssfPoll != nil {
+		go ssfPoll(context.Background())
+	}
+	if ssfMon != nil {
+		go ssfMon(context.Background())
+	}
 	// agentes de IA que assinam os pedidos (S-0058): só com o bloco agents ligado; o diretório é relido a cada minuto
 	ag, err := newAgents(cfg.Agents, clock, replay)
 	if err != nil {
@@ -438,7 +458,7 @@ func main() {
 	// adaptadores (S-0001, S-0023): ext_authz gRPC e o listener HTTP de decisão (/v1/check, /v1/authz,
 	// /v1/auth-request) sobre o mesmo núcleo. Com mTLS (BK-H50), o chamador é o SAN verificado mapeado em
 	// POSSESSIO_GATE_TLS_CALLERS e o endereço não conta; sem TLS, só loopback e só o chamador declarado (perfil A).
-	adapter := &core.Adapter{Gate: core.InProcess{Gate: g}, CertificateHeader: cfg.CertificateHeader}
+	adapter := &core.Adapter{Gate: core.InProcess{Gate: g}, CertificateSource: cfg.CertificateSource, CertificateHeader: cfg.CertificateHeader}
 	callers := core.Callers{Edge: cfg.Callers, Loopback: p.loopbackCaller, TLS: p.callers}
 	var tc, itc *tls.Config
 	decisionHost := "127.0.0.1"
@@ -489,7 +509,7 @@ func main() {
 		fatal("porta do listener interno", err)
 	}
 	go func() {
-		srv := &http.Server{Handler: (&internalapi.Server{Gate: g, Callers: callers, Clock: clock}).Handler(),
+		srv := &http.Server{Handler: (&internalapi.Server{Gate: g, Callers: callers, Clock: clock, SSF: ssfPush}).Handler(),
 			ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 10 * time.Second, WriteTimeout: 10 * time.Second, IdleTimeout: 30 * time.Second}
 		var err error
 		if itc != nil {
@@ -502,7 +522,7 @@ func main() {
 			fatal("listener interno", err)
 		}
 	}()
-	log.Printf("possessio-gate: listener interno %s (/v1/jwks, /v1/device-binding)", internal.Addr())
+	log.Printf("possessio-gate: listener interno %s (/v1/jwks, /v1/device-binding, /v1/ssf/push com receptor SSF em push)", internal.Addr())
 	ext := &envoy.ExtAuthz{Adapter: adapter, Callers: callers}
 	if tc != nil {
 		log.Printf("possessio-gate (Go): ext_authz mTLS %s, decisão HTTPS %s, kid %s, config %s", lis.Addr(), decision.Addr(), key.Kid, cfg.Hash)

@@ -97,7 +97,7 @@ func sha256Hex(der []byte) string {
 
 func certEval(xfcc string) *eval {
 	// cfg vazio: a configuração por requisição do gate (sem xfccBy nem certificateHeader)
-	return &eval{cfg: &Config{}, req: &CheckRequest{EdgeCaller: true, Headers: map[string][]string{xfccHeader: {xfcc}}}}
+	return &eval{cfg: &Config{CertificateSource: CertSourceXFCC}, req: &CheckRequest{EdgeCaller: true, Headers: map[string][]string{xfccHeader: {xfcc}}}}
 }
 
 func TestGateClientCertificatePolicy(t *testing.T) {
@@ -185,7 +185,7 @@ func TestGateCertificateHeaderPolicy(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			e := &eval{cfg: &Config{CertificateHeader: header}, req: &CheckRequest{EdgeCaller: true,
+			e := &eval{cfg: &Config{CertificateSource: CertSourceHeader, CertificateHeader: header}, req: &CheckRequest{EdgeCaller: true,
 				Headers: map[string][]string{header: {c.value}}}}
 			c.g.certificate(e)
 			if e.failure != c.reason {

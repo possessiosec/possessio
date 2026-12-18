@@ -14,6 +14,9 @@ for s in sh dash; do
   SH=$s bash "$here/install.test.sh" | grep -v '^  ok' || true
   SH=$s bash "$here/install.test.sh" >/dev/null 2>&1 || status=1
 done
+echo "== support-spool.test.sh"
+bash "$here/support-spool.test.sh" | grep -v "^  ok" || true
+bash "$here/support-spool.test.sh" >/dev/null 2>&1 || status=1
 echo "== check-public.test.sh"
 bash "$here/check-public.test.sh" | grep -v "^  ok" || true
 bash "$here/check-public.test.sh" >/dev/null 2>&1 || status=1
@@ -40,7 +43,7 @@ else
   status=1
 fi
 if command -v shellcheck >/dev/null 2>&1; then
-  shellcheck -s sh "$here/../install.sh" "$here/../host-prepare.sh" "$here/../docker-install.sh" "$here/../bootstrap.sh" "$here/../apps.sh" "$here/../ban.sh" "$here/../cloudflare.sh" "$here/../provider.sh" "$here/../update.sh" "$here/../enroll.sh" "$here/../waf-promote.sh" "$here/../check-public.sh" "$here/stub" || status=1
+  shellcheck -s sh "$here/../install.sh" "$here/../host-prepare.sh" "$here/../docker-install.sh" "$here/../bootstrap.sh" "$here/../apps.sh" "$here/../ban.sh" "$here/../cloudflare.sh" "$here/../provider.sh" "$here/../update.sh" "$here/../enroll.sh" "$here/../waf-promote.sh" "$here/../check-public.sh" "$here/../support-spool.sh" "$here/stub" || status=1
   shellcheck -s sh -S warning "$here/../wizard.sh" "$here/../lib/ui.sh" || status=1
   shellcheck "$here/../build.sh" "$here/../bundle.sh" "$here/../vault-local.sh" "$here/update.e2e.sh" || status=1
 fi

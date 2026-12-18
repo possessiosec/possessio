@@ -110,7 +110,7 @@ func TestGateContractThroughAdapters(t *testing.T) {
 				if err != nil {
 					t.Fatalf("configuração recusada: %v", err)
 				}
-				a := &core.Adapter{Gate: core.InProcess{Gate: h.Gate()}, CertificateHeader: h.Config().CertificateHeader}
+				a := &core.Adapter{Gate: core.InProcess{Gate: h.Gate()}, CertificateSource: h.Config().CertificateSource, CertificateHeader: h.Config().CertificateHeader}
 				for i, s := range c["steps"].([]any) {
 					step := s.(map[string]any)
 					r := step["request"].(map[string]any)

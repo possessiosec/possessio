@@ -38,6 +38,10 @@ func (g *Gate) ApplyPolicy(routes []any, tag string, now time.Time) error {
 			return cerr("ROUTE_DUPLICATE", "rota repetida: "+rt.ID)
 		}
 		ids[rt.ID] = true
+		// S-0063: o bundle não tira um caminho do perfil de conformidade nem o relaxa
+		if err := cur.Conformance.checkRoute(rt); err != nil {
+			return err
+		}
 		for _, other := range list {
 			if other.collides(rt) {
 				return cerr("ROUTE_AMBIGUOUS", "rotas "+other.ID+" e "+rt.ID+" casam os mesmos caminhos")

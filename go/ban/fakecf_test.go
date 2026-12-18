@@ -28,6 +28,7 @@ type fakeCF struct {
 	pageSize int
 	dupError bool // answer a duplicate create with 400 like the real API
 	origin   fakeOrigin
+	dns      fakeDNS
 }
 
 func newID() string {
@@ -75,6 +76,9 @@ func (f *fakeCF) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	if r.URL.Path == "/user/tokens/verify" {
 		reply(200, true, map[string]any{"id": "x", "status": "active"}, nil)
+		return
+	}
+	if f.serveDNS(r, reply) {
 		return
 	}
 	if f.serveOrigin(r, reply) {

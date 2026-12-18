@@ -17,6 +17,8 @@ bin() {
            touch ls cmp env stat tail find true; do
     p=$(command -v "$t") && ln -s "$p" "$B/$t"
   done
+  # S-0052: fail2ban é obrigatório; todo host falso o tem (ativo, jail do SSH) salvo NOF2B=1.
+  [ -n "${NOF2B:-}" ] || set -- "$@" fail2ban-client fail2ban-server
   for t in "$@"; do ln -sf "$C/test/stub" "$B/$t"; done
   echo "$B"
 }
@@ -247,8 +249,11 @@ mkdir -p "$R/var/run/tetragon" && : >"$R/var/run/tetragon/tetragon.sock"
 STUBENV="$DOCKER STUB_SHIRUDO_OK=1 STUB_SHIRUDO_UPATCHES=possessio-edge-exec,possessio-edge-egress" run "$BS" check --tetragon monitor
 h_expect "Shirudo e --tetragon juntos: recusa" 1 "recusa carga BPF não assinada"
 STUBENV="$DOCKER STUB_COSIGN_VERSION=v2.4.0" run "$BD" check; h_expect "cosign de outra versão: aviso" 0 "diferente do fixado"
-STUBENV="$DOCKER STUB_NTP=no STUB_PORT_BUSY=1" run "$BD" check; h_expect "relógio e porta 8443 como avisos" 0 "relógio não sincronizado"
-printf '%s' "$H_OUT" | grep -q "8443 já em uso" && h_pass "porta ocupada avisada" || h_failed "porta ocupada" "$H_OUT"
+STUBENV="$DOCKER STUB_NTP=no" run "$BD" check; h_expect "relógio não sincronizado é aviso" 0 "relógio não sincronizado"
+# BK-CD54: porta da pilha ocupada por outro programa bloqueia e diz qual; com a pilha rodando, a porta é dela.
+STUBENV="$DOCKER STUB_PORT_BUSY=1" run "$BD" check; h_expect "porta 8443 ocupada bloqueia e diz o programa" 1 "porta 8443 já em uso por nginx"
+STUBENV="$DOCKER STUB_PORT_BUSY=1 STUB_PORT_BUSY_PORT=9443" run "$BD" check; h_expect "porta 9443 (sensores) ocupada bloqueia" 1 "porta 9443 já em uso"
+STUBENV="$DOCKER STUB_PORT_BUSY=1 STUB_STACK_UP=1" run "$BD" check; h_expect "com a pilha rodando, a porta é dela" 0 "com a pilha do Possessio"
 STUBENV=$DOCKER run "$(bin uname docker timedatectl ss apparmor_parser)" check; h_expect "sem cosign recusado" 1 "--install-cosign"
 
 echo "== capacidade (S-0047, BK-OP01, BK-OP02)"
@@ -340,6 +345,10 @@ grep -qx 'POSSESSIO_SECOPT_ENVOY=label=type:container_t' "$R/etc/possessio/host.
 [ "$(grep -c '^semanage fcontext' "$STUB_LOG")" -ge 4 ] && grep -q "^restorecon -R $R/srv/possessio" "$STUB_LOG" && h_pass "contextos persistentes e restorecon" || h_failed "semanage" "$(cat "$STUB_LOG")"
 grep -q apparmor_parser "$STUB_LOG" && h_failed "SELinux não chama apparmor_parser" || h_pass "SELinux não chama apparmor_parser"
 grep -q 'Requires=docker.service' "$R/etc/systemd/system/possessio-stack.service" && grep -q '^systemctl daemon-reload' "$STUB_LOG" && h_pass "unidade systemd instalada e habilitada" || h_failed "systemd"
+grep -q '^ExecStart=/opt/possessio/current/deploy/container/support-spool.sh run$' "$R/etc/systemd/system/possessio-support-spool.service" &&
+  grep -q '^OnUnitActiveSec=5min$' "$R/etc/systemd/system/possessio-support-spool.timer" && grep -q '^systemctl enable possessio-support-spool.timer' "$STUB_LOG" &&
+  h_pass "pacote de suporte: timer do support-spool instalado e habilitado (BK-SUP14)" || h_failed "timer do support-spool"
+[ -d "$R/srv/possessio/support-spool" ] && h_pass "pasta do support-spool criada (BK-SUP13)" || h_failed "pasta do support-spool"
 # Log do WAF para a console pelo journal (BK-CO22): o perfil AppArmor do WAF nega write() mesmo com `a` (ensaio
 # amd64). O WAF não toca arquivo nenhum: grava na saída padrão, o Docker leva ao journal com a etiqueta
 # possessio-waf e uma unidade do host (root) copia para /srv/possessio/waf-log/waf.log, que a console lê só leitura.
@@ -504,6 +513,103 @@ for m in sctp algif_aead; do
 done
 STUBENV="" hp "$BH" update --accept-no-updates "espelho interno em manutenção"; h_expect "dispensa de atualização registrada" 0
 STUBENV="STUB_PENDING=5" hp "$BH" status; printf '%s' "$H_OUT" | grep -q '^warn|host.updates|atualização dispensada pelo operador' && h_pass "dispensa vira aviso, não silêncio" || h_failed "dispensa" "$H_OUT"
+
+echo "== pré-requisitos que o instalador alcança sozinho (base protegida, fail2ban, resumo)"
+SKIPHP=1   # o SKIPHP=0 dos testes da trava do SO persiste no sh do macOS
+# sc <PATH> <script> <args...>: um script de deploy/container com o root falso em $R
+sc() { local p=$1 f=$2; shift 2; H_OUT=$(env -i PATH="$p" HOME="$H_TMP" TMPDIR="$H_TMP" STUB_LOG="$STUB_LOG" POSSESSIO_HOST_ROOT="$R" \
+  $STUBENV "$SH" "$C/$f" "$@" 2>&1); H_RC=$?; }
+installable_host() { host "$R" "$@"; mkdir -p "$R/sys/kernel/btf" "$R/run/systemd/system" && : >"$R/sys/kernel/btf/vmlinux"; }
+# VAR=valor antes de uma função persiste no sh do macOS (bash em modo POSIX): o host sem base liga e desliga o NOBASE.
+nobase() { NOBASE=1; "$@"; unset NOBASE; }
+# Sem unidade tetragon (STUB_NO_TETRAGON_UNIT): host sem nenhum Tetragon instalado.
+NU="STUB_NO_TETRAGON_UNIT=1"; DOCKERNU="$DOCKER $NU"
+BI=$(bin uname docker cosign timedatectl ss apparmor_parser systemctl df tar sha256sum curl)
+
+nobase installable_host ubuntu 24.04 apparmor
+STUBENV=$DOCKERNU run "$BI" check; h_expect "sem base num host apto: aponta o prepare, que instala o Tetragon" 1 "rode install.sh prepare, que instala o Tetragon"
+printf '%s' "$H_OUT" | grep -q "^requisitos mínimos não atingidos:" && printf '%s' "$H_OUT" | grep -q "^  - sem base protegida" \
+  && h_pass "resumo no fim lista cada requisito não atingido" || h_failed "resumo dos requisitos" "$H_OUT"
+STUBENV="$NU" sc "$BI" base-install.sh can-install; h_expect "base-install can-install: apto" 0
+STUBENV="$NU" sc "$BI" base-install.sh ensure --dry-run
+h_expect "ensure --dry-run baixa o pacote fixado da release oficial" 0 "releases/download/v1.8.0/tetragon-v1.8.0-amd64.tar.gz"
+printf '%s' "$H_OUT" | grep -q "e88691c5f05a2a61aba58974a080603050b924c7f13ecc06f3d05172feb05f59" && h_pass "SHA-256 fixado conferido" || h_failed "SHA-256 do Tetragon" "$H_OUT"
+STUBENV="$NU STUB_UNAME_M=aarch64" sc "$BI" base-install.sh ensure --dry-run; h_expect "arm64 usa o pacote arm64" 0 "tetragon-v1.8.0-arm64.tar.gz"
+for a in amd64 arm64; do
+  v=$(sed -n "s/^TETRAGON_SHA256_$(printf %s "$a" | tr a-z A-Z)=//p" "$C/base-install.sh")
+  grep -q "$v" "$H_ROOT/docs/self-install.md" && h_pass "SHA-256 $a igual ao do guia de instalação" || h_failed "SHA-256 $a diverge do docs/self-install.md"
+done
+grep -v '^ *#' "$C/base-install.sh" | grep -Eq '(^|[ ;(])(ba)?sh [^|]*install\.sh' && h_failed "base-install.sh não executa script baixado" || h_pass "base-install.sh não executa o install.sh baixado"
+
+# Sem requisito mínimo: para e lista cada um (pedido do operador: dizer por que não instalou).
+nobase host "$R" ubuntu 24.04 apparmor
+STUBENV="$DOCKERNU STUB_UNAME_R=5.3.0-1-generic" run "$BI" check
+h_expect "kernel velho e sem BTF: recusa sem oferecer a instalação" 1 "não pode ser instalado sozinho"
+for w in "kernel 5.4 ou mais novo" "BTF do kernel" "systemd como init" "Shirudo (base completa) não é instalado por script"; do
+  printf '%s' "$H_OUT" | grep -q "$w" && h_pass "lista o requisito: $w" || h_failed "requisito $w" "$H_OUT"
+done
+STUBENV="$NU STUB_UNAME_R=5.3.0-1-generic" sc "$BI" base-install.sh ensure
+h_expect "ensure sem requisito: não instala e diz por quê" 1 "não consegui instalar a base protegida"
+printf '%s' "$H_OUT" | grep -q "  - kernel 5.4 ou mais novo: este host tem 5.3.0-1-generic" && h_pass "diz o que o host tem e o que precisa" || h_failed "detalhe do requisito" "$H_OUT"
+nobase installable_host ubuntu 24.04 apparmor
+mkdir -p "$R/sys/kernel/security" && echo "none integrity [confidentiality]" >"$R/sys/kernel/security/lockdown"
+STUBENV="$NU" sc "$BI" base-install.sh check; h_expect "lockdown confidentiality impede o eBPF" 1 "lockdown fora do modo confidentiality"
+nobase installable_host rocky 8.10 selinux
+echo 'VERSION_ID="8.10"' >>"$R/etc/os-release"
+STUBENV="$NU STUB_UNAME_R=4.18.0-553.el8_10.x86_64" sc "$BI" base-install.sh can-install; h_expect "Enterprise Linux 8 (4.18 com BTF portado) é apto" 0
+STUBENV="$NU" sc "$BI" base-install.sh ensure --dry-run
+POSSESSIO_BASE_INSTALL=no STUBENV="$NU POSSESSIO_BASE_INSTALL=no" sc "$BI" base-install.sh ensure; h_expect "POSSESSIO_BASE_INSTALL=no não instala e diz o que fazer" 1 "POSSESSIO_BASE_INSTALL=no"
+installable_host ubuntu 24.04 apparmor
+STUBENV="$NU" sc "$BI" base-install.sh ensure --dry-run; h_expect "Tetragon já rodando: nada a instalar" 0 "já rodando"
+nobase installable_host ubuntu 24.04 apparmor
+STUBENV="" sc "$BI" base-install.sh ensure --dry-run; h_expect "Tetragon instalado e parado: só liga" 0 "serviço parado: liga"
+BSI=$(bin uname systemctl df tar sha256sum curl shirudo)
+nobase installable_host ubuntu 24.04 apparmor
+STUBENV="$NU" sc "$BSI" base-install.sh ensure --dry-run; h_expect "Shirudo presente: não instala o Tetragon (bases exclusivas)" 0 "o Tetragon não é instalado"
+
+# fail2ban obrigatório (S-0052, BK-BAN30..BAN32)
+BA=$(bin uname docker cosign timedatectl ss apparmor_parser systemctl df apt-get dnf rpm sshd)
+BNF=$(NOF2B=1 bin uname docker cosign timedatectl ss apparmor_parser systemctl df apt-get dnf sshd)
+installable_host ubuntu 24.04 apparmor
+STUBENV=$DOCKER run "$BNF" check; h_expect "sem fail2ban: recusa e aponta o prepare" 1 "fail2ban ausente (obrigatório): rode install.sh prepare"
+STUBENV="$DOCKER STUB_F2B_DOWN=1" run "$BA" check; h_expect "fail2ban parado: recusa" 1 "serviço não está ativo"
+STUBENV="$DOCKER STUB_F2B_JAILS=" run "$BA" check; h_expect "fail2ban sem a jail do SSH: recusa" 1 "sem a jail do SSH"
+STUBENV=$DOCKER run "$BA" check; h_expect "fail2ban com a jail do SSH: ok" 0 "fail2ban ativo com a jail do SSH"
+printf '%s' "$H_OUT" | grep -q "possessio-edge ainda não ativa: o install.sh apply liga" && h_pass "jail da borda: o apply liga" || h_failed "aviso da jail da borda" "$H_OUT"
+STUBENV="$DOCKER STUB_F2B_JAILS=sshd,possessio-edge" run "$BA" check; h_expect "jail da borda ativa" 0 "jail possessio-edge ativa"
+STUBENV="" sc "$BNF" fail2ban-install.sh ensure --dry-run
+h_expect "Ubuntu: instala fail2ban e python3-systemd da distribuição" 0 "instala fail2ban e python3-systemd"
+printf '%s' "$H_OUT" | grep -q "jail do SSH em /etc/fail2ban/jail.d/possessio-sshd.local (portas ssh, journal)" && h_pass "jail do SSH pelo journal" || h_failed "jail do SSH" "$H_OUT"
+# Jail do SSH que o cliente já mantém ativa fica como está: nada de possessio-sshd.local por cima (BK-BAN31).
+STUBENV="" sc "$BA" fail2ban-install.sh ensure --dry-run
+h_expect "fail2ban do cliente com a jail do SSH ativa: mantida" 0 "jail do SSH já ativa na configuração deste host: mantida como está"
+printf '%s' "$H_OUT" | grep -q "possessio-sshd.local" && h_failed "jail do SSH do cliente sobrescrita" "$H_OUT" || h_pass "jail do SSH do cliente sem arquivo por cima"
+installable_host rocky 9.5 selinux
+STUBENV="" sc "$BNF" fail2ban-install.sh ensure --dry-run; h_expect "Rocky: liga o EPEL pelo pacote da distribuição" 0 "repositório EPEL (epel-release"
+installable_host ol 9.5 selinux
+STUBENV="" sc "$BNF" fail2ban-install.sh ensure --dry-run; h_expect "Oracle Linux: EPEL da Oracle" 0 "oracle-epel-release-el9"
+installable_host rhel 9.5 selinux
+STUBENV="" sc "$BNF" fail2ban-install.sh ensure --dry-run; h_expect "RHEL sem EPEL: para e diz como ligar" 1 "repositório EPEL no RHEL"
+installable_host amzn 2023 selinux
+STUBENV="$DOCKER" run "$BNF" check; h_expect "Amazon Linux: recusa com o motivo" 1 "Amazon Linux 2023 não tem fail2ban"
+STUBENV="POSSESSIO_FAIL2BAN_INSTALL=no" sc "$BNF" fail2ban-install.sh can-install; h_expect "POSSESSIO_FAIL2BAN_INSTALL=no: não instalável" 1
+
+# apply grava o ban.env padrão (borda, bloqueio local, Cloudflare desligada); um ban.env da console fica como está.
+installable_host ubuntu 24.04 apparmor
+STUBENV=$DOCKER run "$BA" apply; h_expect "apply com fail2ban conclui" 0 "pronto:"
+grep -qx 'POSSESSIO_BAN_EDGE=on' "$R/etc/possessio/ban.env" && grep -qx 'POSSESSIO_BAN_CF=off' "$R/etc/possessio/ban.env" \
+  && h_pass "ban.env padrão: borda ligada, Cloudflare desligada" || h_failed "ban.env padrão" "$(cat "$R/etc/possessio/ban.env" 2>&1)"
+printf '%s\n' POSSESSIO_BAN_EDGE=on POSSESSIO_BAN_CF=on POSSESSIO_BAN_CF_ZONE=0123456789abcdef0123456789abcdef >"$R/etc/possessio/ban.env"
+STUBENV=$DOCKER run "$BA" apply; h_expect "ban.env da console fica como está" 0 "ban.env já configurado"
+grep -qx 'POSSESSIO_BAN_CF=on' "$R/etc/possessio/ban.env" && h_pass "Cloudflare do administrador preservada" || h_failed "ban.env sobrescrito"
+
+# Ordem do prepare e do assistente: Docker -> base -> harden -> fail2ban.
+ln() { grep -n "$1" "$2" | head -1 | cut -d: -f1; }
+a=$(ln 'docker-install.sh" ensure' "$C/install.sh"); b=$(ln 'base-install.sh" ensure' "$C/install.sh"); c=$(ln 'host-prepare.sh" harden' "$C/install.sh"); d=$(ln 'fail2ban-install.sh" ensure' "$C/install.sh")
+[ -n "$a" ] && [ "$a" -lt "$b" ] && [ "$b" -lt "$c" ] && [ "$c" -lt "$d" ] && h_pass "prepare: Docker, base, harden, fail2ban" || h_failed "ordem do prepare ($a $b $c $d)"
+a=$(ln 'docker-install.sh" ensure' "$C/wizard.sh"); b=$(ln 'base-install.sh" ensure' "$C/wizard.sh"); c=$(ln 'host-prepare.sh" harden' "$C/wizard.sh"); d=$(ln 'fail2ban-install.sh" ensure' "$C/wizard.sh")
+[ -n "$a" ] && [ "$a" -lt "$b" ] && [ "$b" -lt "$c" ] && [ "$c" -lt "$d" ] && h_pass "assistente: Docker, base, harden, fail2ban" || h_failed "ordem do assistente ($a $b $c $d)"
+unset -f ln
 
 rm -rf "$H_TMP"
 printf '%s: %d/%d\n' "$(basename "$0")" $((H_COUNT - H_FAILS)) "$H_COUNT"

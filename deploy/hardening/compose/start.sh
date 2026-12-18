@@ -12,6 +12,7 @@
 #   deploy/hardening/compose/start.sh --gate-jwks  # JWKS público da asserção, do gate em execução (relays, relay.md)
 #
 # Keycloak é opcional: só com POSSESSIO_IDP=keycloak (host.env ou ambiente) entra o compose.keycloak.yaml.
+# Jaula do subdomínio isca (S-0066) também: só com POSSESSIO_TRAP=on entra o compose.trap.yaml.
 #
 # Host preparado por deploy/container/install.sh (S-0040, BK-CD25): lê ${POSSESSIO_HOST_ENV:-/etc/possessio/host.env}
 # (LSM, comando do Compose, socket do Podman) e o release.env do pacote (digests das imagens). Só chaves conhecidas,
@@ -36,7 +37,7 @@ load_env() {
   done <"$1"
 }
 load_env "${POSSESSIO_HOST_ENV:-/etc/possessio/host.env}" \
-  'POSSESSIO_(HOST_ENV_VERSION|ARCH|RUNTIME|COMPOSE|LSM|APPARMOR_MODE|SECOPT_(DEFAULT|ENVOY|WAF|RELAY)|SECCOMP_DIR|ACCEPT_NO_LSM|TETRAGON|BASE|BASE_MODE|IDP|SIGNER_ISSUER|SIGNER_IDENTITY|TRUST_POLICY|ENVOY_CONFIG|SECRETS_DIR|PKI_DIR|CONFIG_DIR|DATA_DIR|LOCAL_VAULT|GATE_ASSERTION_KEY|ENROLL|COLLECTOR_URL|DECEIVE|DECEIVE_LANGS)|DOCKER_HOST'
+  'POSSESSIO_(HOST_ENV_VERSION|ARCH|RUNTIME|COMPOSE|LSM|APPARMOR_MODE|SECOPT_(DEFAULT|ENVOY|WAF|RELAY)|SECCOMP_DIR|ACCEPT_NO_LSM|TETRAGON|BASE|BASE_MODE|IDP|TRAP|SIGNER_ISSUER|SIGNER_IDENTITY|TRUST_POLICY|ENVOY_CONFIG|SECRETS_DIR|PKI_DIR|CONFIG_DIR|DATA_DIR|LOCAL_VAULT|GATE_ASSERTION_KEY|ENROLL|COLLECTOR_URL|DECEIVE|DECEIVE_LANGS)|DOCKER_HOST'
 load_env "${POSSESSIO_RELEASE_ENV:-$bundle/release.env}" 'POSSESSIO_(VERSION|[A-Z]+_IMAGE)'
 # LSM por zona: só os valores que install.sh escreve; nada de unconfined nem label=disable.
 for k in POSSESSIO_SECOPT_DEFAULT POSSESSIO_SECOPT_ENVOY POSSESSIO_SECOPT_WAF POSSESSIO_SECOPT_RELAY; do
@@ -62,6 +63,11 @@ case "${POSSESSIO_IDP:-none}" in
   none) ;;
   keycloak) files+=(-f "$here/compose.keycloak.yaml") ;;
   *) echo "start: POSSESSIO_IDP desconhecido: $POSSESSIO_IDP (use none ou keycloak)" >&2; exit 1 ;;
+esac
+case "${POSSESSIO_TRAP:-off}" in
+  off) ;;
+  on) files+=(-f "$here/compose.trap.yaml") ;;
+  *) echo "start: POSSESSIO_TRAP desconhecido: $POSSESSIO_TRAP (use on ou off)" >&2; exit 1 ;;
 esac
 # Segundo salto (relay.md, BK-RY30): apps.sh apply escreve compose.relay.yaml ao lado da configuração quando alguma
 # aplicação tem relay; o arquivo é do root e só tem os serviços relay-<nome> e a rede deles.

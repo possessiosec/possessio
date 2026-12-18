@@ -6,12 +6,12 @@
 
 A tabela é uma busca por identificadores. **Atacada pela bateria**: um caso da bateria cita a ameaça. **Citada por testes**: algum teste cita a ameaça. **Testes das regras dela**: algum teste cita ao menos uma das regras que a mitigam. **Só no modelo formal**: só o Lean a cita. **Sem teste automatizado**: nada a cita; é lacuna de cobertura, não falha conhecida. Um teste que cita uma ameaça mostra que alguém escreveu um teste com ela em mente, não que o teste basta. Parte das ameaças foi escrita depois do caso de bateria que as cita.
 
-**635 ameaças** definidas em tabela, 324 delas com nota de risco antes da mitigação.
+**722 ameaças** definidas em tabela, 365 delas com nota de risco antes da mitigação.
 
 | | atacada pela bateria | citada por testes | testes das regras dela | só no modelo formal | sem teste automatizado |
 |---|---|---|---|---|---|
-| Todas | 69 | 200 | 212 | 4 | 150 |
-| Com nota de risco | 61 | 87 | 133 | 4 | 39 |
+| Todas | 69 | 263 | 236 | 4 | 150 |
+| Com nota de risco | 61 | 123 | 138 | 4 | 39 |
 
 | ST | Ameaça | Risco | Regras | Bateria | Testes que citam | Regras com teste | Lean | Estado |
 |---|---|---|---|---|---|---|---|---|
@@ -633,11 +633,98 @@ A tabela é uma busca por identificadores. **Atacada pela bateria**: um caso da 
 | ST-834 | Falhas passageiras do receptor perdem uma revogação | Medium | 1 | — | 1 | 1/1 | — | citada por testes |
 | ST-835 | Um redirecionamento manda os SETs (com o token do receptor) para outro host | Medium | 1 | — | 1 | 1/1 | — | citada por testes |
 | ST-836 | Um SET antigo repetido faz o IdP agir de novo | Low | 1 | — | 1 | 1/1 | — | citada por testes |
+| ST-850 | Um aparelho de navegador que já tem sessão de passkey percorre muitas contas com senhas roubadas (stuffing a partir de um aparelho confiável) | High | 3 | — | 1 | 3/3 | ✓ | citada por testes |
+| ST-851 | Uma recusa simples avisa o atacante de que o gate viu a senha roubada ou a sessão copiada, e ele troca de aparelho e tenta de novo | Medium | 2 | — | 1 | 2/2 | ✓ | citada por testes |
+| ST-852 | Um falso positivo desvia o dono da conta (computador compartilhado, alguém da família, S1 equivocado), que passa a ver só a zona de engano | Medium | 3 | — | 1 | 3/3 | ✓ | citada por testes |
+| ST-853 | Um bundle assinado só pela chave de controle afrouxa a política de aparelho: regra desligada, `many_to_many`, tetos maiores, DBSC desligado | High | 4 | — | 3 | 4/4 | ✓ | citada por testes |
+| ST-854 | A zona de engano responde um pedido desviado com dados reais, grava um cookie do Possessio, ou o pedido chega à aplicação | Medium | 1 | — | 2 | 1/1 | ✓ | citada por testes |
+| ST-855 | As réplicas do gate não compartilham ligações de aparelho e desvios (em memória nesta versão): em outra réplica o aparelho desviado chega à aplicaç… | Medium | 3 | — | — | 3/3 | ✓ | testes das regras dela |
+| ST-856 | O DBSC obrigatório por padrão deixa de fora quem usa um navegador sem suporte | Medium | 4 | — | 1 | 3/4 | ✓ | citada por testes |
+| ST-857 | Uma passkey sincronizada no aparelho do atacante (conta de nuvem tomada) herda todas as contas do conjunto da passkey | High | 3 | — | 1 | 3/3 | ✓ | citada por testes |
+| ST-858 | Uma liberação por período abre mais contas a uma passkey ou aparelho que não deveria tê-las (insider ou chave do plano de controle roubada) | Medium | 3 | — | 2 | 2/3 | ✓ | citada por testes |
+| ST-859 | A exceção de operador é usada a partir de uma sessão roubada para alcançar muitas contas | Medium | 1 | — | 1 | 1/1 | ✓ | citada por testes |
+| ST-860 | Um cliente manda seu próprio `Client-Cert` por uma borda que não o remove, e o gate o toma como da borda | High | 3 | — | 1 | 1/3 | — | citada por testes |
+| ST-861 | Duas fontes ativas ao mesmo tempo, uma delas forjada | Medium | 2 | — | 1 | 2/2 | — | citada por testes |
+| ST-862 | Diferença de parser: a borda e o gate leem certificados diferentes da mesma Byte Sequence (espaços, parâmetros, alfabeto URL, sem padding, várias l… | Medium | 1 | — | 1 | 1/1 | ✓ | citada por testes |
+| ST-863 | `Client-Cert-Chain` grande ou profunda para esgotar o gate | Low | 1 | — | 1 | 1/1 | ✓ | citada por testes |
+| ST-864 | Cadeia enviada sem folha, ou com duas folhas, para confundir o vínculo | Low | 1 | — | 1 | 1/1 | ✓ | citada por testes |
+| ST-865 | O WAF de nuvem repassa certificado que não conferiu ou que está revogado | Medium | 2 | — | — | 1/2 | — | testes das regras dela |
+| ST-866 | Trocar a fonte transforma rotas presas a certificado em rotas só de token | Low | 2 | — | 1 | 1/2 | — | citada por testes |
+| ST-880 | Um bundle do sync troca as rotas e deixa um caminho financeiro com exigência mais fraca ou modo relaxado | Low | 2 | — | 1 | 2/2 | ✓ | citada por testes |
+| ST-881 | Token assinado com algoritmo fora do perfil (RS256, ou chave publicada para outro algoritmo) passa num caminho do perfil | Low | 2 | — | 1 | 2/2 | ✓ | citada por testes |
+| ST-882 | Token ao portador aceito num caminho financeiro porque a rota foi escrita para o cliente legado com mTLS e o DPoP nunca veio | Low | 2 | — | 1 | 2/2 | ✓ | citada por testes |
+| ST-883 | Rebaixamento de DPoP para certificado (ou o contrário) na `dpop-or-mtls`: token preso a uma chave apresentado sem a prova | Low | 1 | — | 1 | 1/1 | ✓ | citada por testes |
+| ST-884 | `x-fapi-interaction-id` forjado ou repetido suja o rastreio do banco ou injeta texto nos logs | Low | 1 | — | 1 | 1/1 | ✓ | citada por testes |
+| ST-885 | Token de vida longa emitido por um provedor mal configurado continua utilizável num caminho FAPI-BR | Low | 1 | — | 1 | 1/1 | ✓ | citada por testes |
+| ST-886 | Um operador põe um caminho financeiro em `monitor` "para depurar" e esquece | Low | 2 | — | 1 | 2/2 | ✓ | citada por testes |
+| ST-887 | O mapeamento OCSF perde um atributo, ou um pseudônimo volta a ser valor cru no caminho do SIEM | Low | 1 | — | 1 | 1/1 | — | citada por testes |
+| ST-888 | Uma regra do SIEM conta um monitor-allow como passagem limpa, ou um desafio como bloqueio, e o analista lê errado um ataque | Low | 1 | — | 1 | 1/1 | — | citada por testes |
+| ST-889 | Uma versão nova do OCSF renomeia um campo e o SIEM descarta eventos calado | Low | 2 | — | 1 | 2/2 | — | citada por testes |
+| ST-890 | Um token roubado junto com o aparelho, ou de uma conta que o banco acabou de desativar, continua valendo até vencer | Low | 2 | — | 2 | 2/2 | ✓ | citada por testes |
+| ST-891 | Sinais chegam fora de ordem (poll, reenvio) e um "desativada" atrasado desfaz um "reativada" mais novo, ou o contrário | Low | 1 | — | 1 | 1/1 | ✓ | citada por testes |
+| ST-892 | Várias instâncias do gate: o sinal chega a uma e as outras continuam aceitando o token | Low | 1 | — | — | 1/1 | — | testes das regras dela |
+| ST-893 | Um SET antigo é repetido para bloquear de novo uma conta já reativada | Low | 3 | — | 1 | 3/3 | ✓ | citada por testes |
+| ST-894 | O armazenamento de revogação falha e o gate deixa passar token revogado | Low | 1 | — | 2 | 1/1 | ✓ | citada por testes |
+| ST-895 | Ligar problem details quebra clientes que leem `{"error"}` | Low | 2 | — | 1 | 2/2 | — | citada por testes |
+| ST-896 | O corpo do problema vaza o motivo interno ou dado do pedido ao atacante | Low | 1 | — | 1 | 1/1 | — | citada por testes |
+| ST-897 | Um VEX diz "não afetado" para uma vulnerabilidade que alcança o gate, ou um VEX forjado circula | Low | 1 | — | 1 | 1/1 | — | citada por testes |
+| ST-898 | Um atacante posta SETs forjados em `/v1/ssf/push` para desativar contas (negação de serviço) | Low | 2 | — | 1 | 2/2 | — | citada por testes |
+| ST-899 | O transmissor pausa ou derruba o stream e o gate deixa de saber das revogações sem ninguém notar | Low | 3 | — | 1 | 3/3 | — | citada por testes |
+| ST-920 | O endurecimento quebra o legado: um script deixa de ler o cookie CSRF, o retorno do pagamento perde a sessão | Low | 4 | — | 1 | 4/4 | ✓ | citada por testes |
+| ST-921 | O cookie de sessão é lido por script injetado, mandado de outro site ou por HTTP puro | Low | 2 | — | 1 | 2/2 | ✓ | citada por testes |
+| ST-922 | A reescrita corrompe o cookie (valor mudado, atributo duplicado) e desloga o cliente | Low | 2 | — | — | 2/2 | ✓ | testes das regras dela |
+| ST-923 | O relatório da observação vaza valor de sessão no log | Low | 1 | — | — | 1/1 | ✓ | testes das regras dela |
 | ST-950 | Token de sessão (cabeçalho `Authorization`) roubado e usado de outro navegador, com ou sem a assinatura dele | — | 1 | — | 1 | 1/1 | — | citada por testes |
 | ST-951 | Ladrão muda a grafia do esquema (`bearer`, espaços) para o token parecer outra credencial | — | 1 | — | 1 | 1/1 | — | citada por testes |
 | ST-952 | Ladrão leva o token roubado no cookie quando ele foi vinculado pelo cabeçalho, ou o contrário | — | 1 | — | 1 | 1/1 | — | citada por testes |
 | ST-953 | Ladrão esconde a credencial roubada entre muitas outras (cookies repetidos, cabeçalho repetido) para ela não ser conferida | — | 1 | — | 1 | 1/1 | — | citada por testes |
 | ST-954 | Ladrão repete um cabeçalho de sessão que não é o `Authorization` (o token roubado e outro valor) e assina com a própria chave: o Envoy entrega ao g… | — | 2 | — | 1 | 2/2 | — | citada por testes |
+| ST-960 | Um visitante legítimo chega na isca (erro de digitação, um scanner de segurança contratado pelo cliente, um buscador) e recebe desafio nos nomes reais | — | 2 | — | — | 2/2 | — | testes das regras dela |
+| ST-961 | Um endereço compartilhado (CGNAT de operadora, VPN, empresa) toca a isca e gente inocente atrás dele recebe desafio | — | 1 | — | — | 1/1 | — | testes das regras dela |
+| ST-962 | O atacante reconhece a isca (nome, página, padrão nos registros de certificados) e desvia dela | — | 2 | — | — | 2/2 | — | testes das regras dela |
+| ST-963 | Um X-Forwarded-For forjado na isca faz o fail2ban desafiar um terceiro | — | 2 | — | — | 2/2 | — | testes das regras dela |
+| ST-964 | Uma enxurrada na isca esgota a jaula, a borda ou a lista de regras da zona | — | 2 | — | — | 2/2 | — | testes das regras dela |
+| ST-965 | Um pedido à isca chega na aplicação protegida ou no gate (truque de Host, caixa, porta, rota errada) | — | 1 | — | 1 | 1/1 | — | citada por testes |
+| ST-966 | Uma exploração na jaula alcança dados, chaves ou a aplicação | — | 1 | — | 2 | 1/1 | — | citada por testes |
+| ST-967 | Um cliente escolhe a sessão ou manda cabeçalhos de engano para guiar a zona ou cair no labirinto de outro | — | 1 | — | 1 | 1/1 | — | citada por testes |
+| ST-968 | O token de DNS é roubado e usado para mudar os nomes reais da zona | — | 2 | — | — | 1/2 | — | testes das regras dela |
+| ST-969 | A integração sobrescreve ou apaga um registro de DNS real | — | 1 | — | — | 1/1 | — | testes das regras dela |
+| ST-970 | O registro fica sem proxy e publica o endereço da borda | — | 1 | — | — | 1/1 | — | testes das regras dela |
+| ST-971 | Uma console tomada prepara uma isca que aponta para o servidor do atacante (um nome convincente sob o domínio real) ou reusa o nome de uma aplicação | — | 2 | — | — | 1/2 | — | testes das regras dela |
+| ST-972 | Indicadores escritos a cada pedido do atacante enchem o disco | — | 1 | — | 1 | 1/1 | — | citada por testes |
+| ST-973 | As respostas da isca entregam a defesa (mesma página em toda parte, cabeçalho que diz o nome) | — | 2 | — | — | 2/2 | — | testes das regras dela |
+| ST-974 | Um nome de isca que não combina com a aplicação (seguradora com nome de loja, nomes em inglês num site em português) é reconhecido como isca | — | 1 | — | 2 | 1/1 | — | citada por testes |
+| ST-975 | Toda instalação do mesmo nicho recebe o mesmo nome de isca, e um robô aprende uma vez só | — | 1 | — | 1 | 1/1 | — | citada por testes |
+| ST-976 | A sugestão oferece um nome real (host de aplicação, registro que a zona já tem) e a isca o toma | — | 2 | — | 2 | 2/2 | — | citada por testes |
+| ST-977 | Ler as páginas transforma a sugestão num robô da rede interna ou vaza palavras da aplicação | — | 1 | — | 1 | 1/1 | — | citada por testes |
+| ST-980 | Um caminho legítimo é classificado como sensível (falso positivo) e vai à jaula ou vira 404 | — | 2 | — | 1 | 2/2 | — | citada por testes |
+| ST-981 | O `.git` falso é inconsistente e a ferramenta de dump quebra ou percebe a armadilha | — | 1 | — | 1 | 1/1 | — | citada por testes |
+| ST-982 | A credencial falsa não é rastreável (não dá para saber quem a pegou) | — | 2 | — | 1 | 2/2 | — | citada por testes |
+| ST-983 | O backup ou dump falso não abre (zip/tar inválido) e denuncia a armadilha | — | 1 | — | 1 | 1/1 | — | citada por testes |
+| ST-984 | Uma enxurrada de pedidos a arquivos sensíveis esgota a jaula ou a CPU | — | 1 | — | 1 | 1/1 | — | citada por testes |
+| ST-985 | Um pedido a arquivo sensível chega ao WAF, ao gate ou à aplicação | — | 1 | — | 1 | 0/1 | — | citada por testes |
+| ST-986 | O atacante reconhece os arquivos falsos (dados óbvios, iguais em toda instalação) | — | 1 | — | — | 1/1 | — | testes das regras dela |
+| ST-987 | A credencial falsa usada de volta não é detectada (vem com prefixo de formato, em cabeçalho ou query) | — | 1 | — | — | 1/1 | — | testes das regras dela |
+| ST-988 | O arquivo falso vira arma: bomba recursiva ou que lota o disco de quem o puxa | — | 2 | — | — | 1/2 | — | testes das regras dela |
+| ST-989 | Os indicadores dos pedidos a arquivos sensíveis enchem o disco | — | 1 | — | — | 1/1 | — | testes das regras dela |
+| ST-990 | O `.git` falso aponta para hosts ou endereços internos reais (url do remote, deploy.sh) | — | 1 | — | — | 1/1 | — | testes das regras dela |
+| ST-991 | A expressão de caminho sensível tem custo alto ou ReDoS | — | 1 | — | — | 1/1 | — | testes das regras dela |
+| ST-992 | A borda e a jaula discordam do que é caminho sensível (a borda desvia o que a jaula trata como normal, ou o contrário) | — | 1 | — | — | 1/1 | — | testes das regras dela |
+| ST-993 | O arquivo sensível estoura o orçamento de caracteres da sessão e deixa a sessão sem o resto do atoleiro | — | 1 | — | — | 1/1 | — | testes das regras dela |
+| ST-994 | A bomba de transporte atinge um cliente legítimo que descomprime | — | 1 | — | 1 | 1/1 | — | citada por testes |
+| ST-995 | A bomba de transporte vira recursiva ou sem fim | — | 1 | — | 1 | 1/1 | — | citada por testes |
+| ST-996 | A bomba de transporte custa CPU ou banda nossa | — | 1 | — | — | 1/1 | — | testes das regras dela |
+| ST-997 | A credencial crackável nunca quebra (forte demais) ou quebra na hora (fraca demais), e perde a função | — | 1 | — | 2 | 1/1 | — | citada por testes |
+| ST-998 | A senha real de um usuário legítimo coincide com o formato da falsa e é atribuída por engano a uma sessão | — | 1 | — | 1 | 1/1 | — | citada por testes |
+| ST-999 | O hash PBKDF2 caro é virado contra nós (CPU) com uma enxurrada de pedidos ao dump | — | 1 | — | 1 | 1/1 | — | citada por testes |
+| ST-1040 | Um segredo num log (token, prova DPoP, cookie, chave, senha) sai no pacote de suporte e é reaproveitado por quem recebe o arquivo | — | 3 | — | 1 | 3/3 | — | citada por testes |
+| ST-1041 | Dados pessoais dos clientes (e-mail, CPF, IP, aparelho) entregues ao suporte ou a uma IA de fora | — | 1 | — | 1 | 1/1 | — | citada por testes |
+| ST-1042 | Alguém sem sessão na console, ou uma página de outro site, baixa os logs | — | 1 | — | 1 | 1/1 | — | citada por testes |
+| ST-1043 | Uma conta de operador tomada baixa pacotes para tirar dados da operação sem chamar atenção | — | 2 | — | 1 | 2/2 | — | citada por testes |
+| ST-1044 | O pedido faz a console ler um arquivo que não devia (caminho no corpo, link plantado numa pasta de logs) | — | 1 | — | 2 | 1/1 | — | citada por testes |
+| ST-1045 | Pedidos repetidos ou enormes esgotam a memória da console (128 MiB) ou o disco | — | 2 | — | 1 | 2/2 | — | citada por testes |
+| ST-1046 | Um contêiner invadido escreve saída enganosa ou um rótulo que escapa da pasta do spool | — | 2 | — | 2 | 2/2 | — | citada por testes |
+| ST-1047 | Uma IA lendo o pacote é levada por texto do atacante num log (injeção de instrução) a recomendar afrouxar uma proteção | — | 1 | — | 1 | 1/1 | — | citada por testes |
 | ST-1080 | Um certificado de cliente roubado é mantido vivo para sempre pela renovação | — | 1 | — | 1 | 1/1 | — | citada por testes |
 | ST-1081 | Um certificado de outra CA vira certificado da CA mínima pela renovação | — | 1 | — | 1 | 1/1 | — | citada por testes |
 | ST-1082 | A linha única é alterada ou seus valores carregam código de shell | — | 1 | — | 2 | 1/1 | — | citada por testes |

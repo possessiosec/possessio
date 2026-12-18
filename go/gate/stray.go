@@ -483,7 +483,7 @@ func identitySpelling(headers map[string][]string, reserved []string) bool {
 		if n == l {
 			continue
 		}
-		if set[n] || strings.HasPrefix(n, "x-possessio-") || n == xfccHeader {
+		if set[n] || strings.HasPrefix(n, "x-possessio-") || n == xfccHeader || n == "client-cert" || n == "client-cert-chain" {
 			return true
 		}
 	}

@@ -37,6 +37,21 @@
         "email": "brunocosta@example.com"
       },
       {
+        "login": "dependente1",
+        "password": "dependente1-pw",
+        "email": "dependente1@example.com"
+      },
+      {
+        "login": "dependente2",
+        "password": "dependente2-pw",
+        "email": "dependente2@example.com"
+      },
+      {
+        "login": "dependente3",
+        "password": "dependente3-pw",
+        "email": "dependente3@example.com"
+      },
+      {
         "login": "noaddress",
         "password": "noaddress-pw",
         "email": ""
@@ -1154,7 +1169,8 @@
           "expect": {
             "forwarded": false,
             "status": 403,
-            "error": "policy_violation"
+            "error": "policy_violation",
+            "divert": true
           }
         },
         {
@@ -2064,6 +2080,1457 @@
           "expect": {
             "status": 200,
             "session": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "OT-35",
+      "rules": [
+        "BK-O57",
+        "BK-O64"
+      ],
+      "description": "Um aparelho, uma conta (always): a passkey e o aparelho só alcançam o conjunto de contas; conta fora vai para o engano; outra passkey no mesmo navegador alcança só as dela",
+      "steps": [
+        {
+          "op": "policy",
+          "kind": "one_to_many",
+          "deviceLock": "always",
+          "signers": [
+            {
+              "role": "control",
+              "kid": "kid-control"
+            }
+          ],
+          "expect": {
+            "ok": true
+          }
+        },
+        {
+          "op": "onboard",
+          "browser": "b1",
+          "login": "alicemartins",
+          "authenticator": "A",
+          "expect": {
+            "result": "active"
+          }
+        },
+        {
+          "op": "onboard",
+          "browser": "b2",
+          "login": "brunocosta",
+          "authenticator": "B",
+          "expect": {
+            "result": "active"
+          }
+        },
+        {
+          "op": "passkey",
+          "browser": "b1",
+          "authenticator": "A",
+          "expect": {
+            "status": 200,
+            "session": true
+          }
+        },
+        {
+          "op": "login",
+          "browser": "b1",
+          "login": "alicemartins",
+          "expect": {
+            "forwarded": true,
+            "appCookie": true
+          }
+        },
+        {
+          "op": "login",
+          "browser": "b1",
+          "login": "brunocosta",
+          "expect": {
+            "forwarded": false,
+            "divert": true
+          }
+        },
+        {
+          "op": "request",
+          "browser": "b1",
+          "method": "GET",
+          "path": "/account",
+          "expect": {
+            "forwarded": false,
+            "divert": true
+          }
+        },
+        {
+          "op": "signals",
+          "expect": {
+            "includes": [
+              "S1"
+            ]
+          }
+        },
+        {
+          "op": "passkey",
+          "browser": "b2",
+          "authenticator": "B",
+          "expect": {
+            "status": 200,
+            "session": true
+          }
+        },
+        {
+          "op": "login",
+          "browser": "b2",
+          "login": "brunocosta",
+          "expect": {
+            "forwarded": true,
+            "appCookie": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "OT-36",
+      "rules": [
+        "BK-O58"
+      ],
+      "description": "Um aparelho, uma conta (under-attack): solto em normal, liga sozinho com \"estou sob ataque\" e encerra a sessão sem chave de aparelho",
+      "steps": [
+        {
+          "op": "policy",
+          "kind": "one_to_many",
+          "deviceLock": "under-attack",
+          "dbsc": "off",
+          "signers": [
+            {
+              "role": "control",
+              "kid": "kid-control"
+            },
+            {
+              "role": "local",
+              "kid": "kid-local"
+            }
+          ],
+          "expect": {
+            "ok": true
+          }
+        },
+        {
+          "op": "onboard",
+          "browser": "b1",
+          "login": "alicemartins",
+          "authenticator": "A",
+          "expect": {
+            "result": "active"
+          }
+        },
+        {
+          "op": "advance",
+          "seconds": 1728000
+        },
+        {
+          "op": "passkey",
+          "browser": "legacy",
+          "authenticator": "A",
+          "expect": {
+            "status": 200,
+            "session": true
+          }
+        },
+        {
+          "op": "request",
+          "browser": "legacy",
+          "method": "GET",
+          "path": "/account",
+          "expect": {
+            "status": 200,
+            "forwarded": true
+          }
+        },
+        {
+          "op": "bundle",
+          "posture": "paranoia",
+          "owner": "ops",
+          "reviewInDays": 7,
+          "signers": [
+            {
+              "role": "control",
+              "kid": "kid-control"
+            }
+          ],
+          "expect": {
+            "ok": true,
+            "posture": "paranoia"
+          }
+        },
+        {
+          "op": "request",
+          "browser": "legacy",
+          "method": "GET",
+          "path": "/account",
+          "expect": {
+            "forwarded": false,
+            "status": 303,
+            "location": "/.possessio/passkey"
+          }
+        }
+      ]
+    },
+    {
+      "id": "OT-37",
+      "rules": [
+        "BK-O57",
+        "BK-O56"
+      ],
+      "description": "Apertar a regra do aparelho vale com uma assinatura; afrouxar exige a segunda",
+      "steps": [
+        {
+          "op": "policy",
+          "kind": "one_to_many",
+          "deviceLock": "always",
+          "signers": [
+            {
+              "role": "control",
+              "kid": "kid-control"
+            }
+          ],
+          "expect": {
+            "ok": true
+          }
+        },
+        {
+          "op": "policy",
+          "kind": "one_to_many",
+          "deviceLock": "under-attack",
+          "signers": [
+            {
+              "role": "control",
+              "kid": "kid-control"
+            }
+          ],
+          "expect": {
+            "ok": false
+          }
+        },
+        {
+          "op": "policy",
+          "kind": "one_to_many",
+          "deviceLock": "off",
+          "signers": [
+            {
+              "role": "control",
+              "kid": "kid-control"
+            }
+          ],
+          "expect": {
+            "ok": false
+          }
+        },
+        {
+          "op": "policy",
+          "kind": "one_to_one",
+          "deviceLock": "always",
+          "signers": [
+            {
+              "role": "control",
+              "kid": "kid-control"
+            }
+          ],
+          "expect": {
+            "ok": true
+          }
+        },
+        {
+          "op": "policy",
+          "kind": "one_to_many",
+          "deviceLock": "always",
+          "signers": [
+            {
+              "role": "control",
+              "kid": "kid-control"
+            }
+          ],
+          "expect": {
+            "ok": false
+          }
+        },
+        {
+          "op": "policy",
+          "kind": "one_to_many",
+          "deviceLock": "off",
+          "signers": [
+            {
+              "role": "control",
+              "kid": "kid-control"
+            },
+            {
+              "role": "local",
+              "kid": "kid-local"
+            }
+          ],
+          "expect": {
+            "ok": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "OT-38",
+      "rules": [
+        "BK-O64"
+      ],
+      "description": "Depois de um login bem-sucedido, o aparelho que viola a política fica no engano; a aplicação não é chamada",
+      "steps": [
+        {
+          "op": "onboard",
+          "browser": "b1",
+          "login": "alicemartins",
+          "authenticator": "A",
+          "expect": {
+            "result": "active"
+          }
+        },
+        {
+          "op": "onboard",
+          "browser": "b2",
+          "login": "brunocosta",
+          "authenticator": "B",
+          "expect": {
+            "result": "active"
+          }
+        },
+        {
+          "op": "passkey",
+          "browser": "b1",
+          "authenticator": "A",
+          "expect": {
+            "status": 200,
+            "session": true
+          }
+        },
+        {
+          "op": "login",
+          "browser": "b1",
+          "login": "alicemartins",
+          "expect": {
+            "forwarded": true,
+            "appCookie": true
+          }
+        },
+        {
+          "op": "login",
+          "browser": "b1",
+          "login": "brunocosta",
+          "expect": {
+            "forwarded": false,
+            "divert": true
+          }
+        },
+        {
+          "op": "request",
+          "browser": "b1",
+          "method": "GET",
+          "path": "/account",
+          "expect": {
+            "forwarded": false,
+            "divert": true
+          }
+        },
+        {
+          "op": "request",
+          "browser": "b1",
+          "method": "GET",
+          "path": "/.possessio/onboard/start",
+          "expect": {
+            "forwarded": false,
+            "divert": true
+          }
+        },
+        {
+          "op": "request",
+          "browser": "b2",
+          "method": "GET",
+          "path": "/account",
+          "expect": {
+            "divert": false
+          }
+        }
+      ]
+    },
+    {
+      "id": "OT-39",
+      "rules": [
+        "BK-O64",
+        "BK-O65"
+      ],
+      "description": "Cookie da sessão de passkey levado a outra chave DBSC (S6): só o aparelho novo vai para o engano",
+      "steps": [
+        {
+          "op": "onboard",
+          "browser": "b1",
+          "login": "alicemartins",
+          "authenticator": "A",
+          "expect": {
+            "result": "active"
+          }
+        },
+        {
+          "op": "bundle",
+          "posture": "paranoia",
+          "owner": "ops",
+          "reviewInDays": 7,
+          "signers": [
+            {
+              "role": "control",
+              "kid": "kid-control"
+            }
+          ],
+          "expect": {
+            "ok": true,
+            "posture": "paranoia"
+          }
+        },
+        {
+          "op": "passkey",
+          "browser": "b1",
+          "authenticator": "A",
+          "expect": {
+            "status": 200,
+            "next": "reverify"
+          }
+        },
+        {
+          "op": "reverify",
+          "browser": "b1",
+          "login": "alicemartins",
+          "expect": {
+            "status": 200,
+            "session": true
+          }
+        },
+        {
+          "op": "login",
+          "browser": "b1",
+          "login": "alicemartins",
+          "expect": {
+            "forwarded": true,
+            "appCookie": true
+          }
+        },
+        {
+          "op": "cloneBrowser",
+          "from": "b1",
+          "to": "thief",
+          "dbsc": "jkt-thief"
+        },
+        {
+          "op": "request",
+          "browser": "thief",
+          "method": "GET",
+          "path": "/account",
+          "expect": {
+            "forwarded": false,
+            "divert": true
+          }
+        },
+        {
+          "op": "request",
+          "browser": "thief",
+          "method": "GET",
+          "path": "/account",
+          "expect": {
+            "forwarded": false,
+            "divert": true
+          }
+        },
+        {
+          "op": "signals",
+          "expect": {
+            "includes": [
+              "S6"
+            ]
+          }
+        },
+        {
+          "op": "passkey",
+          "browser": "b1",
+          "authenticator": "A",
+          "expect": {
+            "status": 200,
+            "session": true
+          }
+        },
+        {
+          "op": "login",
+          "browser": "b1",
+          "login": "alicemartins",
+          "expect": {
+            "forwarded": true,
+            "appCookie": true
+          }
+        },
+        {
+          "op": "request",
+          "browser": "b1",
+          "method": "GET",
+          "path": "/account",
+          "expect": {
+            "forwarded": true,
+            "divert": false
+          }
+        }
+      ]
+    },
+    {
+      "id": "OT-42",
+      "rules": [
+        "BK-O59",
+        "BK-O67"
+      ],
+      "description": "Liberação humana: o aparelho novo herda as contas da passkey; conta nova só entra durante a liberação, que grava as contas; depois todos os aparelhos da passkey alcançam todas",
+      "steps": [
+        {
+          "op": "policy",
+          "kind": "one_to_many",
+          "deviceLock": "always",
+          "signers": [
+            {
+              "role": "control",
+              "kid": "kid-control"
+            }
+          ],
+          "expect": {
+            "ok": true
+          }
+        },
+        {
+          "op": "onboard",
+          "browser": "b1",
+          "login": "alicemartins",
+          "authenticator": "A",
+          "expect": {
+            "result": "active"
+          }
+        },
+        {
+          "op": "passkey",
+          "browser": "b1",
+          "authenticator": "A",
+          "expect": {
+            "status": 200,
+            "session": true
+          }
+        },
+        {
+          "op": "login",
+          "browser": "b1",
+          "login": "alicemartins",
+          "expect": {
+            "forwarded": true,
+            "appCookie": true
+          }
+        },
+        {
+          "op": "advance",
+          "seconds": 3600
+        },
+        {
+          "op": "passkey",
+          "browser": "b3",
+          "authenticator": "A",
+          "expect": {
+            "status": 200,
+            "session": true
+          }
+        },
+        {
+          "op": "login",
+          "browser": "b3",
+          "login": "alicemartins",
+          "expect": {
+            "forwarded": true,
+            "appCookie": true
+          }
+        },
+        {
+          "op": "mail",
+          "kind": "device_notice",
+          "expect": {
+            "count": 1,
+            "to": [
+              "alicemartins@example.com"
+            ]
+          }
+        },
+        {
+          "op": "policy",
+          "kind": "one_to_many",
+          "deviceLock": "always",
+          "grants": [
+            {
+              "id": "g1",
+              "authenticator": "A",
+              "accounts": 2,
+              "days": 7
+            }
+          ],
+          "signers": [
+            {
+              "role": "control",
+              "kid": "kid-control"
+            }
+          ],
+          "expect": {
+            "ok": false
+          }
+        },
+        {
+          "op": "policy",
+          "kind": "one_to_many",
+          "deviceLock": "always",
+          "grants": [
+            {
+              "id": "g1",
+              "authenticator": "A",
+              "accounts": 2,
+              "days": 7
+            }
+          ],
+          "signers": [
+            {
+              "role": "control",
+              "kid": "kid-control"
+            },
+            {
+              "role": "local",
+              "kid": "kid-local"
+            }
+          ],
+          "expect": {
+            "ok": true
+          }
+        },
+        {
+          "op": "login",
+          "browser": "b3",
+          "login": "dependente1",
+          "expect": {
+            "forwarded": true,
+            "appCookie": true
+          }
+        },
+        {
+          "op": "login",
+          "browser": "b3",
+          "login": "dependente2",
+          "expect": {
+            "forwarded": true,
+            "appCookie": true
+          }
+        },
+        {
+          "op": "policy",
+          "kind": "one_to_many",
+          "deviceLock": "always",
+          "signers": [
+            {
+              "role": "control",
+              "kid": "kid-control"
+            }
+          ],
+          "expect": {
+            "ok": true
+          }
+        },
+        {
+          "op": "passkey",
+          "browser": "b1",
+          "authenticator": "A",
+          "expect": {
+            "status": 200,
+            "session": true
+          }
+        },
+        {
+          "op": "login",
+          "browser": "b1",
+          "login": "dependente1",
+          "expect": {
+            "forwarded": true,
+            "appCookie": true
+          }
+        },
+        {
+          "op": "login",
+          "browser": "b1",
+          "login": "dependente2",
+          "expect": {
+            "forwarded": true,
+            "appCookie": true
+          }
+        },
+        {
+          "op": "login",
+          "browser": "b1",
+          "login": "dependente3",
+          "expect": {
+            "forwarded": false,
+            "divert": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "OT-43",
+      "rules": [
+        "BK-O68",
+        "BK-O59"
+      ],
+      "description": "Sob ataque: conta gravada há menos de 30 dias e aparelho associado há menos de 30 dias ficam sob suspeita e pedem o código do e-mail da conta; a conta principal segue",
+      "steps": [
+        {
+          "op": "policy",
+          "kind": "one_to_many",
+          "deviceLock": "under-attack",
+          "grants": [
+            {
+              "id": "g1",
+              "authenticator": "A",
+              "accounts": 1,
+              "days": 7
+            }
+          ],
+          "signers": [
+            {
+              "role": "control",
+              "kid": "kid-control"
+            },
+            {
+              "role": "local",
+              "kid": "kid-local"
+            }
+          ],
+          "expect": {
+            "ok": true
+          }
+        },
+        {
+          "op": "onboard",
+          "browser": "b1",
+          "login": "alicemartins",
+          "authenticator": "A",
+          "expect": {
+            "result": "active"
+          }
+        },
+        {
+          "op": "passkey",
+          "browser": "b1",
+          "authenticator": "A",
+          "expect": {
+            "status": 200,
+            "session": true
+          }
+        },
+        {
+          "op": "login",
+          "browser": "b1",
+          "login": "dependente1",
+          "expect": {
+            "forwarded": true,
+            "appCookie": true
+          }
+        },
+        {
+          "op": "policy",
+          "kind": "one_to_many",
+          "deviceLock": "under-attack",
+          "signers": [
+            {
+              "role": "control",
+              "kid": "kid-control"
+            }
+          ],
+          "expect": {
+            "ok": true
+          }
+        },
+        {
+          "op": "advance",
+          "seconds": 3600
+        },
+        {
+          "op": "bundle",
+          "posture": "paranoia",
+          "owner": "ops",
+          "reviewInDays": 7,
+          "signers": [
+            {
+              "role": "control",
+              "kid": "kid-control"
+            }
+          ],
+          "expect": {
+            "ok": true,
+            "posture": "paranoia"
+          }
+        },
+        {
+          "op": "passkey",
+          "browser": "b1",
+          "authenticator": "A",
+          "expect": {
+            "status": 200,
+            "next": "reverify"
+          }
+        },
+        {
+          "op": "reverify",
+          "browser": "b1",
+          "login": "alicemartins",
+          "expect": {
+            "status": 200,
+            "session": true
+          }
+        },
+        {
+          "op": "login",
+          "browser": "b1",
+          "login": "alicemartins",
+          "expect": {
+            "forwarded": true,
+            "appCookie": true
+          }
+        },
+        {
+          "op": "login",
+          "browser": "b1",
+          "login": "dependente1",
+          "expect": {
+            "forwarded": false,
+            "status": 403,
+            "error": "link_pending",
+            "divert": false
+          }
+        },
+        {
+          "op": "link",
+          "browser": "b1",
+          "login": "dependente1",
+          "expect": {
+            "status": 200
+          }
+        },
+        {
+          "op": "login",
+          "browser": "b1",
+          "login": "dependente1",
+          "expect": {
+            "forwarded": true,
+            "appCookie": true
+          }
+        },
+        {
+          "op": "passkey",
+          "browser": "b3",
+          "authenticator": "A",
+          "expect": {
+            "status": 200,
+            "session": true
+          }
+        },
+        {
+          "op": "login",
+          "browser": "b3",
+          "login": "alicemartins",
+          "expect": {
+            "forwarded": true,
+            "appCookie": true
+          }
+        },
+        {
+          "op": "login",
+          "browser": "b3",
+          "login": "dependente1",
+          "expect": {
+            "forwarded": false,
+            "status": 403,
+            "error": "link_pending",
+            "divert": false
+          }
+        }
+      ]
+    },
+    {
+      "id": "OT-44",
+      "rules": [
+        "BK-O68"
+      ],
+      "description": "Sob ataque: conta com login bem-sucedido há mais de 30 dias é presumida legítima",
+      "steps": [
+        {
+          "op": "policy",
+          "kind": "one_to_many",
+          "deviceLock": "under-attack",
+          "grants": [
+            {
+              "id": "g1",
+              "authenticator": "A",
+              "accounts": 1,
+              "days": 7
+            }
+          ],
+          "signers": [
+            {
+              "role": "control",
+              "kid": "kid-control"
+            },
+            {
+              "role": "local",
+              "kid": "kid-local"
+            }
+          ],
+          "expect": {
+            "ok": true
+          }
+        },
+        {
+          "op": "onboard",
+          "browser": "b1",
+          "login": "alicemartins",
+          "authenticator": "A",
+          "expect": {
+            "result": "active"
+          }
+        },
+        {
+          "op": "passkey",
+          "browser": "b1",
+          "authenticator": "A",
+          "expect": {
+            "status": 200,
+            "session": true
+          }
+        },
+        {
+          "op": "login",
+          "browser": "b1",
+          "login": "dependente1",
+          "expect": {
+            "forwarded": true,
+            "appCookie": true
+          }
+        },
+        {
+          "op": "advance",
+          "seconds": 2678400
+        },
+        {
+          "op": "bundle",
+          "posture": "paranoia",
+          "owner": "ops",
+          "reviewInDays": 7,
+          "signers": [
+            {
+              "role": "control",
+              "kid": "kid-control"
+            }
+          ],
+          "expect": {
+            "ok": true,
+            "posture": "paranoia"
+          }
+        },
+        {
+          "op": "passkey",
+          "browser": "b1",
+          "authenticator": "A",
+          "expect": {
+            "status": 200,
+            "session": true
+          }
+        },
+        {
+          "op": "login",
+          "browser": "b1",
+          "login": "dependente1",
+          "expect": {
+            "forwarded": true,
+            "appCookie": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "OT-45",
+      "rules": [
+        "BK-O67"
+      ],
+      "description": "Exceção por função (operador): entra em várias contas sem gravá-las, só com passkey recente (step-up)",
+      "steps": [
+        {
+          "op": "policy",
+          "kind": "one_to_many",
+          "deviceLock": "always",
+          "grants": [
+            {
+              "id": "op1",
+              "authenticator": "A",
+              "accounts": 0,
+              "days": 30,
+              "role": "operator"
+            }
+          ],
+          "signers": [
+            {
+              "role": "control",
+              "kid": "kid-control"
+            },
+            {
+              "role": "local",
+              "kid": "kid-local"
+            }
+          ],
+          "expect": {
+            "ok": true
+          }
+        },
+        {
+          "op": "onboard",
+          "browser": "b1",
+          "login": "alicemartins",
+          "authenticator": "A",
+          "expect": {
+            "result": "active"
+          }
+        },
+        {
+          "op": "passkey",
+          "browser": "b1",
+          "authenticator": "A",
+          "expect": {
+            "status": 200,
+            "session": true
+          }
+        },
+        {
+          "op": "login",
+          "browser": "b1",
+          "login": "dependente1",
+          "expect": {
+            "forwarded": true,
+            "appCookie": true
+          }
+        },
+        {
+          "op": "advance",
+          "seconds": 600
+        },
+        {
+          "op": "login",
+          "browser": "b1",
+          "login": "dependente2",
+          "expect": {
+            "forwarded": false,
+            "status": 303,
+            "location": "/.possessio/passkey"
+          }
+        },
+        {
+          "op": "passkey",
+          "browser": "b1",
+          "authenticator": "A",
+          "expect": {
+            "status": 200,
+            "session": true
+          }
+        },
+        {
+          "op": "login",
+          "browser": "b1",
+          "login": "dependente2",
+          "expect": {
+            "forwarded": true,
+            "appCookie": true
+          }
+        },
+        {
+          "op": "policy",
+          "kind": "one_to_many",
+          "deviceLock": "always",
+          "signers": [
+            {
+              "role": "control",
+              "kid": "kid-control"
+            }
+          ],
+          "expect": {
+            "ok": true
+          }
+        },
+        {
+          "op": "passkey",
+          "browser": "b1",
+          "authenticator": "A",
+          "expect": {
+            "status": 200,
+            "session": true
+          }
+        },
+        {
+          "op": "login",
+          "browser": "b1",
+          "login": "dependente1",
+          "expect": {
+            "forwarded": false,
+            "divert": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "OT-46",
+      "rules": [
+        "BK-O59"
+      ],
+      "description": "Ligação por aparelho: o aparelho novo só alcança a conta principal; as outras pedem o código do e-mail; voltar à ligação por passkey é afrouxar",
+      "steps": [
+        {
+          "op": "policy",
+          "kind": "one_to_many",
+          "deviceLock": "always",
+          "binding": "device",
+          "grants": [
+            {
+              "id": "g1",
+              "authenticator": "A",
+              "accounts": 1,
+              "days": 7
+            }
+          ],
+          "signers": [
+            {
+              "role": "control",
+              "kid": "kid-control"
+            },
+            {
+              "role": "local",
+              "kid": "kid-local"
+            }
+          ],
+          "expect": {
+            "ok": true
+          }
+        },
+        {
+          "op": "onboard",
+          "browser": "b1",
+          "login": "alicemartins",
+          "authenticator": "A",
+          "expect": {
+            "result": "active"
+          }
+        },
+        {
+          "op": "passkey",
+          "browser": "b1",
+          "authenticator": "A",
+          "expect": {
+            "status": 200,
+            "session": true
+          }
+        },
+        {
+          "op": "login",
+          "browser": "b1",
+          "login": "dependente1",
+          "expect": {
+            "forwarded": true,
+            "appCookie": true
+          }
+        },
+        {
+          "op": "policy",
+          "kind": "one_to_many",
+          "deviceLock": "always",
+          "binding": "device",
+          "signers": [
+            {
+              "role": "control",
+              "kid": "kid-control"
+            }
+          ],
+          "expect": {
+            "ok": true
+          }
+        },
+        {
+          "op": "passkey",
+          "browser": "b3",
+          "authenticator": "A",
+          "expect": {
+            "status": 200,
+            "session": true
+          }
+        },
+        {
+          "op": "login",
+          "browser": "b3",
+          "login": "alicemartins",
+          "expect": {
+            "forwarded": true,
+            "appCookie": true
+          }
+        },
+        {
+          "op": "login",
+          "browser": "b3",
+          "login": "dependente1",
+          "expect": {
+            "forwarded": false,
+            "status": 403,
+            "error": "link_pending"
+          }
+        },
+        {
+          "op": "link",
+          "browser": "b3",
+          "login": "dependente1",
+          "expect": {
+            "status": 200
+          }
+        },
+        {
+          "op": "login",
+          "browser": "b3",
+          "login": "dependente1",
+          "expect": {
+            "forwarded": true,
+            "appCookie": true
+          }
+        },
+        {
+          "op": "policy",
+          "kind": "one_to_many",
+          "deviceLock": "always",
+          "signers": [
+            {
+              "role": "control",
+              "kid": "kid-control"
+            }
+          ],
+          "expect": {
+            "ok": false
+          }
+        }
+      ]
+    },
+    {
+      "id": "OT-40",
+      "rules": [
+        "BK-O75",
+        "BK-O71"
+      ],
+      "description": "DBSC ligado por padrão: em normal, navegador sem DBSC recebe a página de não suportado, que pede para atualizar ou trocar de navegador",
+      "steps": [
+        {
+          "op": "request",
+          "browser": "legacy",
+          "method": "GET",
+          "path": "/account",
+          "expect": {
+            "forwarded": false,
+            "status": 303,
+            "location": "/.possessio/passkey"
+          }
+        },
+        {
+          "op": "request",
+          "browser": "legacy",
+          "method": "GET",
+          "path": "/.possessio/passkey",
+          "expect": {
+            "status": 200,
+            "registerDBSC": true,
+            "bodyLacks": [
+              "<form",
+              "password"
+            ]
+          }
+        },
+        {
+          "op": "request",
+          "browser": "legacy",
+          "method": "GET",
+          "path": "/.possessio/passkey/start",
+          "expect": {
+            "status": 403,
+            "bodyHas": [
+              "não é suportado",
+              "Atualize o navegador",
+              "app.example.com"
+            ],
+            "bodyLacks": [
+              "<form",
+              "password",
+              "href=\"http"
+            ]
+          },
+          "headers": {
+            "Accept-Language": "pt-BR"
+          }
+        },
+        {
+          "op": "request",
+          "browser": "legacy",
+          "method": "GET",
+          "path": "/.possessio/onboard/start",
+          "expect": {
+            "status": 403,
+            "bodyHas": [
+              "not supported",
+              "Update your browser"
+            ],
+            "bodyLacks": [
+              "<form"
+            ]
+          },
+          "headers": {
+            "Accept-Language": "en"
+          }
+        },
+        {
+          "op": "request",
+          "browser": "legacy",
+          "method": "GET",
+          "path": "/api/balance",
+          "expect": {
+            "status": 403,
+            "error": "unsupported_browser",
+            "forwarded": false
+          },
+          "accept": "json"
+        },
+        {
+          "op": "login",
+          "browser": "legacy",
+          "login": "alicemartins",
+          "expect": {
+            "forwarded": false
+          }
+        }
+      ]
+    },
+    {
+      "id": "OT-41",
+      "rules": [
+        "BK-O75",
+        "BK-O70"
+      ],
+      "description": "Desligar o DBSC é afrouxar: uma assinatura não basta, duas sim; em paranoia o DBSC volta a ser exigido",
+      "steps": [
+        {
+          "op": "policy",
+          "kind": "one_to_many",
+          "dbsc": "off",
+          "signers": [
+            {
+              "role": "control",
+              "kid": "kid-control"
+            }
+          ],
+          "expect": {
+            "ok": false
+          }
+        },
+        {
+          "op": "request",
+          "browser": "legacy",
+          "method": "GET",
+          "path": "/account",
+          "expect": {
+            "forwarded": false,
+            "status": 303
+          }
+        },
+        {
+          "op": "policy",
+          "kind": "one_to_many",
+          "dbsc": "off",
+          "signers": [
+            {
+              "role": "control",
+              "kid": "kid-control"
+            },
+            {
+              "role": "local",
+              "kid": "kid-local"
+            }
+          ],
+          "expect": {
+            "ok": true
+          }
+        },
+        {
+          "op": "request",
+          "browser": "legacy",
+          "method": "GET",
+          "path": "/account",
+          "expect": {
+            "status": 200,
+            "forwarded": true
+          }
+        },
+        {
+          "op": "bundle",
+          "posture": "paranoia",
+          "owner": "ops",
+          "reviewInDays": 7,
+          "signers": [
+            {
+              "role": "control",
+              "kid": "kid-control"
+            }
+          ],
+          "expect": {
+            "ok": true,
+            "posture": "paranoia"
+          }
+        },
+        {
+          "op": "request",
+          "browser": "legacy",
+          "method": "GET",
+          "path": "/account",
+          "expect": {
+            "forwarded": false,
+            "status": 303,
+            "location": "/.possessio/passkey"
+          }
+        },
+        {
+          "op": "request",
+          "browser": "legacy",
+          "method": "GET",
+          "path": "/api/balance",
+          "expect": {
+            "status": 403,
+            "error": "unsupported_browser"
+          },
+          "accept": "json"
+        },
+        {
+          "op": "policy",
+          "kind": "one_to_many",
+          "dbsc": "required",
+          "signers": [
+            {
+              "role": "control",
+              "kid": "kid-control"
+            }
+          ],
+          "expect": {
+            "ok": true
           }
         }
       ]

@@ -104,16 +104,19 @@ func (r *Route) specificity() int {
 func (r *Route) device() bool {
 	return r.Require == "dpop+device" || r.Require == "dpop+device+mtls" || r.Require == "reonboard"
 }
-func (r *Route) mtls() bool { return r.Require == "dpop+device+mtls" }
+func (r *Route) mtls() bool { return r.Require == "dpop+device+mtls" || r.Require == "mtls" }
 
-// HasMutualTLSRoute diz se alguma rota exige o certificado do aparelho.
+// usesCert: a rota exige ou aceita o certificado do cliente (dpop-or-mtls aceita, S-0063).
+func (r *Route) usesCert() bool { return r.mtls() || r.Require == "dpop-or-mtls" }
+
+// HasMutualTLSRoute diz se alguma rota exige ou aceita o certificado do cliente.
 func (c *Config) HasMutualTLSRoute() bool {
 	for _, r := range c.Routes {
-		if r.mtls() {
+		if r.usesCert() {
 			return true
 		}
 	}
-	return c.defaultRoute != nil && c.defaultRoute.mtls()
+	return c.defaultRoute != nil && c.defaultRoute.usesCert()
 }
 
 func (r *Route) effective(now time.Time) string {
@@ -140,6 +143,10 @@ type Config struct {
 	MaxAge, Skew      time.Duration
 	RefuseUnseenBody  bool            // corpo que pode levar token e não foi visto inteiro: recusa também o pedido conforme
 	Callers           map[string]bool // id → borda
+	// CertificateSource é de onde vem o certificado do aparelho escrito pela borda confiável (S-0062): "rfc9440"
+	// (padrão, Client-Cert e Client-Cert-Chain), "xfcc" (adaptador opcional para Envoy e F5 XC) ou "header" (PEM
+	// url-encoded num cabeçalho próprio, edge.certificateHeader). Só uma fonte vale; as outras são descartadas.
+	CertificateSource string
 	XfccBy            string
 	CertificateHeader string
 	DefaultOrigin     string
@@ -153,10 +160,86 @@ type Config struct {
 	// DeviceBindingKeys são as chaves HMAC por kid que autenticam o corpo de /v1/device-binding (BK-I43), cada uma
 	// com ao menos 32 bytes. Vazio: o endpoint só aceita chamador com mTLS.
 	DeviceBindingKeys map[string][]byte
-	fileHashValue     string
-	defaultRoute      *Route
-	origins           map[string]bool // origens declaradas pelas rotas (RouteForHost)
-	eng               *engines        // motores desta configuração, ligados por Gate.Reload; nil = os da partida
+	// TokenAlgs são os algoritmos de access token aceitos (token.algs); padrão RS256 e ES256.
+	TokenAlgs map[string]bool
+	// Conformance é o perfil de conformidade e os caminhos que ele cobre (S-0063); nil = sem perfil.
+	Conformance   *Conformance
+	Errors        string // formato das negativas do gate: json (padrão) ou problem (RFC 9457, BK-PD01)
+	fileHashValue string
+	defaultRoute  *Route
+	origins       map[string]bool // origens declaradas pelas rotas (RouteForHost)
+	eng           *engines        // motores desta configuração, ligados por Gate.Reload; nil = os da partida
+}
+
+// Fontes do certificado da borda (S-0062, BK-OS01..OS04).
+const (
+	CertSourceRFC9440 = "rfc9440"
+	CertSourceXFCC    = "xfcc"
+	CertSourceHeader  = "header"
+)
+
+// certificateSource fecha a fonte do certificado. Sem edge.certificateSource, a configuração antiga continua com o
+// mesmo sentido: xfccBy quer dizer XFCC, certificateHeader quer dizer cabeçalho próprio, e nenhum dos dois quer dizer
+// o padrão, RFC 9440. Combinação que deixaria duas fontes valendo é recusada na carga (BK-OS03).
+func (c *Config) certificateSource() error {
+	src := c.CertificateSource
+	if src == "" {
+		switch {
+		case c.XfccBy != "" && c.CertificateHeader != "":
+			return cerr("EDGE", "xfccBy e certificateHeader juntos: escolha edge.certificateSource")
+		case c.XfccBy != "":
+			src = CertSourceXFCC
+		case c.CertificateHeader != "":
+			src = CertSourceHeader
+		default:
+			src = CertSourceRFC9440
+		}
+	}
+	switch src {
+	case CertSourceRFC9440, CertSourceXFCC:
+		if c.CertificateHeader != "" {
+			return cerr("EDGE", "certificateHeader só vale com certificateSource header")
+		}
+	case CertSourceHeader:
+		switch c.CertificateHeader {
+		case "":
+			return cerr("EDGE", "certificateSource header pede edge.certificateHeader")
+		case xfccHeader, "client-cert", "client-cert-chain":
+			return cerr("EDGE", "certificateHeader não pode ser um cabeçalho de outra fonte")
+		}
+		if strings.ContainsAny(c.CertificateHeader, " \t:\r\n") || strings.HasPrefix(c.CertificateHeader, "x-possessio-") ||
+			strings.HasPrefix(c.CertificateHeader, "possessio-") {
+			return cerr("EDGE", "certificateHeader inválido")
+		}
+	default:
+		return cerr("EDGE", "certificateSource desconhecido: "+src)
+	}
+	if c.XfccBy != "" && src != CertSourceXFCC {
+		return cerr("EDGE", "xfccBy só vale com certificateSource xfcc")
+	}
+	c.CertificateSource = src
+	return nil
+}
+
+// CertificateHeaders são os nomes de cabeçalho de certificado de todas as fontes que esta configuração conhece.
+func (c *Config) CertificateHeaders() []string {
+	out := []string{"client-cert", "client-cert-chain", xfccHeader}
+	if c.CertificateHeader != "" {
+		out = append(out, c.CertificateHeader)
+	}
+	return out
+}
+
+// ActiveCertificateHeaders são os da fonte configurada, os únicos que a borda pode mandar ao gate e ao backend.
+func (c *Config) ActiveCertificateHeaders() []string {
+	switch c.CertificateSource {
+	case CertSourceXFCC:
+		return []string{xfccHeader}
+	case CertSourceHeader:
+		return []string{c.CertificateHeader}
+	default:
+		return []string{"client-cert", "client-cert-chain"}
+	}
 }
 
 // ConfigError recusa a configuração inteira; Code é o motivo config.* do contrato.
@@ -269,6 +352,9 @@ func ParseConfig(text string, now time.Time, modules map[string]bool) (*Config, 
 	}
 	c.TokenIssuer = r.str(tok, "issuer", true)
 	c.TokenAudience = r.str(tok, "audience", true)
+	if c.TokenAlgs, err = tokenAlgsFrom(r, tok); err != nil {
+		return nil, err
+	}
 	if j, ok := tok["jwks"].(map[string]any); ok {
 		c.JwksInline = encodeJwks(j)
 	} else {
@@ -313,6 +399,9 @@ func ParseConfig(text string, now time.Time, modules map[string]bool) (*Config, 
 		ch, _ := challenge.ParseConfig(nil)
 		c.Challenge = &ch
 	}
+	if c.Errors, err = parseErrors(r, root); err != nil {
+		return nil, err
+	}
 	// sinal de caminho aprendido (S-0030): sem bloco, desligado; só off e monitor existem (BK-F40)
 	if c.Flow, err = parseFlow(root); err != nil {
 		return nil, err
@@ -324,9 +413,13 @@ func ParseConfig(text string, now time.Time, modules map[string]bool) (*Config, 
 	if e := r.obj(root, "edge", false); e != nil {
 		c.XfccBy = r.str(e, "xfccBy", false)
 		c.CertificateHeader = strings.ToLower(r.str(e, "certificateHeader", false))
+		c.CertificateSource = r.str(e, "certificateSource", false)
 	}
 	if r.err != nil {
 		return nil, r.err
+	}
+	if err := c.certificateSource(); err != nil {
+		return nil, err
 	}
 	if c.DefaultOrigin, err = origin(r.str(root, "defaultOrigin", true)); r.err != nil {
 		return nil, r.err
@@ -368,6 +461,14 @@ func ParseConfig(text string, now time.Time, modules map[string]bool) (*Config, 
 	if c.DeviceBindingKeys, err = bindingKeys(r.list(root, "deviceBindingKeys")); err != nil {
 		return nil, err
 	}
+	if c.Conformance, err = parseConformance(r, root, c.TokenAlgs); err != nil {
+		return nil, err
+	}
+	for _, rt := range c.Routes {
+		if err := c.Conformance.checkRoute(rt); err != nil {
+			return nil, err
+		}
+	}
 	if r.err != nil {
 		return nil, r.err
 	}
@@ -389,6 +490,10 @@ func ParseConfig(text string, now time.Time, modules map[string]bool) (*Config, 
 	c.origins = map[string]bool{}
 	for _, r := range c.Routes {
 		c.origins[r.Origin] = true
+	}
+	// a origem do perfil tem de ser de uma rota: com um erro de digitação, o host real do app, declarado, sairia do perfil
+	if c.Conformance != nil && c.Conformance.Origin != "" && !c.origins[c.Conformance.Origin] {
+		return nil, cerr("CONFORMANCE_ORIGIN", "conformance.origin sem rota: "+c.Conformance.Origin)
 	}
 	c.defaultRoute = &Route{ID: "default", Match: "/**", Origin: c.DefaultOrigin, Backend: "default", Require: "dpop", Methods: map[string]bool{}}
 	return c, nil
@@ -433,6 +538,7 @@ func route(r *reader, m map[string]any, defaultOrigin string, now time.Time, mod
 	}
 	switch rt.Require {
 	case "dpop", "dpop+device", "dpop+device+mtls":
+	case "mtls", "dpop-or-mtls": // S-0063: token preso ao certificado (RFC 8705), ou a um dos dois
 	case "dbsc", "dbsc-or-dpop":
 		if !modules["dbsc"] {
 			return nil, cerr("MODULE_MISSING", "rota "+rt.ID+" exige o módulo dbsc")
@@ -563,6 +669,9 @@ func (c *Config) RouteForHost(authority, path, method string) *Route {
 	}
 	return c.defaultRoute
 }
+
+// EncodeJWKS escreve de volta, em JSON canônico, um valor lido pelo go/jsonstrict (o JWKS embutido de um arquivo).
+func EncodeJWKS(v any) string { return encodeJwks(v) }
 
 // normalHost é o :authority sem caixa, sem a porta 443 e sem o ponto final do nome (x.example.com. é x.example.com).
 func normalHost(authority string) string {

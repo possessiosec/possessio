@@ -1,0 +1,115 @@
+{
+  "repository": "https://github.com/ocsf/ocsf-schema",
+  "reference": "1.10",
+  "commit": "2d209039d9c476ab76e83fb58b6f99374d40a994",
+  "startedAt": "2026-12-11T02:42:13.344Z",
+  "license": "Apache-2.0",
+  "files": [
+    {
+      "path": "LICENSE",
+      "url": "https://raw.githubusercontent.com/ocsf/ocsf-schema/2d209039d9c476ab76e83fb58b6f99374d40a994/LICENSE",
+      "sha256": "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594"
+    },
+    {
+      "path": "dictionary.json",
+      "url": "https://raw.githubusercontent.com/ocsf/ocsf-schema/2d209039d9c476ab76e83fb58b6f99374d40a994/dictionary.json",
+      "sha256": "c8be189dace2e53615f44c96e80ef239fa0be31c24d8a3439f2d98fa4921a8e3"
+    },
+    {
+      "path": "categories.json",
+      "url": "https://raw.githubusercontent.com/ocsf/ocsf-schema/2d209039d9c476ab76e83fb58b6f99374d40a994/categories.json",
+      "sha256": "887366651ba85a23342b265e357b1bd807ed7c47f851f28cbba83d3d12fe195d"
+    },
+    {
+      "path": "events/base_event.json",
+      "url": "https://raw.githubusercontent.com/ocsf/ocsf-schema/2d209039d9c476ab76e83fb58b6f99374d40a994/events/base_event.json",
+      "sha256": "92f43f05b32f73ba33a702d84c2e9996a7e6e6272399e5b419b615e3214e4cb6"
+    },
+    {
+      "path": "events/network/network.json",
+      "url": "https://raw.githubusercontent.com/ocsf/ocsf-schema/2d209039d9c476ab76e83fb58b6f99374d40a994/events/network/network.json",
+      "sha256": "dd31edf692063723e4e4ec4de24a30dd76551c58aa61d1a12cde99b9a5bef8fc"
+    },
+    {
+      "path": "events/network/http_activity.json",
+      "url": "https://raw.githubusercontent.com/ocsf/ocsf-schema/2d209039d9c476ab76e83fb58b6f99374d40a994/events/network/http_activity.json",
+      "sha256": "57bf7a384d78ba02533e88213fdcfbde69f3fdeedc38f5f065593b996125f402"
+    },
+    {
+      "path": "events/findings/finding.json",
+      "url": "https://raw.githubusercontent.com/ocsf/ocsf-schema/2d209039d9c476ab76e83fb58b6f99374d40a994/events/findings/finding.json",
+      "sha256": "6bd0cd26a221770d53f3be09311723c4ec08c7784ccc5b4a769157335a30d2cc"
+    },
+    {
+      "path": "events/findings/detection_finding.json",
+      "url": "https://raw.githubusercontent.com/ocsf/ocsf-schema/2d209039d9c476ab76e83fb58b6f99374d40a994/events/findings/detection_finding.json",
+      "sha256": "8994833f4311bc64126522a0ffb9ee1bda10d6e447ab6f16c75ce2e04bfa4d94"
+    },
+    {
+      "path": "objects/object.json",
+      "url": "https://raw.githubusercontent.com/ocsf/ocsf-schema/2d209039d9c476ab76e83fb58b6f99374d40a994/objects/object.json",
+      "sha256": "43d2e6a20cdb776e4f7bd4b80198ad0a476b6a57acdf44a7ae79597d3da804a4"
+    },
+    {
+      "path": "objects/_entity.json",
+      "url": "https://raw.githubusercontent.com/ocsf/ocsf-schema/2d209039d9c476ab76e83fb58b6f99374d40a994/objects/_entity.json",
+      "sha256": "c9a23561c56ce842ee8c49c99c3446c23d0e8c8dd1e00859b304459206571752"
+    },
+    {
+      "path": "objects/metadata.json",
+      "url": "https://raw.githubusercontent.com/ocsf/ocsf-schema/2d209039d9c476ab76e83fb58b6f99374d40a994/objects/metadata.json",
+      "sha256": "cf6ccb8c43a3228434acbcff938110fc64134cf2126604a5a96b87554b12ddbb"
+    },
+    {
+      "path": "objects/product.json",
+      "url": "https://raw.githubusercontent.com/ocsf/ocsf-schema/2d209039d9c476ab76e83fb58b6f99374d40a994/objects/product.json",
+      "sha256": "00eb2d0f790fa5118c90b8194fd931757a4a2d3f8a58a575e5f99d5903e43834"
+    },
+    {
+      "path": "objects/feature.json",
+      "url": "https://raw.githubusercontent.com/ocsf/ocsf-schema/2d209039d9c476ab76e83fb58b6f99374d40a994/objects/feature.json",
+      "sha256": "f665a4874ddec57af7f016bc731036db73917e1e7347475648b4587321de5ee7"
+    },
+    {
+      "path": "objects/device.json",
+      "url": "https://raw.githubusercontent.com/ocsf/ocsf-schema/2d209039d9c476ab76e83fb58b6f99374d40a994/objects/device.json",
+      "sha256": "60254456e4c2b8fc67e5f4887d6a8f69a1b7a630496b2e1842cc86e16d83cb7c"
+    },
+    {
+      "path": "objects/finding_info.json",
+      "url": "https://raw.githubusercontent.com/ocsf/ocsf-schema/2d209039d9c476ab76e83fb58b6f99374d40a994/objects/finding_info.json",
+      "sha256": "dd94cfecc9f615a8123dcd228d3f9eeef4165d76f680244b257762624f2fabb2"
+    },
+    {
+      "path": "objects/http_request.json",
+      "url": "https://raw.githubusercontent.com/ocsf/ocsf-schema/2d209039d9c476ab76e83fb58b6f99374d40a994/objects/http_request.json",
+      "sha256": "cd8445293fa891147a2f7cbf500a1cd236427ea075639407721f90eececa5b21"
+    },
+    {
+      "path": "objects/http_response.json",
+      "url": "https://raw.githubusercontent.com/ocsf/ocsf-schema/2d209039d9c476ab76e83fb58b6f99374d40a994/objects/http_response.json",
+      "sha256": "ff27a1c161e06bf0ba7b5447ee1035b4146e600db7f422d852554a121c9bac0b"
+    },
+    {
+      "path": "profiles/security_control.json",
+      "url": "https://raw.githubusercontent.com/ocsf/ocsf-schema/2d209039d9c476ab76e83fb58b6f99374d40a994/profiles/security_control.json",
+      "sha256": "41ed4c638b4ee0c80ef5428842f04166e9b8a1b07699349754ce544f0facfc44"
+    },
+    {
+      "path": "objects/endpoint.json",
+      "url": "https://raw.githubusercontent.com/ocsf/ocsf-schema/2d209039d9c476ab76e83fb58b6f99374d40a994/objects/endpoint.json",
+      "sha256": "72628c4afec9c5ad39a067b97999e19fac87d989dc0b5769c732be74ab91e927"
+    },
+    {
+      "path": "objects/analytic.json",
+      "url": "https://raw.githubusercontent.com/ocsf/ocsf-schema/2d209039d9c476ab76e83fb58b6f99374d40a994/objects/analytic.json",
+      "sha256": "056962499f062f4343a3650175834cc353f323f67dcbee014e0f14cace8b9313"
+    },
+    {
+      "path": "NOTICE",
+      "url": "https://raw.githubusercontent.com/ocsf/ocsf-schema/2d209039d9c476ab76e83fb58b6f99374d40a994/NOTICE",
+      "sha256": "990c6fa8d244c2334708b526d923cee8b4853a26fdd2c4f310e39d7c51fc4347"
+    }
+  ],
+  "version": "1.10.0"
+}

@@ -28,7 +28,7 @@ func TestAdapterFormalModel(t *testing.T) {
 	rnd := seeded.New(20261209)
 	pass := append(append([]string{}, challenge.Headers...), challenge.SignalHeaders...)
 	pool := append(append(append([]string{}, gate.IdentityHeaders...), pass...),
-		"possessio-deceive-session", "x-possessio-tenant", "possessio-x", XFCC, "x-client-cert",
+		"possessio-deceive-session", "x-possessio-tenant", "possessio-x", XFCC, ClientCertHeader, ClientCertChainHeader, "x-client-cert",
 		"authorization", "dpop", "accept", "content-type", "x-request-id")
 	kinds := []string{"allow", "monitor-allow", "deny", "challenge", "respond"}
 	modes := []string{"enforce", "monitor", "off"}
@@ -53,16 +53,20 @@ func TestAdapterFormalModel(t *testing.T) {
 		for k := rnd.IntN(8); k > 0; k-- {
 			r.Headers[caseOf(pool[rnd.IntN(len(pool))])] = []string{"v"}
 		}
-		switch rnd.IntN(4) {
+		switch rnd.IntN(5) {
 		case 1:
 			r.Cert = &ClientCert{SHA256: "AB01"}
 		case 2:
 			r.Cert = &ClientCert{}
+		case 3:
+			r.Cert = &ClientCert{PEM: "-----BEGIN CERTIFICATE-----\nMAMCAQE=\n-----END CERTIFICATE-----\n"}
 		}
 		a := &Adapter{}
 		if rnd.IntN(2) == 0 {
 			a.CertificateHeader = "X-Client-Cert"
 		}
+		// fonte: vazia (segue a regra do gate), padrão, xfcc ou header (S-0062)
+		a.CertificateSource = []string{"", gate.CertSourceRFC9440, gate.CertSourceXFCC, gate.CertSourceHeader}[rnd.IntN(4)]
 		fg := &fakeGate{}
 		obsGate := map[string]any{"available": true}
 		switch rnd.IntN(6) {
@@ -90,7 +94,19 @@ func TestAdapterFormalModel(t *testing.T) {
 			names = append(names, strings.ToLower(k))
 		}
 		sort.Strings(names)
-		declared := r.Cert != nil && r.Cert.xfcc() != ""
+		declared := []string{}
+		if r.Cert != nil {
+			for k := range r.Cert.declared(a.source(), strings.ToLower(a.CertificateHeader)) {
+				declared = append(declared, k)
+			}
+			sort.Strings(declared)
+		}
+		_, activeSet := a.certNames()
+		active := []string{}
+		for k := range activeSet {
+			active = append(active, k)
+		}
+		sort.Strings(active)
 		cr, _ := a.Translate(r)
 		v := a.Check(r)
 		var toGate []string
@@ -103,7 +119,7 @@ func TestAdapterFormalModel(t *testing.T) {
 		}
 		lines = append(lines, formalobs.Line{ID: fmt.Sprintf("adapter-%04d", n), Obs: map[string]any{
 			"pass": pass, "fp": challenge.HeaderTLSFingerprint, "fixed": gate.IdentityHeaders, "certHeader": strings.ToLower(a.CertificateHeader),
-			"headers": orEmpty(names), "edge": r.Caller.Edge, "certDeclared": r.Cert != nil, "declaredXfcc": declared, "gate": obsGate,
+			"headers": orEmpty(names), "edge": r.Caller.Edge, "certDeclared": r.Cert != nil, "declared": declared, "active": active, "gate": obsGate,
 		}, Code: map[string]any{"kind": fmt.Sprintf("%t:%s:%d:%s", v.Forward, v.Kind, v.Status, mode),
 			"reason": setString(toGate) + "|" + setString(v.UpstreamRemove)}})
 	}

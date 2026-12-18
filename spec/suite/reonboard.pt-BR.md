@@ -2,7 +2,7 @@
 
 [English](reonboard.md) · **Português (Brasil)**
 
-> Rascunho 0.2.0 · 2026-11-29 · implementado em Go em `go/reonboard` e ligado ao gate (§12). Decisão: [S-0018](adr/S-0018-reonboard.pt-BR.md) (**proposta**). Parte de [web-and-passkey.pt-BR.md](web-and-passkey.pt-BR.md) (`BK-W10+`, `BK-D10+`), [guard.pt-BR.md](guard.pt-BR.md), [sensor.pt-BR.md](sensor.pt-BR.md), [control-plane-sync.pt-BR.md](control-plane-sync.pt-BR.md) e [../passkey-and-dbsc.pt-BR.md](../passkey-and-dbsc.pt-BR.md). Regras `BK-O10..O94`, testes `OT-01..OT-34`, ameaças ST-118..ST-135 e ST-260..ST-262. Em caso de divergência, vale o inglês.
+> Rascunho 0.2.0 · 2026-11-29 · implementado em Go em `go/reonboard` e ligado ao gate (§12). Decisão: [S-0018](adr/S-0018-reonboard.pt-BR.md) (**proposta**). Parte de [web-and-passkey.pt-BR.md](web-and-passkey.pt-BR.md) (`BK-W10+`, `BK-D10+`), [guard.pt-BR.md](guard.pt-BR.md), [sensor.pt-BR.md](sensor.pt-BR.md), [control-plane-sync.pt-BR.md](control-plane-sync.pt-BR.md) e [../passkey-and-dbsc.pt-BR.md](../passkey-and-dbsc.pt-BR.md). Regras `BK-O10..O94`, testes `OT-01..OT-46`, ameaças ST-118..ST-135, ST-260..ST-262 e ST-850..ST-859. Em caso de divergência, vale o inglês.
 
 ## 1. Por quê
 
@@ -16,7 +16,7 @@ Em resumo, é um proxy autenticador com MFA resistente a phishing na frente de u
 |---|---|---|
 | Refazer o onboarding de toda conta com passkey quando sob ataque | O atacante que já tem a senha, e muitas vezes o e-mail, matricula uma passkey antes da vítima e "lava" a conta | Matrícula antecipada oferecida na postura `normal` (§5.1); a primeira matrícula exige login legado válido **e** código digitado vindo do e-mail; o endereço vem só do diretório legado; aviso aos endereços cadastrados; fila de revisão para contas de alto valor; uma época do ataque que reverifica passkeys matriculadas durante o ataque (BK-O14, BK-O20..O27) |
 | Confirmar por link enviado por e-mail | Treina o usuário a clicar em link de e-mail justamente enquanto o phishing está ativo | Código digitado no próprio fluxo, nenhum link que autentique em nenhuma mensagem; relay escolhido pelo administrador, com SPF, DKIM e DMARC verificados (BK-O30..O35) |
-| DBSC obrigatório | Hoje o suporte **provável** é principalmente Chrome e Edge no desktop; os outros ficam de fora | em `paranoia` o DBSC é **obrigatório** e um navegador sem suporte recebe uma página clara de "navegador não suportado" antes de digitar qualquer credencial. No `normal`, DBSC quando houver; sem ele, sessões curtas e step-up (BK-O70..O74) |
+| DBSC obrigatório | Hoje o suporte **provável** é principalmente Chrome e Edge no desktop; os outros ficam de fora | o DBSC é **obrigatório para o navegador por padrão**, também no `normal`, e um navegador sem ele recebe uma página clara de "navegador não suportado" servida pela Possessio antes de digitar qualquer credencial, pedindo para atualizar ou trocar de navegador. O administrador pode desligar a exigência, o que é afrouxar e exige a segunda assinatura; em `paranoia`, e com um aparelho, uma conta, é obrigatório de qualquer forma (BK-O70..O75) |
 | Um segundo login na aplicação legada depois da passkey | Atrito, e o cookie legado continua roubável | O segundo login continua (a aplicação mantém a própria sessão), mas o gate prende o cookie da aplicação à sessão da passkey e à chave DBSC dela e recusa o cookie em qualquer outro lugar (BK-O40..O46) |
 | Aprender passkey ↔ login N-N por padrão | N-N por padrão deixa uma passkey roubada alcançar muitas contas | Padrão 1 passkey → 1 conta e 1 conta → até 5 passkeys; N-N por grupo de contas no painel, afrouxar com duas assinaturas (BK-O50..O55) |
 
@@ -140,6 +140,7 @@ Diante de um sinal de suspeita (§6.6), o gate encerra a sessão de passkey da c
 | BK-O15 | A `paranoia` tem dono e data de revisão (≤ 30 dias). Nunca expira sozinha, porque expirar seria afrouxar; a data de revisão gera alarmes até alguém renovar ou sair da postura com duas assinaturas. |
 | BK-O16 | Caminhos públicos (arquivos estáticos, health, os endpoints de onboarding e de passkey, páginas públicas declaradas) ficam listados na configuração. Todo o resto é protegido; um caminho não listado é protegido. |
 | BK-O17 | Antes de ligar, o painel (ou o `doctor`) mostra a prontidão: parcela das contas ativas nos últimos 30 dias que já têm passkey, parcela das sessões em navegadores que completaram o DBSC, resultado da verificação do relay (BK-O33). Informa, não bloqueia. |
+| BK-O18 | A postura (`policy.posture`, com `lookbackDays` e `crsLevel`) e a política de aparelho (`policy.reonboard`: `cardinality`, `maxPasskeysPerAccount`, `maxAccountsPerPasskey`, `deviceLock`, `dbsc`, `mode`) vêm no bundle assinado do plano de controle. O sync conta todo afrouxamento (sair da `paranoia`, nível do CRS menor, cardinalidade mais frouxa, tetos maiores, regra do aparelho mais frouxa, DBSC desligado, modo mais frouxo) e pede a segunda assinatura local; o motor confere de novo com os mesmos assinantes, então uma falha do sync sozinha nunca afrouxa. Membro ausente vale o padrão. Antes do primeiro bundle, a configuração local é o parâmetro administrativo, assinada como `local`. Um bundle retido no reinício reaplica só a postura. Os grupos de contas compartilhadas nunca viajam no bundle (são pseudônimos de conta) e ficam locais. |
 
 ### 6.2 Matrícula (`BK-O2x`)
 
@@ -189,6 +190,10 @@ Diante de um sinal de suspeita (§6.6), o gate encerra a sessão de passkey da c
 | BK-O53 | No `normal` a política roda no próprio modo (padrão `enforce`; `monitor` com dono e validade, S-0003). Em `paranoia` é `enforce`. Violações são contadas por rota e por sinal. |
 | BK-O54 | O aprendizado é o que as arestas mostram: quais passkeys alcançam quais contas, e com que frequência. Padrões aprendidos podem propor uma política mais apertada (só propostas, como BK-G6x); nunca afrouxam uma. |
 | BK-O55 | Apagar uma credencial apaga as arestas dela; desativar uma conta no diretório suspende as arestas dela na próxima consulta. |
+| BK-O56 | A política de aparelho é um parâmetro administrativo: a tela de postura da console edita `policy.reonboard` e mostra a prévia antes de assinar; a configuração local do gate a traz antes do primeiro bundle. Cada regra pode ser ligada sozinha, independente da postura. |
+| BK-O57 | **Um aparelho, uma conta** (`deviceLock`): o aparelho autenticado, a passkey somada à chave DBSC do navegador ou à chave DPoP do app, só alcança o **conjunto de contas** da passkey (BK-O59), que começa com a conta em que ela foi matriculada. `off` (padrão), `under-attack` (vale só com a `paranoia` ativa) ou `always`. Enquanto vale, o DBSC é exigido e `many_to_many` age como `one_to_many`. Login numa conta fora do conjunto, sem liberação (BK-O67), é S1: a credencial é suspensa, a sessão acaba e o aparelho vai para o engano (BK-O64). Conta gravada há pouco, aparelho novo sob ataque ou ligação por aparelho pedem o código do e-mail da conta (`403 link_pending`). |
+| BK-O58 | Ativação: escolher `always`, ou entrar em `paranoia` com `under-attack`, varre na hora as sessões vivas. Sessão de passkey sem chave de aparelho (DBSC desligado e navegador sem ele) acaba; todo outro aparelho fica gravado com a sua passkey. A varredura é auditada (`device_lock_on`). |
+| BK-O59 | **Conjunto de contas e aparelhos** (variante A). Todo login legado bem-sucedido (a aplicação respondeu com a sessão dela) de uma passkey grava a conta no conjunto da passkey e o par aparelho-conta (auditados `account_linked`, `device_account`). `binding: passkey` (padrão): aparelho novo que prova a passkey **herda** o conjunto inteiro, e o dono recebe e-mail a cada aparelho novo de uma passkey com mais de 15 minutos; `device`: a conta só é alcançada pelos aparelhos que fizeram login nela, aparelho novo alcança a conta principal da passkey e as outras pedem o código do e-mail; `both`: as duas condições. Voltar de `device` ou `both` para `passkey` é afrouxar. Sob ataque, aparelho associado há menos de 30 dias só alcança a conta principal (BK-O68). |
 
 ### 6.6 Sinais de suspeita e novo desafio (`BK-O6x`)
 
@@ -212,16 +217,22 @@ Diante de um sinal de suspeita (§6.6), o gate encerra a sessão de passkey da c
 | BK-O61 | Um novo desafio é uma asserção WebAuthn nova com verificação do usuário, presa à chave DBSC da sessão; um segundo sinal para a mesma conta em 24 horas também pede um código por e-mail. |
 | BK-O62 | Sinais nunca apagam uma credencial e nunca trancam o dono da conta: S1 suspende só a credencial que se comportou mal, e as passkeys da própria conta continuam funcionando depois da reverificação. As ações por conta têm limite de frequência, para que um atacante não prenda a vítima num ciclo de desafios. |
 | BK-O63 | Os sinais vão para o SIEM só com pseudônimos (BK-R16). |
+| BK-O64 | O aparelho suspeito é **desviado para o engano** em vez de só recusado, também depois de um login legado bem-sucedido: S1 (login fora da política, ou um aparelho entrando numa segunda conta), S4 (mais de 3 logins falhos), S6 (o cookie da passkey sob outra chave DBSC) e S3 (cookie da aplicação sob chave alheia). Daí em diante, todo pedido desse aparelho, menos as rotas da passkey, é respondido pela zona de engano (`reonboard.DIVERT`, sem cookies, sem encaminhar); sem isca configurada, vale a recusa do sinal. O aparelho é identificado pela chave DBSC e pela sessão de passkey. |
+| BK-O65 | Só são desviadas as chaves do atacante: a chave nova no S6, a chave alheia no S3, a chave que violou no S1. A chave DBSC do próprio dono nunca é desviada por um sinal levantado por outra chave. Aparelhos nativos (DPoP) nunca são desviados pelo fluxo do navegador. |
+| BK-O66 | O desvio acaba em 24 horas, quando um operador libera (falso positivo, auditado `device_released`), ou quando o dono reverifica na mesma chave DBSC com a passkey e o código do e-mail da conta. Nada dele é encaminhado antes. |
+| BK-O67 | **Liberação por período** (`grants`): um administrador libera mais contas para uma passkey, um aparelho ou os dois, por no máximo 90 dias e 20 contas. Enquanto vale, cada login bem-sucedido desse sujeito numa conta nova a grava no conjunto com o id da liberação; a conta fica depois que a liberação vence. Liberação com `role: operator` (exceção por função) alcança qualquer conta, nunca a grava, exige asserção de passkey com menos de 5 minutos para cada conta nova e é auditada (`role_access`). Criar ou alargar uma liberação é afrouxar (BK-O18); tirar aperta; sob ataque dispara o alarme `grant_under_attack` e continua valendo. A tela da console "Aparelhos, passkeys e contas" lista o que o gate gravou e prepara a liberação. |
+| BK-O68 | **Presunção sob ataque** (`presumeDays`, 30 por padrão, de 30 a 180): enquanto a `paranoia` está ativa com um aparelho, uma conta ligado, os logins bem-sucedidos dos últimos 30 dias ficam sob suspeita. Só é presumida a conta cujo primeiro login bem-sucedido é mais antigo que isso, ou confirmada pelo código do e-mail dela; a mais nova pede o código do e-mail da conta. A console mostra isso antes de a regra poder ser ligada e pede que o administrador confirme. Encurtar a presunção é afrouxar. |
 
 ### 6.7 DBSC (`BK-O7x`)
 
 | ID | Regra |
 |---|---|
-| BK-O70 | Em `paranoia`, a sessão de passkey e todo caminho protegido exigem DBSC (política de rota `dbsc`, ou `dpop+device` em rotas de app nativo). Não há recuo para só cookies. |
-| BK-O71 | Um navegador que não completa o registro DBSC dentro da janela (BK-D40, pelo comportamento, nunca pelo `User-Agent`) recebe a página de **navegador não suportado**: o que aconteceu (o serviço está sob proteção), quais navegadores funcionam (pela matriz de compatibilidade fixada), o que fazer (outro navegador, ou o app nativo), no idioma da página. Chamadas de API recebem `403 {"error":"unsupported_browser"}`. A página não oferece nenhum jeito de contornar. |
+| BK-O70 | A sessão de passkey e todo caminho protegido exigem DBSC por padrão (BK-O75), e sempre em `paranoia` ou com um aparelho, uma conta (política de rota `dbsc`, ou `dpop+device` em rotas de app nativo). Não há recuo para só cookies. |
+| BK-O71 | Um navegador que não completa o registro DBSC dentro da janela (BK-D40, pelo comportamento, nunca pelo `User-Agent`) recebe a página de **navegador não suportado**, servida pela Possessio e nunca pela aplicação: diz que o navegador não é suportado, pede para atualizá-lo para a versão mais recente ou trocar por outro navegador atualizado e abrir o endereço oficial de novo (como texto, sem link, BK-O31), ou usar o aplicativo oficial, no idioma da página. Chamadas de API recebem `403 {"error":"unsupported_browser"}`. A página não oferece nenhum jeito de contornar. Listar os navegadores que funcionam depende da matriz de compatibilidade fixada (§11, pergunta 2). |
 | BK-O72 | A verificação DBSC acontece na primeira página do fluxo de passkey ou de onboarding, antes de qualquer credencial ser digitada, para que ninguém digite senha num navegador que será recusado. (Registro antes do login depende do rascunho DBSC fixado; **não verificado**.) |
-| BK-O73 | No `normal`, DBSC quando o navegador suporta; sem ele, a sessão de passkey dura 15 minutos ociosa e 8 horas no total, e operações sensíveis exigem step-up (BK-W12, BK-W30). |
+| BK-O73 | Só quando o administrador desligou o DBSC (BK-O75), no `normal`: sem DBSC a sessão de passkey dura 15 minutos ociosa e 8 horas no total, e operações sensíveis exigem step-up (BK-W12, BK-W30). |
 | BK-O74 | Apps nativos com o SDK Possessio provam o aparelho com DPoP e o registro; não precisam de DBSC, e a postura nunca recusa um aparelho registrado por falta dele. A passkey passa pelo navegador do sistema (BK-W10). |
+| BK-O75 | **O DBSC é obrigatório para o navegador por padrão** (`dbsc: required`). O administrador pode pôr `dbsc: off`; isso é afrouxar e exige a segunda assinatura local (BK-R14), e religar é apertar, com uma. O `off` nunca vale em `paranoia` nem com um aparelho, uma conta. |
 
 ### 6.8 Dados pessoais (`BK-O8x`)
 
@@ -287,7 +298,7 @@ Casos em `spec/contract/reonboard-cases.json`, gerados por `tools/contract/gener
 | OT-19 | Quarto código para um endereço na mesma hora | Não enviado; resposta uniforme | BK-O35 |
 | OT-20 | POST de login legado em `paranoia` sem sessão de passkey | Não repassado; página de passkey ou `401 insufficient_user_authentication` | BK-O41 |
 | OT-21 | Campo de login repetido, ou em duas formas Unicode | Recusado antes de repassar | BK-O42 |
-| OT-22 | Passkey da conta A loga na conta B com `one_to_many` | Recusado antes de repassar; credencial suspensa; S1 | BK-O51, BK-O60 |
+| OT-22 | Passkey da conta A loga na conta B com `one_to_many` | Recusado antes de repassar; credencial suspensa; S1; aparelho desviado | BK-O51, BK-O60, BK-O64 |
 | OT-23 | O mesmo com `many_to_many` dentro do grupo | Aresta pendente até o código por e-mail de B | BK-O52 |
 | OT-24 | Política afrouxada com uma assinatura | Recusada | BK-O51 |
 | OT-25 | Cookie vinculado da aplicação enviado de outro navegador (outra chave DBSC, sem `__Host-pk`) | Recusado; sessão da aplicação encerrada; S3 | BK-O44 |
@@ -300,12 +311,24 @@ Casos em `spec/contract/reonboard-cases.json`, gerados por `tools/contract/gener
 | OT-32 | Aparelho nativo registrado (DPoP) em `paranoia` sem DBSC | Permitido | BK-O74 |
 | OT-33 | Arestas, sinais e logs | Nenhum identificador de login, e-mail, senha ou endereço completo em claro | BK-O81, BK-O63 |
 | OT-34 | Diretório ou relay fora durante o onboarding | A matrícula não termina; passkeys existentes funcionam | BK-O34, BK-O91 |
+| OT-35 | Um aparelho, uma conta em `always`: a passkey faz login numa conta fora do conjunto; outra passkey em outro navegador | Recusado antes de encaminhar; S1; aparelho desviado; a outra passkey só alcança a dela | BK-O57, BK-O64 |
+| OT-36 | `under-attack` com DBSC desligado, depois entrada em `paranoia` | Varredura: a sessão sem chave de aparelho acaba; a próxima requisição pede a passkey | BK-O58 |
+| OT-37 | Regra apertada com uma assinatura; afrouxada com uma, depois duas | Aplicada; recusada; aplicada | BK-O56, BK-O57, BK-O18 |
+| OT-38 | Passkey da conta A faz login na conta B depois de um login bem-sucedido | Desviada para o engano; nada encaminhado; o dono reverifica e volta | BK-O64, BK-O66 |
+| OT-39 | Cookie da passkey levado a outra chave DBSC (S6) | Só o aparelho novo é desviado; o dono continua | BK-O64, BK-O65 |
+| OT-40 | Navegador sem DBSC no `normal`, com o DBSC ligado por padrão | Página de navegador não suportado pedindo para atualizar ou trocar de navegador, antes de qualquer formulário; API `403 unsupported_browser`; login não encaminhado | BK-O75, BK-O71 |
+| OT-41 | DBSC desligado com uma assinatura, depois com duas; depois `paranoia` | Recusado; aplicado (navegador sem DBSC encaminhado); DBSC exigido de novo | BK-O75, BK-O70 |
+| OT-42 | O exemplo do mantenedor: passkey num aparelho, a mesma passkey num navegador novo, liberação com duas assinaturas, dois dependentes, liberação retirada | Navegador novo herda (e-mail ao dono); liberação com uma assinatura recusada; dependentes gravados durante a liberação; depois o primeiro aparelho também os alcança; um terceiro dependente desviado | BK-O59, BK-O67 |
+| OT-43 | Sob ataque: conta gravada há menos de 30 dias; aparelho novo | `403 link_pending`, depois o código do e-mail da conta abre; o aparelho novo só alcança a conta principal | BK-O68, BK-O59 |
+| OT-44 | Sob ataque: conta gravada há mais de 30 dias | Presumida; encaminhado | BK-O68 |
+| OT-45 | Liberação de operador: conta nova 10 minutos depois da passkey; liberação retirada | Pede a passkey de novo (303), depois encaminha; depois de retirada, desviado | BK-O67 |
+| OT-46 | `binding: device`: a mesma passkey num aparelho novo; volta para `passkey` com uma assinatura | O aparelho novo só alcança a conta principal, outra pede o código do e-mail; a volta é recusada | BK-O59 |
 
 Um enunciado Lean entra junto com a regra de modo em `formal/`: diga o bundle o que disser, a decisão em `paranoia` nunca é mais permissiva que em `normal` para a mesma requisição (monotonicidade). A escrever na próxima atualização das provas.
 
 ## 9. Ameaças
 
-ST-118 a ST-135 em [threat-model.pt-BR.md](threat-model.pt-BR.md). As duas críticas são inerentes a qualquer re-onboarding por e-mail: o atacante que já tem a senha e a caixa de e-mail se matricula primeiro (ST-118), e um proxy de phishing em tempo real repassa senha e código para matricular a passkey do atacante (ST-120). A época, os avisos, a fila de revisão, a quarentena e a correlação reduzem as duas; não as eliminam, e por isso a matrícula antecipada no `normal` é a medida mais importante.
+ST-118 a ST-135 em [threat-model.pt-BR.md](threat-model.pt-BR.md). As duas críticas são inerentes a qualquer re-onboarding por e-mail: o atacante que já tem a senha e a caixa de e-mail se matricula primeiro (ST-118), e um proxy de phishing em tempo real repassa senha e código para matricular a passkey do atacante (ST-120). A época, os avisos, a fila de revisão, a quarentena e a correlação reduzem as duas; não as eliminam, e por isso a matrícula antecipada no `normal` é a medida mais importante. ST-850 a ST-859 cobrem um aparelho, uma conta, o desvio e a política no bundle: um aparelho servindo muitas contas (ST-850), a recusa visível avisando o atacante de que foi visto (ST-851), o dono desviado por falso positivo (ST-852), um bundle com uma assinatura que afrouxa (ST-853), a zona de engano vazando ou encaminhando (ST-854), e o estado do desvio não compartilhado entre réplicas (ST-855), e o DBSC obrigatório por padrão deixando de fora navegadores sem suporte (ST-856), uma passkey sincronizada no aparelho do atacante herdando o conjunto (ST-857), uma liberação abusada (ST-858) e a exceção de operador usada de uma sessão roubada (ST-859).
 
 ## 10. Alternativas consideradas
 
@@ -326,7 +349,7 @@ ST-118 a ST-135 em [threat-model.pt-BR.md](threat-model.pt-BR.md). As duas crít
 
 ## 12. Implementação (Go)
 
-Pacote `go/reonboard` (2026-11-29), só biblioteca padrão e `jsonstrict`, sem dependência nova. Os 33 casos de contrato passam, assim como os testes de unidade do verificador, do relay e da operação.
+Pacote `go/reonboard` (2026-11-29), só biblioteca padrão e `jsonstrict`, sem dependência nova. Os 46 casos de contrato passam, assim como os testes de unidade do verificador, do relay e da operação.
 
 | Parte | Onde | Notas |
 |---|---|---|
@@ -351,7 +374,11 @@ A ligação mantém o `ext_authz` puro (Envoy gRPC ou `http_service` com `with_r
 | Aplicação legada | `gatehost.HTTPUpstream` | Só `http(s)://host[:porta]`; sem seguir redirecionamento, com prazo e resposta limitada a 1 MiB; cabeçalhos `possessio-*`, `x-possessio-*`, XFCC e de salto do cliente nunca seguem; a asserção do gate para este pedido vai junto |
 | Motor | `go/reonboard` | `Request.HostForwards` e `Response.Deferred`; `Answers(método, caminho)`; `StripOwnCookies` exportado; `ReportSession(sinal, cabeçalho, origem)` sinaliza a conta da sessão do `__Host-pk` |
 | Adaptadores | `go/adapter` | `Decision.ResponseCookies` e `Verdict.ResponseCookies`; o Envoy gRPC acrescenta cada `Set-Cookie` (`APPEND_IF_EXISTS_OR_ADD`) nas respostas e nas passagens e mantém o content-type do gate; o `http_service` faz o mesmo e agora passa o corpo do pedido (corpo parcial não conta como visto); o `/v1/check` acrescenta `response.cookies` só quando há; o `auth_request` do nginx não leva nem o corpo nem vários cookies e responde `503 unavailable.REONBOARD_ADAPTER` |
-| Postura | `gatehost.PostureChange` | O bundle do plano de controle ainda não tem o membro `posture`, então a postura vem da configuração local (`{"posture","owner","reviewBy","lookbackDays","crsLevel"}`, JSON estrito), assinada como `local` (`local-config`) e aplicada com `Engine.SetPosture`: entrar em `paranoia` funciona, sair com o processo rodando continua exigindo a segunda assinatura. A camada de runtime do `possessio-l7`, que o desafio usa, não é lida aqui: ela não traz dono, data de revisão nem assinatura |
+| Postura e política de aparelho | `gatehost.Apply`, `cpsync` `RunnerOptions.Reonboard` | O bundle traz `policy.posture` e `policy.reonboard` (BK-O18). O sync chama `Reonboard` com o bundle verificado e seus assinantes; o `Apply` aplica a postura, depois a política, pulando o que não mudou, e o motor confere o afrouxamento de novo. Falha vira o alarme `cpsync.reonboard_failed`. `gatehost.PostureChange` e `gatehost.PolicyChange` leem a configuração local antes do primeiro bundle, assinada como `local`. A camada de runtime do `possessio-l7`, que o desafio usa, não é lida aqui: ela não traz dono, data de revisão nem assinatura |
+| Um aparelho, uma conta e desvio | `go/reonboard/device.go`, `flows.go` | Chave DBSC presa à conta por 24 h; varredura na ativação; `Response.Divert` com `DivertID` e `DivertSignal`; `ReleaseDiversion(id, operador)`; liberação na reverificação; `ReportSessionDevice(sig, cabeçalho, dbsc, origem)` desvia o aparelho que reporta. Estado em memória, como as sessões de passkey (item 1 abaixo, ST-855) |
+| Engano | `gatehost.WithDecoy` | O pedido desviado é respondido pelo `deceive/zone` (`reonboard.DIVERT`, cookies descartados, `no-store`); o plano de latência da isca não é aplicado no gate |
+| Console | tela de postura em `go/console` | Mostra a postura e edita DBSC, um aparelho uma conta, ligação, presunção, cardinalidade, tetos e modo; ligar a regra pede a confirmação da presunção de 30 dias; a prévia nomeia cada afrouxamento antes de assinar |
+| Conjunto de contas e liberações | `go/reonboard/device.go` (`reach`, `recordAccess`), `store.go` (`DeviceLink`), `go/console/devices.go` | Conjunto por passkey e por aparelho, herança, liberações, step-up do operador, presunção; a tela "Aparelhos, passkeys e contas" lê a trilha do gate (`reonboard.*`) em pseudônimo e prepara liberações para a política assinada; a chave DPoP do app nativo é o aparelho (`DeviceKey`). Estado em memória (ST-855) |
 
 Mapeamento do desafio anti-robô (S-0032, S-0033) para os sinais do §6:
 
@@ -366,9 +393,9 @@ Testes: `go/gate/browser_test.go` (tipo de rota, ordem, aparelho nativo, sem que
 Ainda não feito, nesta ordem:
 
 1. Armazenamento compartilhado de sessões de passkey, vínculos de cookie, estado do onboarding e sessões DBSC do navegador (Redis, como o cache de replay), e o lado de leitura em PostgreSQL de credenciais e arestas. Até lá, uma réplica do gate ou sessões presas por `__Host-pk` (ST-261).
-2. O membro `posture` no esquema do bundle do sync do plano de controle (S-0024), que ainda não existe, com o `SetPosture` alimentado pelo bundle verificado e as duas assinaturas repassadas; o `possessio init` gravando a escolha do wizard; os comandos `possessio reonboard posture|relay|policy|review` na CLI.
+2. O `possessio init` gravando a postura e a política de aparelho no wizard, e os comandos `possessio reonboard posture|relay|policy|review` na CLI. Os membros do bundle existem (BK-O18).
 3. O `cmd/possessio-gate` montando o motor e o host pela configuração (aplicação, relay, chaves do KMS); espera o item 5, porque não há adaptador de diretório para entregar a ele.
 4. `doctor`: SPF, DKIM e DMARC do domínio do `From` (BK-O33) e prontidão (BK-O17).
 5. Adaptadores de diretório (visão de banco, LDAP, HTTP) e de relay por API HTTP.
 6. Servir o script da passkey (`/.possessio/passkey.js`, do `web/`) pelo gate: hoje o caminho não é um que o motor atende, então vai à aplicação em `normal` e volta para a passkey em `paranoia`.
-7. O enunciado Lean de monotonicidade (`paranoia` nunca mais permissiva que `normal`), com a próxima atualização das provas.
+7. O enunciado Lean de monotonicidade (`paranoia` nunca mais permissiva que `normal`), com a próxima atualização das provas. Os enunciados da política de aparelho estão em `formal/PossessioFormal/Suite/Reonboard.lean`.

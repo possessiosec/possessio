@@ -30,8 +30,10 @@ func TestAnswersOwnRoutesLoginAndLogout(t *testing.T) {
 }
 
 // Com HostForwards, a rota protegida e a pública não chamam a aplicação: o motor devolve a decisão de encaminhar.
+// ST-856: sem DBSC, só com o DBSC desligado por duas assinaturas.
 func TestHostForwardsDefersTheForward(t *testing.T) {
 	w := loadWorld(t)
+	dbscOff(t, w.eng) // navegador sem DBSC: só com o DBSC desligado por duas assinaturas (BK-O75)
 	for _, path := range []string{"/account", "/static/a.css"} {
 		h := http.Header{}
 		h.Set("Cookie", "app_session=x; __Host-possessio-dbsc=y; other=1")

@@ -74,7 +74,7 @@ func TestBanViewAndPreview(t *testing.T) {
 	if _, err := ban.ParseEnv(out.File); err != nil {
 		t.Fatalf("prepared ban.env does not parse: %v\n%s", err, out.File)
 	}
-	if out.Command != ban.Command || len(out.Files) != 6 {
+	if out.Command != ban.Command || len(out.Files) != 7 {
 		t.Fatalf("command %q files %d", out.Command, len(out.Files))
 	}
 	if !strings.Contains(out.AppsFile, "POSSESSIO_EDGE_CLIENT_IP=cloudflare\n") || out.AppsCommand != AppsCommand {
@@ -209,13 +209,100 @@ func TestBanInputIntBoundary(t *testing.T) {
 		return `{"edge":false,"nginx":false,"local":true,"cloudflare":false,"maxretry":` + n +
 			`,"findtime":600,"bantime":` + n + `,"nginx_client_ip":"direct","edge_client_ip":"direct"}`
 	}
-	s, _, err := parseBanInput(in("2147483647"))
+	s, _, _, err := parseBanInput(in("2147483647"))
 	if err != nil || s.MaxRetry != 2147483647 || s.BanTime != 2147483647 {
 		t.Fatalf("2^31-1: %v %+v", err, s)
 	}
 	for _, bad := range []string{"2147483648", "-1"} {
-		if _, _, err := parseBanInput(in(bad)); err == nil {
+		if _, _, _, err := parseBanInput(in(bad)); err == nil {
 			t.Fatalf("%s aceito", bad)
 		}
+	}
+}
+
+// S-0066, BK-TRAP05, BK-TRAP06: the ban screen prepares the decoy: ban.env with the decoy jail, apps.env with the
+// decoy name (the applications stay) and cloudflare-trap.env for the DNS record; the other screens keep the decoy.
+func TestBanTrap(t *testing.T) {
+	r, ck, dir := newBanRig(t, "")
+	_ = os.WriteFile(filepath.Join(dir, "apps.env"), []byte(appsEnv+"POSSESSIO_EDGE_CLIENT_IP=cloudflare\n"), 0o600)
+	b := banBody()
+	b["trap"], b["trap_bantime"] = true, 1800
+	b["trap_host"], b["trap_target"] = "Staging.example.com", "203.0.113.10"
+	p := r.do("POST", "/api/ban/preview", b, ck, nil)
+	var out struct {
+		File     string   `json:"file"`
+		AppsFile string   `json:"apps_file"`
+		TrapFile string   `json:"trap_file"`
+		TrapCmd  string   `json:"trap_command"`
+		TrapTok  string   `json:"trap_token_command"`
+		Warnings []string `json:"warnings"`
+	}
+	if p.code != 200 || json.Unmarshal(p.body, &out) != nil {
+		t.Fatalf("%d %s", p.code, p.body)
+	}
+	if s, err := ban.ParseEnv(out.File); err != nil || !s.Trap || s.TrapBanTime != 1800 {
+		t.Fatalf("ban.env: %v %q", err, out.File)
+	}
+	if !strings.Contains(out.AppsFile, "POSSESSIO_EDGE_TRAP_HOST=staging.example.com\n") {
+		t.Fatalf("apps.env without the decoy: %q", out.AppsFile)
+	}
+	if apps, err := parseApps(out.AppsFile); err != nil || len(apps) != 2 {
+		t.Fatalf("the applications must stay: %v %v", apps, err)
+	}
+	ts, err := ban.ParseTrapEnv(out.TrapFile)
+	if err != nil || ts.Host != "staging.example.com" || ts.Target.String() != "203.0.113.10" {
+		t.Fatalf("cloudflare-trap.env: %v %q", err, out.TrapFile)
+	}
+	if out.TrapCmd != ban.TrapCommand || out.TrapTok != ban.TrapAuthCmd || strings.Contains(string(p.body), "token\":\"") {
+		t.Fatal("commands")
+	}
+	// BK-TRAP21: the screen offers decoy names from the application names, never an application host
+	v := r.do("GET", "/api/ban", nil, ck, nil)
+	var view struct {
+		Suggest struct {
+			Hosts   []string `json:"hosts"`
+			Command string   `json:"command"`
+		} `json:"trap_suggest"`
+	}
+	if v.code != 200 || json.Unmarshal(v.body, &view) != nil || len(view.Suggest.Hosts) != 5 || view.Suggest.Command != ban.TrapSuggestCmd {
+		t.Fatalf("suggestion: %d %s", v.code, v.body)
+	}
+	for _, h := range view.Suggest.Hosts {
+		if !strings.HasSuffix(h, ".example.com") || strings.Contains(appsEnv, "="+h+"\n") || ban.ValidTrapHost(h) != nil {
+			t.Fatalf("suggested %q", h)
+		}
+	}
+	// the decoy is in the file now: the front screen and the apps screen keep it
+	_ = os.WriteFile(filepath.Join(dir, "apps.env"), []byte(out.AppsFile), 0o600)
+	list := []map[string]any{{"name": "dvwa", "host": "dvwa.example.com", "scheme": "http", "internal": "10.0.0.10", "port": 80, "prefix": "/"}}
+	if a := r.do("POST", "/api/apps/preview", map[string]any{"apps": list}, ck, nil); a.code != 200 || !strings.Contains(string(a.body), `POSSESSIO_EDGE_TRAP_HOST=staging.example.com\n`) {
+		t.Fatalf("apps preview dropped the decoy: %d %s", a.code, a.body)
+	}
+	if f := r.do("POST", "/api/front/preview", map[string]any{"provider": "none"}, ck, nil); f.code != 200 || !strings.Contains(string(f.body), `POSSESSIO_EDGE_TRAP_HOST=staging.example.com\n`) {
+		t.Fatalf("front preview dropped the decoy: %s", f.body)
+	}
+	// a ban body without trap_host keeps the decoy as it is
+	b2 := banBody()
+	if p := r.do("POST", "/api/ban/preview", b2, ck, nil); p.code != 200 || strings.Contains(string(p.body), "apps_file") {
+		t.Fatalf("a body without the decoy must not change apps.env: %s", p.body)
+	}
+	// refusals: a name that gives the bait away, the name of an application, a private target, the decoy without a name
+	for name, mut := range map[string]func(map[string]any){
+		"giveaway":    func(m map[string]any) { m["trap_host"] = "honeypot.example.com" },
+		"application": func(m map[string]any) { m["trap_host"] = "dvwa.example.com" },
+		"private":     func(m map[string]any) { m["trap_target"] = "10.0.0.1" },
+		"mode":        func(m map[string]any) { m["trap_mode"] = "proxy" },
+	} {
+		m := banBody()
+		m["trap"], m["trap_host"], m["trap_target"] = true, "staging.example.com", "203.0.113.10"
+		mut(m)
+		if p := r.do("POST", "/api/ban/preview", m, ck, nil); p.code == 200 {
+			t.Errorf("%s: accepted", name)
+		}
+	}
+	m := banBody()
+	m["trap"], m["trap_host"] = true, ""
+	if p := r.do("POST", "/api/ban/preview", m, ck, nil); p.code != 200 || !strings.Contains(string(p.body), "trap_no_host") {
+		t.Fatalf("decoy jail without a name: %d %s", p.code, p.body)
 	}
 }

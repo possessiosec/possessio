@@ -6,12 +6,12 @@
 
 The table is a search for identifiers. **Attacked by the battery**: a battery case cites the threat. **Cited by tests**: some test cites the threat. **Tests of its rules**: some test cites at least one of the rules that mitigate it. **Formal model only**: only the Lean development cites it. **No automated test**: nothing cites it; a coverage gap, not a known flaw. A test that cites a threat shows that someone wrote a test with it in mind, not that the test is sufficient. Some threats were written after the battery case that cites them.
 
-**635 threats** defined in a table, 324 of them rated for risk before mitigation.
+**722 threats** defined in a table, 365 of them rated for risk before mitigation.
 
 | | attacked by the battery | cited by tests | tests of its rules | formal model only | no automated test |
 |---|---|---|---|---|---|
-| All | 69 | 200 | 212 | 4 | 150 |
-| Rated | 61 | 87 | 133 | 4 | 39 |
+| All | 69 | 263 | 236 | 4 | 150 |
+| Rated | 61 | 123 | 138 | 4 | 39 |
 
 | ST | Threat | Risk | Rules | Battery | Tests citing it | Rules with tests | Lean | Status |
 |---|---|---|---|---|---|---|---|---|
@@ -633,11 +633,98 @@ The table is a search for identifiers. **Attacked by the battery**: a battery ca
 | ST-834 | Transient receiver failures lose a revocation | Medium | 1 | — | 1 | 1/1 | — | cited by tests |
 | ST-835 | A redirect sends the SETs (with the receiver token) to another host | Medium | 1 | — | 1 | 1/1 | — | cited by tests |
 | ST-836 | A replayed old SET makes the identity provider act again | Low | 1 | — | 1 | 1/1 | — | cited by tests |
+| ST-850 | One browser device that already holds a passkey session walks through many accounts with stolen passwords (stuffing from one trusted device) | High | 3 | — | 1 | 3/3 | ✓ | cited by tests |
+| ST-851 | A plain refusal tells the attacker that the gate saw the stolen password or the copied session, so the attacker changes device and tries again | Medium | 2 | — | 1 | 2/2 | ✓ | cited by tests |
+| ST-852 | A false positive diverts the account owner (shared computer, family member, mistaken S1), who then sees only the deception zone | Medium | 3 | — | 1 | 3/3 | ✓ | cited by tests |
+| ST-853 | A bundle signed only by the control key loosens the device policy: lock off, `many_to_many`, larger caps, DBSC off | High | 4 | — | 3 | 4/4 | ✓ | cited by tests |
+| ST-854 | The deception zone answers a diverted request with real data, sets a Possessio cookie, or the request reaches the application | Medium | 1 | — | 2 | 1/1 | ✓ | cited by tests |
+| ST-855 | Gate replicas do not share device bindings and diversions (in memory in this version): on another replica the diverted device reaches the applicati… | Medium | 3 | — | — | 3/3 | ✓ | tests of its rules |
+| ST-856 | DBSC mandatory by default locks out users whose browser does not support it | Medium | 4 | — | 1 | 3/4 | ✓ | cited by tests |
+| ST-857 | A passkey synced to the attacker's device (cloud account taken over) inherits every account of the passkey's set | High | 3 | — | 1 | 3/3 | ✓ | cited by tests |
+| ST-858 | A time-limited grant opens more accounts to a passkey or device that should not have them (insider or stolen control-plane key) | Medium | 3 | — | 2 | 2/3 | ✓ | cited by tests |
+| ST-859 | The operator exception is used from a stolen session to reach many accounts | Medium | 1 | — | 1 | 1/1 | ✓ | cited by tests |
+| ST-860 | A client sends its own `Client-Cert` through an edge that does not remove it, and the gate takes it as the edge's | High | 3 | — | 1 | 1/3 | — | cited by tests |
+| ST-861 | Two sources active at once, one of them forged | Medium | 2 | — | 1 | 2/2 | — | cited by tests |
+| ST-862 | Parser differential: the edge and the gate read a different certificate from the same Byte Sequence (spaces, parameters, URL-safe alphabet, missing… | Medium | 1 | — | 1 | 1/1 | ✓ | cited by tests |
+| ST-863 | Oversized or deep `Client-Cert-Chain` to exhaust the gate | Low | 1 | — | 1 | 1/1 | ✓ | cited by tests |
+| ST-864 | A chain sent without a leaf, or two leaves, to confuse the binding | Low | 1 | — | 1 | 1/1 | ✓ | cited by tests |
+| ST-865 | The cloud WAF forwards a certificate it did not verify or that is revoked | Medium | 2 | — | — | 1/2 | — | tests of its rules |
+| ST-866 | Changing the source turns certificate-bound routes into token-only routes | Low | 2 | — | 1 | 1/2 | — | cited by tests |
+| ST-880 | A sync bundle replaces the routes and leaves a financial path with a weaker requirement or a relaxed mode | Low | 2 | — | 1 | 2/2 | ✓ | cited by tests |
+| ST-881 | A token signed with an algorithm outside the profile (RS256, or a key published for another algorithm) passes on a profile path | Low | 2 | — | 1 | 2/2 | ✓ | cited by tests |
+| ST-882 | A bearer token is accepted on a financial path because the route was written for the legacy mTLS client and DPoP was never presented | Low | 2 | — | 1 | 2/2 | ✓ | cited by tests |
+| ST-883 | A downgrade from DPoP to certificate (or back) on `dpop-or-mtls`: a token bound to a key is presented without its proof | Low | 1 | — | 1 | 1/1 | ✓ | cited by tests |
+| ST-884 | A forged or repeated `x-fapi-interaction-id` pollutes the bank's trace or injects text into logs | Low | 1 | — | 1 | 1/1 | ✓ | cited by tests |
+| ST-885 | A long-lived token issued by a misconfigured identity provider stays usable on an FAPI-BR path | Low | 1 | — | 1 | 1/1 | ✓ | cited by tests |
+| ST-886 | An operator turns a financial path to `monitor` to "debug" and forgets it | Low | 2 | — | 1 | 2/2 | ✓ | cited by tests |
+| ST-887 | The OCSF mapping drops an attribute or a pseudonym turns back into a raw value on the way to the SIEM | Low | 1 | — | 1 | 1/1 | — | cited by tests |
+| ST-888 | A SIEM rule counts a monitor-allow as a clean allow, or a challenge as a block, and the analyst misreads an attack | Low | 1 | — | 1 | 1/1 | — | cited by tests |
+| ST-889 | A newer OCSF release renames a field and the SIEM silently drops events | Low | 2 | — | 1 | 2/2 | — | cited by tests |
+| ST-890 | A token stolen with the device, or of an account the bank just disabled, stays usable until it expires | Low | 2 | — | 2 | 2/2 | ✓ | cited by tests |
+| ST-891 | Signals arrive out of order (poll, retries) and a late "disabled" undoes a newer "enabled", or the reverse | Low | 1 | — | 1 | 1/1 | ✓ | cited by tests |
+| ST-892 | Several gate instances: the signal reaches one and the others keep accepting the token | Low | 1 | — | — | 1/1 | — | tests of its rules |
+| ST-893 | An old SET is replayed to block an account again after it was re-enabled | Low | 3 | — | 1 | 3/3 | ✓ | cited by tests |
+| ST-894 | The revocation store fails and the gate lets revoked tokens through | Low | 1 | — | 2 | 1/1 | ✓ | cited by tests |
+| ST-895 | Turning on problem details breaks clients that read `{"error"}` | Low | 2 | — | 1 | 2/2 | — | cited by tests |
+| ST-896 | The problem body leaks the internal reason or request data to an attacker | Low | 1 | — | 1 | 1/1 | — | cited by tests |
+| ST-897 | A VEX claims "not affected" for a vulnerability that does reach the gate, or a forged VEX is passed around | Low | 1 | — | 1 | 1/1 | — | cited by tests |
+| ST-898 | An attacker posts forged SETs to `/v1/ssf/push` to disable accounts (denial of service) | Low | 2 | — | 1 | 2/2 | — | cited by tests |
+| ST-899 | The transmitter pauses or drops the stream and the gate stops learning about revocations without anyone noticing | Low | 3 | — | 1 | 3/3 | — | cited by tests |
+| ST-920 | Hardening breaks the legacy application: a script stops reading its CSRF cookie, a payment return loses the session | Low | 4 | — | 1 | 4/4 | ✓ | cited by tests |
+| ST-921 | The session cookie is read by an injected script, sent from another site or over plain HTTP | Low | 2 | — | 1 | 2/2 | ✓ | cited by tests |
+| ST-922 | The rewrite corrupts the cookie (value changed, attribute duplicated) and logs the customer out | Low | 2 | — | — | 2/2 | ✓ | tests of its rules |
+| ST-923 | The observation report leaks session values into logs | Low | 1 | — | — | 1/1 | ✓ | tests of its rules |
 | ST-950 | Session token (`Authorization` header) stolen and used from another browser, with or without that browser's signature | — | 1 | — | 1 | 1/1 | — | cited by tests |
 | ST-951 | Thief changes the scheme's spelling (`bearer`, spaces) so the token looks like another credential | — | 1 | — | 1 | 1/1 | — | cited by tests |
 | ST-952 | Thief carries the stolen token in the cookie when it was bound through the header, or the reverse | — | 1 | — | 1 | 1/1 | — | cited by tests |
 | ST-953 | Thief hides the stolen credential among many others (repeated cookies, repeated header) so it is not checked | — | 1 | — | 1 | 1/1 | — | cited by tests |
 | ST-954 | Thief repeats a session header other than `Authorization` (the stolen token plus another value) and signs with their own key: Envoy hands the gate … | — | 2 | — | 1 | 2/2 | — | cited by tests |
+| ST-960 | A legitimate visitor reaches the decoy (typo, a security scanner the customer hired, a search crawler) and is challenged on the real names | — | 2 | — | — | 2/2 | — | tests of its rules |
+| ST-961 | A shared address (carrier CGNAT, VPN, office) touches the decoy and innocent people behind it are challenged | — | 1 | — | — | 1/1 | — | tests of its rules |
+| ST-962 | The attacker recognises the decoy (name, page, CT logs pattern) and avoids it | — | 2 | — | — | 2/2 | — | tests of its rules |
+| ST-963 | A forged X-Forwarded-For on the decoy makes fail2ban challenge a third party | — | 2 | — | — | 2/2 | — | tests of its rules |
+| ST-964 | A flood on the decoy exhausts the jail, the edge or the zone's rule list | — | 2 | — | — | 2/2 | — | tests of its rules |
+| ST-965 | A request to the decoy reaches the protected application or the gate (Host trick, case, port, misroute) | — | 1 | — | 1 | 1/1 | — | cited by tests |
+| ST-966 | An exploit in the jail reaches data, keys or the application | — | 1 | — | 2 | 1/1 | — | cited by tests |
+| ST-967 | A client chooses its session or sends deception headers to steer the zone or land in another client's labyrinth | — | 1 | — | 1 | 1/1 | — | cited by tests |
+| ST-968 | The DNS token is stolen and used to change the real names of the zone | — | 2 | — | — | 1/2 | — | tests of its rules |
+| ST-969 | The integration overwrites or deletes a real DNS record | — | 1 | — | — | 1/1 | — | tests of its rules |
+| ST-970 | The record ends up without proxy and publishes the edge address | — | 1 | — | — | 1/1 | — | tests of its rules |
+| ST-971 | A taken-over console prepares a decoy that points at the attacker's server (a convincing name under the real domain) or reuses an application name | — | 2 | — | — | 1/2 | — | tests of its rules |
+| ST-972 | Indicators written for each attacker request fill the disk | — | 1 | — | 1 | 1/1 | — | cited by tests |
+| ST-973 | The decoy answers give the defense away (same page everywhere, a header that names it) | — | 2 | — | — | 2/2 | — | tests of its rules |
+| ST-974 | A decoy name that does not fit the application (an insurer with a shop's name, English names on a Portuguese site) is recognised as bait | — | 1 | — | 2 | 1/1 | — | cited by tests |
+| ST-975 | Every install of the same niche gets the same decoy name, so a scanner learns it once | — | 1 | — | 1 | 1/1 | — | cited by tests |
+| ST-976 | The suggestion offers a real name (an application host, a record the zone already has) and the decoy takes it over | — | 2 | — | 2 | 2/2 | — | cited by tests |
+| ST-977 | Reading the pages turns the suggestion into a crawler of the internal network or leaks words of the application | — | 1 | — | 1 | 1/1 | — | cited by tests |
+| ST-980 | A legitimate path is classified as sensitive (false positive) and goes to the cage or becomes a 404 | — | 2 | — | 1 | 2/2 | — | cited by tests |
+| ST-981 | The fake `.git` is inconsistent and the dumping tool breaks or spots the trap | — | 1 | — | 1 | 1/1 | — | cited by tests |
+| ST-982 | The fake credential is not traceable (no way to know who took it) | — | 2 | — | 1 | 2/2 | — | cited by tests |
+| ST-983 | The fake backup or dump does not open (invalid zip/tar) and gives the trap away | — | 1 | — | 1 | 1/1 | — | cited by tests |
+| ST-984 | A flood of requests for sensitive files exhausts the cage or the CPU | — | 1 | — | 1 | 1/1 | — | cited by tests |
+| ST-985 | A sensitive-file request reaches the WAF, the gate or the application | — | 1 | — | 1 | 0/1 | — | cited by tests |
+| ST-986 | The attacker recognizes the fake files (obvious data, identical across installs) | — | 1 | — | — | 1/1 | — | tests of its rules |
+| ST-987 | The fake credential used back is not detected (comes with a format prefix, in a header or query) | — | 1 | — | — | 1/1 | — | tests of its rules |
+| ST-988 | The fake file becomes a weapon: a recursive bomb or one that fills the disk of whoever fetches it | — | 2 | — | — | 1/2 | — | tests of its rules |
+| ST-989 | The indicators written per sensitive-file request fill the disk | — | 1 | — | — | 1/1 | — | tests of its rules |
+| ST-990 | The fake `.git` points at real internal hosts or addresses (remote url, deploy.sh) | — | 1 | — | — | 1/1 | — | tests of its rules |
+| ST-991 | The sensitive-path expression is expensive or a ReDoS | — | 1 | — | — | 1/1 | — | tests of its rules |
+| ST-992 | The edge and the cage disagree on what a sensitive path is (the edge diverts what the cage treats as normal, or the reverse) | — | 1 | — | — | 1/1 | — | tests of its rules |
+| ST-993 | The sensitive file blows the session's character budget and leaves the session without the rest of the tarpit | — | 1 | — | — | 1/1 | — | tests of its rules |
+| ST-994 | The transport bomb hits a legitimate client that decompresses | — | 1 | — | 1 | 1/1 | — | cited by tests |
+| ST-995 | The transport bomb becomes recursive or endless | — | 1 | — | 1 | 1/1 | — | cited by tests |
+| ST-996 | The transport bomb costs us CPU or bandwidth | — | 1 | — | — | 1/1 | — | tests of its rules |
+| ST-997 | The crackable credential never cracks (too strong) or cracks instantly (too weak), defeating its purpose | — | 1 | — | 2 | 1/1 | — | cited by tests |
+| ST-998 | A legitimate user's real password matches the fake shape and is falsely attributed to a session | — | 1 | — | 1 | 1/1 | — | cited by tests |
+| ST-999 | The costly PBKDF2 hashing is turned against us (CPU) by flooding requests for the dump | — | 1 | — | 1 | 1/1 | — | cited by tests |
+| ST-1040 | A secret in a log (token, DPoP proof, cookie, key, password) leaves in the support package and is replayed by whoever gets the file | — | 3 | — | 1 | 3/3 | — | cited by tests |
+| ST-1041 | Customers' personal data (e-mail, CPF, IP, device) handed to support or to an outside AI | — | 1 | — | 1 | 1/1 | — | cited by tests |
+| ST-1042 | Someone without a console session, or a page on another site, downloads the logs | — | 1 | — | 1 | 1/1 | — | cited by tests |
+| ST-1043 | A taken-over operator account downloads packages to take operations data out quietly | — | 2 | — | 1 | 2/2 | — | cited by tests |
+| ST-1044 | The request makes the console read a file it should not (a path in the body, a link planted in a log folder) | — | 1 | — | 2 | 1/1 | — | cited by tests |
+| ST-1045 | Repeated or huge requests exhaust the console's memory (128 MiB) or the disk | — | 2 | — | 1 | 2/2 | — | cited by tests |
+| ST-1046 | A compromised container writes misleading output or a label that escapes the spool folder | — | 2 | — | 2 | 2/2 | — | cited by tests |
+| ST-1047 | An AI reading the package is steered by attacker text in a log (prompt injection) to recommend loosening a protection | — | 1 | — | 1 | 1/1 | — | cited by tests |
 | ST-1080 | A stolen client certificate is kept alive forever by renewing it | — | 1 | — | 1 | 1/1 | — | cited by tests |
 | ST-1081 | A certificate from another CA is turned into a minimal-CA certificate through renewal | — | 1 | — | 1 | 1/1 | — | cited by tests |
 | ST-1082 | The one-line command is altered or its values smuggle shell code | — | 1 | — | 2 | 1/1 | — | cited by tests |

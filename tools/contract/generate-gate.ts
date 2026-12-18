@@ -106,6 +106,8 @@ const relaxed = (mode: string, extra: Record<string, unknown> = {}) =>
   ({ mode, owner: "team-accounts", setAt: iso(NOW - DAY), expiresAt: iso(NOW + 13 * DAY), changedBy: "maintainer@example.com", ...extra });
 const route = (extra: Record<string, unknown> = {}) =>
   ({ id: "accounts", match: "/v1/accounts/**", origin: ORIGIN, backend: "accounts-api", require: "dpop", ...extra });
+// Fonte do certificado: sem edge.certificateSource, o padrão é a RFC 9440; o XFCC só com a fonte xfcc (S-0062).
+const XFCC_EDGE = { edge: { certificateSource: "xfcc", xfccBy: null, certificateHeader: null } };
 const gateConfig = (routes: unknown[] = [route()], extra: Record<string, unknown> = {}) => ({
   gate: { issuer: GATE_ISS, assertionLifetimeSeconds: 30 },
   token: { issuer: ISS, audience: AUD, jwks: JWKS },
@@ -256,10 +258,20 @@ const LEAF_TOO_LARGE = dev("device-too-large", DEVICE_ROOT, { extra: big(3900) }
 if (LEAF_TOO_LARGE.der.length <= 4096 || pemOf(LEAF_TOO_LARGE.der).length > 6 * 1024) throw new Error("folha grande fora da faixa 4 KiB < DER, PEM <= 6 KiB");
 
 // Rota com o certificado do aparelho, aparelho registrado com o x5t do certificado esperado.
-const certCase = async (id: string, description: string, xfcc: string, expect: unknown, o: { ca?: string | null; x5t?: string } = {}) =>
-  [`device-cert-${id}`, description, gateConfig([route({ require: "dpop+device+mtls" })]),
+type CertOpts = { ca?: string | null; x5t?: string; edge?: Record<string, unknown> /* extra de gateConfig, { edge: {...} } */; caller?: string | null; remove?: string[] };
+const certCaseHeaders = async (id: string, description: string, headers: Record<string, string[]>, expect: unknown, o: CertOpts = {}) =>
+  [`device-cert-${id}`, description, gateConfig([route({ require: "dpop+device+mtls" })], o.edge ?? {}),
     fixture({ devices: [device({ certificateX5t: o.x5t ?? x5tOf(LEAF.der) })], ...(o.ca === null ? {} : { deviceCa: o.ca ?? DEVICE_CA }) }),
-    [[req({ headers: dpopHeaders(PLAIN, await proof({ tok: PLAIN }), { "x-forwarded-client-cert": [xfcc] }) }), expect]]];
+    [[req({ ...(o.caller !== undefined ? { caller: o.caller } : {}), headers: dpopHeaders(PLAIN, await proof({ tok: PLAIN }), headers) }), expect]]];
+// Casos do XFCC (fonte xfcc, adaptador opcional para Envoy e F5 XC, S-0062): os mesmos ids de antes.
+const certCase = (id: string, description: string, xfcc: string, expect: unknown, o: CertOpts = {}) =>
+  certCaseHeaders(id, description, { "x-forwarded-client-cert": [xfcc] }, expect, { edge: XFCC_EDGE, ...o });
+// RFC 9440 (fonte padrão): Client-Cert com a folha e Client-Cert-Chain sem a folha, Byte Sequences da RFC 8941.
+const sfOf = (d: Uint8Array) => `:${Buffer.from(d).toString("base64")}:`;
+const rfcOf = (leaf: Uint8Array, chain?: Uint8Array[]) =>
+  ({ "client-cert": [sfOf(leaf)], ...(chain ? { "client-cert-chain": [chain.map(sfOf).join(", ")] } : {}) });
+const rfcCase = (id: string, description: string, headers: Record<string, string[]>, expect: unknown, o: CertOpts = {}) =>
+  certCaseHeaders(`rfc9440-${id}`, description, headers, expect, o);
 const certOk = (leaf: Issued) => allow("enforce", { device_id: "device-1", "x5t#S256": x5tOf(leaf.der) });
 const certNo = (reason: string) => deny(403, reason);
 const LAB_OTHER = dev("device-lab-other", OTHER_ROOT);
@@ -321,6 +333,71 @@ const deviceCertCases: unknown[] = [
     xfccOf(issueCert({ cn: "device-lab-rsa1024", key: RSA1024, issuer: DEVICE_ROOT, serial: ++certSerial }).der), certNo("cert.ALGORITHM"), { ca: null }),
   await certCase("lab-too-large", "Sem CA de aparelhos: acima de 4 KiB continua recusado: cert.TOO_LARGE", xfccOf(LEAF_TOO_LARGE.der), certNo("cert.TOO_LARGE"), { ca: null }),
   await certCase("lab-hash-only", "Sem CA de aparelhos: XFCC só com Hash vale como antes", `Hash=${hexOf(LEAF.der)}`, certOk(LEAF), { ca: null }),
+];
+
+// RFC 9440 (S-0062, BK-OS01..OS06): a mesma política de certificado (BK-EX10..EX16), lida do cabeçalho padrão.
+const rfcLeafOnly = (cn: string, issuer: Issued, o: Partial<CertSpec> = {}) => rfcOf(dev(cn, issuer, o).der);
+const deviceCertRfcCases: unknown[] = [
+  await rfcCase("ok", "Client-Cert com folha P-256 da CA de aparelhos: passa com o x5t (fonte padrão)", rfcOf(LEAF.der), certOk(LEAF)),
+  await rfcCase("ok-p384", "Client-Cert com folha P-384: passa", rfcOf(LEAF_384.der), certOk(LEAF_384), { x5t: x5tOf(LEAF_384.der) }),
+  await rfcCase("chain-ok", "Client-Cert-Chain com a intermediária (sem a folha): passa",
+    rfcOf(LEAF_UNDER_INTER.der, [DEVICE_INTER.der]), certOk(LEAF_UNDER_INTER), { x5t: x5tOf(LEAF_UNDER_INTER.der) }),
+  await rfcCase("chain-two-lines", "Client-Cert-Chain em duas linhas vira uma lista só (RFC 9110 seção 5.3): passa",
+    { "client-cert": [sfOf(LEAF_UNDER_INTER.der)], "client-cert-chain": [sfOf(DEVICE_INTER.der)] }, certOk(LEAF_UNDER_INTER), { x5t: x5tOf(LEAF_UNDER_INTER.der) }),
+  await rfcCase("intermediate-anchor-ok", "Intermediária configurada como âncora: passa sem Client-Cert-Chain",
+    rfcOf(LEAF_UNDER_INTER.der), certOk(LEAF_UNDER_INTER), { ca: pemOf(DEVICE_ROOT.der, DEVICE_INTER.der), x5t: x5tOf(LEAF_UNDER_INTER.der) }),
+  await rfcCase("rsa2048-intermediate-ok", "Intermediária RSA 2048 na cadeia: passa",
+    rfcOf(LEAF_UNDER_RSA2048.der, [RSA2048_INTER.der]), certOk(LEAF_UNDER_RSA2048), { x5t: x5tOf(LEAF_UNDER_RSA2048.der) }),
+  await rfcCase("missing-intermediate", "Folha de intermediária sem Client-Cert-Chain: cert.UNTRUSTED",
+    rfcOf(LEAF_UNDER_INTER.der), certNo("cert.UNTRUSTED"), { x5t: x5tOf(LEAF_UNDER_INTER.der) }),
+  await rfcCase("other-ca", "Folha de outra CA: cert.UNTRUSTED", rfcLeafOnly("device-rfc-other-ca", OTHER_ROOT), certNo("cert.UNTRUSTED")),
+  await rfcCase("expired", "Folha vencida: cert.UNTRUSTED",
+    rfcLeafOnly("device-rfc-expired", DEVICE_ROOT, { notBefore: NOW - 2 * DAY, notAfter: NOW - 3600 }), certNo("cert.UNTRUSTED")),
+  await rfcCase("no-client-auth", "Folha só com serverAuth: cert.UNTRUSTED",
+    rfcLeafOnly("device-rfc-server-auth", DEVICE_ROOT, { eku: [OID.serverAuth] }), certNo("cert.UNTRUSTED")),
+  await rfcCase("rsa2048-leaf", "Folha RSA 2048: cert.ALGORITHM",
+    rfcOf(issueCert({ cn: "device-rfc-rsa2048", key: RSA2048, issuer: DEVICE_ROOT, serial: ++certSerial }).der), certNo("cert.ALGORITHM")),
+  await rfcCase("sha1", "Folha com ECDSA-SHA1: cert.ALGORITHM", rfcLeafOnly("device-rfc-sha1", DEVICE_ROOT, { sig: "ecdsa-sha1" }), certNo("cert.ALGORITHM")),
+  await rfcCase("unknown-critical-extension", "Extensão crítica desconhecida: cert.UNKNOWN_CRITICAL_EXTENSION",
+    rfcLeafOnly("device-rfc-critical", DEVICE_ROOT, { extra: [{ oid: `${OID.privateExt}.2`, critical: true, value: asn1.null() }] }), certNo("cert.UNKNOWN_CRITICAL_EXTENSION")),
+  await rfcCase("too-large", "Folha acima de 4 KiB DER: cert.TOO_LARGE antes do parser", rfcOf(LEAF_TOO_LARGE.der), certNo("cert.TOO_LARGE")),
+  await rfcCase("field-too-large", "Client-Cert acima de 6 KiB de texto: cert.TOO_LARGE antes do base64",
+    { "client-cert": [`:${"A".repeat(6 * 1024 + 4)}:`] }, certNo("cert.TOO_LARGE")),
+  await rfcCase("chain-too-deep", "Cadeia com duas intermediárias (3 abaixo da raiz): cert.CHAIN_TOO_DEEP",
+    rfcOf(LEAF_UNDER_INTER.der, [DEVICE_INTER.der, OTHER_ROOT.der]), certNo("cert.CHAIN_TOO_DEEP"), { x5t: x5tOf(LEAF_UNDER_INTER.der) }),
+  await rfcCase("chain-too-many", "Cadeia com três certificados: cert.TOO_LARGE antes de decodificar o terceiro",
+    rfcOf(LEAF_UNDER_INTER.der, [DEVICE_INTER.der, OTHER_ROOT.der, DEVICE_ROOT.der]), certNo("cert.TOO_LARGE"), { x5t: x5tOf(LEAF_UNDER_INTER.der) }),
+  await rfcCase("chain-without-leaf", "Client-Cert-Chain sem Client-Cert (proibido pela RFC 9440 seção 2.3): cert.MALFORMED",
+    { "client-cert-chain": [sfOf(DEVICE_INTER.der)] }, certNo("cert.MALFORMED")),
+  await rfcCase("two-lines", "Duas linhas de Client-Cert: recusado", { "client-cert": [sfOf(LEAF.der), sfOf(LEAF.der)] }, certNo("cert.XFCC_MULTIPLE")),
+  await rfcCase("two-items", "Dois certificados numa linha de Client-Cert: cert.MALFORMED", { "client-cert": [`${sfOf(LEAF.der)}, ${sfOf(LEAF.der)}`] }, certNo("cert.MALFORMED")),
+  await rfcCase("not-byte-sequence", "Base64 sem os dois-pontos da RFC 8941: cert.MALFORMED",
+    { "client-cert": [Buffer.from(LEAF.der).toString("base64")] }, certNo("cert.MALFORMED")),
+  await rfcCase("base64url", "Alfabeto base64url (fora da RFC 8941): cert.MALFORMED",
+    { "client-cert": [`:${Buffer.from(LEAF.der).toString("base64url")}:`] }, certNo("cert.MALFORMED")),
+  await rfcCase("parameters", "Byte Sequence com parâmetro (a RFC 9440 não define nenhum): cert.MALFORMED",
+    { "client-cert": [`${sfOf(LEAF.der)};by=edge`] }, certNo("cert.MALFORMED")),
+  await rfcCase("empty-chain-member", "Membro vazio em Client-Cert-Chain: cert.MALFORMED",
+    { "client-cert": [sfOf(LEAF_UNDER_INTER.der)], "client-cert-chain": [`${sfOf(DEVICE_INTER.der)},,`] }, certNo("cert.MALFORMED"), { x5t: x5tOf(LEAF_UNDER_INTER.der) }),
+  await rfcCase("garbage-der", "Client-Cert que não é DER: cert.MALFORMED", rfcOf(Buffer.of(0x30, 0x82, 0x01)), certNo("cert.MALFORMED")),
+  await rfcCase("trailing-data", "DER com bytes depois do certificado: cert.MALFORMED", rfcOf(trailing), certNo("cert.MALFORMED"), { x5t: x5tOf(trailing) }),
+  await rfcCase("lab-ok", "Sem CA de aparelhos: folha boa passa só pela forma (BK-EX13)", rfcOf(LEAF.der), certOk(LEAF), { ca: null }),
+  await rfcCase("lab-rsa2048", "Sem CA de aparelhos: folha RSA continua recusada: cert.ALGORITHM",
+    rfcOf(issueCert({ cn: "device-rfc-lab-rsa2048", key: RSA2048, issuer: DEVICE_ROOT, serial: ++certSerial }).der), certNo("cert.ALGORITHM"), { ca: null }),
+  // Só a fonte configurada vale, e só da borda (BK-E11, BK-OS03): as outras são descartadas, nunca lidas.
+  await rfcCase("non-edge-ignored", "Client-Cert de chamador que não é borda: removido e ignorado (cert.MISSING)",
+    rfcOf(LEAF.der), deny(403, "cert.MISSING", "enforce", { remove: ["client-cert", "client-cert-chain", "x-forwarded-client-cert"] }), { caller: "internal-gw" }),
+  await rfcCase("unauthenticated-ignored", "Client-Cert de chamador não autenticado: ignorado", rfcOf(LEAF.der), certNo("cert.MISSING"), { caller: null }),
+  await rfcCase("xfcc-ignored", "Fonte padrão (RFC 9440): XFCC da borda é removido e não vale (cert.MISSING)",
+    { "x-forwarded-client-cert": [xfccOf(LEAF.der)] }, deny(403, "cert.MISSING", "enforce", { remove: ["x-forwarded-client-cert"] })),
+  await rfcCase("ignored-under-xfcc", "Fonte xfcc: Client-Cert da borda é removido e não vale (cert.MISSING)",
+    rfcOf(LEAF.der), deny(403, "cert.MISSING", "enforce", { remove: ["client-cert", "client-cert-chain"] }), { edge: XFCC_EDGE }),
+  await rfcCase("ignored-under-header", "Fonte header: Client-Cert e XFCC da borda são removidos e não valem (cert.MISSING)",
+    { ...rfcOf(LEAF.der), "x-forwarded-client-cert": [xfccOf(LEAF.der)] },
+    deny(403, "cert.MISSING", "enforce", { remove: ["client-cert", "client-cert-chain", "x-forwarded-client-cert"] }),
+    { edge: { edge: { certificateSource: "header", xfccBy: null, certificateHeader: "x-client-cert" } } }),
+  await rfcCase("underscore-spelling", "client_cert com sublinhado é ambíguo e recusado (BK-X13)",
+    { "client_cert": [sfOf(LEAF.der)] }, deny(400, "header.IDENTITY_SPELLING")),
 ];
 
 const replayProof = await proof({ tok: BOUND });
@@ -417,29 +494,29 @@ const gate: unknown[] = [
     gateConfig(), fixture(), [[req({ headers: bearer(PLAIN, { "x_possessio_user": ["admin"], "possessio_context": ["x"] }) }), deny(400, "header.IDENTITY_SPELLING", "enforce", { remove: ["possessio-context", "x_possessio_user", "possessio_context"] })]]],
   ["monitor-underscore-identity-header-refused", "monitor: cabeçalho de identidade com sublinhado também é recusado (BK-X13)",
     gateConfig([route({ require: "dpop", ...relaxed("monitor") })]), fixture(), [[req({ headers: { "x_possessio_user": ["admin"] } }), deny(400, "header.IDENTITY_SPELLING", "monitor", { remove: ["x_possessio_user"] })]]],
-  ["mtls-device-ok", "Rota dpop+device+mtls: certificado da borda (XFCC) igual ao registrado",
-    gateConfig([route({ require: "dpop+device+mtls" })]), fixture({ devices: [device({ certificateX5t: X5T })] }),
+  ["mtls-device-ok", "Rota dpop+device+mtls, fonte xfcc (adaptador opcional): certificado da borda igual ao registrado",
+    gateConfig([route({ require: "dpop+device+mtls" })], XFCC_EDGE), fixture({ devices: [device({ certificateX5t: X5T })] }),
     [[req({ headers: dpopHeaders(PLAIN, await proof({ tok: PLAIN }), { "x-forwarded-client-cert": [XFCC_OK] }) }), allow("enforce", { device_id: "device-1", "x5t#S256": X5T })]]],
   ["mtls-missing-certificate", "Rota com mtls sem certificado da borda: 403",
     gateConfig([route({ require: "dpop+device+mtls" })]), fixture({ devices: [device({ certificateX5t: X5T })] }),
     [[req({ headers: dpopHeaders(PLAIN, await proof({ tok: PLAIN })) }), deny(403, "cert.MISSING")]]],
   ["xfcc-from-non-edge-ignored", "XFCC de chamador que não é borda é removido e ignorado (BK-E11, BK-X20)",
-    gateConfig([route({ require: "dpop+device+mtls" })]), fixture({ devices: [device({ certificateX5t: X5T })] }),
+    gateConfig([route({ require: "dpop+device+mtls" })], XFCC_EDGE), fixture({ devices: [device({ certificateX5t: X5T })] }),
     [[req({ caller: "internal-gw", headers: dpopHeaders(PLAIN, await proof({ tok: PLAIN }), { "x-forwarded-client-cert": [XFCC_OK] }) }), deny(403, "cert.MISSING", "enforce", { remove: ["x-forwarded-client-cert"] })]]],
   ["xfcc-from-unauthenticated-ignored", "XFCC de chamador não autenticado é ignorado",
-    gateConfig([route({ require: "dpop+device+mtls" })]), fixture({ devices: [device({ certificateX5t: X5T })] }),
+    gateConfig([route({ require: "dpop+device+mtls" })], XFCC_EDGE), fixture({ devices: [device({ certificateX5t: X5T })] }),
     [[req({ caller: null, headers: dpopHeaders(PLAIN, await proof({ tok: PLAIN }), { "x-forwarded-client-cert": [XFCC_OK] }) }), deny(403, "cert.MISSING")]]],
   ["xfcc-multiple-elements", "XFCC com mais de um elemento é recusado (BK-E13)",
-    gateConfig([route({ require: "dpop+device+mtls" })]), fixture({ devices: [device({ certificateX5t: X5T })] }),
+    gateConfig([route({ require: "dpop+device+mtls" })], XFCC_EDGE), fixture({ devices: [device({ certificateX5t: X5T })] }),
     [[req({ headers: dpopHeaders(PLAIN, await proof({ tok: PLAIN }), { "x-forwarded-client-cert": [`${XFCC_OK},${XFCC_OK}`] }) }), deny(403, "cert.XFCC_MULTIPLE")]]],
   ["xfcc-by-mismatch", "XFCC com By diferente da identidade de borda configurada (BK-E13)",
     gateConfig([route({ require: "dpop+device+mtls" })], { edge: { xfccBy: "spiffe://example.com/edge", certificateHeader: null } }), fixture({ devices: [device({ certificateX5t: X5T })] }),
     [[req({ headers: dpopHeaders(PLAIN, await proof({ tok: PLAIN }), { "x-forwarded-client-cert": [`By=spiffe://example.com/other;${XFCC_OK}`] }) }), deny(403, "cert.XFCC_BY")]]],
   ["xfcc-hash-mismatch", "Hash do XFCC diferente do SHA-256 do certificado (BK-E12)",
-    gateConfig([route({ require: "dpop+device+mtls" })]), fixture({ devices: [device({ certificateX5t: X5T })] }),
+    gateConfig([route({ require: "dpop+device+mtls" })], XFCC_EDGE), fixture({ devices: [device({ certificateX5t: X5T })] }),
     [[req({ headers: dpopHeaders(PLAIN, await proof({ tok: PLAIN }), { "x-forwarded-client-cert": [XFCC_BAD_HASH] }) }), deny(403, "cert.HASH_MISMATCH")]]],
   ["mtls-other-certificate", "Certificado diferente do registrado: 403",
-    gateConfig([route({ require: "dpop+device+mtls" })]), fixture({ devices: [device({ certificateX5t: "outro-x5t" })] }),
+    gateConfig([route({ require: "dpop+device+mtls" })], XFCC_EDGE), fixture({ devices: [device({ certificateX5t: "outro-x5t" })] }),
     [[req({ headers: dpopHeaders(PLAIN, await proof({ tok: PLAIN }), { "x-forwarded-client-cert": [XFCC_OK] }) }), deny(403, "device.CERTIFICATE_MISMATCH")]]],
   ["token-cnf-x5t-without-certificate", "Token com cnf.x5t#S256 sem certificado: anti-downgrade (BK-S1)", await (async () => { const t = await token({ cnf: { jkt: DJKT, "x5t#S256": X5T } }); return [gateConfig(), fixture(), [[req({ headers: dpopHeaders(t, await proof({ tok: t })) }), deny(401, "binding.MISSING_CERTIFICATE")]]]; })()].flat(),
   ["replay", "O mesmo proof duas vezes: o segundo cai por jti (BK-E44)",
@@ -506,6 +583,7 @@ const gate: unknown[] = [
     gateConfig([route(relaxed("monitor"))], { plainHeaders: [{ backend: "accounts-api", trust: "hop-mtls", probeShowsNoVerify: true, operatorConfirmed: true, owner: "team-accounts", setAt: iso(NOW - DAY), expiresAt: iso(NOW + 60 * DAY) }] }),
     fixture(), [[req({ headers: bearer(PLAIN) }), monitorAllow("proof.MISSING", {}, { set: { "x-possessio-mode": "monitor", "x-possessio-checks": "failed" } })]]],
   ...deviceCertCases,
+  ...deviceCertRfcCases,
 ].map(([id, description, config, fx, steps]: any) => ({
   id, kind: "gate", description, config, fixture: fx,
   steps: (steps as [unknown, unknown][]).map(([request, expect]) => ({ request, expect })),
@@ -538,6 +616,19 @@ const gateConfigCases = [
   ["config-token-without-issuer", "Token sem issuer configurado não carrega",
     { ...gateConfig(), token: { audience: AUD, jwks: JWKS } }, exp(false, "config.MALFORMED")],
   ["config-route-match-invalid", "Padrão de rota fora do formato (exato ou /**) não carrega", gateConfig([route({ match: "/v1/*/accounts" })]), exp(false, "config.ROUTE_MATCH")],
+  // Fonte do certificado da borda (S-0062, BK-OS03): uma só, nunca duas valendo juntas.
+  ["config-cert-source-rfc9440-ok", "certificateSource rfc9440 explícito carrega", gateConfig([route()], { edge: { certificateSource: "rfc9440" } }), exp(true)],
+  ["config-cert-source-xfcc-ok", "certificateSource xfcc com xfccBy carrega (adaptador opcional)",
+    gateConfig([route()], { edge: { certificateSource: "xfcc", xfccBy: "spiffe://example.com/edge" } }), exp(true)],
+  ["config-cert-source-unknown", "certificateSource desconhecido não carrega", gateConfig([route()], { edge: { certificateSource: "cf-client-cert" } }), exp(false, "config.EDGE")],
+  ["config-cert-source-xfccby-without-xfcc", "xfccBy com a fonte rfc9440 não carrega (duas fontes)",
+    gateConfig([route()], { edge: { certificateSource: "rfc9440", xfccBy: "spiffe://example.com/edge" } }), exp(false, "config.EDGE")],
+  ["config-cert-source-both-legacy", "xfccBy e certificateHeader juntos, sem certificateSource, não carregam",
+    gateConfig([route()], { edge: { xfccBy: "spiffe://example.com/edge", certificateHeader: "x-client-cert" } }), exp(false, "config.EDGE")],
+  ["config-cert-source-header-without-name", "certificateSource header sem certificateHeader não carrega",
+    gateConfig([route()], { edge: { certificateSource: "header" } }), exp(false, "config.EDGE")],
+  ["config-cert-source-header-other-source", "certificateHeader igual a um cabeçalho de outra fonte não carrega",
+    gateConfig([route()], { edge: { certificateSource: "header", certificateHeader: "Client-Cert" } }), exp(false, "config.EDGE")],
 ].map(([id, description, config, expect]) => ({ id, kind: "gate-config", description, config, fixture: { now: NOW }, expect }));
 
 // Verificador do Possessio-Context no backend (BK-X11).

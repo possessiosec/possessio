@@ -8,6 +8,7 @@
 package core
 
 import (
+	"encoding/pem"
 	"fmt"
 	"log"
 	"net/url"
@@ -16,6 +17,7 @@ import (
 
 	"possessiosec.com/possessio/go/challenge"
 	"possessiosec.com/possessio/go/gate"
+	"possessiosec.com/possessio/go/server"
 )
 
 // InspectLimit é o tamanho de corpo que a borda entrega para inspeção (with_request_body, max_request_bytes).
@@ -39,8 +41,14 @@ func wholeBody(seen bool, body []byte, headers map[string][]string) bool {
 	return true
 }
 
-// XFCC é o cabeçalho de certificado do Envoy (x-forwarded-client-cert).
+// XFCC é o cabeçalho de certificado do Envoy (x-forwarded-client-cert): adaptador opcional (S-0062).
 const XFCC = "x-forwarded-client-cert"
+
+// ClientCertHeader e ClientCertChainHeader são os cabeçalhos da RFC 9440, a fonte padrão do certificado.
+const (
+	ClientCertHeader      = server.ClientCertHeader
+	ClientCertChainHeader = server.ClientCertChainHeader
+)
 
 // Caller é quem chamou o adaptador, autenticado pelo transporte (mTLS ou loopback declarado), nunca por cabeçalho
 // (BK-X20). Só Edge pode trazer identidade de certificado (BK-E11).
@@ -109,10 +117,46 @@ type Verdict struct {
 	RateKey string
 }
 
-// Adapter é o núcleo, com o gate e o cabeçalho de certificado da borda (edge.certificateHeader do gate).
+// Adapter é o núcleo, com o gate e a fonte do certificado da borda (edge.certificateSource e
+// edge.certificateHeader do gate).
 type Adapter struct {
-	Gate              Checker
+	Gate Checker
+	// CertificateSource é a do gate: rfc9440 (padrão), xfcc ou header. Vazio segue a mesma regra da configuração do
+	// gate: com CertificateHeader, header; sem, rfc9440.
+	CertificateSource string
 	CertificateHeader string
+}
+
+// source é a fonte efetiva.
+func (a *Adapter) source() string {
+	switch {
+	case a.CertificateSource != "":
+		return a.CertificateSource
+	case a.CertificateHeader != "":
+		return gate.CertSourceHeader
+	}
+	return gate.CertSourceRFC9440
+}
+
+// certNames são os nomes de certificado de todas as fontes; active, os da fonte efetiva.
+func (a *Adapter) certNames() (all []string, active map[string]bool) {
+	certHeader := strings.ToLower(a.CertificateHeader)
+	all = []string{ClientCertHeader, ClientCertChainHeader, XFCC}
+	if certHeader != "" {
+		all = append(all, certHeader)
+	}
+	active = map[string]bool{}
+	switch a.source() {
+	case gate.CertSourceXFCC:
+		active[XFCC] = true
+	case gate.CertSourceHeader:
+		if certHeader != "" {
+			active[certHeader] = true
+		}
+	case gate.CertSourceRFC9440:
+		active[ClientCertHeader], active[ClientCertChainHeader] = true, true
+	}
+	return all, active
 }
 
 // Check traduz, pergunta ao gate e traduz de volta. Nunca entra em pânico para fora.
@@ -162,7 +206,11 @@ func identity(h string) bool {
 // Translate monta o pedido do gate e devolve os nomes de cabeçalho descartados, que também saem na remoção para o
 // backend.
 func (a *Adapter) Translate(r Request) (*gate.CheckRequest, []string) {
-	certHeader := strings.ToLower(a.CertificateHeader)
+	certNames, active := a.certNames()
+	isCert := map[string]bool{}
+	for _, h := range certNames {
+		isCert[h] = true
+	}
 	keepCert := r.Caller.Edge && r.Cert == nil
 	headers := make(map[string][]string, len(r.Headers))
 	seen := map[string]bool{}
@@ -182,8 +230,9 @@ func (a *Adapter) Translate(r Request) (*gate.CheckRequest, []string) {
 		case identity(h):
 			drop(h)
 			continue
-		case h == XFCC || (certHeader != "" && h == certHeader):
-			if !keepCert {
+		case isCert[h]:
+			// só a fonte configurada, e só da borda que não declarou o certificado à parte (BK-E11, BK-OS03)
+			if !keepCert || !active[h] {
 				drop(h)
 				continue
 			}
@@ -194,20 +243,16 @@ func (a *Adapter) Translate(r Request) (*gate.CheckRequest, []string) {
 		}
 		headers[h] = append(headers[h], vs...)
 	}
-	if !r.Caller.Edge {
-		// sem borda não há identidade de certificado, venha de onde vier (BK-E11)
-		drop(XFCC)
-		if certHeader != "" {
-			drop(certHeader)
+	if !keepCert {
+		// sem borda não há identidade de certificado, venha de onde vier (BK-E11); com o certificado declarado à
+		// parte, o único é o que o adaptador monta abaixo
+		for _, h := range certNames {
+			drop(h)
 		}
 	}
 	if r.Caller.Edge && r.Cert != nil {
-		drop(XFCC)
-		if certHeader != "" {
-			drop(certHeader)
-		}
-		if x := r.Cert.xfcc(); x != "" {
-			headers[XFCC] = []string{x}
+		for name, value := range r.Cert.declared(a.source(), strings.ToLower(a.CertificateHeader)) {
+			headers[name] = []string{value}
 		}
 	}
 	rid := r.RequestID
@@ -219,6 +264,44 @@ func (a *Adapter) Translate(r Request) (*gate.CheckRequest, []string) {
 		EdgeCaller: r.Caller.Edge, Caller: r.Caller.ID, Body: body, BodySeen: wholeBody(r.BodySeen, body, headers)}, stripped
 }
 
+// declared monta o certificado declarado na forma da fonte do gate: Client-Cert (RFC 9440, padrão), XFCC (adaptador
+// opcional) ou o cabeçalho próprio. Sem o PEM, só o XFCC carrega o hash; nas outras fontes nada é escrito e o gate
+// trata o pedido como sem certificado (falha fechada para token preso a certificado).
+func (c *ClientCert) declared(source, certHeader string) map[string]string {
+	out := map[string]string{}
+	switch source {
+	case gate.CertSourceXFCC:
+		if x := c.xfcc(); x != "" {
+			out[XFCC] = x
+		}
+	case gate.CertSourceHeader:
+		if p := c.pemText(); p != "" && certHeader != "" {
+			out[certHeader] = url.QueryEscape(p)
+		}
+	default:
+		if p := c.pemText(); p != "" {
+			if b, _ := pem.Decode([]byte(p)); b != nil && b.Type == "CERTIFICATE" {
+				out[ClientCertHeader] = server.FormatClientCert(b.Bytes)
+			} else {
+				// PEM ilegível: um valor que o gate recusa (cert.MALFORMED), nunca a falta de certificado
+				out[ClientCertHeader] = ":!:"
+			}
+		}
+	}
+	return out
+}
+
+// pemText é o PEM declarado, já sem o url-encoding ($ssl_client_escaped_cert).
+func (c *ClientCert) pemText() string {
+	pemText := c.PEM
+	if pemText != "" && !strings.Contains(pemText, "\n") { // sem quebra de linha: veio url-encoded
+		if d, err := url.QueryUnescape(pemText); err == nil {
+			pemText = d
+		}
+	}
+	return pemText
+}
+
 // xfcc monta o elemento único do XFCC a partir do certificado declarado. Os valores são escapados: um campo
 // injetado (";By=…") vira texto dentro do valor, e quem recusa é o gate (cert.MALFORMED).
 func (c *ClientCert) xfcc() string {
@@ -226,14 +309,8 @@ func (c *ClientCert) xfcc() string {
 	if c.SHA256 != "" {
 		parts = append(parts, "Hash="+url.QueryEscape(strings.ToLower(strings.TrimSpace(c.SHA256))))
 	}
-	if c.PEM != "" {
-		pem := c.PEM
-		if !strings.Contains(pem, "\n") { // sem quebra de linha: veio url-encoded ($ssl_client_escaped_cert)
-			if d, err := url.QueryUnescape(pem); err == nil {
-				pem = d
-			}
-		}
-		parts = append(parts, `Cert="`+url.QueryEscape(pem)+`"`)
+	if p := c.pemText(); p != "" {
+		parts = append(parts, `Cert="`+url.QueryEscape(p)+`"`)
 	}
 	return strings.Join(parts, ";")
 }

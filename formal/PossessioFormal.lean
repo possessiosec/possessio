@@ -27,3 +27,7 @@ import PossessioFormal.Suite.CrlNumber
 import PossessioFormal.Suite.EdgeCert
 import PossessioFormal.Suite.History
 import PossessioFormal.Suite.PqHybrid
+import PossessioFormal.Suite.FapiProfile
+import PossessioFormal.Suite.RevocationSignals
+import PossessioFormal.Suite.CookieFlags
+import PossessioFormal.Suite.Reonboard

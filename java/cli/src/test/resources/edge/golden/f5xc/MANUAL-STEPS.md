@@ -13,6 +13,7 @@ against the API version of your tenant before `POST /api/config/namespaces/posse
 4. XC has no external authorization call to the gate: the decision happens at the Envoy behind it (`envoy-behind-xc.yaml`,
    `FORWARD_ONLY`), which trusts XFCC only over that hop mTLS. Do not point the origin pool at the backend directly.
 5. Check that XC replaces a client-sent `x-forwarded-client-cert` when mTLS XFCC is on. If your tenant appends instead,
-   the gate refuses with `cert.XFCC_MULTIPLE` (fails closed); set `edge.xfccBy` in the gate configuration if XC writes `By`.
+   the gate refuses with `cert.XFCC_MULTIPLE` (fails closed). XFCC is an optional adapter: set `edge.certificateSource` to
+   `xfcc` in the gate configuration (the default is the RFC 9440 `Client-Cert`), and `edge.xfccBy` if XC writes `By`.
 6. Client certificate optional at the handshake: routes with `dpop+device+mtls` are refused by the gate without one.
 7. Health checks of the origin pool use the Envoy health listener (port 8081), outside mTLS (BK-E46).

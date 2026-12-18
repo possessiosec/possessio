@@ -70,7 +70,7 @@ func StartRecording(addr string, z *Zone, capacity *CapacityLimiter, sleep func(
 		maxBody = 64 << 10
 	}
 	srv := &http.Server{
-		Handler:           http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { handle(w, r, z, capacity, sleep, rec, maxBody) }),
+		Handler:           Handler(z, capacity, sleep, rec, maxBody),
 		ReadHeaderTimeout: 10 * time.Second,
 		ReadTimeout:       readTimeout,
 		MaxHeaderBytes:    16 << 10,
@@ -78,6 +78,16 @@ func StartRecording(addr string, z *Zone, capacity *CapacityLimiter, sleep func(
 	}
 	go func() { _ = srv.Serve(ln) }()
 	return &Server{ln: ln, srv: srv}, nil
+}
+
+// Handler é o tratamento HTTP da zona sem o servidor, para quem já tem o próprio (o subdomínio isca, S-0066, que
+// põe o id da sessão a partir do endereço do cliente antes de chamar a zona). As mesmas regras de Start: sem
+// SessionHeader válido, 404; sem vaga, 503 imediato. maxBody <= 0 vale 64 KiB.
+func Handler(z *Zone, capacity *CapacityLimiter, sleep func(time.Duration), rec Recorder, maxBody int) http.Handler {
+	if maxBody <= 0 {
+		maxBody = 64 << 10
+	}
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { handle(w, r, z, capacity, sleep, rec, maxBody) })
 }
 
 // Addr é o endereço em que o servidor escuta.
@@ -115,11 +125,18 @@ func handle(w http.ResponseWriter, r *http.Request, z *Zone, capacity *CapacityL
 	if rec != nil {
 		record(rec, session, r, path, body, cut, h.Response)
 	}
+	drip := h.Plan.DripBytesPerSecond
+	// bomba de compressão só no transporte (BK-TRAP22): depois de gravar o conteúdo real no cofre, troca o corpo por
+	// um gzip que infla até um teto na memória de quem descomprime. Mandamos o corpo pequeno de uma vez.
+	if sq := z.Squeeze(); sq != nil {
+		if squeezed, ok := sq.Apply(r.Header.Get("Accept-Encoding"), h.Response); ok {
+			h.Response, drip = squeezed, 0
+		}
+	}
 	sleep(h.Plan.Latency)
 	for k, v := range h.Response.Headers {
 		w.Header().Set(k, v)
 	}
-	drip := h.Plan.DripBytesPerSecond
 	if drip <= 0 {
 		w.Header().Set("content-length", strconv.Itoa(len(h.Response.Body)))
 	}

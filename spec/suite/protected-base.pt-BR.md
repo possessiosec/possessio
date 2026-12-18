@@ -38,7 +38,13 @@ enforce depois (PB06); a saída da borda só vai para loopback, redes do Docker 
 Shirudo, a suíte entrega mais duas upatches: o servidor web e tudo que descende dele só executam os programas de uma
 lista e só conectam no loopback, nas redes privadas e numa lista (PB09); o sensor do legado diz, lendo só arquivos,
 se o Shirudo está presente e se o host está pronto para ele (PB10), e recomenda a versão do sistema para onde migrar
-quando a atual saiu do suporte ou sai em menos de um ano (PB11).
+quando a atual saiu do suporte ou sai em menos de um ano (PB11). Sem o comando do Shirudo e sem agente Tetragon, o `install.sh prepare` e o assistente instalam sozinhos o Tetragon
+da versão fixada, pelo pacote oficial da release, conferindo o SHA-256 fixado antes de extrair e sem rodar o script
+baixado (PB13). Antes de baixar, conferem os requisitos mínimos (amd64 ou arm64, kernel 5.4+ ou 4.18 do Enterprise
+Linux 8, BTF, eBPF e kprobes no kernel, lockdown fora de `confidentiality`, fora de contêiner, systemd, espaço em
+disco); faltando algum, não instalam nada, param e listam cada requisito não atingido, com o que o host tem e o que
+fazer (PB14). O Shirudo nunca é instalado pelo instalador, porque troca o kernel e o boot; com ele presente, o
+Tetragon não é instalado (PB15).
 
 ## 4. Critérios de aceitação
 

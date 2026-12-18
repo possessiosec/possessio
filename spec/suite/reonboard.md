@@ -2,7 +2,7 @@
 
 **English** · [Português (Brasil)](reonboard.pt-BR.md)
 
-> Draft 0.2.0 · 2026-11-29 · implemented in Go in `go/reonboard` and wired into the gate (§12). Decision: [S-0018](adr/S-0018-reonboard.md) (**proposed**). Builds on [web-and-passkey.md](web-and-passkey.md) (`BK-W10+`, `BK-D10+`), [guard.md](guard.md), [sensor.md](sensor.md), [control-plane-sync.md](control-plane-sync.md) and [../passkey-and-dbsc.md](../passkey-and-dbsc.md). Rules `BK-O10..O94`, tests `OT-01..OT-34`, threats ST-118..ST-135 and ST-260..ST-262.
+> Draft 0.2.0 · 2026-11-29 · implemented in Go in `go/reonboard` and wired into the gate (§12). Decision: [S-0018](adr/S-0018-reonboard.md) (**proposed**). Builds on [web-and-passkey.md](web-and-passkey.md) (`BK-W10+`, `BK-D10+`), [guard.md](guard.md), [sensor.md](sensor.md), [control-plane-sync.md](control-plane-sync.md) and [../passkey-and-dbsc.md](../passkey-and-dbsc.md). Rules `BK-O10..O94`, tests `OT-01..OT-46`, threats ST-118..ST-135, ST-260..ST-262 and ST-850..ST-859.
 
 ## 1. Why
 
@@ -16,7 +16,7 @@ In short this is an authenticating proxy with phishing-resistant MFA in front of
 |---|---|---|
 | Re-onboard every account with a passkey when under attack | The attacker who already has the password, and often the mailbox, enrolls a passkey before the victim and "launders" the account | Early enrollment offered in `normal` posture (§5.1); the first enrollment needs a valid legacy login **and** a code typed from e-mail; the e-mail address comes only from the legacy directory; notice to the addresses on file; review queue for high-value accounts; an attack epoch that re-verifies passkeys enrolled during the attack (BK-O14, BK-O20..O27) |
 | Confirm by a link sent by e-mail | Teaches users to click links in e-mail exactly while phishing is active | A code typed in the same flow, no authenticating link in any message; relay chosen by the administrator, with SPF, DKIM and DMARC checked (BK-O30..O35) |
-| DBSC required | Today **probable** support is mainly Chrome and Edge on desktop; others are locked out | in `paranoia` DBSC is **mandatory** and an unsupported browser gets a clear "unsupported browser" page before any credential is typed. In `normal`, DBSC when available; without it, short sessions and step-up (BK-O70..O74) |
+| DBSC required | Today **probable** support is mainly Chrome and Edge on desktop; others are locked out | DBSC is **mandatory for the browser by default**, in `normal` too, and a browser without it gets a clear "unsupported browser" page served by Possessio before any credential is typed, asking to update or switch browser. The administrator can turn the requirement off, which is a loosening and needs the second signature; in `paranoia`, and with one device one account, it is mandatory anyway (BK-O70..O75) |
 | A second login in the legacy app after the passkey | Friction, and the legacy cookie stays stealable | The second login stays (the app keeps its own session), but the gate binds the app's cookie to the passkey session and its DBSC key and refuses the cookie anywhere else (BK-O40..O46) |
 | Learn passkey ↔ login N-N by default | N-N by default lets one stolen passkey reach many accounts | Default 1 passkey → 1 account and 1 account → up to 5 passkeys; N-N per account group in the panel, loosening with two signatures (BK-O50..O55) |
 
@@ -140,6 +140,7 @@ On a suspicion signal (§6.6) the gate ends the passkey session of the account c
 | BK-O15 | `paranoia` has an owner and a review date (≤ 30 days). It never expires by itself, because expiry would loosen; review dates raise alarms until someone renews or leaves the posture with two signatures. |
 | BK-O16 | Public paths (static assets, health, the onboarding and passkey endpoints, declared public pages) are listed in the configuration. Everything else is protected; an unlisted path is protected. |
 | BK-O17 | Before activation the panel (or `doctor`) shows readiness: share of accounts active in the last 30 days that already have a passkey, share of sessions on browsers that completed DBSC, relay check result (BK-O33). It informs, it does not block. |
+| BK-O18 | The posture (`policy.posture`, with `lookbackDays` and `crsLevel`) and the device policy (`policy.reonboard`: `cardinality`, `maxPasskeysPerAccount`, `maxAccountsPerPasskey`, `deviceLock`, `dbsc`, `mode`) come in the signed control-plane bundle. The sync counts every loosening (leaving `paranoia`, lower CRS level, looser cardinality, larger caps, looser device lock, DBSC off, looser mode) and asks for the local second signature; the engine checks again with the same signers, so a sync fault alone never loosens. A member absent is the default. Before the first bundle the local configuration is the administrative parameter, signed as `local`. A bundle held at restart re-applies only the posture. Shared account groups never travel in the bundle (they are account pseudonyms) and stay local. |
 
 ### 6.2 Enrollment (`BK-O2x`)
 
@@ -189,6 +190,10 @@ On a suspicion signal (§6.6) the gate ends the passkey session of the account c
 | BK-O53 | In `normal` the policy runs in its own mode (default `enforce`; `monitor` with owner and expiry, S-0003). In `paranoia` it is `enforce`. Violations are counted per route and per signal. |
 | BK-O54 | Learning is what the edges show: which passkeys reach which accounts, and how often. Learned patterns may propose a tighter policy (proposals only, as BK-G6x); they never loosen one. |
 | BK-O55 | Deleting a credential deletes its edges; disabling an account in the directory suspends its edges at the next lookup. |
+| BK-O56 | The device policy is an administrative parameter: the console's posture screen edits `policy.reonboard` and previews it before signing; the gate's local configuration carries it before the first bundle. Each setting can be turned on by itself, independent of the posture. |
+| BK-O57 | **One device, one account** (`deviceLock`): the authenticated device, the passkey plus the browser's DBSC key or the app's DPoP key, reaches only the **account set** of its passkey (BK-O59), which starts with the account it enrolled for. `off` (default), `under-attack` (on only while `paranoia` is active) or `always`. While it holds, DBSC is required and `many_to_many` acts as `one_to_many`. A login to an account outside the set, with no grant (BK-O67), is an S1: the credential is suspended, the session ends and the device goes to deception (BK-O64). A recently recorded account, a new device under attack or the device binding asks for the account's e-mail code instead (`403 link_pending`). |
+| BK-O58 | Activation: setting `always`, or entering `paranoia` with `under-attack`, sweeps the live sessions at once. A passkey session without a device key (DBSC turned off and a browser without it) ends; every other device is recorded with its passkey. The sweep is audited (`device_lock_on`). |
+| BK-O59 | **Account set and devices** (variant A). Every successful legacy login (the application answered with its session) of a passkey records the account in the passkey's set and the device-account pair (audited `account_linked`, `device_account`). `binding: passkey` (default): a new device that proves the passkey **inherits** the whole set, and the owner gets an e-mail for each new device of a passkey older than 15 minutes; `device`: an account reaches only the devices that logged in to it, a new device reaches the passkey's main account and the others ask for the e-mail code; `both`: the two conditions. Going from `device` or `both` to `passkey` loosens. Under attack, a device associated less than 30 days ago reaches only the main account (BK-O68). |
 
 ### 6.6 Suspicion signals and re-challenge (`BK-O6x`)
 
@@ -212,16 +217,22 @@ On a suspicion signal (§6.6) the gate ends the passkey session of the account c
 | BK-O61 | A re-challenge is a fresh WebAuthn assertion with user verification, bound to the session's DBSC key; a second signal for the same account within 24 hours also asks for an e-mail code. |
 | BK-O62 | Signals never delete a credential and never lock the account owner out: S1 suspends only the credential that misbehaved, and the account's own passkeys keep working after re-verification. Per-account signal actions are rate-limited so that an attacker cannot keep a victim in a loop of challenges. |
 | BK-O63 | Signals go to the SIEM with pseudonyms only (BK-R16). |
+| BK-O64 | A suspicious device is **diverted to deception** instead of only refused, also after a successful legacy login: S1 (login outside the policy, or one device reaching a second account), S4 (more than 3 failed logins), S6 (the passkey cookie under another DBSC key) and S3 (an app cookie under a foreign key). From then on every request of that device, except the passkey routes, is answered by the deception zone (`reonboard.DIVERT`, no cookies, no forward); without a decoy configured, the refusal of the signal applies. The device is keyed by its DBSC key and by its passkey session. |
+| BK-O65 | Only keys that belong to the attacker are diverted: the new key in S6, the foreign key in S3, the offending key in S1. The owner's own DBSC key is never diverted for a signal raised by another key. Native devices (DPoP) are never diverted by the browser flow. |
+| BK-O66 | A diversion ends after 24 hours, when an operator releases it (false positive, audited `device_released`), or when the owner re-verifies on the same DBSC key with the passkey and the e-mail code of the account. Nothing of it is forwarded before. |
+| BK-O67 | **Time-limited grant** (`grants`): an administrator releases more accounts for a passkey, a device or both, for at most 90 days and 20 accounts. While it holds, each successful login of that subject to a new account records it in the set with the grant id; the account stays after the grant ends. A grant with `role: operator` (exception by role) reaches any account, never records it, needs a passkey assertion less than 5 minutes old for each new account and is audited (`role_access`). Creating or widening a grant loosens (BK-O18); removing one tightens; under attack it raises the alarm `grant_under_attack` and is still valid. The console screen "Devices, passkeys and accounts" lists what the gate recorded and prepares the grant. |
+| BK-O68 | **Presumption under attack** (`presumeDays`, 30 by default, 30 to 180): while `paranoia` is active with one device one account on, the successful logins of the last 30 days are under suspicion. Only an account whose first successful login is older than that, or confirmed by its e-mail code, is presumed; a newer one asks for the account's e-mail code. The console shows this before the rule can be turned on, and asks the administrator to confirm it. Shortening the presumption loosens. |
 
 ### 6.7 DBSC (`BK-O7x`)
 
 | ID | Rule |
 |---|---|
-| BK-O70 | In `paranoia`, the passkey session and every protected path require DBSC (route policy `dbsc`, or `dpop+device` for native-app routes). There is no fallback to cookies alone. |
-| BK-O71 | A browser that does not complete DBSC registration within the window (BK-D40, by behavior, never by `User-Agent`) gets the **unsupported browser** page: what happened (the service is under protection), which browsers work (from the pinned compatibility matrix), what to do (another browser, or the native app), in the page's language. API calls get `403 {"error":"unsupported_browser"}`. The page has no way around it. |
+| BK-O70 | The passkey session and every protected path require DBSC by default (BK-O75), and always in `paranoia` or with one device one account (route policy `dbsc`, or `dpop+device` for native-app routes). There is no fallback to cookies alone. |
+| BK-O71 | A browser that does not complete DBSC registration within the window (BK-D40, by behavior, never by `User-Agent`) gets the **unsupported browser** page, served by Possessio and never by the application: it says the browser is not supported, asks to update it to the latest version or switch to another up-to-date browser and open the official address again (as text, no link, BK-O31), or use the official app, in the page's language. API calls get `403 {"error":"unsupported_browser"}`. The page has no way around it. Listing the browsers that work needs the pinned compatibility matrix (§11, question 2). |
 | BK-O72 | The DBSC check happens on the first page of the passkey or onboarding flow, before any credential is typed, so nobody types a password into a browser that will be refused. (Registration before login depends on the pinned DBSC draft; **not verified**.) |
-| BK-O73 | In `normal`, DBSC when the browser supports it; without it, the passkey session lasts 15 minutes idle and 8 hours absolute, and sensitive operations need step-up (BK-W12, BK-W30). |
+| BK-O73 | Only when the administrator has turned DBSC off (BK-O75), in `normal`: without DBSC the passkey session lasts 15 minutes idle and 8 hours absolute, and sensitive operations need step-up (BK-W12, BK-W30). |
 | BK-O74 | Native apps with the Possessio SDK prove the device with DPoP and the registry; they do not need DBSC and the posture never refuses a registered device for lack of it. The passkey goes through the system browser (BK-W10). |
+| BK-O75 | **DBSC is mandatory for the browser by default** (`dbsc: required`). The administrator may set `dbsc: off`; that is a loosening and needs the local second signature (BK-R14), and turning it back on is a tightening with one. `off` never applies in `paranoia` nor with one device one account. |
 
 ### 6.8 Personal data (`BK-O8x`)
 
@@ -287,7 +298,7 @@ Cases in `spec/contract/reonboard-cases.json`, generated by `tools/contract/gene
 | OT-19 | Fourth code to one address within an hour | Not sent; uniform answer | BK-O35 |
 | OT-20 | Legacy login POST in `paranoia` without passkey session | Not forwarded; passkey page or `401 insufficient_user_authentication` | BK-O41 |
 | OT-21 | Login field repeated, or in two Unicode forms | Refused before forwarding | BK-O42 |
-| OT-22 | Passkey of account A logs in to account B under `one_to_many` | Refused before forwarding; credential suspended; S1 | BK-O51, BK-O60 |
+| OT-22 | Passkey of account A logs in to account B under `one_to_many` | Refused before forwarding; credential suspended; S1; device diverted | BK-O51, BK-O60, BK-O64 |
 | OT-23 | Same under `many_to_many` inside the group | Pending edge until B's e-mail code | BK-O52 |
 | OT-24 | Policy loosened with one signature | Refused | BK-O51 |
 | OT-25 | Linked app cookie sent from another browser (other DBSC key, no `__Host-pk`) | Refused; app session ended; S3 | BK-O44 |
@@ -300,12 +311,24 @@ Cases in `spec/contract/reonboard-cases.json`, generated by `tools/contract/gene
 | OT-32 | Registered native device (DPoP) in `paranoia` without DBSC | Allowed | BK-O74 |
 | OT-33 | Edges, signals and logs | No login identifier, e-mail, password or full address in clear | BK-O81, BK-O63 |
 | OT-34 | Directory or relay down during onboarding | Enrollment does not complete; existing passkeys work | BK-O34, BK-O91 |
+| OT-35 | One device, one account set to `always`: the passkey logs in to an account outside its set; another passkey on another browser | Refused before forwarding; S1; device diverted; the other passkey reaches only its own | BK-O57, BK-O64 |
+| OT-36 | `under-attack` with DBSC off, then `paranoia` entered | Sweep: the session without a device key ends; the next request asks for the passkey | BK-O58 |
+| OT-37 | Lock tightened with one signature; loosened with one, then two | Applied; refused; applied | BK-O56, BK-O57, BK-O18 |
+| OT-38 | Passkey of account A logs in to account B after a successful login | Diverted to deception; nothing forwarded; the owner re-verifies and gets back | BK-O64, BK-O66 |
+| OT-39 | Passkey cookie carried to another DBSC key (S6) | Only the new device diverted; the owner keeps working | BK-O64, BK-O65 |
+| OT-40 | Browser without DBSC in `normal`, DBSC on by default | Unsupported-browser page asking to update or switch browser, before any form; API `403 unsupported_browser`; login not forwarded | BK-O75, BK-O71 |
+| OT-41 | DBSC turned off with one signature, then two; then `paranoia` | Refused; applied (browser without DBSC forwarded); DBSC required again | BK-O75, BK-O70 |
+| OT-42 | The maintainer's example: a passkey on one device, the same passkey on a new browser, a 2-signature grant, two dependents, grant removed | New browser inherits (owner e-mailed); grant with one signature refused; dependents recorded during the grant; afterwards the first device reaches them too; a third dependent diverted | BK-O59, BK-O67 |
+| OT-43 | Under attack: an account recorded less than 30 days ago; a new device | `403 link_pending`, then the account's e-mail code opens it; the new device reaches only the main account | BK-O68, BK-O59 |
+| OT-44 | Under attack: an account recorded more than 30 days ago | Presumed; forwarded | BK-O68 |
+| OT-45 | Operator grant: a new account 10 minutes after the passkey; grant removed | Asks for the passkey again (303), then forwarded; after removal, diverted | BK-O67 |
+| OT-46 | `binding: device`: the same passkey on a new device; back to `passkey` with one signature | New device reaches the main account only, another asks for the e-mail code; going back refused | BK-O59 |
 
 A Lean statement belongs with the mode rule in `formal/`: whatever the bundle says, the decision under `paranoia` is never more permissive than under `normal` for the same request (monotonicity). To be written with the next update of the proofs.
 
 ## 9. Threats
 
-ST-118 to ST-135 in [threat-model.md](threat-model.md#passkey-re-onboarding-and-paranoia-posture). The two Critical ones are inherent to any re-onboarding by e-mail: the attacker who already holds the password and the mailbox enrolls first (ST-118), and a real-time phishing proxy that relays password and code to enroll the attacker's passkey (ST-120). The epoch, notices, review queue, quarantine and correlation reduce them; they do not remove them, which is why early enrollment in `normal` is the most important measure.
+ST-118 to ST-135 in [threat-model.md](threat-model.md#passkey-re-onboarding-and-paranoia-posture). The two Critical ones are inherent to any re-onboarding by e-mail: the attacker who already holds the password and the mailbox enrolls first (ST-118), and a real-time phishing proxy that relays password and code to enroll the attacker's passkey (ST-120). The epoch, notices, review queue, quarantine and correlation reduce them; they do not remove them, which is why early enrollment in `normal` is the most important measure. ST-850 to ST-859 cover one device, one account, the diversion and the policy in the bundle: one device serving many accounts (ST-850), a visible refusal telling the attacker it was seen (ST-851), the owner diverted by a false positive (ST-852), a bundle signed once that loosens (ST-853), the deception zone leaking or forwarding (ST-854), and diversion state not shared across replicas (ST-855), and DBSC mandatory by default locking out unsupported browsers (ST-856), a synced passkey on the attacker's device inheriting the set (ST-857), a grant abused (ST-858) and the operator exception from a stolen session (ST-859).
 
 ## 10. Alternatives considered
 
@@ -326,7 +349,7 @@ ST-118 to ST-135 in [threat-model.md](threat-model.md#passkey-re-onboarding-and-
 
 ## 12. Implementation (Go)
 
-Package `go/reonboard` (2026-11-29), standard library and `jsonstrict` only; no new dependency. The 33 contract cases pass, as do the unit tests of the verifier, the relay and the operations.
+Package `go/reonboard` (2026-11-29), standard library and `jsonstrict` only; no new dependency. The 46 contract cases pass, as do the unit tests of the verifier, the relay and the operations.
 
 | Part | Where | Notes |
 |---|---|---|
@@ -351,7 +374,11 @@ The wiring keeps plain `ext_authz` (Envoy gRPC or `http_service` with `with_requ
 | Legacy application | `gatehost.HTTPUpstream` | `http(s)://host[:port]` only; no redirects, timeout, 1 MiB answer limit; client `possessio-*`, `x-possessio-*`, XFCC and hop-by-hop headers never go; the gate's assertion for this request goes along |
 | Engine | `go/reonboard` | `Request.HostForwards` and `Response.Deferred`; `Answers(method, path)`; `StripOwnCookies` exported; `ReportSession(sig, header, source)` signals the account of the `__Host-pk` session |
 | Adapters | `go/adapter` | `Decision.ResponseCookies` and `Verdict.ResponseCookies`; Envoy gRPC appends each `Set-Cookie` (`APPEND_IF_EXISTS_OR_ADD`) on answers and passes and keeps the gate's content type; `http_service` does the same and now passes the request body (partial body not seen); `/v1/check` adds `response.cookies` only when present; nginx `auth_request` carries neither the body nor several cookies and answers `503 unavailable.REONBOARD_ADAPTER` |
-| Posture | `gatehost.PostureChange` | The control-plane bundle has no `posture` member yet, so the posture comes from local configuration (`{"posture","owner","reviewBy","lookbackDays","crsLevel"}`, strict JSON), signed as `local` (`local-config`) and applied with `Engine.SetPosture`: entering `paranoia` works, leaving it while running still needs the second signature. The `possessio-l7` runtime layer used by the challenge is not read here: it carries no owner, review date or signature |
+| Posture and device policy | `gatehost.Apply`, `cpsync` `RunnerOptions.Reonboard` | The bundle carries `policy.posture` and `policy.reonboard` (BK-O18). The sync calls `Reonboard` with the verified bundle and its signers; `Apply` applies the posture, then the policy, skipping what did not change, and the engine checks the loosening again. A failure is the alarm `cpsync.reonboard_failed`. `gatehost.PostureChange` and `gatehost.PolicyChange` read the local configuration before the first bundle, signed as `local`. The `possessio-l7` runtime layer used by the challenge is not read here: it carries no owner, review date or signature |
+| One device, one account and diversion | `go/reonboard/device.go`, `flows.go` | DBSC key bound to its account for 24 h; sweep at activation; `Response.Divert` with `DivertID` and `DivertSignal`; `ReleaseDiversion(id, operator)`; release on re-verification; `ReportSessionDevice(sig, header, dbsc, source)` diverts the reporting device. State in memory, as the passkey sessions (item 1 below, ST-855) |
+| Deception | `gatehost.WithDecoy` | A diverted request is answered by `deceive/zone` (`reonboard.DIVERT`, cookies dropped, `no-store`); the decoy's latency plan is not applied in the gate |
+| Console | `go/console` posture screen | Shows the posture and edits DBSC, one device one account, binding, presumption, cardinality, caps and mode; turning the rule on asks to confirm the 30-day presumption; the preview names each loosening before signing |
+| Account set and grants | `go/reonboard/device.go` (`reach`, `recordAccess`), `store.go` (`DeviceLink`), `go/console/devices.go` | Set per passkey and per device, inheritance, grants, operator step-up, presumption; console screen "Devices, passkeys and accounts" reads the gate trail (`reonboard.*`) in pseudonyms and prepares grants for the signed policy; the native app's DPoP key is the device (`DeviceKey`). State in memory (ST-855) |
 
 Mapping of the anti-bot challenge (S-0032, S-0033) to the signals of §6:
 
@@ -366,9 +393,9 @@ Tests: `go/gate/browser_test.go` (route kind, order, native device, no fallback,
 Not done yet, in order:
 
 1. A shared store for passkey sessions, cookie links, onboarding state and the browser DBSC sessions (Redis, as the replay cache), and the PostgreSQL read side for credentials and edges. Until then, one gate replica or sticky sessions by `__Host-pk` (ST-261).
-2. The `posture` member in the bundle schema of the control-plane sync (S-0024), which does not exist yet, with `SetPosture` fed from the verified bundle and the two signatures carried over; `possessio init` writing it in the wizard; the CLI stand-in `possessio reonboard posture|relay|policy|review`.
+2. `possessio init` writing the posture and the device policy in the wizard, and the CLI stand-in `possessio reonboard posture|relay|policy|review`. The bundle members exist (BK-O18).
 3. `cmd/possessio-gate` building the engine and the host from configuration (application, relay, keys from the KMS); it waits for item 5, since there is no directory adapter to give it.
 4. `doctor`: SPF, DKIM and DMARC of the `From` domain (BK-O33) and readiness (BK-O17).
 5. Directory adapters (database view, LDAP, HTTP) and HTTP API relay adapters.
 6. Serving the passkey script (`/.possessio/passkey.js`, from `web/`) from the gate: today the path is not one the engine answers, so it goes to the application in `normal` and is sent back to the passkey in `paranoia`.
-7. The Lean statement of monotonicity (`paranoia` never more permissive than `normal`), with the next update of the proofs.
+7. The Lean statement of monotonicity (`paranoia` never more permissive than `normal`), with the next update of the proofs. The device-policy statements are in `formal/PossessioFormal/Suite/Reonboard.lean`.

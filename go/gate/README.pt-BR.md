@@ -112,7 +112,7 @@ na recarga mantém o último válido e dispara alarme.
   "token": { "issuer": "https://idp.example.com/realms/apps", "audience": "api", "jwksUri": "https://idp.example.com/…/certs" },
   "dpop": { "maxAgeSeconds": 300, "skewSeconds": 60 },
   "callers": [ { "id": "spiffe://example.com/envoy-edge", "edge": true } ],
-  "edge": { "xfccBy": null, "certificateHeader": null },
+  "edge": { "certificateSource": "rfc9440", "xfccBy": null, "certificateHeader": null },
   "deviceBindingKeys": [ { "kid": "kc-2026-12", "secret": "<base64url, ao menos 32 bytes>" } ],
   "defaultOrigin": "https://api.example.com",
   "routes": [
@@ -128,14 +128,31 @@ na recarga mantém o último válido e dispara alarme.
 
 `dpop.maxAgeSeconds` vai de 1 a 300 e `dpop.skewSeconds` de 0 a 60; fora disso o arquivo é recusado.
 
-- `require`: `dpop`, `dpop+device`, `dpop+device+mtls`, `dbsc`, `dbsc-or-dpop` (BK-E23), além de `acr` e
-  operações `stepUp` opcionais. Caminho que não casa com nenhuma rota recebe `require: dpop` em `enforce` (BK-X1).
+- `require`: `dpop`, `dpop+device`, `dpop+device+mtls`, `mtls`, `dpop-or-mtls`, `dbsc`, `dbsc-or-dpop` (BK-E23,
+  BK-FP03), além de `acr` e operações `stepUp` opcionais. `mtls` aceita token preso ao certificado do cliente
+  (RFC 8705) sem DPoP; `dpop-or-mtls` aceita qualquer um dos dois vínculos e nunca token ao portador. Caminho que não
+  casa com nenhuma rota recebe `require: dpop` em `enforce` (BK-X1).
+- `token.algs`: algoritmos de access token aceitos, entre `RS256`, `PS256`, `ES256` e `EdDSA`; padrão
+  `["RS256", "ES256"]` (BK-FP02).
+- `conformance`: `{ "profile": "fapi2-sp" | "ofb-fapi-br", "paths": ["/open-banking/**"] }` liga nesses caminhos o perfil
+  de servidor de recursos do FAPI 2.0 ou do Open Finance Brasil: sempre `enforce`, só token preso ao remetente, os
+  algoritmos do perfil, `x-fapi-interaction-id` conferido e devolvido ([fapi-profile.pt-BR.md](../../spec/suite/fapi-profile.pt-BR.md)).
+- `errors`: `{ "format": "json" | "problem" }`; `problem` manda as negativas do próprio gate como RFC 9457
+  `application/problem+json`, mantendo o membro `error` (BK-PD01, BK-PD02).
+- `POSSESSIO_SSF_CONFIG` (ambiente): arquivo do receptor de sinais do provedor de identidade (OpenID SSF, CAEP, RISC).
+  Token revogado, sessão revogada e conta desativada caem com 401 `token.REVOKED`, `token.SESSION_REVOKED`,
+  `token.ACCOUNT_DISABLED`; o push chega em `POST /v1/ssf/push` no listener interno
+  ([ssf-signals.pt-BR.md](../../spec/suite/ssf-signals.pt-BR.md)).
 - `mode` diferente de `enforce` exige `owner` e `expiresAt` ≤ `setAt` + 30 dias (BK-X4); depois de `expiresAt` a
   rota fica em `enforce`; alarmes 7 dias e 1 dia antes.
 - `match`: caminho exato, ou prefixo terminado em `/**`. O caminho é normalizado uma vez e codificações ambíguas
   (`%2F`, `%2E`, `%5C`, `..`, `//`, `;`) são recusadas antes da busca da rota (ST-08).
 - `deviceBindingKeys`: chaves HMAC que assinam o corpo de `/v1/device-binding`, por `kid` (mais de uma durante uma
   rotação). Sem elas o endpoint só aceita chamador com mTLS.
+- `edge.certificateSource`: onde a borda põe o certificado do cliente. `rfc9440` (padrão, `Client-Cert` e
+  `Client-Cert-Chain`, nativo na Cloudflare), `xfcc` (adaptador opcional para Envoy, Istio e F5 Distributed Cloud) ou
+  `header` (PEM em `certificateHeader`, nginx). Uma fonte só; as outras são sempre removidas (BK-OS01..OS06,
+  [open-standards.pt-BR.md](../../spec/suite/open-standards.pt-BR.md)).
 
 ### Recarga em execução
 
@@ -190,3 +207,19 @@ verificação de deriva do relógio por SNTP (BK-E47) e o perfil D (gate termina
 Antes de decidir o modo, a entrada distingue credencial ausente, uma credencial legível e uma forma inválida ou ambígua. A forma inválida de `Authorization` ou `DPoP` é recusada mesmo em `monitor` e `off`. Nas rotas DBSC e mistas, os cookies de sessão reconhecidos são validados antes da escolha da prova. Credenciais ausentes continuam sujeitas à política da rota.
 
 O pré-filtro de `Authorization` aceita uma credencial no formato token68, como Basic, Bearer e DPoP. Esquemas que dependem de parâmetros estruturados, como Digest, não são interpretados por esse filtro e precisam de uma decisão explícita de compatibilidade antes do rollout.
+
+### Pré-verificação do Redis de revogação SSF
+
+Com as mesmas variáveis Redis do gateway já definidas, execute
+`possessio-gate check-ssf-redis` antes de habilitar o receptor SSF. O comando não
+inicia o gateway nem exige PostgreSQL. Ele exige o perfil de transporte de
+produção (mTLS, usuário ACL e senha por arquivo), retorna código 0 só se os
+quatro espaços de chaves SSF permitirem as operações exigidas, e indica a etapa
+da falha sem imprimir segredos nem respostas do Redis.
+
+A verificação grava chaves aleatórias temporárias com TTL de 60 segundos, sem
+usar identificadores de contas ou sessões. Não é um healthcheck periódico, não
+envia um evento de revogação e não muda a política de inicialização existente.
+Para verificar manualmente com Redis real isolado, compile o binário do gateway e
+rode `bash deploy/lab/ssf-redis-preflight.sh /caminho/possessio-gate /caminho/redis-server`.
+O laboratório exige Bash, OpenSSL e Bun; o Redis escuta apenas em loopback.

@@ -23,24 +23,28 @@ var (
 	methodRe  = regexp.MustCompile(`^[A-Z]{1,16}$`)
 	stepRe    = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,31}$`)
 	printRe   = regexp.MustCompile(`^[!-~]{1,128}$`)
+	hashRe    = regexp.MustCompile(`^[a-z]{1,16}:[A-Za-z0-9_-]{43}$`)
 	deviceRe  = regexp.MustCompile(`^[A-Za-z0-9._:-]{1,128}$`)
 	originRe  = regexp.MustCompile(`^https://[a-z0-9]([a-z0-9.-]{0,251}[a-z0-9])?(:[0-9]{1,5})?$`)
 	segmentRe = regexp.MustCompile(`^(/[A-Za-z0-9._~-]+)+$`)
 	instantRe = regexp.MustCompile(`^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]{1,9})?Z$`)
 )
 
-var requires = map[string]bool{"dpop": true, "dpop+device": true, "dpop+device+mtls": true, "dbsc": true, "dbsc-or-dpop": true}
+var requires = map[string]bool{"dpop": true, "dpop+device": true, "dpop+device+mtls": true, "dbsc": true, "dbsc-or-dpop": true,
+	"mtls": true, "dpop-or-mtls": true}
 
 // Membros permitidos em cada nível (BK-R17): o que não está aqui é bundle.UNKNOWN_FIELD.
 var (
-	topMembers     = set("v", "org", "version", "issued", "nextUpdate", "policy", "crl", "deviceCa", "jwks", "registryDelta")
-	policyMembers  = set("antiDowngrade", "routes", "posture")
-	postureMembers = set("value", "owner", "reviewBy")
-	routeMembers   = set("id", "match", "methods", "origin", "backend", "require", "stepUp", "acr", "mode", "owner", "setAt", "expiresAt", "changedBy")
-	crlMembers     = set("revoked")
-	jwksMembers    = set("keys")
-	jwkMembers     = set("kty", "crv", "x", "y", "kid", "alg", "use")
-	deltaMembers   = set("since", "revoked")
+	topMembers      = set("v", "org", "version", "issued", "nextUpdate", "policy", "crl", "deviceCa", "jwks", "registryDelta")
+	policyMembers   = set("antiDowngrade", "routes", "posture", "reonboard")
+	postureMembers  = set("value", "owner", "reviewBy", "lookbackDays", "crsLevel")
+	reonboardMember = set("cardinality", "maxPasskeysPerAccount", "maxAccountsPerPasskey", "deviceLock", "dbsc", "binding", "presumeDays", "grants", "mode")
+	grantMember     = set("id", "passkey", "device", "accounts", "role", "createdAt", "until")
+	routeMembers    = set("id", "match", "methods", "origin", "backend", "require", "stepUp", "acr", "mode", "owner", "setAt", "expiresAt", "changedBy")
+	crlMembers      = set("revoked")
+	jwksMembers     = set("keys")
+	jwkMembers      = set("kty", "crv", "x", "y", "kid", "alg", "use")
+	deltaMembers    = set("since", "revoked")
 )
 
 func set(xs ...string) map[string]bool {
@@ -64,14 +68,193 @@ type Policy struct {
 	AntiDowngrade bool
 	Routes        []RouteSpec
 	Posture       PostureSpec
+	Reonboard     ReonboardSpec
 }
 
-// PostureSpec é a postura da implantação no bundle (reonboard.md BK-O10..O15): ausente ou "normal", ou "paranoia"
-// com dono e data de revisão. Só o bundle assinado escolhe a postura; nenhum pedido a sinaliza.
+// PostureSpec é a postura da implantação no bundle (reonboard.md BK-O10..O15, BK-O18): ausente ou "normal", ou
+// "paranoia" com dono, data de revisão e, opcionais, a janela de reverificação e o nível do CRS. Só o bundle assinado
+// escolhe a postura; nenhum pedido a sinaliza.
 type PostureSpec struct {
-	Value    string // "" (ausente) ou "normal" ou "paranoia"
-	Owner    string
-	ReviewBy time.Time
+	Value        string // "" (ausente) ou "normal" ou "paranoia"
+	Owner        string
+	ReviewBy     time.Time
+	LookbackDays int64 // 0 = 14 (paranoia)
+	CRSLevel     int64 // 0 = 2 (paranoia)
+}
+
+// ReonboardSpec é a política de aparelho do re-onboarding no bundle (reonboard.md BK-O56..O58). Ausente, ou com um
+// membro ausente, vale o padrão: uma passkey para uma conta, até 5 passkeys por conta, regra do aparelho desligada,
+// DBSC exigido do navegador (BK-O75), enforce. Os grupos de contas compartilhadas não vêm no bundle (são pseudônimos
+// de conta): ficam na configuração local.
+type ReonboardSpec struct {
+	Cardinality           string // one_to_one | one_to_many | many_to_many
+	MaxPasskeysPerAccount int64
+	MaxAccountsPerPasskey int64
+	DeviceLock            string // off | under-attack | always
+	DBSC                  string // required | off (desligar afrouxa)
+	Binding               string // passkey | device | both (BK-O59)
+	PresumeDays           int64  // 30..180; sob ataque, conta presumida é a de login há mais que isso (BK-O68)
+	Grants                []GrantSpec
+	Mode                  string // enforce | monitor | off
+}
+
+// GrantSpec é uma liberação humana temporária (BK-O67): o sujeito é a passkey (hash da credencial), o aparelho (id do
+// aparelho) ou os dois; até 90 dias; criar ou alargar afrouxa.
+type GrantSpec struct {
+	ID, Passkey, Device, Role string
+	Accounts                  int64
+	CreatedAt, Until          time.Time
+}
+
+// Normal devolve a especificação com os padrões preenchidos.
+func (r ReonboardSpec) Normal() ReonboardSpec {
+	if r.Cardinality == "" {
+		r.Cardinality = "one_to_many"
+	}
+	if r.Cardinality == "one_to_one" {
+		r.MaxPasskeysPerAccount = 1
+	} else if r.MaxPasskeysPerAccount == 0 {
+		r.MaxPasskeysPerAccount = 5
+	}
+	if r.Cardinality != "many_to_many" {
+		r.MaxAccountsPerPasskey = 1
+	} else if r.MaxAccountsPerPasskey == 0 {
+		r.MaxAccountsPerPasskey = 3
+	}
+	if r.DeviceLock == "" {
+		r.DeviceLock = "off"
+	}
+	if r.DBSC == "" {
+		r.DBSC = "required"
+	}
+	if r.Binding == "" {
+		r.Binding = "passkey"
+	}
+	if r.PresumeDays == 0 {
+		r.PresumeDays = 30
+	}
+	if r.Mode == "" {
+		r.Mode = "enforce"
+	}
+	return r
+}
+
+var (
+	cardinalityRank = map[string]int{"one_to_one": 0, "one_to_many": 1, "many_to_many": 2}
+	deviceLockRank  = map[string]int{"off": 0, "under-attack": 1, "always": 2}
+	dbscRank        = map[string]int{"off": 0, "required": 1}
+	bindingRank     = map[string]int{"passkey": 0, "device": 1, "both": 2}
+)
+
+func parseReonboard(v any) (ReonboardSpec, error) {
+	m, ok := v.(map[string]any)
+	if !ok {
+		return ReonboardSpec{}, errMalformed
+	}
+	r := ReonboardSpec{}
+	if r.Cardinality, ok = str(m, "cardinality", nil, false); !ok || (r.Cardinality != "" && !hasKey(cardinalityRank, r.Cardinality)) {
+		return r, errMalformed
+	}
+	if r.DeviceLock, ok = str(m, "deviceLock", nil, false); !ok || (r.DeviceLock != "" && !hasKey(deviceLockRank, r.DeviceLock)) {
+		return r, errMalformed
+	}
+	if r.DBSC, ok = str(m, "dbsc", nil, false); !ok || (r.DBSC != "" && !hasKey(dbscRank, r.DBSC)) {
+		return r, errMalformed
+	}
+	if r.Mode, ok = str(m, "mode", nil, false); !ok || (r.Mode != "" && !hasKey(modeRank, r.Mode)) {
+		return r, errMalformed
+	}
+	if r.Binding, ok = str(m, "binding", nil, false); !ok || (r.Binding != "" && !hasKey(bindingRank, r.Binding)) {
+		return r, errMalformed
+	}
+	if _, has := m["presumeDays"]; has {
+		n, ok := integer(m, "presumeDays", 30)
+		if !ok || n > 180 {
+			return r, errMalformed
+		}
+		r.PresumeDays = n
+	}
+	if v, has := m["grants"]; has {
+		gs, ok := v.([]any)
+		if !ok || len(gs) > 64 {
+			return r, errMalformed
+		}
+		ids := map[string]bool{}
+		for _, x := range gs {
+			g, err := parseGrant(x)
+			if err != nil || ids[g.ID] {
+				return r, errMalformed
+			}
+			ids[g.ID] = true
+			r.Grants = append(r.Grants, g)
+		}
+	}
+	for _, k := range []string{"maxPasskeysPerAccount", "maxAccountsPerPasskey"} {
+		if _, has := m[k]; !has {
+			continue
+		}
+		n, ok := integer(m, k, 1)
+		if !ok || n > 20 {
+			return r, errMalformed
+		}
+		if k == "maxPasskeysPerAccount" {
+			r.MaxPasskeysPerAccount = n
+		} else {
+			r.MaxAccountsPerPasskey = n
+		}
+	}
+	// teto de contas só faz sentido em many_to_many; em one_to_one o teto de passkeys é 1 por definição
+	if r.MaxAccountsPerPasskey != 0 && r.Cardinality != "many_to_many" || r.MaxPasskeysPerAccount != 0 && r.Cardinality == "one_to_one" {
+		return r, errMalformed
+	}
+	for _, k := range []string{"cardinality", "deviceLock", "dbsc", "binding", "mode"} {
+		if v, has := m[k]; has && v == "" {
+			return r, errMalformed
+		}
+	}
+	return r, nil
+}
+
+func parseGrant(v any) (GrantSpec, error) {
+	m, ok := v.(map[string]any)
+	if !ok || extra(m, grantMember) {
+		return GrantSpec{}, errMalformed
+	}
+	g := GrantSpec{}
+	if g.ID, ok = str(m, "id", idRe, true); !ok {
+		return g, errMalformed
+	}
+	if g.Passkey, ok = str(m, "passkey", hashRe, false); !ok {
+		return g, errMalformed
+	}
+	if g.Device, ok = str(m, "device", hashRe, false); !ok || g.Passkey == "" && g.Device == "" {
+		return g, errMalformed
+	}
+	if g.Role, ok = str(m, "role", nil, false); !ok || g.Role != "" && g.Role != "operator" {
+		return g, errMalformed
+	}
+	if _, has := m["accounts"]; has {
+		n, ok := integer(m, "accounts", 1)
+		if !ok || n > 20 {
+			return g, errMalformed
+		}
+		g.Accounts = n
+	}
+	if g.Role == "" && g.Accounts == 0 {
+		return g, errMalformed
+	}
+	var hasC, hasU, okC, okU bool
+	g.CreatedAt, hasC, okC = instant(m, "createdAt")
+	g.Until, hasU, okU = instant(m, "until")
+	if !okC || !okU || !hasC || !hasU || !g.Until.After(g.CreatedAt) || g.Until.Sub(g.CreatedAt) > 90*24*time.Hour {
+		return g, errMalformed
+	}
+	return g, nil
+}
+
+func hasKey(m map[string]int, k string) bool {
+	_, ok := m[k]
+	return ok
 }
 
 // Paranoia diz se a postura é paranoia.
@@ -98,7 +281,22 @@ func parsePosture(v any) (PostureSpec, error) {
 		if !ok1 || !ok2 || !present {
 			return PostureSpec{}, errMalformed
 		}
-		return PostureSpec{Value: val, Owner: owner, ReviewBy: review}, nil
+		ps := PostureSpec{Value: val, Owner: owner, ReviewBy: review}
+		if _, has := m["lookbackDays"]; has {
+			n, ok := integer(m, "lookbackDays", 0)
+			if !ok || n > 90 {
+				return PostureSpec{}, errMalformed
+			}
+			ps.LookbackDays = n
+		}
+		if _, has := m["crsLevel"]; has {
+			n, ok := integer(m, "crsLevel", 1)
+			if !ok || n > 4 {
+				return PostureSpec{}, errMalformed
+			}
+			ps.CRSLevel = n
+		}
+		return ps, nil
 	}
 	return PostureSpec{}, errMalformed
 }
@@ -144,6 +342,9 @@ func unknownMembers(top map[string]any) bool {
 			return true
 		}
 		if ps, ok := p["posture"].(map[string]any); ok && extra(ps, postureMembers) {
+			return true
+		}
+		if ro, ok := p["reonboard"].(map[string]any); ok && extra(ro, reonboardMember) {
 			return true
 		}
 		if rs, ok := p["routes"].([]any); ok {
@@ -358,6 +559,13 @@ func parsePolicy(v any) (Policy, error) {
 		}
 		p.Posture = ps
 	}
+	if rv, present := m["reonboard"]; present {
+		rs, err := parseReonboard(rv)
+		if err != nil {
+			return p, err
+		}
+		p.Reonboard = rs
+	}
 	return p, nil
 }
 
@@ -489,3 +697,12 @@ func b64Strict(s string) ([]byte, error) {
 }
 
 var b64u = base64.RawURLEncoding
+
+// PolicyFromJSON confere e lê o membro policy de um bundle (as mesmas regras de verify), para quem prepara ou lê
+// política fora do sync: a configuração local do re-onboarding e a console.
+func PolicyFromJSON(m map[string]any) (Policy, error) {
+	if unknownMembers(map[string]any{"policy": m}) {
+		return Policy{}, errUnknown
+	}
+	return parsePolicy(m)
+}

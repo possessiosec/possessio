@@ -93,6 +93,13 @@ type Config struct {
 	// OpsStatus is possessio-ops' ops-status.json (S-0047), read-only: start
 	// page, storage and updates. Empty = those screens say not configured.
 	OpsStatus string
+	// Support package (S-0068): the suite's version (release.env POSSESSIO_VERSION) for the package name, the log
+	// paths the package reads (gate decisions, WAF, edge refusals), the host's container spool folder and the
+	// protected application's own logs. All read-only; empty = left out of the package and said so in it.
+	SuiteVersion             string
+	GateLog, WAFLog, EdgeLog string
+	SupportSpool             string
+	SupportLogs              []SupportLog
 	// EdgeConfig is the edge's Envoy configuration, read-only: the L7 traffic
 	// limits screen checks its possessio-l7 blocks. Empty = not configured.
 	EdgeConfig string
@@ -117,6 +124,10 @@ type Server struct {
 	loginTimes []time.Time
 	loginMu    sync.Mutex // one assertion check at a time: the counter check is atomic
 	logMu      sync.Mutex
+
+	supportBusy sync.Mutex // one support package at a time
+	supportMu   sync.Mutex
+	supportLast *supportRecord
 }
 
 type invite struct {
@@ -278,6 +289,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("/api/enroll/invite", s.withSession(s.invite))
 	mux.HandleFunc("/api/audit", s.withSession(s.auditTrails))
 	mux.HandleFunc("/api/siem", s.withSession(s.siemList))
+	mux.HandleFunc("/api/siem/preview", s.withSession(s.siemPreview))
 	mux.HandleFunc("/api/posture", s.withSession(s.posture))
 	mux.HandleFunc("/api/l7", s.withSession(s.l7View))
 	mux.HandleFunc("/api/map", s.withSession(s.mapView))
@@ -292,6 +304,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("/api/profile/command", s.withSession(s.profileCommand))
 	mux.HandleFunc("/api/profile/file", s.withSession(s.profileFile))
 	mux.HandleFunc("/api/policy", s.withSession(s.policyView))
+	mux.HandleFunc("/api/reonboard/devices", s.withSession(s.devicesView))
 	mux.HandleFunc("/api/setup", s.withSession(s.setupView))
 	mux.HandleFunc("/api/setup/preview", s.withSession(s.setupPreview))
 	mux.HandleFunc("/api/setup/done", s.withSession(s.setupDone))
@@ -323,6 +336,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("/api/login/begin", s.post(s.loginBegin))
 	mux.HandleFunc("/api/login/finish", s.post(s.loginFinish))
 	mux.HandleFunc("/api/ops", s.withSession(s.opsView))
+	mux.HandleFunc("/api/support", s.withSession(s.supportView))
+	mux.HandleFunc("/api/support/bundle", s.withSession(s.supportBundle))
 	return s.guard(mux)
 }
 

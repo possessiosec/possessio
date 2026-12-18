@@ -7,7 +7,9 @@
 //
 // O gateway não lê DPoP: manda método, URI, todos os cabeçalhos do cliente (Authorization e DPoP incluídos) e,
 // no campo "tls", o certificado do cliente que ele mesmo validou (PEM url-encoded ou SHA-256 hex). Com "tls"
-// presente, o adaptador descarta XFCC e cabeçalho de certificado vindos do cliente.
+// presente, o adaptador descarta XFCC e cabeçalho de certificado vindos do cliente. Só o PEM vira o Client-Cert da
+// RFC 9440, a fonte padrão do gate (S-0062); com só o SHA-256, a fonte do gate tem de ser xfcc, ou o pedido chega
+// sem certificado e o token preso a certificado é recusado.
 
 var POSSESSIO_UNAVAILABLE = {
   action: "respond",

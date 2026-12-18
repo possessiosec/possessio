@@ -35,7 +35,7 @@ The suite adds no new cryptography. It packages proven components (Envoy, nginx,
 | Layer 7 DoS limits | Token buckets in Envoy per address, device certificate, route class and validated device, cheap refusals first, ceilings on the legacy and WAF clusters, overload manager; no cache; a `paranoia` profile that only tightens; volumetric DDoS stays with the edge | [l7-dos.md](l7-dos.md) | `BK-L7-*` |
 | `possessio-sensor` (optional) | The only component on the legacy host: read-only, unprivileged log collection, file integrity and web code inventory, shipped as signed envelopes over outbound mTLS to a collector; Linux from kernel 2.6.32 and Windows Server from 2008 R2 | [sensor.md](sensor.md) | `BK-N*` |
 | `possessio-fence` (optional) | Separate privileged component on the legacy host that applies, from signed commands pulled from the panel, a firewall rule letting only the gate reach the application port; simulate, confirm, automatic rollback | [fence.md](fence.md) | `BK-N11*`, `BK-N12*` |
-| Telemetry and audit | One versioned event for every source, allowlist and pseudonyms, non-blocking bus, hash-chained trail with signed checkpoints, syslog export to the SIEM (TLS by default; JSON, CEF, LEEF) configured from the panel; Coraza, Tetragon and collector ingestors | [telemetry.md](telemetry.md) | `BK-T*` |
+| Telemetry and audit | One versioned event for every source, allowlist and pseudonyms, non-blocking bus, hash-chained trail with signed checkpoints, syslog export to the SIEM (TLS by default; JSON, CEF, LEEF, OCSF) configured from the panel; Coraza, Tetragon and collector ingestors | [telemetry.md](telemetry.md) | `BK-T*` |
 | `possessio-history` | Device history after an alert: 24-hour timeline of pseudonymized request metadata (decision, path signal, WAF rules, diversion, latency, size bands; never a body) per device and session, hash chained and checkpointed; a signed evidence package frozen on alert with its own retention; encrypted vault of the attacker's session in deception, read only under a time-boxed grant | [device-history.md](device-history.md) | `BK-DH*`, `BK-EV*` |
 | `possessio-gate` + `go/bsig` | Transparent browser signature for legacy web apps: the gate installs a Service Worker that signs every request with a non-extractable WebCrypto key (RFC 9421 with RFC 9530 Content-Digest); the gate checks it, binds the session cookie to the key and refuses the cookie from another browser or unsigned, with no user action | [browser-sign.md](browser-sign.md) | `BK-BS*` |
 | Passkey re-onboarding (optional) | For a legacy web app without MFA: early passkey enrollment, and a `paranoia` posture ("I am under attack") that raises every block, requires DBSC and a passkey before the legacy login, binds the app cookie to the passkey session and correlates passkeys with legacy accounts | [reonboard.md](reonboard.md) | `BK-O*` |
@@ -77,6 +77,10 @@ New families, so they never collide with the library's (`BK-K`, `BK-J`, `BK-P`, 
 | `BK-L7` | Layer 7 denial-of-service limits (S-0029); `BK-L7-nn`, not the CLI rules `BK-Lnn` |
 | `BK-W`, `BK-D` | Passkey and DBSC modules (deployment rules only in this folder) |
 | `BK-CF` | Standards conformance catalog and tests ([conformance.md](conformance.md)) |
+| `BK-FP` | Financial-grade resource server profile: FAPI 2.0 and Open Finance Brasil ([fapi-profile.md](fapi-profile.md)) |
+| `BK-RV`, `BK-PD`, `BK-SC` | Identity provider signals (OpenID SSF, CAEP, RISC), problem details (RFC 9457) and VEX in the release ([ssf-signals.md](ssf-signals.md)) |
+| `BK-CK` | Legacy cookie hardening at the edge, RFC 6265bis ([cookie-flags.md](cookie-flags.md)) |
+| `BK-OS` | Open standards: edge certificate source (RFC 9440), cloud WAF ([open-standards.md](open-standards.md)) |
 | `ST-nn` | Suite threats ([threat-model.md](threat-model.md)) |
 | `S-nnnn` | Suite ADRs ([adr/](adr/)) |
 

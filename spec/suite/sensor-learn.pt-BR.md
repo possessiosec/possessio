@@ -162,3 +162,23 @@ O AppArmor não existe no RHEL e no CentOS. O mesmo aprendizado fica especificad
 ## 13. Implementação
 
 Branch `feat/sensor-learn`: `go/sensor/internal/learn` (leitura, classificação, regras, situação do host), `go/sensor/cmd/possessio-tracer`, os eventos `learn_*` no `possessio-collector`, `go/console/learnprofile` e a tela **Perfil aprendido** da console. NT-126..NT-143 rodam com `go test`; NT-144 e NT-145 exigem máquinas de laboratório e não foram rodados.
+
+### Comparação textual local de perfis
+
+Na tela de perfil aprendido do console, selecione um perfil gerado anteriormente
+para o mesmo assunto e compare com o candidato exibido (com seu SHA-256).
+O arquivo é lido como UTF-8 no navegador e nunca é enviado ao servidor. A
+comparação é apenas textual: não interpreta permissões nem estabelece
+equivalência de políticas, e não aprova nem aplica o perfil.
+
+Linhas adicionadas pertencem ao candidato; removidas pertencem ao arquivo
+anterior. Duplicatas contam por ocorrência. Mudanças na ordem de linhas
+compartilhadas são indicadas separadamente. Finais CRLF e linhas vazias são
+normalizados; indentação, comentários e includes permanecem literais. O limite
+é 2 MiB de UTF-8 e 25.000 linhas, incluindo vazias. Cada lista de adições ou
+remoções mostra até 100 exemplos, preservando a contagem total. Arquivos sem
+uma única declaração `profile possessio.<assunto>` correspondente ao assunto
+selecionado, ou sem chave final, são recusados. Isso não valida AppArmor.
+
+Execute os testes específicos na raiz do repositório:
+`bun test go/console/profile-diff.test.cjs`.

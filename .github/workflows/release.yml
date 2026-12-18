@@ -69,6 +69,10 @@ jobs:
       - name: SBOM
         run: |
           "$HOME/.cache/possessio-ci/bin/syft" scan dir:. -q -o cyclonedx-json=dist/sbom.cdx.json -o spdx-json=dist/sbom.spdx.json
+      - name: VEX (OpenVEX, BK-SC01)
+        # o govulncheck diz, pela análise de chamadas, se cada CVE conhecida das dependências alcança o binário do gate
+        run: |
+          (cd go && "$HOME/.cache/possessio-ci/bin/govulncheck" -format openvex ./cmd/possessio-gate) | bun tools/release/vex.ts > dist/possessio-gate.openvex.json
       - name: Assinatura keyless
         run: |
           for f in dist/*; do

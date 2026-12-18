@@ -5,7 +5,7 @@
 # BK-EX37: reprova se a borda (Envoy, possessio-waf) tiver caminho de rede até CA (step-ca, pki), KMS/Vault, PostgreSQL
 # ou Redis. Sem rede, sem kubectl: awk sobre o YAML achatado (lib/yamlflat.awk). Saída 0 = ok, 1 = recusa.
 #
-#   deploy/hardening/check-edge-isolation.sh            # compose/compose.production.yaml e k8s/base/networkpolicies*.yaml
+#   deploy/hardening/check-edge-isolation.sh            # compose/compose.{production,trap}.yaml e k8s/base/networkpolicies*.yaml
 #   deploy/hardening/check-edge-isolation.sh arquivo ... # Compose (services:) e NetworkPolicy (kind:), juntos ou não
 #
 # Compose (BK-EX34): serviço de borda não divide rede com serviço sensível (nem a default), não fica nas redes
@@ -26,7 +26,7 @@ for a in "$@"; do
     *) targets+=("$a") ;;
   esac
 done
-[ ${#targets[@]} -gt 0 ] || targets=("$HARDENING_DIR/compose/compose.production.yaml" \
+[ ${#targets[@]} -gt 0 ] || targets=("$HARDENING_DIR/compose/compose.production.yaml" "$HARDENING_DIR/compose/compose.trap.yaml" \
   "$HARDENING_DIR/k8s/base/networkpolicies.yaml" "$HARDENING_DIR/k8s/base/networkpolicies-data.yaml")
 
 TMP=$(mktemp -d "${TMPDIR:-/tmp}/check-edge-isolation.XXXXXX")

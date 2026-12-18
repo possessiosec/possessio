@@ -39,8 +39,9 @@ case "$n" in
     { grep -v "^$p " "$f" 2>/dev/null; echo "$p ($mode)"; } >"$f.n"; mv "$f.n" "$f" ;;
   cosign) [ "${1:-}" = version ] && echo "GitVersion:    ${STUB_COSIGN_VERSION:-v2.6.5}" ;;
   timedatectl) echo "${STUB_NTP:-yes}" ;;
-  ss) [ -n "${STUB_PORT_BUSY:-}" ] && echo "LISTEN 0 4096 0.0.0.0:8443 0.0.0.0:*" ;;
-  systemctl) case "$*" in "is-enabled docker") [ -n "${STUB_DOCKER_MASKED:-}" ] && { echo masked; exit 1; }; [ -n "${STUB_SERVICES_OK:-}" ] || exit 3 ;;
+  ss) [ -n "${STUB_PORT_BUSY:-}" ] && echo "LISTEN 0 4096 0.0.0.0:${STUB_PORT_BUSY_PORT:-8443} 0.0.0.0:* users:((\"nginx\",pid=812,fd=6))" ;;
+  systemctl) case "$*" in "is-active --quiet possessio-stack") [ -n "${STUB_STACK_UP:-}" ] || exit 3 ;;
+    "is-enabled docker") [ -n "${STUB_DOCKER_MASKED:-}" ] && { echo masked; exit 1; }; [ -n "${STUB_SERVICES_OK:-}" ] || exit 3 ;;
     *is-active*|*is-enabled*) [ -n "${STUB_SERVICES_OK:-}" ] || exit 3 ;;
     "enable --now docker") : >"${STUB_LOG:-/dev/null}.started" ;;
     "cat docker"*) [ -n "${STUB_DOCKER_UNIT:-}" ] || exit 1 ;;
@@ -56,6 +57,13 @@ case "$n" in
     esac ;;
   lsblk) [ -n "${STUB_LSBLK:-}" ] && printf '%s\n' "$STUB_LSBLK" | tr ';,' '\n ' ;;
   df) printf '%s\n' 'Filesystem 1024-blocks Used Available Capacity Mounted on' "/dev/x 999999999 1 ${STUB_DF_KIB:-209715200} 1% /" ;;
+  fail2ban-client) # STUB_F2B_DOWN=1 servidor parado; STUB_F2B_JAILS jails ativas (vírgulas, padrão sshd)
+    case "${1:-}" in
+      ping) [ -z "${STUB_F2B_DOWN:-}" ] || exit 255 ;;
+      status) [ -z "${STUB_F2B_DOWN:-}" ] || exit 255; [ -z "${2:-}" ] && exit 0
+              printf ',%s,' "${STUB_F2B_JAILS-sshd}" | grep -q ",$2," || exit 255 ;;
+    esac ;;
+  fail2ban-server) ;;
   semanage|restorecon|chcon|setenforce|augenrules) ;;
 esac
 exit 0

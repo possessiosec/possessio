@@ -52,7 +52,7 @@ adaptador falha.
 
 ## Casos do re-onboarding (`reonboard-cases.json`)
 
-`reonboard-cases.json` fixa o re-onboarding com passkey e a postura `paranoia` ([reonboard.pt-BR.md](../suite/reonboard.pt-BR.md) §8, OT-01..OT-34). Cada caso é um roteiro declarativo; o runner de cada implementação faz o papel do navegador, do autenticador, da aplicação legada, do diretório e do relay. Gerado por `bun tools/contract/generate-reonboard.ts`; o runner Go é `go/reonboard/contract_test.go`.
+`reonboard-cases.json` fixa o re-onboarding com passkey e a postura `paranoia` ([reonboard.pt-BR.md](../suite/reonboard.pt-BR.md) §8, OT-01..OT-46). Cada caso é um roteiro declarativo; o runner de cada implementação faz o papel do navegador, do autenticador, da aplicação legada, do diretório e do relay. Gerado por `bun tools/contract/generate-reonboard.ts`; o runner Go é `go/reonboard/contract_test.go`.
 
 ## Casos do gate (`gate-cases.json`)
 

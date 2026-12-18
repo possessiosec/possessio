@@ -55,7 +55,7 @@ func TestExtAuthzAllowPassesGateHeadersAndStrips(t *testing.T) {
 		Set: map[string]string{"possessio-context": "eyJ.ok"}, Remove: []string{"possessio-context"}}}
 	c := client(t, f, true)
 	resp, err := c.Check(context.Background(), check(map[string]string{"authorization": "DPoP t", "possessio-context": "forjado",
-		"x-possessio-device": "d", "x-forwarded-client-cert": "Hash=ab"}, `{"a":1}`))
+		"x-possessio-device": "d", "client-cert": ":AAAA:", "x-forwarded-client-cert": "Hash=ab"}, `{"a":1}`))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -70,7 +70,9 @@ func TestExtAuthzAllowPassesGateHeadersAndStrips(t *testing.T) {
 	if rm["possessio-context"] || !rm["x-possessio-device"] || !rm["x-possessio-user"] {
 		t.Fatal(ok.HeadersToRemove)
 	}
-	if !f.seen.EdgeCaller || f.seen.Headers["x-forwarded-client-cert"][0] != "Hash=ab" || f.seen.Headers["possessio-context"] != nil {
+	// fonte padrão (RFC 9440): o Client-Cert da borda segue; o XFCC, de outra fonte, fica fora (S-0062)
+	if !f.seen.EdgeCaller || f.seen.Headers["client-cert"][0] != ":AAAA:" || f.seen.Headers["x-forwarded-client-cert"] != nil ||
+		!rm["x-forwarded-client-cert"] || f.seen.Headers["possessio-context"] != nil {
 		t.Fatal(f.seen)
 	}
 	if f.seen.RequestID != "rid" || f.seen.Method != "POST" || f.seen.RawPath != "/v1/accounts?x=1" || !f.seen.BodySeen {

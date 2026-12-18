@@ -110,7 +110,7 @@ the last valid one and raises an alarm.
   "token": { "issuer": "https://idp.example.com/realms/apps", "audience": "api", "jwksUri": "https://idp.example.com/…/certs" },
   "dpop": { "maxAgeSeconds": 300, "skewSeconds": 60 },
   "callers": [ { "id": "spiffe://example.com/envoy-edge", "edge": true } ],
-  "edge": { "xfccBy": null, "certificateHeader": null },
+  "edge": { "certificateSource": "rfc9440", "xfccBy": null, "certificateHeader": null },
   "deviceBindingKeys": [ { "kid": "kc-2026-12", "secret": "<base64url, at least 32 bytes>" } ],
   "defaultOrigin": "https://api.example.com",
   "routes": [
@@ -126,14 +126,31 @@ the last valid one and raises an alarm.
 
 `dpop.maxAgeSeconds` goes from 1 to 300 and `dpop.skewSeconds` from 0 to 60; anything else refuses the file.
 
-- `require`: `dpop`, `dpop+device`, `dpop+device+mtls`, `dbsc`, `dbsc-or-dpop` (BK-E23), plus optional `acr` and
-  `stepUp` operations. A path that matches no route gets `require: dpop` in `enforce` (BK-X1).
+- `require`: `dpop`, `dpop+device`, `dpop+device+mtls`, `mtls`, `dpop-or-mtls`, `dbsc`, `dbsc-or-dpop` (BK-E23,
+  BK-FP03), plus optional `acr` and `stepUp` operations. `mtls` takes a token bound to the client certificate
+  (RFC 8705) without DPoP; `dpop-or-mtls` takes either binding and never a bearer token. A path that matches no
+  route gets `require: dpop` in `enforce` (BK-X1).
+- `token.algs`: access token algorithms accepted, from `RS256`, `PS256`, `ES256`, `EdDSA`; default
+  `["RS256", "ES256"]` (BK-FP02).
+- `conformance`: `{ "profile": "fapi2-sp" | "ofb-fapi-br", "paths": ["/open-banking/**"] }` turns on the FAPI 2.0 or
+  Open Finance Brasil resource-server profile on those paths: always `enforce`, sender-constrained token only, the
+  profile's algorithms, `x-fapi-interaction-id` checked and echoed ([fapi-profile.md](../../spec/suite/fapi-profile.md)).
+- `errors`: `{ "format": "json" | "problem" }`; `problem` sends the gate's own refusals as RFC 9457
+  `application/problem+json`, keeping the `error` member (BK-PD01, BK-PD02).
+- `POSSESSIO_SSF_CONFIG` (environment): file of the identity provider signal receiver (OpenID SSF, CAEP, RISC). Revoked
+  tokens, sessions and disabled accounts fall with 401 `token.REVOKED`, `token.SESSION_REVOKED`,
+  `token.ACCOUNT_DISABLED`; push arrives at `POST /v1/ssf/push` on the internal listener
+  ([ssf-signals.md](../../spec/suite/ssf-signals.md)).
 - `mode` other than `enforce` needs `owner` and `expiresAt` ≤ `setAt` + 30 days (BK-X4); after `expiresAt` the
   route is `enforce`; alarms at 7 days and 1 day before.
 - `match`: exact path, or a prefix ending in `/**`. The path is normalized once and ambiguous encodings
   (`%2F`, `%2E`, `%5C`, `..`, `//`, `;`) are refused before route lookup (ST-08).
 - `deviceBindingKeys`: HMAC keys that sign `/v1/device-binding` bodies, by `kid` (several during a rotation).
   Without them the endpoint accepts mTLS callers only.
+- `edge.certificateSource`: where the edge puts the client certificate. `rfc9440` (default, `Client-Cert` and
+  `Client-Cert-Chain`, native in Cloudflare), `xfcc` (optional adapter for Envoy, Istio and F5 Distributed Cloud) or
+  `header` (PEM in `certificateHeader`, nginx). One source only; the others are always stripped (BK-OS01..OS06,
+  [open-standards.md](../../spec/suite/open-standards.md)).
 
 ### Reload while running
 
@@ -180,3 +197,19 @@ healthcheck` serves the image without a shell.
 
 Not done yet in the gate: stateless nonce, wiring the step-up module, guard bundles and DBSC storage into
 `cmd/possessio-gate`, the SNTP clock drift check (BK-E47) and profile D (gate terminates TLS) in the lab.
+
+### SSF revocation Redis preflight
+
+With the gateway's Redis environment configured, run
+`possessio-gate check-ssf-redis` before enabling the SSF receiver. It does not
+start the gateway or require PostgreSQL. It requires the production Redis
+transport (mTLS, named ACL user, password file) and exits zero only when the
+required operations pass in all four SSF key namespaces. Failures name the stage
+without printing credentials or Redis responses.
+
+The check writes random canary keys with a 60-second TTL and never uses account
+or session identifiers. It is not a recurring health check, does not send a
+revocation event, and does not change startup policy. To test against a real,
+isolated Redis, build the gateway and run
+`bash deploy/lab/ssf-redis-preflight.sh /path/to/possessio-gate /path/to/redis-server`.
+The test needs Bash, OpenSSL and Bun and binds Redis to loopback only.

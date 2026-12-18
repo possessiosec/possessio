@@ -54,7 +54,7 @@ func (e *Engine) newPre(r Request, resp *Response) *preSession {
 }
 
 // dbscRequired: em paranoia o fluxo exige DBSC desde a primeira página com formulário (BK-O72).
-func (e *Engine) dbscMissing(r Request) bool { return e.posture.Paranoid() && r.DBSC == "" }
+func (e *Engine) dbscMissing(r Request) bool { return e.strict() && r.DBSC == "" }
 
 func (e *Engine) onboard(ctx context.Context, r Request) Response {
 	switch {
@@ -536,7 +536,22 @@ func (e *Engine) passkeyVerify(r Request) Response {
 }
 
 func (e *Engine) openSession(r Request, p *preSession, rec CredentialRecord, now time.Time) Response {
-	s := &pkSession{id: e.id(), cred: rec.Hash, acct: rec.Acct, dbsc: r.DBSC, created: now, lastSeen: now, apps: map[string]bool{}}
+	native := ""
+	if r.Device && strings.HasPrefix(r.DeviceKey, "dpop:") {
+		native = r.DeviceKey
+	}
+	// BK-O57: com o aparelho preso, a sessão de passkey só abre com a chave do aparelho (DBSC ou DPoP).
+	if e.locked() && r.DBSC == "" && native == "" {
+		return e.unsupported(r)
+	}
+	s := &pkSession{id: e.id(), cred: rec.Hash, acct: rec.Acct, dbsc: r.DBSC, native: native, created: now, lastSeen: now, apps: map[string]bool{}}
+	if dev := deviceKey(s); dev != "" {
+		// BK-O59: o aparelho fica associado à passkey que provou; aparelho novo de uma passkey antiga gera aviso ao dono
+		// no primeiro login legado (decisão A)
+		if _, isNew := e.linkDevice(DeviceID(dev), rec.Hash, now); isNew && now.Sub(rec.Created) > newDeviceGrace {
+			s.newDevice = true
+		}
+	}
 	e.pk[s.id] = s
 	delete(e.pre, p.id)
 	e.acct(rec.Acct).needCode = false
@@ -600,6 +615,13 @@ func (e *Engine) passkeyCode(r Request) Response {
 	rec.Key.SignCount = p.verifyCnt
 	_ = e.d.Store.PutCredential(rec)
 	e.count("reverified")
+	if r.DBSC != "" {
+		// BK-O66: passkey da conta + código do e-mail da conta, nesta chave DBSC: o dono provou o aparelho, que sai do engano.
+		if d := e.diverted[dbscKey(r.DBSC)]; d != nil {
+			delete(e.diverted, dbscKey(r.DBSC))
+			e.d.Sink.Audit("device_released", map[string]string{"divert": d.id, "operator": "reverify", "acct": rec.Acct})
+		}
+	}
 	return e.openSession(r, p, rec, e.d.Clock.Now())
 }
 
@@ -613,7 +635,30 @@ func (e *Engine) passkeyLink(r Request) Response {
 		return jsonResp(http.StatusBadRequest, `{"error":"code_invalid"}`)
 	}
 	now := e.d.Clock.Now()
-	_ = e.d.Store.PutEdge(Edge{Cred: s.cred, Acct: s.linkPending, Status: EdgeActive, First: now, LastSeen: now})
+	// o código do e-mail da conta confirma a conta para esta passkey e este aparelho (BK-O52, BK-O68)
+	ed := Edge{Cred: s.cred, Acct: s.linkPending, First: now}
+	if edges, err := e.d.Store.Edges(s.cred); err == nil {
+		for _, x := range edges {
+			if x.Acct == s.linkPending {
+				ed = x
+			}
+		}
+	}
+	ed.Status, ed.LastSeen, ed.Confirmed = EdgeActive, now, now
+	_ = e.d.Store.PutEdge(ed)
+	if dev := deviceKey(s); dev != "" {
+		l := DeviceLink{Device: DeviceID(dev), Cred: s.cred, Acct: s.linkPending, First: now}
+		if links, err := e.d.Store.DeviceLinks(l.Device); err == nil {
+			for _, x := range links {
+				if x.Acct == s.linkPending {
+					l = x
+				}
+			}
+		}
+		l.LastSeen, l.Confirmed = now, now
+		_ = e.d.Store.PutDeviceLink(l)
+	}
+	e.d.Sink.Audit("account_confirmed", map[string]string{"cred": s.cred, "acct": s.linkPending})
 	s.linkPending, s.linkLogin = "", ""
 	return jsonResp(http.StatusOK, `{"status":"linked"}`)
 }
@@ -711,6 +756,13 @@ func (e *Engine) Report(sig Signal, acct, source string) {
 // ReportSession é o Report para quem só vê o pedido (o gate, com o desafio anti-robô): o sinal vai à conta da
 // sessão de passkey do cookie __Host-pk, se houver uma. Sem sessão, nada acontece.
 func (e *Engine) ReportSession(sig Signal, h http.Header, source string) {
+	e.ReportSessionDevice(sig, h, "", source)
+}
+
+// ReportSessionDevice é o ReportSession com a chave DBSC provada no pedido (dbsc "" sem prova). Além do sinal, o
+// aparelho vai para o engano (BK-O64, BK-O65): a sessão de passkey do cookie e, se o pedido provou a mesma chave DBSC
+// da sessão, a chave. Uma chave diferente da sessão não é marcada aqui: o próximo pedido dela é S6.
+func (e *Engine) ReportSessionDevice(sig Signal, h http.Header, dbsc, source string) {
 	id, ok := cookie(h, CookiePK)
 	if !ok {
 		return
@@ -721,7 +773,12 @@ func (e *Engine) ReportSession(sig Signal, h http.Header, source string) {
 	if s == nil {
 		return
 	}
+	keys := []string{pkKey(s.id)}
+	if dbsc != "" && dbsc == s.dbsc {
+		keys = append(keys, dbscKey(dbsc))
+	}
 	e.signal(sig, s.acct, s.cred, source)
+	e.markDivert(sig, s.acct, keys...)
 }
 
 func (e *Engine) legacyLogin(ctx context.Context, r Request) Response {
@@ -738,6 +795,12 @@ func (e *Engine) legacyLogin(ctx context.Context, r Request) Response {
 		}
 		return e.legacyLoginBare(ctx, r)
 	}
+	if e.locked() && deviceKey(s) == "" {
+		// a regra do aparelho ligou depois desta sessão abrir sem DBSC: volta à passkey, que agora exige DBSC
+		e.endSession(s)
+		e.mu.Unlock()
+		return e.needPasskey(r)
+	}
 	login, err := e.cfg.LoginField.Extract(r.Header.Get("Content-Type"), r.Body, r.RawQuery)
 	if err != nil {
 		e.mu.Unlock()
@@ -749,15 +812,31 @@ func (e *Engine) legacyLogin(ctx context.Context, r Request) Response {
 		e.mu.Unlock()
 		return jsonResp(http.StatusServiceUnavailable, `{"error":"registry_unavailable"}`)
 	}
-	pol := e.policy
-	enforce := paranoid || pol.mode() == ModeEnforce
-	switch pol.Evaluate(edges, s.cred, acct) {
+	pol := e.policy.Effective(paranoid)
+	enforce := paranoid || pol.mode() == ModeEnforce || e.locked()
+	dev := deviceKey(s)
+	rr := e.reach(s, dev, acct, edges, e.d.Clock.Now())
+	decision := rr.decision
+	if rr.grant != nil && rr.grant.Role == RoleOperator && e.d.Clock.Now().Sub(s.created) > operatorStep {
+		// BK-O67: exceção por função só com passkey recente (step-up)
+		e.count("operator_stepup")
+		e.mu.Unlock()
+		return e.needPasskey(r)
+	}
+	if decision != LinkAllowed {
+		e.d.Sink.Audit("account_refused", map[string]string{"cred": s.cred, "acct": acct, "device": DeviceID(dev), "reason": rr.reason})
+	}
+	switch decision {
 	case LinkViolation:
 		e.count("policy_violation")
 		if enforce {
+			// BK-O62 + BK-O64: suspende a credencial e avisa como antes, e o aparelho vai para o engano: a resposta
+			// deste login, e as seguintes, vêm da zona, sem mostrar que foi visto.
+			sid, dbsc, owner := s.id, s.dbsc, s.acct
 			e.suspend(s, acct, r.Source)
+			id := e.markDivert(S1, owner, pkKey(sid), dbscKey(dbsc))
 			e.mu.Unlock()
-			return jsonResp(http.StatusForbidden, `{"error":"policy_violation"}`)
+			return diverted(id, S1, jsonResp(http.StatusForbidden, `{"error":"policy_violation"}`))
 		}
 	case LinkPending:
 		if enforce {
@@ -780,8 +859,9 @@ func (e *Engine) legacyLogin(ctx context.Context, r Request) Response {
 	app, ok := e.sessionCookieSet(resp)
 	if !ok {
 		s.failed++
-		if s.failed > 3 { // S4
+		if s.failed > 3 { // S4: tentativas de senha numa sessão de passkey; o aparelho vai para o engano (BK-O64)
 			e.signal(S4, s.acct, s.cred, r.Source)
+			e.markDivert(S4, s.acct, pkKey(s.id), dbscKey(s.dbsc))
 			e.endSession(s)
 		}
 		return resp
@@ -791,14 +871,30 @@ func (e *Engine) legacyLogin(ctx context.Context, r Request) Response {
 	e.bound[h] = true
 	s.apps[h] = true
 	s.failed = 0
-	now := e.d.Clock.Now()
-	for _, ed := range edges {
-		if ed.Acct == acct {
-			ed.LastSeen, ed.Count = now, ed.Count+1
-			_ = e.d.Store.PutEdge(ed)
-		}
+	// BK-O67: o login bem-sucedido grava a conta no conjunto (da passkey pela liberação, do aparelho sempre)
+	if e.recordAccess(s, dev, acct, edges, rr.grant, e.d.Clock.Now()) && s.newDevice {
+		s.newDevice = false
+		e.deviceNotice(ctx, r, login)
 	}
 	return resp
+}
+
+// deviceNotice avisa o e-mail da conta de que um aparelho novo entrou com a passkey (decisão A, BK-O59). Com e.mu.
+func (e *Engine) deviceNotice(ctx context.Context, r Request, login string) {
+	e.mu.Unlock()
+	entry, found, err := e.d.Directory.Lookup(ctx, login)
+	e.mu.Lock()
+	if err != nil || !found || entry.Disabled || entry.Email == "" {
+		return
+	}
+	report := strings.ToUpper(e.id()[:10])
+	l := e.lang(r)
+	subj, text := renderDeviceNotice(l, e.cfg.AppName, report, e.cfg.Country(r.Source), e.d.Clock.Now())
+	e.mu.Unlock()
+	err = e.d.Relay.Send(ctx, Message{To: entry.Email, Subject: subj, Text: text, Lang: l, Kind: "device_notice"})
+	e.mu.Lock()
+	e.logDelivery(HashID("dest", []byte(strings.ToLower(entry.Email))), entry.Email, "device_notice", err == nil)
+	e.d.Sink.Audit("device_notice", map[string]string{"report": report})
 }
 
 // suspend aplica o S1: recusa, suspende só a credencial que errou e avisa a conta dela (BK-O62). Com e.mu.
@@ -858,8 +954,13 @@ func (e *Engine) legacyLoginBare(ctx context.Context, r Request) Response {
 func (e *Engine) dbscSwapped(ctx context.Context, r Request) Response {
 	id, _ := cookie(r.Header, CookiePK)
 	s := e.pk[id]
+	divertID := ""
 	if s != nil {
 		e.signal(S6, s.acct, s.cred, r.Source)
+		// BK-O64: a chave nova é a do aparelho que trouxe o cookie de outro; a do dono não é desviada.
+		if r.DBSC != "" && r.DBSC != s.dbsc {
+			divertID = e.markDivert(S6, s.acct, dbscKey(r.DBSC), pkKey(s.id))
+		}
 		e.endSession(s)
 	}
 	e.mu.Unlock()
@@ -870,6 +971,9 @@ func (e *Engine) dbscSwapped(ctx context.Context, r Request) Response {
 	resp.EndDBSC = true
 	resp.Header.Add("Set-Cookie", setCookie(e.cfg.SessionCookie, "", -1))
 	resp.Header.Add("Set-Cookie", setCookie(CookiePK, "", -1))
+	if divertID != "" {
+		return diverted(divertID, S6, resp)
+	}
 	return resp
 }
 
@@ -928,13 +1032,28 @@ func (e *Engine) protected(ctx context.Context, r Request) Response {
 	}
 	antiDowngrade := hasApp && (link != nil || e.bound[h])
 	if refuse && (mode == ModeEnforce || antiDowngrade) {
-		var acct string
+		var acct, divertID string
 		if link != nil {
 			acct = link.acct
+			owner := ""
 			if ls := e.pk[link.pk]; ls != nil {
+				owner = ls.dbsc
 				e.endSession(ls)
 			}
 			e.signal(S3, acct, link.cred, r.Source)
+			// BK-O64: só o que é do aparelho que trouxe o cookie vai para o engano: a chave DBSC dele, se não é a do
+			// dono, e a sessão de passkey dele, se tem uma. Sem nada próprio dele, fica a recusa de sempre.
+			var keys []string
+			if r.DBSC != "" && r.DBSC != owner {
+				keys = append(keys, dbscKey(r.DBSC))
+			}
+			if s != nil && s.id != link.pk {
+				keys = append(keys, pkKey(s.id))
+				e.endSession(s)
+			}
+			if len(keys) > 0 {
+				divertID = e.markDivert(S3, acct, keys...)
+			}
 			delete(e.links, h)
 		}
 		e.mu.Unlock()
@@ -944,6 +1063,9 @@ func (e *Engine) protected(ctx context.Context, r Request) Response {
 		resp := e.needPasskey(r)
 		if hasApp {
 			resp.Header.Add("Set-Cookie", setCookie(e.cfg.SessionCookie, "", -1))
+		}
+		if divertID != "" {
+			return diverted(divertID, S3, resp)
 		}
 		return resp
 	}
@@ -1038,8 +1160,11 @@ func (e *Engine) onboardRecover(r Request) Response {
 	return e.creationOptions(p)
 }
 
-// Purge aplica a retenção (BK-O82): arestas 90 dias depois do último uso.
+// Purge aplica a retenção (BK-O82): arestas 90 dias depois do último uso; aparelhos e desvios vencidos.
 func (e *Engine) Purge() (int, error) {
 	e.codes.Purge()
+	e.mu.Lock()
+	e.purgeDiversions(e.d.Clock.Now())
+	e.mu.Unlock()
 	return e.d.Store.PurgeEdges(e.d.Clock.Now().Add(-90 * 24 * time.Hour))
 }

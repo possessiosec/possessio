@@ -12,6 +12,7 @@ import (
 	"crypto/tls"
 	"crypto/x509"
 	"crypto/x509/pkix"
+	"encoding/json"
 	"encoding/pem"
 	"errors"
 	"flag"
@@ -71,7 +72,7 @@ func golden(t *testing.T, name string, got []byte) {
 
 // TT-09, TT-10
 func TestGoldenFormats(t *testing.T) {
-	for _, f := range []string{"json", "cef", "leef"} {
+	for _, f := range []string{"json", "cef", "leef", "ocsf"} {
 		msg, err := Format(sample(), dest(f), "-")
 		if err != nil {
 			t.Fatal(err)
@@ -204,7 +205,7 @@ func FuzzFormatsKeepOneRecord(f *testing.F) {
 		e.Attrs = map[string]any{"route": val, "mode": val + " x=y"}
 		e.Reason = reason
 		e.Host = host
-		for _, fm := range []string{"json", "cef", "leef"} {
+		for _, fm := range []string{"json", "cef", "leef", "ocsf"} {
 			msg, err := Format(e, dest(fm), "-")
 			if err != nil {
 				t.Fatal(err)
@@ -226,6 +227,14 @@ func FuzzFormatsKeepOneRecord(f *testing.F) {
 				ext := parseCEFExt(fields[7])
 				if !hasControl(val) && ext["possessioRoute"] != val {
 					t.Fatalf("CEF não volta: %q != %q (%q)", ext["possessioRoute"], val, fields[7])
+				}
+			case "ocsf":
+				var m map[string]any
+				if err := json.Unmarshal([]byte(body), &m); err != nil {
+					t.Fatalf("OCSF não é JSON: %v %q", err, body)
+				}
+				if u, _ := m["unmapped"].(map[string]any); !hasControl(val) && u["route"] != val {
+					t.Fatalf("OCSF não volta: %v != %q", u["route"], val)
 				}
 			case "leef":
 				fields := splitUnescaped(body, '|', 6)

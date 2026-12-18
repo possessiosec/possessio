@@ -166,7 +166,7 @@ function checkRange(range: string) {
 
 // ------------------------------------------------------------------ Go (S-0015 §7)
 
-const STRICT_JSON_DIRS = [/^go\/server\//, /^go\/gate\//, /^go\/jsonstrict\//, /^go\/deceive\//, /^go\/passkey\//, /^go\/cmd\/possessio-gate\//, /^go\/cmd\/contract-adapter\//];
+const STRICT_JSON_DIRS = [/^go\/server\//, /^go\/gate\//, /^go\/jsonstrict\//, /^go\/deceive\//, /^go\/passkey\//, /^go\/ssf\//, /^go\/cmd\/possessio-gate\//, /^go\/cmd\/contract-adapter\//];
 function checkGo(files: string[], read: (f: string) => string | null) {
   for (const f of files.filter((f) => f.endsWith(".go"))) {
     const t = read(f);

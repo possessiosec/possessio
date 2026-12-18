@@ -62,7 +62,7 @@ func TestPlainHeadersNameTheCheckedDevice(t *testing.T) {
 
 func TestRepeatedXfccIsRefused(t *testing.T) {
 	leaf := devIssue(t, "leaf", ec(t), nil, false)
-	e := &eval{cfg: &Config{}, req: &CheckRequest{EdgeCaller: true, Headers: map[string][]string{xfccHeader: {xfccOf(leaf), xfccOf(leaf)}}}}
+	e := &eval{cfg: &Config{CertificateSource: CertSourceXFCC}, req: &CheckRequest{EdgeCaller: true, Headers: map[string][]string{xfccHeader: {xfccOf(leaf), xfccOf(leaf)}}}}
 	(&Gate{}).certificate(e)
 	if e.failure != "cert.XFCC_MULTIPLE" || e.x5t != nil {
 		t.Errorf("%q %v", e.failure, e.x5t)
@@ -79,7 +79,7 @@ func TestOwnCertificateHeaderFollowsThePolicyLimits(t *testing.T) {
 	}
 	g := &Gate{}
 	g.SetClientCertPolicy(pol)
-	e := &eval{cfg: &Config{CertificateHeader: "x-cert"}, req: &CheckRequest{EdgeCaller: true, Headers: map[string][]string{"x-cert": {url.QueryEscape(pemText(leaf))}}}}
+	e := &eval{cfg: &Config{CertificateSource: CertSourceHeader, CertificateHeader: "x-cert"}, req: &CheckRequest{EdgeCaller: true, Headers: map[string][]string{"x-cert": {url.QueryEscape(pemText(leaf))}}}}
 	g.certificate(e)
 	if e.failure != "cert.TOO_LARGE" {
 		t.Errorf("%q", e.failure)

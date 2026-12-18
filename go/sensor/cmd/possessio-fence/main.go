@@ -123,11 +123,34 @@ type daemon struct {
 	lastBeat  time.Time
 	errors    int64
 	healthCli *http.Client
+	root      *os.Root // diretório de estado, aberto uma vez: nenhum nome sai dele
+}
+
+// openInDir abre um arquivo passado pelo operador pela pasta que o contém (os.Root): o nome final não pode ser
+// um link que leve para fora dessa pasta.
+func openInDir(path string) (*os.File, error) {
+	p := filepath.Clean(path)
+	root, err := os.OpenRoot(filepath.Dir(p))
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = root.Close() }() // o arquivo aberto continua válido
+	return root.Open(filepath.Base(p))
+}
+
+// readInDir lê até 1 MiB de um arquivo passado pelo operador, aberto por openInDir.
+func readInDir(path string) ([]byte, error) {
+	f, err := openInDir(path)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = f.Close() }() // só leitura
+	return io.ReadAll(io.LimitReader(f, 1<<20))
 }
 
 func readConfig(path string) (Config, error) {
 	var c Config
-	f, err := os.Open(filepath.Clean(path)) // arquivo de configuração passado pelo operador (root)
+	f, err := openInDir(path) // arquivo de configuração passado pelo operador (root)
 	if err != nil {
 		return c, err
 	}
@@ -293,8 +316,12 @@ func newDaemonFromFile(path string, runner fence.Runner) (*daemon, error) {
 	if err := os.MkdirAll(c.StateDir, 0o700); err != nil {
 		return nil, err
 	}
+	root, err := os.OpenRoot(c.StateDir)
+	if err != nil {
+		return nil, err
+	}
 	var st fence.State
-	_ = readJSON(filepath.Join(c.StateDir, "state.json"), &st) // ausente no primeiro início: sem regras
+	_ = readJSON(root, "state.json", &st) // ausente no primeiro início: sem regras
 	ep, err := egressOf(c, b, egressLookup)
 	if err != nil {
 		return nil, err
@@ -309,13 +336,13 @@ func newDaemonFromFile(path string, runner fence.Runner) (*daemon, error) {
 	if err != nil {
 		return nil, err
 	}
-	d := &daemon{cfg: c, fence: f, spool: sp, client: transport.New(c.Collector.URL, cert, pin),
+	d := &daemon{cfg: c, fence: f, spool: sp, root: root, client: transport.New(c.Collector.URL, cert, pin),
 		healthCli: &http.Client{Timeout: healthTimeout, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}}
 	var ch struct {
 		Seq  uint64 `json:"seq"`
 		Prev string `json:"prev"`
 	}
-	if readJSON(filepath.Join(c.StateDir, "chain.json"), &ch) == nil && ch.Seq > 0 {
+	if readJSON(root, "chain.json", &ch) == nil && ch.Seq > 0 {
 		d.sealer = envelope.NewSealer(c.FenceID, key, ch.Seq, ch.Prev)
 	} else {
 		d.sealer = envelope.NewSealer(c.FenceID, key, 0, "")
@@ -325,8 +352,8 @@ func newDaemonFromFile(path string, runner fence.Runner) (*daemon, error) {
 	return d, nil
 }
 
-// state é um arquivo do diretório de estado; Base impede que um nome saia dele.
-func (d *daemon) state(name string) string { return filepath.Join(d.cfg.StateDir, filepath.Base(name)) }
+// state é o nome de um arquivo do diretório de estado, relativo a d.root; Base tira qualquer pasta do nome.
+func (d *daemon) state(name string) string { return filepath.Base(name) }
 
 // healthy: the control plane answered the last poll and, when set, the
 // health URL through the gate answers 2xx or 3xx (BK-N118).
@@ -349,7 +376,7 @@ func (d *daemon) healthy() bool {
 func (d *daemon) record(r fence.Report, now time.Time) {
 	if b, err := json.Marshal(map[string]interface{}{"at": now.UTC().Format(time.RFC3339), "report": r}); err == nil {
 		// Trilha local de auditoria (BK-N121): falha de escrita conta como erro e vai no próximo heartbeat.
-		if f, err := os.OpenFile(d.state("audit.log"), os.O_WRONLY|os.O_CREATE|os.O_APPEND, 0o600); err == nil {
+		if f, err := d.root.OpenFile(d.state("audit.log"), os.O_WRONLY|os.O_CREATE|os.O_APPEND, 0o600); err == nil {
 			_, werr := f.Write(append(b, '\n'))
 			if cerr := f.Close(); werr != nil || cerr != nil {
 				d.errors++
@@ -371,33 +398,33 @@ func (d *daemon) seal(kind string, payload interface{}, now time.Time) {
 		d.errors++
 	}
 	seq, prev := d.sealer.Position()
-	if err := writeJSON(d.state("chain.json"), map[string]interface{}{"seq": seq, "prev": prev}); err != nil {
+	if err := writeJSON(d.root, d.state("chain.json"), map[string]interface{}{"seq": seq, "prev": prev}); err != nil {
 		d.errors++
 	}
 }
 
 func (d *daemon) persist() {
-	if err := writeJSON(d.state("state.json"), d.fence.State()); err != nil {
+	if err := writeJSON(d.root, d.state("state.json"), d.fence.State()); err != nil {
 		d.errors++
 	}
 }
 
 // clearIfRequested honours a local break-glass made while running.
 func (d *daemon) clearIfRequested(now time.Time) {
-	if _, err := os.Stat(d.state(clearRequest)); err != nil {
+	if _, err := d.root.Stat(d.state(clearRequest)); err != nil {
 		return
 	}
 	reps := d.fence.Clear()
 	// The clear command already wrote its own reports to cleared.json; this
 	// second pass only drops the rules from memory, so it is not reported
 	// twice.
-	if _, err := os.Stat(d.state("cleared.json")); err != nil {
+	if _, err := d.root.Stat(d.state("cleared.json")); err != nil {
 		for _, r := range reps {
 			d.record(r, now)
 		}
 	}
 	// Pedido que não sai seria atendido de novo a cada ciclo, desfazendo regras aplicadas depois.
-	if err := os.Remove(d.state(clearRequest)); err != nil && !os.IsNotExist(err) {
+	if err := d.root.Remove(d.state(clearRequest)); err != nil && !os.IsNotExist(err) {
 		d.errors++
 	}
 	d.persist()
@@ -466,14 +493,14 @@ func (d *daemon) cycle(now time.Time) {
 func (d *daemon) flushPendingClear(now time.Time) {
 	p := d.state("cleared.json")
 	var reps []fence.Report
-	if readJSON(p, &reps) != nil {
+	if readJSON(d.root, p, &reps) != nil {
 		return
 	}
 	for _, r := range reps {
 		d.record(r, now)
 	}
 	// Se o arquivo não sai, os mesmos relatórios seriam selados de novo no próximo início.
-	if err := os.Remove(p); err != nil && !os.IsNotExist(err) {
+	if err := d.root.Remove(p); err != nil && !os.IsNotExist(err) {
 		d.errors++
 	}
 }
@@ -491,12 +518,12 @@ func runClear(cfgPath string, runner fence.Runner, stdout, stderr io.Writer) (co
 	reps := d.fence.Clear()
 	d.persist()
 	var prev []fence.Report
-	_ = readJSON(d.state("cleared.json"), &prev) // ausente: nenhum clear pendente
-	if err := writeJSON(d.state("cleared.json"), append(prev, reps...)); err != nil {
+	_ = readJSON(d.root, d.state("cleared.json"), &prev) // ausente: nenhum clear pendente
+	if err := writeJSON(d.root, d.state("cleared.json"), append(prev, reps...)); err != nil {
 		cerr.Println(err)
 	}
 	// A running daemon drops its in-memory rule on its next cycle.
-	if err := os.WriteFile(d.state(clearRequest), []byte("1"), 0o600); err != nil {
+	if err := d.root.WriteFile(d.state(clearRequest), []byte("1"), 0o600); err != nil {
 		// As regras do firewall já saíram; só o daemon em execução não vai saber. Avisa e falha.
 		cerr.Println("regras removidas, mas o pedido ao daemon não foi gravado:", err)
 		return 1
@@ -510,25 +537,27 @@ func runClear(cfgPath string, runner fence.Runner, stdout, stderr io.Writer) (co
 	return 0
 }
 
-func readJSON(path string, v interface{}) error {
-	b, err := os.ReadFile(filepath.Clean(path)) // só arquivos do diretório de estado (d.state)
+// readJSON lê name dentro de root (o diretório de estado).
+func readJSON(root *os.Root, name string, v interface{}) error {
+	b, err := root.ReadFile(name)
 	if err != nil {
 		return err
 	}
 	return json.Unmarshal(b, v)
 }
 
-func writeJSON(path string, v interface{}) error {
+// writeJSON grava name dentro de root por arquivo temporário e rename, sem sair do diretório de estado.
+func writeJSON(root *os.Root, name string, v interface{}) error {
 	b, err := json.Marshal(v)
 	if err != nil {
 		return err
 	}
-	tmp := path + ".tmp"
-	if err := os.WriteFile(tmp, b, 0o600); err != nil {
-		_ = os.Remove(tmp) // limpeza; o erro que importa é o da escrita
+	tmp := name + ".tmp"
+	if err := root.WriteFile(tmp, b, 0o600); err != nil {
+		_ = root.Remove(tmp) // limpeza; o erro que importa é o da escrita
 		return err
 	}
-	return os.Rename(tmp, path)
+	return root.Rename(tmp, name)
 }
 
 const usage = `usage: possessio-fence <command>
@@ -637,7 +666,7 @@ func run(args []string, stdout, stderr io.Writer) (code int) {
 			cerr.Println(err)
 			return 1
 		}
-		b, err := os.ReadFile(filepath.Clean(*in)) // comando a assinar, passado pelo operador
+		b, err := readInDir(*in) // comando a assinar, passado pelo operador
 		if err != nil {
 			cerr.Println(err)
 			return 1

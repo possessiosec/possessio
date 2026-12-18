@@ -11,7 +11,9 @@
 //     encaminha pelo próprio ext_authz, sem os cookies do Possessio; nas rotas próprias, no POST de login e no
 //     logout o motor vai à aplicação pelo HTTPUpstream e o gate responde no lugar do backend, com todos os
 //     Set-Cookie;
-//   - traduz o desafio anti-robô em sinal S5 da sessão de passkey só quando a prova foi forjada ou repetida.
+//   - traduz o desafio anti-robô em sinal S5 da sessão de passkey só quando a prova foi forjada ou repetida;
+//   - responde com a zona de engano (go/deceive/zone) quando o motor desvia o aparelho (BK-O64), sem encaminhar;
+//   - leva ao motor a postura e a política de aparelho do bundle assinado do plano de controle (Apply, BK-O18).
 //
 // Estado em memória (sessões, vínculos, DBSC): uma réplica do gate, ou sessões presas por __Host-pk, até o
 // armazenamento compartilhado (reonboard.md §12, ST-261).
@@ -32,6 +34,7 @@ import (
 	"time"
 
 	"possessiosec.com/possessio/go/dbsc"
+	"possessiosec.com/possessio/go/deceive/zone"
 	"possessiosec.com/possessio/go/gate"
 	"possessiosec.com/possessio/go/jsonstrict"
 	"possessiosec.com/possessio/go/reonboard"
@@ -60,10 +63,28 @@ type Engine interface {
 	ReportSession(sig reonboard.Signal, h http.Header, source string)
 }
 
+// deviceReporter é o motor que recebe também a chave DBSC provada no pedido (reonboard.Engine cumpre).
+type deviceReporter interface {
+	ReportSessionDevice(sig reonboard.Signal, h http.Header, dbsc, source string)
+}
+
+// Decoy é a zona de engano no processo do gate (zone.Zone cumpre).
+type Decoy interface {
+	Handle(req zone.ZoneRequest) zone.Handled
+}
+
 // Host é o gate.BrowserFlow do re-onboarding.
 type Host struct {
-	eng  Engine
-	dbsc *dbsc.Server
+	eng   Engine
+	dbsc  *dbsc.Server
+	decoy Decoy
+}
+
+// WithDecoy liga a zona de engano: o aparelho que o motor desvia recebe as respostas falsas dela (BK-O64). Sem zona,
+// o desvio vira a recusa de sempre.
+func (h *Host) WithDecoy(d Decoy) *Host {
+	h.decoy = d
+	return h
 }
 
 // New monta o Host. d nil: sem DBSC (em paranoia todo navegador é recusado como sem suporte, BK-O71). O cookie
@@ -92,7 +113,29 @@ func (h *Host) Report(c *gate.Context, reason string) {
 	if reason != "challenge.INVALID" && reason != "challenge.REPLAY" {
 		return
 	}
-	h.eng.ReportSession(reonboard.S5, header(c.Request), c.Request.SourceAddress)
+	hdr := header(c.Request)
+	if dr, ok := h.eng.(deviceReporter); ok {
+		dr.ReportSessionDevice(reonboard.S5, hdr, h.peekDBSC(hdr), c.Request.SourceAddress)
+		return
+	}
+	h.eng.ReportSession(reonboard.S5, hdr, c.Request.SourceAddress)
+}
+
+// peekDBSC devolve o thumbprint da chave DBSC só se o pedido a provou agora (cookie curto válido); não oferece
+// refresh nem muda estado.
+func (h *Host) peekDBSC(hdr http.Header) string {
+	if h.dbsc == nil {
+		return ""
+	}
+	anchor := cookieValue(hdr, AnchorCookie)
+	if anchor == "" {
+		return ""
+	}
+	a, err := h.dbsc.Authorize(anchor, cookieValue(hdr, BoundCookieName))
+	if err != nil || a.Status != dbsc.Authorized {
+		return ""
+	}
+	return a.Session.JKT
 }
 
 type upstreamKey struct{}
@@ -132,10 +175,17 @@ func (h *Host) Handle(c *gate.Context, device bool) (gate.Decision, error) {
 		body = req.Body
 	}
 	ctx := context.WithValue(context.Background(), upstreamKey{}, c.Upstream)
+	devKey := ""
+	if device && c.JKT != nil && *c.JKT != "" {
+		devKey = "dpop:" + *c.JKT // BK-O59: o app nativo é o aparelho da chave DPoP provada
+	}
 	resp := h.eng.Handle(ctx, reonboard.Request{Method: method, Path: c.Path, RawQuery: query, Header: hdr, Body: body,
-		DBSC: jkt, Device: device, Source: req.SourceAddress, Mode: reonboard.Mode(c.Mode), HostForwards: true})
+		DBSC: jkt, Device: device, DeviceKey: devKey, Source: req.SourceAddress, Mode: reonboard.Mode(c.Mode), HostForwards: true})
 	if resp.Header == nil {
 		resp.Header = http.Header{}
+	}
+	if resp.Divert && h.decoy != nil {
+		return h.divert(req, c.Path, query, resp), nil
 	}
 	var extra []string
 	if resp.RegisterDBSC && h.dbsc != nil {
@@ -162,6 +212,32 @@ func (h *Host) Handle(c *gate.Context, device bool) (gate.Decision, error) {
 		status = http.StatusOK
 	}
 	return gate.Decision{Kind: "respond", Status: status, ResponseHeaders: headers, ResponseCookies: cookies, Body: string(resp.Body)}, nil
+}
+
+// divert responde com a zona de engano no lugar da aplicação (BK-O64). Nenhum cookie do Possessio nem da aplicação
+// sai; a zona recebe só o id opaco do desvio, a origem truncada e o caminho, nunca cookie, token ou corpo. O plano de
+// latência e gotejamento da zona não roda aqui (o ext_authz não pode segurar a resposta): fica o conteúdo.
+func (h *Host) divert(req *gate.CheckRequest, path, query string, resp reonboard.Response) gate.Decision {
+	pq := path
+	if query != "" {
+		pq += "?" + query
+	}
+	z := h.decoy.Handle(zone.ZoneRequest{SessionID: resp.DivertID, Source: reonboard.TruncateSource(req.SourceAddress),
+		Signal: "reonboard." + string(resp.DivertSignal), Method: strings.ToUpper(req.Method), PathAndQuery: pq})
+	headers := map[string]string{}
+	for k, v := range z.Response.Headers {
+		if l := strings.ToLower(k); l != "set-cookie" {
+			headers[l] = v
+		}
+	}
+	if headers["cache-control"] == "" {
+		headers["cache-control"] = "no-store"
+	}
+	status := z.Response.Status
+	if status < 100 || status > 599 {
+		status = http.StatusOK
+	}
+	return gate.Decision{Kind: "respond", Status: status, Reason: "reonboard.DIVERT", ResponseHeaders: headers, Body: string(z.Response.Body)}
 }
 
 // header devolve os cabeçalhos do pedido como http.Header (o gate os guarda em minúsculas).

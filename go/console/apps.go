@@ -14,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	"possessiosec.com/possessio/go/ban"
 	"possessiosec.com/possessio/go/jsonstrict"
 )
 
@@ -54,7 +55,7 @@ const AppsCommand = "sudo /opt/possessio/current/deploy/container/apps.sh apply 
 const maxApps = 9
 
 var (
-	appKeyRe   = regexp.MustCompile(`^POSSESSIO_(APPS|EDGE_(CLIENT_IP|PROXY_CIDRS|PROXY_HOPS|ORIGIN_PROOF)|CHALLENGE_(PROVIDER|WHEN|SITE_KEY|HOSTNAME|ACTION)|APP_[1-9]_(NAME|HOST|BACKEND_HOST|UPSTREAM|PREFIX|MODE|OWNER|SET_AT|EXPIRES|PLATFORM|RELAY))$`)
+	appKeyRe   = regexp.MustCompile(`^POSSESSIO_(APPS|EDGE_(CLIENT_IP|PROXY_CIDRS|PROXY_HOPS|ORIGIN_PROOF|TRAP_HOST|TRAP_MODE|SECRET_FILES)|CHALLENGE_(PROVIDER|WHEN|SITE_KEY|HOSTNAME|ACTION)|APP_[1-9]_(NAME|HOST|BACKEND_HOST|UPSTREAM|PREFIX|MODE|OWNER|SET_AT|EXPIRES|PLATFORM|RELAY))$`)
 	appValueRe = regexp.MustCompile(`^[A-Za-z0-9.:/@_+,-]*$`)
 	appNameRe  = regexp.MustCompile(`^[a-z][a-z0-9-]{0,30}$`)
 	appHostRe  = regexp.MustCompile(`^[A-Za-z0-9]([A-Za-z0-9-]{0,62}\.)*[A-Za-z0-9-]{1,63}$`)
@@ -133,10 +134,18 @@ type EdgeClient struct {
 	CIDRs []string `json:"cidrs,omitempty"`
 	Hops  int      `json:"hops,omitempty"`
 	Proof string   `json:"origin_proof,omitempty"`
+	// Decoy subdomain (S-0066, BK-TRAP05): the name the edge sends straight to the deception zone, and how (jail or
+	// static). Kept by every screen that writes apps.env again.
+	TrapHost string `json:"trap_host,omitempty"`
+	TrapMode string `json:"trap_mode,omitempty"`
 }
 
+// keepTrap copies the decoy of the current apps.env into e, so a screen that does not touch it never drops it.
+func (e *EdgeClient) keepTrap(cur EdgeClient) { e.TrapHost, e.TrapMode = cur.TrapHost, cur.TrapMode }
+
 func edgeFromKV(kv map[string]string) (EdgeClient, error) {
-	e := EdgeClient{Mode: kv["POSSESSIO_EDGE_CLIENT_IP"], Proof: kv["POSSESSIO_EDGE_ORIGIN_PROOF"]}
+	e := EdgeClient{Mode: kv["POSSESSIO_EDGE_CLIENT_IP"], Proof: kv["POSSESSIO_EDGE_ORIGIN_PROOF"], TrapHost: kv["POSSESSIO_EDGE_TRAP_HOST"],
+		TrapMode: kv["POSSESSIO_EDGE_TRAP_MODE"]}
 	if e.Mode == "" {
 		e.Mode = "direct"
 	}
@@ -157,6 +166,19 @@ func edgeFromKV(kv map[string]string) (EdgeClient, error) {
 }
 
 func (e EdgeClient) validate() error {
+	if e.TrapHost != "" {
+		if ban.ValidTrapHost(e.TrapHost) != nil {
+			return bad("edge", "trap host")
+		}
+	}
+	switch e.TrapMode {
+	case "", "jail", "static":
+	default:
+		return bad("edge", "trap mode")
+	}
+	if e.TrapMode != "" && e.TrapHost == "" {
+		return bad("edge", "trap mode")
+	}
 	switch e.Proof {
 	case "", "off":
 	case "log", "require":
@@ -191,8 +213,19 @@ func (e EdgeClient) validate() error {
 	return nil
 }
 
-// lines are the apps.env keys of the edge client setting; nothing for the default.
+// lines are the apps.env keys of the edge client setting and of the decoy; nothing for the default.
 func (e EdgeClient) lines() string {
+	out := e.clientLines()
+	if e.TrapHost != "" {
+		out += "POSSESSIO_EDGE_TRAP_HOST=" + e.TrapHost + "\n"
+		if e.TrapMode == "static" {
+			out += "POSSESSIO_EDGE_TRAP_MODE=static\n"
+		}
+	}
+	return out
+}
+
+func (e EdgeClient) clientLines() string {
 	switch e.Mode {
 	case "cloudflare":
 		if e.Proof == "log" || e.Proof == "require" {

@@ -411,6 +411,7 @@ func TestParanoiaWithoutDBSC(t *testing.T) {
 // Em normal, a rota protegida passa pelo Envoy ao backend, com a asserção do gate e sem os cookies do Possessio.
 func TestNormalProtectedForwardsWithoutOwnCookies(t *testing.T) {
 	w := newWorld(t)
+	w.dbscOff() // navegador sem DBSC (BK-O75)
 	b := w.browser()
 	b.jar["app_session"], b.jar[reonboard.CookiePK], b.jar[AnchorCookie], b.jar["theme"] = "x", "pk", "anchor", "dark"
 	r := b.do("GET", "/account", nil, "")
@@ -436,6 +437,7 @@ func TestNormalProtectedForwardsWithoutOwnCookies(t *testing.T) {
 // aplicação. Sem o corpo (ext_authz sem with_request_body), recusa sem chamar a aplicação.
 func TestLegacyLoginAnsweredByTheGate(t *testing.T) {
 	w := newWorld(t)
+	w.dbscOff() // navegador sem DBSC (BK-O75)
 	b := w.browser()
 	b.jar[AnchorCookie] = "anchor"
 	r := b.do("POST", "/login", nil, "username=alicemartins&password=pw")
@@ -555,5 +557,15 @@ func TestWithoutDBSC(t *testing.T) {
 	bad, _ := dbsc.New(dbsc.Config{CookieKey: bytes.Repeat([]byte{1}, 32), CookieName: "__Host-dbsc"})
 	if _, err := New(e, bad); !errors.Is(err, ErrConfig) {
 		t.Fatalf("cookie DBSC fora do prefixo: %v", err)
+	}
+}
+
+// dbscOff desliga o DBSC exigido por padrão, com as duas assinaturas que o afrouxamento pede (BK-O75).
+func (w *world) dbscOff() {
+	w.t.Helper()
+	p := w.eng.Policy()
+	p.DBSC = reonboard.DBSCOff
+	if err := w.eng.SetPolicy(p, []reonboard.Signer{{Role: reonboard.RoleControl, Kid: "kid-control"}, {Role: reonboard.RoleLocal, Kid: "kid-local"}}); err != nil {
+		w.t.Fatal(err)
 	}
 }

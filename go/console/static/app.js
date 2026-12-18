@@ -176,6 +176,8 @@
     if (s.id === 'sensors' && s.available) return sensorsView();
     if (s.id === 'map' && s.available) return mapView();
     if (s.id === 'protections' && s.available) return protectionsView();
+    if (s.id === 'posture' && s.available) return postureView();
+    if (s.id === 'accounts' && s.available) return accountsView();
     if (s.id === 'setup' && s.available) return setupView();
     if (s.id === 'apps' && s.available) return appsView();
     if (s.id === 'ban' && s.available) return banView();
@@ -189,6 +191,7 @@
     if (s.id === 'audit' && s.available) return auditView();
     if (s.id === 'siem' && s.available) return siemView();
     if (s.id === 'operators' && s.available) return operatorsView();
+    if (s.id === 'support' && s.available) return supportView();
     if (s.id === 'history' && s.available) return historyView();
     if (s.id === 'profile' && s.available) return profileView();
     if (s.id === 'keys' && s.available) return keysView();
@@ -390,6 +393,54 @@
   }
 
   // ---- learned profile (possessio-tracer, sensor-learn.md): the console builds, the administrator applies ----
+  function learnedProfileComparison(subject, candidate, digest) {
+    var engine = globalThis.PossessioProfileDiff;
+    var input = el('input', { type: 'file', accept: '.profile,.apparmor,.txt,text/plain' });
+    var notice = el('p', { 'class': 'msg', role: 'status' });
+    var output = el('div');
+    var panel = el('details', null, el('summary', { text: t('prof.diff.title') }),
+      el('p', { 'class': 'note', text: t('prof.diff.note') }),
+      el('label', { 'class': 'fl' }, t('prof.diff.file'), input),
+      el('p', null, t('prof.diff.candidate'), ' ', el('code', { text: digest })),
+      notice, output);
+    var revision = 0;
+    function showChanges(label, change) {
+      output.appendChild(el('h4', { text: t(label, { n: change.total }) }));
+      if (change.examples.length) {
+        output.appendChild(el('pre', { 'class': 'cmd profile-diff', text: change.examples.join('\n') }));
+      }
+      if (change.total > change.examples.length) {
+        output.appendChild(el('p', { 'class': 'note', text: t('prof.diff.truncated', { n: change.examples.length }) }));
+      }
+    }
+    input.addEventListener('change', async function () {
+      var stamp = ++revision;
+      clear(output);
+      notice.textContent = '';
+      var file = input.files && input.files[0];
+      if (!file) return;
+      if (!engine) { notice.textContent = t('prof.diff.invalid'); return; }
+      if (file.size > engine.maxBytes) { notice.textContent = t('prof.diff.large'); return; }
+      try {
+        var data = await file.arrayBuffer();
+        if (stamp !== revision) return;
+        if (data.byteLength > engine.maxBytes) { notice.textContent = t('prof.diff.large'); return; }
+        var text = new TextDecoder('utf-8', { fatal: true }).decode(data);
+        var delta = engine.compare(text, candidate, subject);
+        notice.textContent = t(delta.identical ? 'prof.diff.same' : 'prof.diff.changed');
+        if (delta.reordered) output.appendChild(el('p', { 'class': 'note', text: t('prof.diff.reordered') }));
+        if (!delta.identical) {
+          showChanges('prof.diff.added', delta.added);
+          showChanges('prof.diff.removed', delta.removed);
+        }
+      } catch (err) {
+        if (stamp !== revision) return;
+        var key = ['large', 'profile'].indexOf(err.message) >= 0 ? err.message : 'invalid';
+        notice.textContent = t('prof.diff.' + key);
+      }
+    });
+    return panel;
+  }
   function profileView() {
     var root = el('div', null, el('h2', { text: t('prof.title') }), el('span', { 'class': 'sub', text: t('prof.sub') }));
     var list = el('div', null, el('p', { 'class': 'loading', text: t('loading') }));
@@ -466,6 +517,7 @@
         var q = 'tracer=' + encodeURIComponent(sel.tracer) + '&name=' + encodeURIComponent(sel.name) + '&sha256=' + encodeURIComponent(res.sha256);
         right.appendChild(el('p', null, t('prof.rules', { n: res.rules }), ' \u00B7 sha256 ', el('code', { text: res.sha256 })));
         right.appendChild(el('pre', { 'class': 'cmd', text: res.profile }));
+        right.appendChild(learnedProfileComparison(sub.name, res.profile, res.sha256));
         right.appendChild(el('p', null, el('a', { href: '/api/profile/file?' + q, download: 'possessio.' + sub.name, text: t('prof.download') })));
         if ((res.excluded || []).length) right.appendChild(el('details', null, el('summary', { text: t('prof.excluded', { n: res.excluded.length }) }),
           el('ul', null, res.excluded.slice(0, 200).map(function (x) { return el('li', null, el('code', { text: x })); }))));
@@ -549,6 +601,68 @@
       });
     }
     again.addEventListener('click', load);
+    load();
+  }
+
+  // ---- support package: the main logs, redacted, in one .zip for support and an AI ----
+  function bytes(n) { return n >= 1048576 ? (n / 1048576).toFixed(1) + ' MiB' : n >= 1024 ? Math.round(n / 1024) + ' KiB' : n + ' B'; }
+  function supportView() {
+    var root = el('div', null, el('h2', { text: t('sup.title') }), el('span', { 'class': 'sub', text: t('sup.sub') }));
+    var msg = el('p', { 'class': 'msg', role: 'status' });
+    var body = el('div', null, el('p', { 'class': 'loading', text: t('loading') }));
+    root.appendChild(msg); root.appendChild(body);
+    show(root);
+    var hours = Number(localStorage.getItem('possessio.support.hours')) || 0;
+    function draw(d) {
+      clear(body);
+      if (!hours || hours < d.min_hours || hours > d.max_hours) hours = d.default_hours;
+      var sel = el('select', { 'aria-label': t('sup.period') }, [1, 6, 24, 72, 168].filter(function (h) { return h >= d.min_hours && h <= d.max_hours; }).map(function (h) {
+        var o = el('option', { value: String(h), text: t('sup.h' + h) }); if (h === hours) o.selected = true; return o;
+      }));
+      sel.addEventListener('change', function () { hours = Number(sel.value); localStorage.setItem('possessio.support.hours', String(hours)); });
+      var go = el('button', { type: 'button', 'class': 'btn pri', text: t('sup.download') });
+      go.addEventListener('click', function () { download(go); });
+      body.appendChild(el('div', { 'class': 'box' },
+        el('div', { 'class': 'row' }, el('label', null, t('sup.period') + ' ', sel), ' ', go),
+        el('p', { 'class': 'note', text: t('sup.name', { name: d.example_name }) }),
+        el('p', { 'class': 'note', text: t('sup.redact') }),
+        el('p', { 'class': 'note', text: t('sup.limits', { mib: Math.round(d.limits.bytes_per_source / 1048576), total: Math.round(d.limits.bytes_total / 1048576), days: Math.round(d.max_hours / 24) }) }),
+        d.version_known ? null : el('p', { 'class': 'msg err', text: t('sup.noversion') }),
+        d.last ? el('p', { 'class': 'note', text: t('sup.last', { at: when(d.last.at), who: d.last.operator, name: d.last.name, sha: String(d.last.sha256 || '').slice(0, 16) }) }) : null));
+      var tb = el('tbody', null, (d.files || []).map(function (f) {
+        var st = !f.configured ? t('sup.notconf') : f.present ? t('sup.present') : t('sup.absent');
+        return el('tr', null, el('td', null, el('code', { text: f.name })), el('td', { text: t('sup.role.' + f.role) === 'sup.role.' + f.role ? f.role : t('sup.role.' + f.role) }),
+          el('td', null, el('span', { 'class': 'st ' + (!f.configured ? 'off' : f.present ? 'ok' : 'bad'), text: st })),
+          el('td', { 'class': 'mono', text: f.bytes ? bytes(f.bytes) : '' }), el('td', { text: f.present ? when(f.modified) : '' }));
+      }));
+      body.appendChild(el('div', { 'class': 'box' }, el('h3', { text: t('sup.what') }), el('div', { 'class': 'tbl' }, el('table', null, el('thead', null, el('tr', null,
+        [t('sup.file'), t('sup.role'), t('sup.state'), t('sup.size'), t('sup.modified')].map(function (x) { return el('th', { text: x }); }))), tb))));
+    }
+    function download(btn) {
+      btn.disabled = true; msg.className = 'msg'; msg.textContent = t('sup.building');
+      var tz = ''; try { tz = Intl.DateTimeFormat().resolvedOptions().timeZone || ''; } catch (e) { tz = ''; }
+      fetch('/api/support/bundle', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ hours: hours, tz: tz }) })
+        .then(function (r) {
+          if (r.status === 401) { state.op = null; route(); return null; }
+          if (!r.ok) return r.json().catch(function () { return {}; }).then(function (j) { var k = 'sup.err.' + (j.error || 'other'); throw new Error(t(k) === k ? t('sup.err.other') : t(k)); });
+          var m = (r.headers.get('Content-Disposition') || '').match(/filename="([A-Za-z0-9._-]+)"/), sha = r.headers.get('X-Possessio-Package-SHA256') || '';
+          return r.blob().then(function (b) { return { blob: b, name: m ? m[1] : 'Possessio.zip', sha: sha }; });
+        }).then(function (f) {
+          if (!f) return;
+          var url = URL.createObjectURL(f.blob), a = el('a', { href: url, download: f.name, hidden: 'hidden' });
+          document.body.appendChild(a); a.click(); document.body.removeChild(a);
+          setTimeout(function () { URL.revokeObjectURL(url); }, 10000);
+          msg.className = 'msg ok'; msg.textContent = t('sup.done', { name: f.name, sha: f.sha.slice(0, 16) });
+          load();
+        }).catch(function (e) { msg.className = 'msg err'; msg.textContent = (e && e.message) || t('sup.err.other'); })
+        .then(function () { btn.disabled = false; });
+    }
+    function load() {
+      api('/api/support').then(function (r) {
+        if (r.status === 401) { state.op = null; return route(); }
+        draw(r.body);
+      });
+    }
     load();
   }
 
@@ -636,13 +750,46 @@
   // ---- SIEM and syslog: destinations of possessio-telemetry, changed through its own API ----
   var SIEM_FIELDS = [
     ['id', 'text', /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/], ['name', 'text'], ['transport', ['tls', 'tcp', 'udp']], ['host', 'text'], ['port', 'number'],
-    ['format', ['json', 'cef', 'leef']], ['server_name', 'text'], ['ca_ref', 'text'], ['client_cert_ref', 'text'], ['client_key_ref', 'text'],
+    ['format', ['json', 'cef', 'leef', 'ocsf']], ['server_name', 'text'], ['ca_ref', 'text'], ['client_cert_ref', 'text'], ['client_key_ref', 'text'],
     ['min_severity', ['', 'debug', 'info', 'notice', 'warning', 'error', 'critical']], ['facility', 'number'], ['allow_plaintext', 'bool'], ['enabled', 'bool']];
+  function ocsfPreview() {
+    var box = el('section', { 'class': 'box' }, el('h3', { text: t('siem.preview.title') }),
+      el('p', { 'class': 'note', text: t('siem.preview.note') }));
+    var select = el('select', null, ['http', 'finding', 'base'].map(function (value) {
+      return el('option', { value: value, text: t('siem.preview.' + value) });
+    }));
+    var generate = el('button', { type: 'button', 'class': 'btn', text: t('siem.preview.generate') });
+    var status = el('p', { 'class': 'msg', role: 'status' });
+    var result = el('pre', { 'class': 'siem-preview' });
+    result.hidden = true;
+    function reset() { result.hidden = true; result.textContent = ''; status.textContent = ''; }
+    select.addEventListener('change', reset);
+    generate.addEventListener('click', function () {
+      reset();
+      generate.disabled = true;
+      select.disabled = true;
+      status.textContent = t('loading');
+      function failed() { status.textContent = t('siem.preview.failed'); }
+      api('/api/siem/preview?sample=' + encodeURIComponent(select.value)).then(function (x) {
+        if (x.status === 401) { state.op = null; route(); return; }
+        if (x.status !== 200 || !x.body || x.body.synthetic !== true || !x.body.event) { failed(); return; }
+        status.textContent = t('siem.preview.ready');
+        result.textContent = JSON.stringify(x.body.event, null, 2);
+        result.hidden = false;
+      }, failed).finally(function () { generate.disabled = false; select.disabled = false; });
+    });
+    box.appendChild(el('div', { 'class': 'row' },
+      el('label', { 'class': 'fl' }, t('siem.preview.sample'), select), generate));
+    box.appendChild(status);
+    box.appendChild(result);
+    return box;
+  }
   function siemView() {
     var root = el('div', null, el('h2', { text: t('siem.title') }), el('span', { 'class': 'sub', text: t('siem.sub') }));
     var msg = el('p', { 'class': 'msg', role: 'status' });
     var body = el('div', null, el('p', { 'class': 'loading', text: t('loading') }));
     var formBox = el('div');
+    root.appendChild(ocsfPreview());
     root.appendChild(msg); root.appendChild(formBox); root.appendChild(body);
     show(root);
     function say(ok, text) { msg.className = 'msg ' + (ok ? 'ok' : 'err'); msg.textContent = text; }
@@ -771,7 +918,7 @@
     root.appendChild(el('div', { 'class': 'box ' + (leaving ? '' : 'attackbox') },
       el('h3', null, t('post.label') + ': ', el('span', { 'class': 'st ' + (p === 'paranoia' ? 'bad' : p === 'normal' ? 'ok' : 'off'), text: t('post.' + p) })),
       el('p', { 'class': 'note', text: (state.posture && state.posture.configured) ? t('attack.read') : t('attack.noroot') }),
-      el('ul', null, (leaving ? ['attack.l1', 'attack.l2', 'attack.l3'] : ['attack.e1', 'attack.e2', 'attack.e3', 'attack.e4']).map(function (k) { return el('li', { text: t(k) }); }))));
+      el('ul', null, (leaving ? ['attack.l1', 'attack.l2', 'attack.l3'] : ['attack.e1', 'attack.e2', 'attack.e3', 'attack.e4', 'attack.e5']).map(function (k) { return el('li', { text: t(k) }); }))));
     var f = { owner: state.op, review: '14', version: '', org: localStorage.getItem('possessio.sync.org') || '', key: localStorage.getItem('possessio.sync.key') || '' };
     var cmdBox = el('pre', { 'class': 'cmd' }), second = el('pre', { 'class': 'cmd' });
     function input(k, label, ph, re) {
@@ -1744,7 +1891,22 @@
       var maxretry = num(s.maxretry || 3, 1, 50), findtime = num(Math.round((s.findtime || 600) / 60), 1, 1440), bantime = num(Math.round((s.bantime || 3600) / 60), 1, 43200);
       var local = check(s.local !== false), cf = check(s.cloudflare), appapi = check(s.app_api), zone = text(s.zone, '0123456789abcdef0123456789abcdef', 32), mode = sel(s.mode || 'block', ['block', 'managed_challenge']);
       var ignore = list(s.ignore);
+      // decoy subdomain (S-0066): the name, how the edge answers it, the edge's public IPv4 and the challenge time
+      var trapOn = check(s.trap), trapHost = text(ec.trap_host, 'admin.example.com', 253), trapMode = sel(ec.trap_mode || 'jail', ['jail', 'static']);
+      var trapTarget = text('', '203.0.113.10', 15), trapTime = num(Math.round((s.trap_bantime || 900) / 60), 1, 1440);
       var nci = sel(s.nginx_client_ip || 'direct', ['direct', 'cloudflare', 'proxies']), nhdr = sel(s.nginx_header || 'cf-connecting-ip', ['cf-connecting-ip', 'x-forwarded-for']), nprox = list(s.nginx_proxies);
+      // BK-TRAP21: names that fit the niche and language of the applications; a click fills the decoy name
+      function trapSuggestBox(sg) {
+        if (!sg || !sg.hosts || !sg.hosts.length) return el('p', { 'class': 'note', text: t('ban.trap.suggest.none') });
+        var row = el('div', { 'class': 'row' });
+        sg.hosts.forEach(function (h) {
+          var b = el('button', { type: 'button', 'class': 'btn', text: h });
+          b.addEventListener('click', function () { trapHost.value = h; });
+          row.appendChild(b);
+        });
+        return el('div', null, el('p', { 'class': 'note', text: t('ban.trap.suggest', { sector: t('ban.sector.' + sg.sector), lang: sg.lang }) }), row,
+          el('p', { 'class': 'note', text: t('ban.trap.suggest.server') }), el('pre', { 'class': 'cmd', text: sg.command }));
+      }
       var prep = el('button', { type: 'button', 'class': 'btn pri', text: t('ban.prepare') });
       body.appendChild(el('div', { 'class': 'box' }, el('h3', { text: t('ban.watch') }),
         el('div', { 'class': 'grid2' }, field(t('ban.edge'), edge, t('ban.edge.note')), field(t('ban.nginx'), nginx, t('ban.nginx.note')),
@@ -1755,6 +1917,10 @@
           field(t('ban.zone'), zone, t('ban.zone.note')), field(t('ban.mode'), mode), field(t('ban.ignore'), ignore, t('ban.ignore.note'))),
         el('p', { 'class': 'note', text: t('ban.token.note') }), el('pre', { 'class': 'cmd', text: r.body.token_command }),
         el('p', { 'class': 'note', text: t('ban.token.scope') })));
+      body.appendChild(el('div', { 'class': 'box' }, el('h3', { text: t('ban.trap') }), el('p', { 'class': 'note', text: t('ban.trap.note') }),
+        el('div', { 'class': 'grid2' }, field(t('ban.trap.on'), trapOn, t('ban.trap.on.note')), field(t('ban.trap.host'), trapHost, t('ban.trap.host.note')),
+          field(t('ban.trap.mode'), trapMode, t('ban.trap.mode.note')), field(t('ban.trap.target'), trapTarget, t('ban.trap.target.note')),
+          field(t('ban.trap.time'), trapTime, t('ban.trap.time.note'))), trapSuggestBox(r.body.trap_suggest)));
       body.appendChild(el('div', { 'class': 'box' }, el('h3', { text: t('ban.realip') }), el('p', { 'class': 'note', text: t('ban.realip.note') }),
         el('p', null, t('ban.edgenow', { v: t('front.opt.' + (ec.mode === 'direct' ? 'none' : ec.mode)) }), ' ', el('a', { href: '#/front', text: t('ban.edgechange') })),
         el('div', { 'class': 'grid2' }, field(t('ban.nci'), nci), field(t('ban.nhdr'), nhdr), field(t('ban.nprox'), nprox))));
@@ -1767,7 +1933,9 @@
           nginx_client_ip: nci.value, nginx_header: nhdr.value, nginx_proxies: split(nprox),
           // the edge client address is changed in "Protection in front"; here it is sent as it is
           edge_client_ip: ec.mode || 'direct', edge_proxies: ec.mode === 'proxies' ? (ec.cidrs || []) : [], edge_hops: ec.mode === 'proxies' ? (ec.hops || 1) : 0,
-          edge_origin_proof: ec.mode === 'cloudflare' ? (ec.origin_proof || 'off') : 'off' };
+          edge_origin_proof: ec.mode === 'cloudflare' ? (ec.origin_proof || 'off') : 'off',
+          trap: trapOn.checked, trap_bantime: (parseInt(trapTime.value, 10) || 0) * 60, trap_host: trapHost.value.trim().toLowerCase(), trap_mode: trapMode.value,
+          trap_target: trapTarget.value.trim() };
         if (nci.value !== 'proxies') req.nginx_proxies = [];
         api('/api/ban/preview', req).then(function (x) {
           clear(out);
@@ -1790,6 +1958,12 @@
             box.appendChild(el('pre', { 'class': 'cmd', text: x.body.cloudflare_token_command }));
             box.appendChild(el('div', { 'class': 'row' }, el('a', { 'class': 'btn', href: URL.createObjectURL(new Blob([x.body.cloudflare_file], { type: 'text/plain' })), download: 'cloudflare.env', text: t('ban.cfdownload') })));
             box.appendChild(el('pre', { 'class': 'cmd', text: x.body.cloudflare_command }));
+          }
+          if (x.body.trap_file) {
+            box.appendChild(el('p', null, t('ban.step.trap')));
+            box.appendChild(el('pre', { 'class': 'cmd', text: x.body.trap_token_command }));
+            box.appendChild(el('div', { 'class': 'row' }, el('a', { 'class': 'btn', href: URL.createObjectURL(new Blob([x.body.trap_file], { type: 'text/plain' })), download: 'cloudflare-trap.env', text: t('ban.trapdownload') })));
+            box.appendChild(el('pre', { 'class': 'cmd', text: x.body.trap_command }));
           }
           box.appendChild(el('p', { 'class': 'note', text: t('ban.step2') }));
           (x.body.files || []).forEach(function (f) { box.appendChild(el('details', null, el('summary', null, el('code', { text: f.path })), el('pre', { 'class': 'cmd', text: f.content }))); });
@@ -1914,24 +2088,177 @@
         [t('rt.route'), t('rt.match'), t('rt.require'), t('rt.mode'), t('pr.owner'), t('pr.days')].map(function (x) { return el('th', { text: x }); }))), tb)));
       var prev = el('button', { type: 'button', 'class': 'btn pri', text: t('pr.preview') });
       body.appendChild(el('div', { 'class': 'row' }, prev));
-      prev.addEventListener('click', function () {
-        if (JSON.stringify(pol) === orig) { msg.className = 'msg info'; msg.textContent = t('pr.nochange'); clear(out); return; }
-        api('/api/policy/preview', { policy: pol }).then(function (x) {
-          clear(out);
-          if (x.status !== 200) { msg.className = 'msg err'; msg.textContent = t('pr.invalid'); return; }
-          msg.className = 'msg ' + (x.body.second_signature ? 'err' : 'ok');
-          msg.textContent = x.body.second_signature ? t('pr.loosens') : t('pr.tightens');
-          var file = new Blob([x.body.policy_text + '\n'], { type: 'application/json' });
-          var dl = el('a', { 'class': 'btn', href: URL.createObjectURL(file), download: 'policy.json', text: t('pr.download') });
-          var cmd = 'possessio sync sign --key <control-plane.jwk> --org <org> --version <N+1> --policy policy.json --out bundle.json';
-          out.appendChild(el('div', { 'class': 'box ' + (x.body.second_signature ? 'attackbox' : '') }, el('h3', { text: t('pr.result') }),
-            (x.body.loosened || []).length ? el('ul', null, x.body.loosened.map(function (l) { return el('li', null, el('code', { text: l })); })) : el('p', { text: t('pr.noloosen') }),
-            el('div', { 'class': 'row' }, dl), el('p', null, t('attack.s1')), el('pre', { 'class': 'cmd', text: cmd }),
-            x.body.second_signature ? el('p', null, t('attack.s1b')) : null,
-            x.body.second_signature ? el('pre', { 'class': 'cmd', text: 'possessio sync sign --bundle bundle.json --second-signer <local.jwk> --out bundle-2.json' }) : null,
-            el('p', { 'class': 'note', text: (state.posture && state.posture.posture === 'paranoia') ? t('pr.attacknote') : t('attack.s2') })));
-        });
+      prev.addEventListener('click', function () { preparePolicy(pol, orig, msg, out); });
+    });
+  }
+  // preparePolicy checks a policy change with the control plane's rules and hands over the file and the sign commands.
+  function preparePolicy(pol, orig, msg, out) {
+    if (JSON.stringify(pol) === orig) { msg.className = 'msg info'; msg.textContent = t('pr.nochange'); clear(out); return; }
+    api('/api/policy/preview', { policy: pol }).then(function (x) {
+      clear(out);
+      if (x.status !== 200) { msg.className = 'msg err'; msg.textContent = t('pr.invalid'); return; }
+      msg.className = 'msg ' + (x.body.second_signature ? 'err' : 'ok');
+      msg.textContent = x.body.second_signature ? t('pr.loosens') : t('pr.tightens');
+      var file = new Blob([x.body.policy_text + '\n'], { type: 'application/json' });
+      var dl = el('a', { 'class': 'btn', href: URL.createObjectURL(file), download: 'policy.json', text: t('pr.download') });
+      var cmd = 'possessio sync sign --key <control-plane.jwk> --org <org> --version <N+1> --policy policy.json --out bundle.json';
+      out.appendChild(el('div', { 'class': 'box ' + (x.body.second_signature ? 'attackbox' : '') }, el('h3', { text: t('pr.result') }),
+        (x.body.loosened || []).length ? el('ul', null, x.body.loosened.map(function (l) { return el('li', null, el('code', { text: l })); })) : el('p', { text: t('pr.noloosen') }),
+        el('div', { 'class': 'row' }, dl), el('p', null, t('attack.s1')), el('pre', { 'class': 'cmd', text: cmd }),
+        x.body.second_signature ? el('p', null, t('attack.s1b')) : null,
+        x.body.second_signature ? el('pre', { 'class': 'cmd', text: 'possessio sync sign --bundle bundle.json --second-signer <local.jwk> --out bundle-2.json' }) : null,
+        el('p', { 'class': 'note', text: (state.posture && state.posture.posture === 'paranoia') ? t('pr.attacknote') : t('attack.s2') })));
+    });
+  }
+
+  // ---- devices, passkeys and accounts (BK-O59, BK-O67): what the gate's audit trail shows, and time-limited grants ----
+  // The list comes from the gate trail in pseudonyms only. A grant is a change of the signed policy
+  // (policy.reonboard.grants): adding or widening one loosens and needs the second signature; removing one tightens.
+  function accountsView() {
+    var root = el('div', null, el('h2', { text: t('screen.accounts') }), el('span', { 'class': 'sub', text: t('ac.sub') }));
+    var msg = el('p', { 'class': 'msg', role: 'status' });
+    var body = el('div', null, el('p', { 'class': 'loading', text: t('loading') }));
+    var out = el('div');
+    root.appendChild(msg); root.appendChild(body); root.appendChild(out);
+    show(root);
+    Promise.all([api('/api/policy'), api('/api/reonboard/devices')]).then(function (rs) {
+      var r = rs[0], d = rs[1];
+      if (r.status === 401 || d.status === 401) { state.op = null; return route(); }
+      clear(body);
+      if (!r.body.configured || r.body.error) { body.appendChild(el('div', { 'class': 'box unavail' }, el('p', { text: r.body.error ? t('pr.unreadable') : t('pr.noconfig') }))); return; }
+      var pol = JSON.parse(JSON.stringify(r.body.policy || { antiDowngrade: true, routes: [] }));
+      var orig = JSON.stringify(pol);
+      pol.reonboard = pol.reonboard || {};
+      var grants = pol.reonboard.grants = (pol.reonboard.grants || []).slice();
+      var gbox = el('div', { 'class': 'box' });
+      function drawGrants() {
+        clear(gbox).appendChild(el('h3', { text: t('ac.grants') }));
+        if (!grants.length) { gbox.appendChild(el('p', { 'class': 'note', text: t('ac.nogrants') })); return; }
+        gbox.appendChild(el('ul', null, grants.map(function (g, i) {
+          var rm = el('button', { type: 'button', 'class': 'btn', text: t('ac.remove') });
+          rm.addEventListener('click', function () { grants.splice(i, 1); drawGrants(); });
+          return el('li', null, el('code', { text: g.id }), ' ', t(g.role === 'operator' ? 'ac.operator' : 'ac.accounts', { n: g.accounts || 0 }), ' · ',
+            g.passkey ? el('code', { text: g.passkey.slice(0, 18) + '…' }) : '', ' ', g.device ? el('code', { text: g.device.slice(0, 18) + '…' }) : '',
+            ' · ', t('ac.until', { d: (g.until || '').slice(0, 10) }), ' ', rm);
+        })));
+      }
+      drawGrants();
+      body.appendChild(gbox);
+      var re = /^[a-z]{1,16}:[A-Za-z0-9_-]{43}$/;
+      var fPk = el('input', { type: 'text', spellcheck: 'false', placeholder: 'cred:…' });
+      var fDev = el('input', { type: 'text', spellcheck: 'false', placeholder: 'dev:…' });
+      var fN = el('input', { type: 'number', min: '1', max: '20', value: '1' });
+      var fDays = el('input', { type: 'number', min: '1', max: '90', value: '7' });
+      var fOp = el('input', { type: 'checkbox' });
+      var add = el('button', { type: 'button', 'class': 'btn', text: t('ac.add') });
+      add.addEventListener('click', function () {
+        var pk = fPk.value.trim(), dev = fDev.value.trim();
+        if ((!pk && !dev) || (pk && !re.test(pk)) || (dev && !re.test(dev))) { msg.className = 'msg err'; msg.textContent = t('ac.badsubject'); return; }
+        var days = Math.min(90, Math.max(1, parseInt(fDays.value, 10) || 7));
+        var now = new Date(); now.setUTCMilliseconds(0);
+        var g = { id: 'g-' + now.getTime().toString(36), createdAt: now.toISOString().replace('.000Z', 'Z'),
+          until: new Date(now.getTime() + days * 86400000).toISOString().replace('.000Z', 'Z') };
+        if (pk) g.passkey = pk;
+        if (dev) g.device = dev;
+        if (fOp.checked) g.role = 'operator'; else g.accounts = Math.min(20, Math.max(1, parseInt(fN.value, 10) || 1));
+        grants.push(g); drawGrants(); msg.className = 'msg info'; msg.textContent = t('ac.added');
       });
+      body.appendChild(el('div', { 'class': 'box' }, el('h3', { text: t('ac.new') }),
+        el('div', { 'class': 'form' }, el('label', { 'class': 'fl' }, t('ac.passkey'), fPk), el('label', { 'class': 'fl' }, t('ac.device'), fDev),
+          el('label', { 'class': 'fl' }, t('ac.n'), fN), el('label', { 'class': 'fl' }, t('ac.days'), fDays),
+          el('label', { 'class': 'fl' }, fOp, ' ', t('ac.op'))),
+        el('ul', null, ['ac.e1', 'ac.e2', 'ac.e3'].map(function (k) { return el('li', { text: t(k) }); })), el('div', { 'class': 'row' }, add)));
+      var list = el('div', { 'class': 'box' }, el('h3', { text: t('ac.seen') }));
+      if (d.status !== 200 || !d.body.configured) list.appendChild(el('p', { 'class': 'note', text: t('ac.notrail') }));
+      else if (!(d.body.passkeys || []).length) list.appendChild(el('p', { 'class': 'note', text: t('ac.none') }));
+      else {
+        if (d.body.broken) list.appendChild(el('p', { 'class': 'msg err', text: t('ac.broken') }));
+        list.appendChild(el('ul', null, d.body.passkeys.map(function (p) {
+          var use = el('button', { type: 'button', 'class': 'btn', text: t('ac.grantthis') });
+          use.addEventListener('click', function () { fPk.value = p.passkey; fPk.focus(); });
+          var accts = Object.keys(p.accounts || {});
+          return el('li', null, el('code', { text: p.passkey.slice(0, 22) + '…' }), ' · ', t('ac.devices', { n: p.devices.length }), ' · ',
+            t('ac.accts', { n: accts.length }), p.refused ? ' · ' + t('ac.refused', { n: p.refused }) : '', ' ', use,
+            el('ul', null, accts.map(function (a) { var how = p.accounts[a]; return el('li', null, el('code', { text: a.slice(0, 22) + '…' }), how ? ' (' + (how === 'code' ? t('ac.bycode') : t('ac.bygrant', { g: how })) + ')' : ''); }).concat(
+              p.devices.map(function (x) { return el('li', null, t('ac.dev'), ' ', el('code', { text: x.slice(0, 22) + '…' })); }))));
+        })));
+      }
+      body.appendChild(list);
+      var prev = el('button', { type: 'button', 'class': 'btn pri', text: t('pr.preview') });
+      body.appendChild(el('div', { 'class': 'row' }, prev));
+      prev.addEventListener('click', function () {
+        if (!grants.length) delete pol.reonboard.grants;
+        if (!Object.keys(pol.reonboard).length) delete pol.reonboard;
+        preparePolicy(pol, orig, msg, out);
+        pol.reonboard = pol.reonboard || {}; pol.reonboard.grants = grants;
+      });
+    });
+  }
+
+  // ---- posture and re-onboarding: who may use which account from which device (BK-O56..O58, BK-O64) ----
+  // The settings travel in the signed bundle (policy.reonboard); the console prepares them like the protections.
+  function postureView() {
+    var root = el('div', null, el('h2', { text: t('screen.posture') }), el('span', { 'class': 'sub', text: t('ro.sub') }));
+    var msg = el('p', { 'class': 'msg', role: 'status' });
+    var body = el('div', null, el('p', { 'class': 'loading', text: t('loading') }));
+    var out = el('div');
+    root.appendChild(msg); root.appendChild(body); root.appendChild(out);
+    show(root);
+    api('/api/policy').then(function (r) {
+      if (r.status === 401) { state.op = null; return route(); }
+      clear(body);
+      if (!r.body.configured || r.body.error) { body.appendChild(el('div', { 'class': 'box unavail' }, el('p', { text: r.body.error ? t('pr.unreadable') : t('pr.noconfig') }))); return; }
+      var pol = JSON.parse(JSON.stringify(r.body.policy || { antiDowngrade: true, routes: [] }));
+      var orig = JSON.stringify(pol);
+      var ro = pol.reonboard || {};
+      var p = (state.posture && state.posture.posture) || 'unknown';
+      body.appendChild(el('div', { 'class': 'box' }, el('h3', null, t('post.label') + ': ', el('span', { 'class': 'st ' + (p === 'paranoia' ? 'bad' : p === 'normal' ? 'ok' : 'off'), text: t('post.' + p) })),
+        el('p', { 'class': 'note', text: r.body.source === 'bundle' ? t('pr.src.bundle', { v: r.body.version }) : t('pr.src.config') }),
+        el('p', null, el('a', { href: '#/attack', text: p === 'paranoia' ? t('attack.leave.title') : t('attack.title') }))));
+      function select(values, cur, prefix) {
+        return el('select', null, values.map(function (v) { var o = el('option', { value: v, text: t(prefix + v) }); if (cur === v) o.selected = true; return o; }));
+      }
+      var card = select(['one_to_one', 'one_to_many', 'many_to_many'], ro.cardinality || 'one_to_many', 'ro.card.');
+      var lock = select(['off', 'under-attack', 'always'], ro.deviceLock || 'off', 'ro.lock.');
+      var dbsc = select(['required', 'off'], ro.dbsc || 'required', 'ro.dbsc.');
+      var bind = select(['passkey', 'device', 'both'], ro.binding || 'passkey', 'ro.bind.');
+      var presume = el('input', { type: 'number', min: '30', max: '180', value: String(ro.presumeDays || ''), placeholder: '30' });
+      var ack = el('input', { type: 'checkbox' });
+      var mode = select(['enforce', 'monitor', 'off'], ro.mode || 'enforce', 'ro.mode.');
+      var maxPk = el('input', { type: 'number', min: '1', max: '20', value: String(ro.maxPasskeysPerAccount || ''), placeholder: '5' });
+      var maxAc = el('input', { type: 'number', min: '1', max: '20', value: String(ro.maxAccountsPerPasskey || ''), placeholder: '3' });
+      function sync() {
+        var next = { cardinality: card.value, deviceLock: lock.value, dbsc: dbsc.value, binding: bind.value, mode: mode.value };
+        if (presume.value) next.presumeDays = Math.min(180, Math.max(30, parseInt(presume.value, 10)));
+        if (ro.grants) next.grants = ro.grants;
+        maxPk.disabled = card.value === 'one_to_one';
+        maxAc.disabled = card.value !== 'many_to_many';
+        if (!maxPk.disabled && maxPk.value) next.maxPasskeysPerAccount = Math.min(20, Math.max(1, parseInt(maxPk.value, 10)));
+        if (!maxAc.disabled && maxAc.value) next.maxAccountsPerPasskey = Math.min(20, Math.max(1, parseInt(maxAc.value, 10)));
+        if (next.cardinality === 'one_to_many' && next.deviceLock === 'off' && next.dbsc === 'required' && next.binding === 'passkey' && !next.presumeDays && next.mode === 'enforce' && !next.maxPasskeysPerAccount && !pol.reonboard) return;
+        pol.reonboard = next;
+      }
+      [card, lock, dbsc, bind, presume, mode, maxPk, maxAc].forEach(function (i) { i.addEventListener('change', sync); });
+      maxPk.disabled = card.value === 'one_to_one';
+      maxAc.disabled = card.value !== 'many_to_many';
+      body.appendChild(el('div', { 'class': 'box' }, el('h3', { text: t('ro.title') }),
+        el('div', { 'class': 'form' },
+          el('label', { 'class': 'fl' }, t('ro.dbsc'), dbsc),
+          el('label', { 'class': 'fl' }, t('ro.lock'), lock), el('label', { 'class': 'fl' }, t('ro.bind'), bind),
+          el('label', { 'class': 'fl' }, t('ro.presume'), presume), el('label', { 'class': 'fl' }, t('ro.card'), card),
+          el('label', { 'class': 'fl' }, t('ro.maxpk'), maxPk), el('label', { 'class': 'fl' }, t('ro.maxac'), maxAc),
+          el('label', { 'class': 'fl' }, t('ro.mode'), mode)),
+        el('ul', null, ['ro.e0', 'ro.e1', 'ro.e5', 'ro.e2', 'ro.e3', 'ro.e4'].map(function (k) { return el('li', { text: t(k) }); }))));
+      // BK-O68: quem liga a regra para valer sob ataque precisa ler e confirmar a presunção dos 30 dias
+      var ackBox = el('div', { 'class': 'box attackbox' }, el('h3', { text: t('ro.presume.title') }), el('p', { text: t('ro.presume.text') }),
+        el('label', { 'class': 'fl' }, ack, ' ', t('ro.presume.ack')));
+      body.appendChild(ackBox);
+      var prev = el('button', { type: 'button', 'class': 'btn pri', text: t('pr.preview') });
+      function gate() { var on = lock.value !== 'off'; ackBox.hidden = !on; prev.disabled = on && !ack.checked; }
+      [lock, ack].forEach(function (i) { i.addEventListener('change', gate); });
+      gate();
+      body.appendChild(el('div', { 'class': 'row' }, prev));
+      prev.addEventListener('click', function () { gate(); if (prev.disabled) return; sync(); preparePolicy(pol, orig, msg, out); });
     });
   }
 

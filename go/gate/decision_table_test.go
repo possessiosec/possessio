@@ -193,7 +193,8 @@ func TestCertificateInContextOnlyWhenChecked(t *testing.T) {
 	f := r4(t, "enforce", false)
 	x5t := server.X5tS256(leaf.der)
 	r := f.own("GET", "/v1/files/a")
-	r.EdgeCaller, r.Headers[xfccHeader] = true, []string{xfccOf(leaf)}
+	// fixtures sem edge.certificateSource: a fonte é a padrão, RFC 9440 (S-0062)
+	r.EdgeCaller, r.Headers["client-cert"] = true, []string{sf(leaf)}
 	d := f.g.Check(r)
 	if !d.Forward {
 		t.Fatalf("%+v", d)
@@ -208,7 +209,7 @@ func TestCertificateInContextOnlyWhenChecked(t *testing.T) {
 	tok := sign(s.idp, map[string]any{"alg": "ES256", "typ": "at+jwt", "kid": "idp-1"}, map[string]any{"iss": "https://idp.example.com",
 		"aud": "api", "sub": "u", "iat": now, "exp": now + 600, "cnf": map[string]any{"x5t#S256": x5t}})
 	q := bare("GET", "/app/home")
-	q.EdgeCaller, q.Headers["authorization"], q.Headers[xfccHeader] = true, []string{"Bearer " + tok}, []string{xfccOf(leaf)}
+	q.EdgeCaller, q.Headers["authorization"], q.Headers["client-cert"] = true, []string{"Bearer " + tok}, []string{sf(leaf)}
 	d = s.g.Check(q)
 	if !d.Forward || d.RateKey != "x5t:"+x5t {
 		t.Fatalf("%+v", d)
@@ -240,16 +241,16 @@ func TestCertificateInputReasons(t *testing.T) {
 		h      map[string][]string
 		reason string
 	}{
-		{"XFCC ilegível", &Gate{}, Config{}, map[string][]string{xfccHeader: {`Hash="aberto`}}, "cert.MALFORMED"},
-		{"limite da política", tight, Config{}, map[string][]string{xfccHeader: {good}}, "cert.TOO_LARGE"},
-		{"By esperado", &Gate{}, Config{XfccBy: by}, map[string][]string{xfccHeader: {good}}, ""},
-		{"By de outro", &Gate{}, Config{XfccBy: by + "2"}, map[string][]string{xfccHeader: {good}}, "cert.XFCC_BY"},
-		{"sem By", &Gate{}, Config{XfccBy: by}, map[string][]string{xfccHeader: {noBy}}, "cert.XFCC_BY"},
-		{"cabeçalho próprio", &Gate{}, Config{CertificateHeader: "x-cert"}, map[string][]string{"x-cert": {pem}}, ""},
-		{"cabeçalho próprio repetido", &Gate{}, Config{CertificateHeader: "x-cert"}, map[string][]string{"x-cert": {pem, pem}}, "cert.XFCC_MULTIPLE"},
-		{"cabeçalho próprio com lixo", &Gate{}, Config{CertificateHeader: "x-cert"}, map[string][]string{"x-cert": {"lixo"}}, "cert.MALFORMED"},
-		{"cabeçalho próprio com outro bloco PEM", &Gate{}, Config{CertificateHeader: "x-cert"}, map[string][]string{"x-cert": {url.QueryEscape("-----BEGIN KEY-----\nAAAA\n-----END KEY-----\n")}}, "cert.MALFORMED"},
-		{"cabeçalho próprio com escape inválido", &Gate{}, Config{CertificateHeader: "x-cert"}, map[string][]string{"x-cert": {"%zz"}}, "cert.MALFORMED"},
+		{"XFCC ilegível", &Gate{}, Config{CertificateSource: CertSourceXFCC}, map[string][]string{xfccHeader: {`Hash="aberto`}}, "cert.MALFORMED"},
+		{"limite da política", tight, Config{CertificateSource: CertSourceXFCC}, map[string][]string{xfccHeader: {good}}, "cert.TOO_LARGE"},
+		{"By esperado", &Gate{}, Config{CertificateSource: CertSourceXFCC, XfccBy: by}, map[string][]string{xfccHeader: {good}}, ""},
+		{"By de outro", &Gate{}, Config{CertificateSource: CertSourceXFCC, XfccBy: by + "2"}, map[string][]string{xfccHeader: {good}}, "cert.XFCC_BY"},
+		{"sem By", &Gate{}, Config{CertificateSource: CertSourceXFCC, XfccBy: by}, map[string][]string{xfccHeader: {noBy}}, "cert.XFCC_BY"},
+		{"cabeçalho próprio", &Gate{}, Config{CertificateSource: CertSourceHeader, CertificateHeader: "x-cert"}, map[string][]string{"x-cert": {pem}}, ""},
+		{"cabeçalho próprio repetido", &Gate{}, Config{CertificateSource: CertSourceHeader, CertificateHeader: "x-cert"}, map[string][]string{"x-cert": {pem, pem}}, "cert.XFCC_MULTIPLE"},
+		{"cabeçalho próprio com lixo", &Gate{}, Config{CertificateSource: CertSourceHeader, CertificateHeader: "x-cert"}, map[string][]string{"x-cert": {"lixo"}}, "cert.MALFORMED"},
+		{"cabeçalho próprio com outro bloco PEM", &Gate{}, Config{CertificateSource: CertSourceHeader, CertificateHeader: "x-cert"}, map[string][]string{"x-cert": {url.QueryEscape("-----BEGIN KEY-----\nAAAA\n-----END KEY-----\n")}}, "cert.MALFORMED"},
+		{"cabeçalho próprio com escape inválido", &Gate{}, Config{CertificateSource: CertSourceHeader, CertificateHeader: "x-cert"}, map[string][]string{"x-cert": {"%zz"}}, "cert.MALFORMED"},
 	} {
 		e := &eval{cfg: &c.cfg, req: &CheckRequest{EdgeCaller: true, Headers: c.h}}
 		c.g.certificate(e)

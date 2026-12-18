@@ -28,7 +28,11 @@ type Settings struct {
 	AppAPI bool
 	Zone   string
 	Mode   string
-	Ignore []netip.Prefix // never banned, besides Cloudflare and private ranges
+	// Trap turns on the jail of the decoy subdomain (S-0066, BK-TRAP06): one request to the decoy name puts the
+	// address under a Cloudflare challenge (TrapMode, never block) for TrapBanTime seconds, with no local ban.
+	Trap        bool
+	TrapBanTime int
+	Ignore      []netip.Prefix // never banned, besides Cloudflare and private ranges
 	// How the nginx in front of the application learns the client address (realip snippet).
 	NginxClientIP string // direct | cloudflare | proxies
 	NginxHeader   string // cf-connecting-ip | x-forwarded-for
@@ -37,7 +41,7 @@ type Settings struct {
 
 // Defaults are what the console offers first.
 func Defaults() Settings {
-	return Settings{Edge: true, MaxRetry: 3, FindTime: 600, BanTime: 3600, Local: true, Mode: "block",
+	return Settings{Edge: true, MaxRetry: 3, FindTime: 600, BanTime: 3600, Local: true, Mode: "block", TrapBanTime: TrapBanDefault,
 		NginxClientIP: "direct", NginxHeader: "cf-connecting-ip", NginxLog: "/var/log/nginx/error.log"}
 }
 
@@ -54,14 +58,14 @@ const (
 )
 
 var (
-	envKeyRe   = regexp.MustCompile(`^POSSESSIO_BAN_(EDGE|NGINX|NGINX_LOG|JAILS|MAXRETRY|FINDTIME|BANTIME|LOCAL|CF|CF_ZONE|CF_MODE|IGNORE|NGINX_CLIENT_IP|NGINX_HEADER|NGINX_PROXIES|APP_API)$`)
+	envKeyRe   = regexp.MustCompile(`^POSSESSIO_BAN_(EDGE|NGINX|NGINX_LOG|JAILS|MAXRETRY|FINDTIME|BANTIME|LOCAL|CF|CF_ZONE|CF_MODE|IGNORE|NGINX_CLIENT_IP|NGINX_HEADER|NGINX_PROXIES|APP_API|TRAP|TRAP_BANTIME)$`)
 	envValueRe = regexp.MustCompile(`^[A-Za-z0-9._/:,-]*$`)
 	logPathRe  = regexp.MustCompile(`^/[A-Za-z0-9._/-]{1,200}$`)
 )
 
 // Jails that never get the Cloudflare action: blocking an address at the HTTP proxy does not protect SSH, and
 // recidive bans for days on what the other jails already decided (BK-BAN06).
-var refusedJails = regexp.MustCompile(`^(sshd.*|ssh.*|recidive|dropbear|selinux-ssh|possessio-edge|possessio-modsecurity)$`)
+var refusedJails = regexp.MustCompile(`^(sshd.*|ssh.*|recidive|dropbear|selinux-ssh|possessio-edge|possessio-modsecurity|possessio-trap)$`)
 
 const (
 	maxList = 32
@@ -122,7 +126,8 @@ func ParseEnv(text string) (Settings, error) {
 		local = v
 	}
 	for _, err := range []error{onoff("POSSESSIO_BAN_EDGE", &s.Edge), onoff("POSSESSIO_BAN_NGINX", &s.Nginx),
-		onoff("POSSESSIO_BAN_CF", &s.Cloudflare), onoff("POSSESSIO_BAN_APP_API", &s.AppAPI), num("POSSESSIO_BAN_MAXRETRY", &s.MaxRetry),
+		onoff("POSSESSIO_BAN_CF", &s.Cloudflare), onoff("POSSESSIO_BAN_APP_API", &s.AppAPI), onoff("POSSESSIO_BAN_TRAP", &s.Trap),
+		num("POSSESSIO_BAN_TRAP_BANTIME", &s.TrapBanTime), num("POSSESSIO_BAN_MAXRETRY", &s.MaxRetry),
 		num("POSSESSIO_BAN_FINDTIME", &s.FindTime), num("POSSESSIO_BAN_BANTIME", &s.BanTime)} {
 		if err != nil {
 			return s, err
@@ -162,8 +167,8 @@ func ParseEnv(text string) (Settings, error) {
 // Validate applies the rules of BK-BAN01.
 func (s Settings) Validate() error {
 	switch {
-	case !s.Edge && !s.Nginx && len(s.Jails) == 0:
-		return bad("nothing to watch: edge, nginx or an existing jail")
+	case !s.Edge && !s.Nginx && !s.Trap && len(s.Jails) == 0:
+		return bad("nothing to watch: edge, nginx, the decoy or an existing jail")
 	case s.MaxRetry < 1 || s.MaxRetry > 50:
 		return bad("maxretry 1..50")
 	case s.FindTime < 60 || s.FindTime > 86400:
@@ -174,6 +179,12 @@ func (s Settings) Validate() error {
 		return bad("the zone serves a mobile app API: no ban at Cloudflare (a carrier address carries many customers)")
 	case !s.Local && !s.Cloudflare:
 		return bad("a ban must do something: local, cloudflare or both")
+	case s.Trap && s.AppAPI:
+		return bad("the zone serves a mobile app API: the decoy only feeds the deception zone, never a ban at Cloudflare")
+	case s.Trap && !s.Cloudflare:
+		return bad("the decoy ban is a Cloudflare challenge: turn cloudflare on (there is no local ban for the decoy)")
+	case s.TrapBanTime < 60 || s.TrapBanTime > TrapBanMax:
+		return bad("decoy bantime 60 s..1 day")
 	case len(s.Jails) > maxList || len(s.Ignore) > maxList || len(s.NginxProxies) > maxList:
 		return bad("at most 32 items per list")
 	}
@@ -264,6 +275,10 @@ func (s Settings) RenderEnv() string {
 	w("LOCAL", onoff(s.Local))
 	w("APP_API", onoff(s.AppAPI))
 	w("CF", onoff(s.Cloudflare))
+	if s.Trap {
+		w("TRAP", "on")
+		w("TRAP_BANTIME", strconv.Itoa(s.TrapBanTime))
+	}
 	if s.Cloudflare {
 		w("CF_ZONE", s.Zone)
 		w("CF_MODE", s.Mode)
@@ -279,6 +294,15 @@ func (s Settings) RenderEnv() string {
 		w("NGINX_PROXIES", joinPrefixes(s.NginxProxies, ","))
 	}
 	return b.String()
+}
+
+// ModeFor is what Cloudflare does to an address banned by this jail: the decoy jail always challenges (TrapMode,
+// BK-TRAP07); every other jail uses the mode of ban.env.
+func (s Settings) ModeFor(jail string) string {
+	if jail == TrapJail {
+		return TrapMode
+	}
+	return s.Mode
 }
 
 // Spared is every range that must never be banned under these settings: Cloudflare, the trusted proxies of nginx

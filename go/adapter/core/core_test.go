@@ -4,6 +4,7 @@
 package core
 
 import (
+	"encoding/base64"
 	"errors"
 	"net/url"
 	"reflect"
@@ -38,6 +39,8 @@ func forged() map[string][]string {
 		"Possessio-Deceive-Session": {"s1"},
 		"X-Forwarded-Client-Cert":   {"Hash=00;Cert=\"x\""},
 		"X-Client-Cert":             {"-----BEGIN%20CERTIFICATE-----"},
+		"Client-Cert":               {":AAAA:"},
+		"Client-Cert-Chain":         {":BBBB:"},
 		"Accept":                    {"application/json"},
 	}
 }
@@ -146,7 +149,7 @@ func TestForgedIdentityHeadersNeverReachGateOrBackend(t *testing.T) {
 		Set: map[string]string{"possessio-context": "eyJ.ok.sig"}, Remove: []string{"possessio-context", "x-possessio-user"}}}
 	v := (&Adapter{Gate: f, CertificateHeader: "x-client-cert"}).Check(req(false))
 	for _, h := range []string{"possessio-context", "x-possessio-user", "x-possessio-tenant", "possessio-deceive-session",
-		"x-forwarded-client-cert", "x-client-cert"} {
+		"x-forwarded-client-cert", "x-client-cert", "client-cert", "client-cert-chain"} {
 		if _, ok := f.seen.Headers[h]; ok {
 			t.Errorf("%s chegou ao gate", h)
 		}
@@ -173,28 +176,88 @@ func TestForgedIdentityHeadersNeverReachGateOrBackend(t *testing.T) {
 	}
 }
 
-// De um chamador de borda, sem certificado declarado à parte, o XFCC é o que a borda escreveu (SANITIZE_SET do
-// Envoy, proxy_set_header do nginx) e segue para o gate; os de identidade continuam fora.
-func TestEdgeCallerKeepsItsXfccButNotIdentityHeaders(t *testing.T) {
-	f := &fakeGate{d: gate.Decision{Kind: "deny", Status: 401, Mode: "enforce"}}
-	v := (&Adapter{Gate: f, CertificateHeader: "x-client-cert"}).Check(req(true))
-	if !f.seen.EdgeCaller || f.seen.Caller != "edge" {
-		t.Fatal(f.seen)
-	}
-	if f.seen.Headers["x-forwarded-client-cert"][0] != `Hash=00;Cert="x"` || len(f.seen.Headers["x-client-cert"]) != 1 {
-		t.Fatal(f.seen.Headers)
-	}
-	for _, h := range []string{"possessio-context", "x-possessio-user", "x-possessio-tenant", "possessio-deceive-session"} {
-		if _, ok := f.seen.Headers[h]; ok {
-			t.Errorf("%s chegou ao gate", h)
+// De um chamador de borda, sem certificado declarado à parte, o certificado é o que a borda escreveu e segue para o
+// gate, mas só o da fonte configurada (S-0062, BK-OS03): RFC 9440 por padrão, XFCC ou cabeçalho próprio por opção.
+// Os das outras fontes e os de identidade ficam fora e saem na remoção para o backend.
+func TestEdgeCallerKeepsOnlyItsSourceCertificate(t *testing.T) {
+	all := []string{"client-cert", "client-cert-chain", "x-forwarded-client-cert", "x-client-cert"}
+	for _, c := range []struct {
+		a    *Adapter
+		keep []string
+	}{
+		{&Adapter{}, []string{"client-cert", "client-cert-chain"}},
+		{&Adapter{CertificateSource: gate.CertSourceRFC9440}, []string{"client-cert", "client-cert-chain"}},
+		{&Adapter{CertificateSource: gate.CertSourceXFCC}, []string{"x-forwarded-client-cert"}},
+		{&Adapter{CertificateHeader: "x-client-cert"}, []string{"x-client-cert"}},
+		{&Adapter{CertificateSource: gate.CertSourceHeader, CertificateHeader: "x-client-cert"}, []string{"x-client-cert"}},
+	} {
+		f := &fakeGate{d: gate.Decision{Kind: "deny", Status: 401, Mode: "enforce"}}
+		c.a.Gate = f
+		v := c.a.Check(req(true))
+		if !f.seen.EdgeCaller || f.seen.Caller != "edge" {
+			t.Fatal(f.seen)
 		}
-		if !contains(v.UpstreamRemove, h) {
-			t.Errorf("%s fora da remoção", h)
+		keep := map[string]bool{}
+		for _, h := range c.keep {
+			keep[h] = true
+		}
+		for _, h := range all {
+			if h == "x-client-cert" && c.a.CertificateHeader == "" {
+				// nome que o adaptador não conhece: cabeçalho comum, segue como veio
+				continue
+			}
+			_, seen := f.seen.Headers[h]
+			if seen != keep[h] || contains(v.UpstreamRemove, h) == keep[h] {
+				t.Errorf("fonte %q: %s ao gate=%t, removido=%t", c.a.source(), h, seen, contains(v.UpstreamRemove, h))
+			}
+		}
+		for _, h := range []string{"possessio-context", "x-possessio-user", "x-possessio-tenant", "possessio-deceive-session"} {
+			if _, ok := f.seen.Headers[h]; ok {
+				t.Errorf("%s chegou ao gate", h)
+			}
+			if !contains(v.UpstreamRemove, h) {
+				t.Errorf("%s fora da remoção", h)
+			}
 		}
 	}
 }
 
-// Callout (Sensedia, Kong): o gateway declara o certificado à parte; aí qualquer XFCC dentro dos cabeçalhos é do
+// Callout com a fonte padrão: o certificado declarado vira Client-Cert (Byte Sequence do DER); só o hash não cabe
+// na RFC 9440 e nada é escrito (o gate trata como sem certificado); PEM ilegível vira um valor que o gate recusa.
+func TestCalloutCertificateAsRFC9440(t *testing.T) {
+	der := []byte{0x30, 0x03, 0x02, 0x01, 0x01}
+	pemText := "-----BEGIN CERTIFICATE-----\nMAMCAQE=\n-----END CERTIFICATE-----\n"
+	for _, c := range []struct {
+		cert *ClientCert
+		want []string
+	}{
+		{&ClientCert{PEM: pemText}, []string{":" + base64.StdEncoding.EncodeToString(der) + ":"}},
+		{&ClientCert{PEM: url.QueryEscape(pemText)}, []string{":" + base64.StdEncoding.EncodeToString(der) + ":"}},
+		{&ClientCert{PEM: "não é PEM"}, []string{":!:"}},
+		{&ClientCert{SHA256: strings.Repeat("a", 64)}, nil},
+	} {
+		f := &fakeGate{d: gate.Decision{Kind: "deny", Status: 401, Mode: "enforce"}}
+		r := req(true)
+		r.Cert = c.cert
+		v := (&Adapter{Gate: f}).Check(r)
+		if got := f.seen.Headers["client-cert"]; strings.Join(got, "|") != strings.Join(c.want, "|") {
+			t.Errorf("Client-Cert %v, esperado %v", got, c.want)
+		}
+		for _, h := range []string{"client-cert-chain", "x-forwarded-client-cert"} {
+			if _, ok := f.seen.Headers[h]; ok {
+				t.Errorf("%s do cliente chegou ao gate", h)
+			}
+			if !contains(v.UpstreamRemove, h) {
+				t.Errorf("%s fora da remoção", h)
+			}
+		}
+		if !contains(v.UpstreamRemove, "client-cert") {
+			t.Error("client-cert do cliente fora da remoção")
+		}
+	}
+}
+
+// Callout (Sensedia, Kong) com a fonte xfcc: o gateway declara o certificado à parte; aí qualquer XFCC dentro dos cabeçalhos é do
 // cliente e é descartado, mesmo de um chamador de borda, e o XFCC que o gate vê é montado só do certificado declarado.
 func TestCalloutCertificateReplacesForgedXfcc(t *testing.T) {
 	pem := "-----BEGIN CERTIFICATE-----\nMIIB\n-----END CERTIFICATE-----\n"
@@ -212,7 +275,7 @@ func TestCalloutCertificateReplacesForgedXfcc(t *testing.T) {
 		f := &fakeGate{d: gate.Decision{Kind: "deny", Status: 401, Mode: "enforce"}}
 		r := req(true)
 		r.Cert = c.cert
-		v := (&Adapter{Gate: f, CertificateHeader: "x-client-cert"}).Check(r)
+		v := (&Adapter{Gate: f, CertificateSource: gate.CertSourceXFCC, CertificateHeader: "x-client-cert"}).Check(r)
 		got := f.seen.Headers["x-forwarded-client-cert"]
 		if len(got) != 1 || got[0] != c.want {
 			t.Errorf("XFCC %v, esperado %s", got, c.want)

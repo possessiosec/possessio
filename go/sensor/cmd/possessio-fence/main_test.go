@@ -397,3 +397,27 @@ func TestStartReportsPolicy(t *testing.T) {
 		t.Fatalf("reports %+v bad %v", reps, e.sink.bad)
 	}
 }
+
+// O diretório de estado é lido por os.Root: um chain.json que é link para fora dele não é seguido, e o selador
+// recomeça a cadeia em vez de continuar de uma sequência forjada.
+func TestStateDirLinkOutsideIsNotFollowed(t *testing.T) {
+	e := setup(t)
+	state := filepath.Join(e.base, "state")
+	if err := os.MkdirAll(state, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	outside := filepath.Join(e.base, "outside.json")
+	if err := os.WriteFile(outside, []byte(`{"seq":99,"prev":"forjado"}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(outside, filepath.Join(state, "chain.json")); err != nil {
+		t.Fatal(err)
+	}
+	d, err := newDaemonFromFile(e.cfgPath, &fakeRunner{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !d.sealer.Restart {
+		t.Fatal("chain.json fora do diretório de estado foi seguido")
+	}
+}

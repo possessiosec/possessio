@@ -394,7 +394,8 @@ final class Stack {
         "token", map("issuer", idp, "audience", "api", "jwksUri", idp + "/protocol/openid-connect/certs"),
         "dpop", map("maxAgeSeconds", 300L, "skewSeconds", 60L),
         "callers", List.of(map("id", "spiffe://lab.internal/envoy-edge", "edge", true)),
-        "edge", map("xfccBy", null, "certificateHeader", null),
+        // o Envoy de referência escreve o XFCC (SANITIZE_SET): fonte xfcc, o adaptador opcional (S-0062)
+        "edge", map("certificateSource", "xfcc", "xfccBy", null, "certificateHeader", null),
         "defaultOrigin", "https://" + (p.hosts().isEmpty() ? "api.example.com" : p.hosts().get(0)),
         "routes", routes);
   }

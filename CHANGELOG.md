@@ -4,10 +4,75 @@ Formato [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/), versionamen
 
 ## [Unreleased]
 
+### Adicionado (instalador alcança sozinho os pré-requisitos)
+
+- `deploy/container/base-install.sh`: sem Shirudo nem Tetragon, o `install.sh prepare` e o assistente instalam o Tetragon 1.8.0 pelo pacote oficial da release (SHA-256 fixado, sem rodar o script baixado), ligam o serviço e esperam o agente. Antes, conferem os requisitos mínimos (CPU, kernel 5.4+ ou 4.18 do Enterprise Linux 8, BTF, eBPF, lockdown, systemd, espaço); faltando algum, param e listam cada um. O Shirudo presente é usado no lugar; ele não é instalado por script (BK-PB13..PB15).
+- `deploy/container/fail2ban-install.sh`: fail2ban obrigatório, instalado dos pacotes da distribuição (EPEL no Enterprise Linux), com a jail do SSH pelo journal; o `install.sh apply` liga a jail da borda com o `ban.env` padrão (bloqueio local, Cloudflare desligada). O token da Cloudflare continua opcional e nunca é pedido pelo instalador (BK-BAN30..BAN32).
+- `install.sh check`: confere as saídas HTTPS de que a instalação e as imagens precisam e aponta a página `docs/network-egress.md`; portas 8443 e 9443 ocupadas por outro programa bloqueiam; o relatório termina com a lista dos requisitos mínimos não atingidos (BK-CD70..CD72).
+- `docs/network-egress.md`: liberações de saída no firewall do cliente (host, porta e para quê), separadas em instalação, atualização automática e integrações opcionais.
+
 ### Corrigido (achados do CodeQL e do gosec)
 
 - `go/gate`: a conexão ao Redis só segue para endereços resolvidos do nome configurado (gosec G704); dois mapas de cabeçalhos sem dica de tamanho e uma faixa conferida antes de somar ao tamanho de um buffer (CodeQL `go/allocation-size-overflow`).
 - Teste do sensor monta o JSON só com bytes do codificador (CodeQL `go/unsafe-quoting`); `tools/release/codeql-accepted.json` sem entradas que não casavam mais com nada.
+
+### Adicionado (pacote de suporte, S-0068, BK-SUP01..SUP15, branch `feat/pacote-suporte`)
+
+- Console: tela "Pacote de suporte" com um botão que baixa `AAAA-MM-DD_HH-MM_Possessio_vN.N.zip` com os principais logs da aplicação e da suíte (decisões do gate, WAF, recusas da borda, saída dos contêineres, sensores, trilhas, configuração em vigor) no período escolhido (1 hora a 7 dias). Segredos removidos e dados pessoais em pseudônimos do próprio pacote antes de compactar; `resumo.json` com recusas agrupadas por rota e motivo e pistas; `LEIA-ME.md` com guia e pergunta pronta para uma IA; `manifest.json` com hash de cada arquivo. Cada download vai para a trilha de auditoria com o hash do pacote. `go/console/support`.
+- `possessio-console`: `-suite-version` (padrão `POSSESSIO_VERSION`), `-edge-log`, `-support-spool`, `-support-log nome=/caminho`.
+- `deploy/container/support-spool.sh` e `possessio-support-spool.timer` (a cada 5 minutos, ligado pelo `install.sh apply --systemd`): copia a saída dos contêineres para a pasta que a console lê; o Compose de produção monta essa pasta e a das recusas da borda só para leitura.
+- Spec em `spec/suite/console.md` §4c (com par pt-BR), decisão S-0068, ameaças ST-1040 a ST-1047.
+
+### Corrigido (testes de certificado da decisão com a fonte declarada, S-0062)
+
+- `go/gate`: os testes de decisão de certificado (`decision_table_test.go`, `decision_heldout_test.go`) declaram `CertificateSource` em cada caso, `xfcc` ou `header`; os que usam os fixtures sem `edge.certificateSource` mandam o certificado pela fonte padrão, RFC 9440 (`Client-Cert`). O que cada caso confere não muda.
+
+### Adicionado (padrões abertos antes de mecanismos de um fabricante só, S-0062, branch `feat/padrao-aberto`)
+
+- Gate: `edge.certificateSource` com `rfc9440` como padrão (`Client-Cert` e `Client-Cert-Chain` da RFC 9440, Byte Sequence estrita da RFC 8941, cadeia sem folha recusada, tamanho antes de decodificar), `xfcc` como adaptador opcional para Envoy, Istio e F5 Distributed Cloud, e `header` para o nginx. Uma fonte só; as outras são removidas para todo chamador e a ativa só é aceita da borda. Adaptadores (Envoy, nginx, Kong, callouts) seguem a mesma fonte.
+- Especificação `spec/suite/open-standards.md` (regras BK-OS01..OS06 e BK-OS30, varredura de fabricante único), ADR S-0062, ameaças ST-860 a ST-866, teoremas Lean de fonte única no adaptador.
+
+### Alterado (S-0062)
+
+- Envoy e F5 XC: as configurações geradas por `possessio edge render` e as de laboratório declaram `certificateSource: xfcc` e removem `client-cert` e `client-cert-chain` vindos do cliente. Quem usa Envoy com XFCC sem declarar a fonte passa a receber `cert.MISSING` nas rotas de certificado (falha fechada).
+- Atualização (mudança de configuração): a fonte do certificado deixa de ser deduzida dos cabeçalhos que chegam. Sem `edge.certificateSource`, só `xfccBy` faz a fonte ser `xfcc` e só `certificateHeader` faz ser `header`; quem recebe XFCC sem `xfccBy` (ou de um F5 XC, Istio ou Envoy configurado à mão) cai na RFC 9440, o certificado não é lido e a rota que o exige recusa com `cert.MISSING`, nunca passa sem ele. O gate avisa no log uma vez por cabeçalho (`a borda mandou o certificado em x-forwarded-client-cert, mas edge.certificateSource é rfc9440`). Antes de atualizar, declare `edge.certificateSource: xfcc` (borda com XFCC) ou `header` com `edge.certificateHeader` (nginx com cabeçalho próprio); `xfccBy` e `certificateHeader` juntos são recusados na carga. Teste: `TestXfccWithoutDeclaredSourceFailsClosedAndWarns`.
+### Adicionado (fases de adoção 1 e 2, branch `feat/ssf-receptor`)
+
+- Monitor do stream SSF: `silenceAlarmSeconds` e `verification` (pedido periódico de evento de verificação, SSF 1.0 §8.1.4) abrem e fecham o evento de auditoria `ssf-alarm` (BK-RV13, BK-RV14); ST-899 cai para baixo.
+- Pacote `go/cookieflags`: acrescenta `Secure`, `HttpOnly` e `SameSite` que faltam nos `Set-Cookie` do legado, `observe` por padrão, caminho a caminho, exceções por cookie (S-0065, BK-CK01..CK08, ST-920..923). Ainda não ligado ao tráfego: entra no processador de resposta da CSP adaptativa (S-0054) quando ele chegar à main.
+
+### Adicionado (sinais do provedor de identidade, problem details e VEX, branch `feat/ssf-receptor`)
+
+- Receptor OpenID Shared Signals Framework 1.0 no gate, com eventos CAEP 1.0 e RISC 1.0, por push (RFC 8935, `POST /v1/ssf/push`) ou poll (RFC 8936), ligado por `POSSESSIO_SSF_CONFIG`. Sessão revogada, credencial comprometida, conta desativada e afins derrubam na próxima requisição os tokens emitidos antes do evento (401 `token.REVOKED`, `token.SESSION_REVOKED`, `token.ACCOUNT_DISABLED`). Marcas no mesmo Redis do cache de jti, o evento mais novo sempre vence, sub só em hash. Fecha o desvio de revogação do FAPI 2.0 (§5.3.4 item 3).
+- `errors.format: "problem"`: negativas do próprio gate em RFC 9457 (`application/problem+json`), com o mesmo membro `error` de antes. Padrão continua `json`.
+- Release publica `possessio-gate.openvex.json` (OpenVEX 0.2.0, do govulncheck) ao lado do SBOM, assinado.
+- Especificação `spec/suite/ssf-signals.md`, regras BK-RV01..RV12, BK-PD01..PD02, BK-SC01, ameaças ST-890 a ST-899, emenda ao S-0063.
+
+### Adicionado (saída OCSF para o SIEM, branch `feat/ocsf-siem`)
+
+- Formato `ocsf` no destino syslog do `possessio-telemetry`: cada evento sai como objeto OCSF 1.10.0 em JSON. Decisão do gate como HTTP Activity (4002) com o perfil `security_control`, alarmes do WAF, sensor, fence, Tetragon e cadeias de auditoria como Detection Finding (2004), o resto como Base Event (0). Nada do evento limpo se perde: o que não tem campo OCSF fica em `unmapped`. Opção no console, regras BK-T90 a BK-T94, ameaças ST-887 a ST-889.
+
+### Adicionado (perfil FAPI 2.0 e Open Finance Brasil no gate, S-0063, branch `feat/fapi2-conformidade`)
+
+- Bloco `conformance` em `possessio-gate.json`: perfil `fapi2-sp` (FAPI 2.0 Security Profile, final) ou `ofb-fapi-br` (FAPI-BR v2.2.1) nos caminhos listados. Nesses caminhos a rota é sempre `enforce`, o token tem de estar preso ao remetente, o algoritmo é o do perfil, e o `x-fapi-interaction-id` é conferido, criado quando falta (FAPI 2.0) ou exigido (FAPI-BR) e devolvido na resposta. No FAPI-BR o token vive no máximo 900 s. Rota no caminho do perfil com exigência fraca ou em `monitor`/`off` recusa o arquivo e o bundle do sync.
+- Exigências de rota `mtls` (token preso ao certificado, RFC 8705, sem DPoP) e `dpop-or-mtls` (um dos dois, nunca ao portador). O sync aceita as duas e as ordena: `mtls` e `dpop` não se comparam, `dpop-or-mtls` é mais fraca que cada uma.
+- `token.algs`: lista branca de algoritmos do access token, agora com PS256 e EdDSA (Ed25519) além de RS256 e ES256 (padrão continua RS256 e ES256). O `alg` declarado no JWK passa a valer só para aquele algoritmo.
+- Catálogo de conformidade: 13 cláusulas do FAPI 2.0, do FAPI-BR e do FAPI 1.0 Advanced (10 testadas, 2 desvios com próximo passo, 1 fora do gate). Especificação `spec/suite/fapi-profile.md`, ADR S-0063, ameaças ST-880 a ST-886, modelo Lean `FapiProfile` (18 teoremas; 367 no total).
+
+### Adicionado (política de aparelho do re-onboarding, branch `feat/reonboard-postura`, S-0061 proposta)
+
+- DBSC obrigatório para o navegador por padrão, também no `normal`. O navegador sem DBSC recebe a página de navegador não suportado servida pela Possessio, em en, pt-BR, es e zh, que pede para atualizar ou trocar de navegador ou usar o aplicativo oficial, antes de qualquer formulário; a API recebe `403 unsupported_browser`. O administrador pode desligar (`dbsc: off`), o que é afrouxar e exige a segunda assinatura local; em `paranoia` e com um aparelho, uma conta, o DBSC é exigido de qualquer forma.
+- Um aparelho, uma conta (`deviceLock`: `off`, `under-attack`, `always`): a passkey somada à chave DBSC entra numa só conta; ligável sozinha ou só sob ataque; varredura das sessões vivas na ativação.
+- Aparelho suspeito desviado para a zona de engano (S1, S3, S4, S6), também depois de login bem-sucedido; só a chave do atacante; liberação pela reverificação do dono, pelo operador ou em 24 h. `gatehost.WithDecoy` responde com o `deceive/zone`.
+- Postura e política de aparelho no bundle do plano de controle (`policy.posture` com `lookbackDays` e `crsLevel`, `policy.reonboard`), aplicadas por `cpsync` `RunnerOptions.Reonboard` e `gatehost.Apply`; todo afrouxamento exige duas assinaturas, no sync e no motor. A tela de postura da console deixa de ser maquete.
+- Conjunto de contas da passkey: login legado bem-sucedido grava a conta e o par aparelho-conta; aparelho novo da mesma passkey herda as contas e o dono recebe e-mail; ligação configurável por passkey, por aparelho ou pelos dois (`binding`); liberação humana por período (`grants`, até 90 dias e 20 contas, duas assinaturas, alarme sob ataque) e exceção por função de operador com step-up de 5 minutos; sob ataque só são presumidas as contas com login bem-sucedido há mais de 30 dias (`presumeDays`). O app nativo entra pelo aparelho da chave DPoP.
+- Console: tela "Aparelhos, passkeys e contas" (lê a trilha do gate em pseudônimo e prepara liberações), ligação e presunção na tela de postura, confirmação explícita da presunção de 30 dias ao ligar a regra.
+- Contrato OT-35..OT-46 (46 casos), ameaças ST-850..ST-859, Lean `Reonboard.lean`. O `cmd/possessio-gate` ainda não monta o motor.
+
+### Alterado (possessio-fence, branch `fix/cx04-fence-root`)
+
+- O diretório de estado do fence é aberto uma vez por `os.Root`: `audit.log`, `chain.json`, `state.json`, `cleared.json` e o pedido de clear são lidos e gravados por nome fixo dentro dele; um link que leva para fora dele não é seguido.
+- A configuração (`-config`) e o comando a assinar (`sign --in`) são abertos pela pasta que os contém: um nome final que é link para fora dessa pasta passa a ser recusado. Quem apontava a configuração por um link assim aponta para o arquivo real.
 
 ### Corrigido (teste da sonda de capacidade que não rodava em lugar nenhum)
 
@@ -132,6 +197,18 @@ Formato [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/), versionamen
 - `possessio-decoylab`: laboratório sem contêiner com borda que conduz o ext_proc como o Envoy; alvo de fuzz `FuzzInject`. Nenhuma dependência nova (`golang.org/x/net` já era direta).
 
 - Assistente da console: idiomas das aplicações para a isca do engano (múltipla escolha, nenhum marcado é `auto`); `sudo apps.sh deceive-langs LISTA` grava `POSSESSIO_DECEIVE_LANGS` no `host.env`, a mesma chave e formato do instalador (BK-CO31, BK-Z89).
+
+### Adicionado (subdomínio isca, S-0066, branch `feat/isca-subdominio`)
+
+- Subdomínio isca: um nome que nada aponta (`POSSESSIO_EDGE_TRAP_HOST` no apps.env) vira host virtual próprio da borda, sem WAF nem gate, levado à zona de engano (novo serviço opcional `possessio-trap`, `compose.trap.yaml`) ou a um 404 da própria borda (`POSSESSIO_EDGE_TRAP_MODE=static`). Cada pedido escreve uma linha `possessio-edge trap`; a jail `possessio-trap` (`POSSESSIO_BAN_TRAP=on`) dá desafio gerenciado na Cloudflare por 15 minutos, nunca bloqueio nem bloqueio local (BK-TRAP01..TRAP12, ST-960 a ST-973). O nome da isca é sugerido pelo nicho e idioma das aplicações: `cloudflare.sh trap suggest` lê as páginas delas a partir do servidor e descarta nomes que a zona já tem; a console mostra uma prévia pelos nomes das aplicações (BK-TRAP21, ST-974 a ST-977).
+- `cloudflare.sh token trap` e `cloudflare.sh trap apply|status|off`: um registro A com proxy para a isca, com token de DNS próprio, só depois que a borda serve o nome; só o registro com a marca `possessio:trap` é trocado ou apagado. A console prepara o `cloudflare-trap.env` na tela Bloqueio de atacantes e mantém a isca em todas as telas que reescrevem o apps.env.
+
+### Adicionado (arquivos sensíveis falsos, S-0066, branch `feat/atoleiro-arquivos`)
+
+- Quem pede `/.git`, `/.env`, um dump `.sql`, um backup `.zip`/`.tar.gz`, uma chave SSH, `wp-config`, `.aws/credentials`, `.npmrc`, `.htpasswd` ou afins cai na mesma jaula do subdomínio isca, **antes do WAF, do gate e da aplicação** (`POSSESSIO_EDGE_SECRET_FILES=off|jail|notfound` no apps.env). A jaula entrega o que o caçador espera, só que falso, devagar e marcado: um `.git` que um git real reconstrói (`git fsck` passa), com um `.env` vazado no histórico, `.env`/nuvem/SSH/dumps/backups que abrem de verdade; cada credencial é um canary atribuível à sessão, nada real (faixas reservadas). Tetos de espera, gotejamento, bytes, tempo e arquivos por sessão. A mesma expressão de caminho no Go e no `apps.sh` (BK-TRAP13..TRAP20, ST-980 a ST-993).
+- Bomba de compressão só de transporte, desligada por padrão (`POSSESSIO_DECEIVE_SQUEEZE_MIB`, 0 = desligado): resposta `Content-Encoding: gzip` de poucos KiB que incha até um teto fixo (padrão 8 MiB) só na memória de quem descomprime gzip sozinho; não recursiva, não grava em disco. Nenhuma bomba recursiva nem de disco (BK-TRAP22, ST-994 a ST-996).
+- Credencial crackável e rastreável por atacante: as primeiras linhas do dump falso levam um `password_hash` PBKDF2-SHA256 de verdade (formato do Django) de uma senha "palavra de lista comum + sufixo de dígitos da sessão" — quebrável por wordlist mais máscara, mas única por atacante. Quem quebra e volta usando a senha contra a aplicação se identifica (`AttributeCracked`/`UsedCanary`), com pré-filtro que recusa palpites quaisquer. Só algumas linhas levam o hash caro (memoizado); desligável com `CrackRows=0`. O tempo de quebra é aproximado, depende do hardware, sem garantia (BK-TRAP23, ST-997 a ST-999).
+- A senha crackável passa a 7 dígitos de sufixo por padrão (cerca de 3,2·10^8 candidatos) e o registro senha → sessão sobrevive a reinício: `possessio-trap` grava `crack-ledger.jsonl` no diretório de estado, recarrega e compacta no início, com validade `-crack-ttl` (`POSSESSIO_DECEIVE_CRACK_TTL`, padrão 90 dias).
 
 ### Console: assistente de primeira configuração (branch `feat/console-wizard`, S-0041)
 

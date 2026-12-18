@@ -45,7 +45,7 @@ PATHS=(deploy/hardening/compose deploy/hardening/mtls deploy/hardening/seccomp d
   deploy/hardening/tetragon deploy/hardening/secrets deploy/hardening/lib deploy/hardening/check-digests.sh deploy/hardening/check-runtime.sh
   deploy/hardening/check-edge-isolation.sh deploy/hardening/check-edge-sandbox.sh deploy/hardening/check-edge-tls.sh
   deploy/hardening/verify.sh deploy/hardening/trust-policy.txt deploy/hardening/images.lock deploy/hardening/host
-  deploy/hardening/README.md deploy/hardening/README.pt-BR.md deploy/container/install.sh deploy/container/host-prepare.sh deploy/container/docker-install.sh deploy/container/wizard.sh deploy/container/apps.sh deploy/container/ban.sh deploy/container/cloudflare.sh deploy/container/provider.sh deploy/container/bootstrap.sh deploy/container/vault-local.sh deploy/container/update.sh deploy/container/enroll.sh deploy/container/lib deploy/container/README.md
+  deploy/hardening/README.md deploy/hardening/README.pt-BR.md deploy/container/install.sh deploy/container/host-prepare.sh deploy/container/docker-install.sh deploy/container/base-install.sh deploy/container/fail2ban-install.sh deploy/container/wizard.sh deploy/container/apps.sh deploy/container/ban.sh deploy/container/cloudflare.sh deploy/container/provider.sh deploy/container/bootstrap.sh deploy/container/vault-local.sh deploy/container/update.sh deploy/container/enroll.sh deploy/container/lib deploy/container/README.md
   deploy/container/README.pt-BR.md tools/ci/versions.env LICENSE NOTICE)
 # Lidos pelo instalador no host e fora das pastas acima: sem o capacity.conf a etapa 1 recusa ("falta capacity.conf
 # ou o compose no pacote") e sem o texto do risco o KMS virtual não pode ser aceito (achado na VM).

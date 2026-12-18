@@ -27,9 +27,11 @@ A suite tem verificadores próprios para provas DPoP, tokens vinculados a certif
 | RFC 8705 (tokens vinculados a certificado) | 2 | 1 | 0 |
 | RFC 9068 (access tokens JWT) | 0 | 0 | 1 |
 | RFC 7636 (PKCE) e WebAuthn Nível 3 | 6 | 0 | 0 |
-| **Total (33)** | **30** | **2** | **1** |
+| FAPI 2.0 Security Profile, servidor de recursos ([fapi-profile.pt-BR.md](fapi-profile.pt-BR.md)) | 7 | 1 | 1 |
+| Open Finance Brasil FAPI-BR v2.2.1 e a regra do FAPI 1.0 Advanced que ele herda | 4 | 0 | 0 |
+| **Total (46)** | **41** | **3** | **2** |
 
-O desvio é o RFC 9068 §4: o verificador de access token não exige `typ: at+jwt`, porque o Keycloak 26 assina access tokens com `typ: JWT`. O token continua preso por emissor, audiência, validade, chave do JWKS e vínculo DPoP ou de certificado. Próximo passo: uma configuração opcional que exige `at+jwt` onde o provedor de identidade suportar.
+O desvio do FAPI 2.0 é a checagem de que o escopo cobre o recurso (§5.3.4 item 4), explicada com o próximo passo em [fapi-profile.pt-BR.md §3](fapi-profile.pt-BR.md#3-o-que-o-gate-não-cobre). A revogação (item 3) é testada com os sinais do provedor de identidade ligados ([ssf-signals.pt-BR.md](ssf-signals.pt-BR.md)). O desvio do RFC 9068 é o §4: o verificador de access token não exige `typ: at+jwt`, porque o Keycloak 26 assina access tokens com `typ: JWT`. O token continua preso por emissor, audiência, validade, chave do JWKS e vínculo DPoP ou de certificado. Próximo passo: uma configuração opcional que exige `at+jwt` onde o provedor de identidade suportar.
 
 ## 4. Ameaças
 

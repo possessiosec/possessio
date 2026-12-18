@@ -1,5 +1,5 @@
 # Copyright 2026 Under Protection
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: AGPL-3.0-only
 # Fixture ruim: acréscimo em outro arquivo de /var/log (S-0052, BK-BAN12)
 #include <tunables/global>
 

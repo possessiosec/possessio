@@ -140,6 +140,17 @@ elif sh "$HERE/docker-install.sh" can-start >/dev/null 2>&1; then
   blocks=$(printf '%s\n' "$blocks" | grep -Ev '\] (runtime|compose) ' || true)
   ui_info "Docker: instalado, mas o serviço está parado; será ligado na etapa 4"
 fi
+# Sem base protegida num host que cumpre os requisitos mínimos, a etapa 4 instala o Tetragon (S-0053). Sem cumprir,
+# o bloqueio fica e a lista diz cada requisito não atingido.
+if sh "$HERE/base-install.sh" can-install >/dev/null 2>&1; then
+  blocks=$(printf '%s\n' "$blocks" | grep -Ev '\] base ' || true)
+  ui_info "base protegida: sem Shirudo nem Tetragon; o Tetragon será instalado da release oficial na etapa 4"
+fi
+# fail2ban obrigatório: instalável ou parado, a etapa 4 instala e liga, com a jail do SSH na porta escolhida.
+if sh "$HERE/fail2ban-install.sh" can-install >/dev/null 2>&1 || command -v fail2ban-client >/dev/null 2>&1; then
+  blocks=$(printf '%s\n' "$blocks" | grep -Ev '\] fail2ban(\.sshd)? ' || true)
+  command -v fail2ban-client >/dev/null 2>&1 || ui_info "fail2ban: não encontrado; será instalado (pacote da distribuição) na etapa 4"
+fi
 if [ -n "$blocks" ]; then printf '%s\n' "$blocks" | sed 's/^  \[BLOQ \] */    /' >&2; die "este host não pode receber a pilha ainda (itens acima)"; fi
 ui_ok "host aceito (CPU, distribuição, runtime, LSM e seccomp)"
 
@@ -193,6 +204,10 @@ ui_step 4 $TOTAL "Endurecer o sistema operacional"
 # Docker Engine antes do hardening, que endurece o daemon.json dele. Docker existente só é conferido, nunca trocado.
 ui_run "Docker Engine (repositório oficial do Docker, chave conferida)" sh "$HERE/docker-install.sh" ensure \
   || die "Docker Engine não ficou pronto (motivo no registro: $UI_LOG)"
+# Base protegida antes do hardening (o kptr_restrict da linha de base depende de haver Tetragon). Requisito mínimo
+# não atingido: o ui_run mostra a lista do base-install.sh e o assistente para.
+ui_run "base protegida (Shirudo presente, ou Tetragon da release oficial com SHA-256 fixado)" sh "$HERE/base-install.sh" ensure \
+  || die "a base protegida não ficou pronta; os requisitos não atingidos estão acima (registro: $UI_LOG)"
 total=24 i=0
 fifo="$STATE_DIR/harden.fifo"; rm -f "$fifo"; mkfifo "$fifo"
 # Porta nova: a atual (sshd -T) segue aberta até o administrador entrar pela nova (aviso no fim).
@@ -209,6 +224,9 @@ base=$(sh "$HERE/host-prepare.sh" status 2>/dev/null)
 bad=$(printf '%s\n' "$base" | grep '^block|' || true)
 [ -z "$bad" ] || { printf '%s\n' "$bad" | sed 's/^block|/    /' >&2; die "a linha de base não ficou em vigor"; }
 printf '%s\n' "$base" | grep '^ok|host\.' | cut -d'|' -f3 | while IFS= read -r l; do ui_ok "$l"; done
+# fail2ban obrigatório, depois do hardening: a jail do SSH pega a porta escolhida (a antiga também, enquanto aberta).
+ui_run "fail2ban com a jail do SSH (pacote da distribuição)" sh "$HERE/fail2ban-install.sh" ensure \
+  || die "o fail2ban não ficou pronto; os requisitos não atingidos estão acima (registro: $UI_LOG)"
 mark hardened
 
 # ------------------------------------------------------------------ 5. perguntas

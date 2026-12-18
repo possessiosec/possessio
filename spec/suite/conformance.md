@@ -27,9 +27,11 @@ The suite implements its own verifiers for DPoP proofs, certificate-bound tokens
 | RFC 8705 (certificate-bound tokens) | 2 | 1 | 0 |
 | RFC 9068 (JWT access tokens) | 0 | 0 | 1 |
 | RFC 7636 (PKCE) and WebAuthn Level 3 | 6 | 0 | 0 |
-| **Total (33)** | **30** | **2** | **1** |
+| FAPI 2.0 Security Profile, resource server ([fapi-profile.md](fapi-profile.md)) | 7 | 1 | 1 |
+| Open Finance Brasil FAPI-BR v2.2.1 and the FAPI 1.0 Advanced rule it inherits | 4 | 0 | 0 |
+| **Total (46)** | **41** | **3** | **2** |
 
-The deviation is RFC 9068 §4: the access token verifier does not require `typ: at+jwt`, because Keycloak 26 signs access tokens with `typ: JWT`. The token is still pinned by issuer, audience, expiry, the JWKS key and the DPoP or certificate binding. Next step: an opt-in setting that requires `at+jwt` where the identity provider supports it.
+The FAPI 2.0 deviation is the check that the scope covers the resource (§5.3.4 item 4), explained with its next step in [fapi-profile.md §3](fapi-profile.md#3-what-the-gate-does-not-cover). Revocation (item 3) is tested with the identity provider's signals on ([ssf-signals.md](ssf-signals.md)). The RFC 9068 deviation is §4: the access token verifier does not require `typ: at+jwt`, because Keycloak 26 signs access tokens with `typ: JWT`. The token is still pinned by issuer, audience, expiry, the JWKS key and the DPoP or certificate binding. Next step: an opt-in setting that requires `at+jwt` where the identity provider supports it.
 
 ## 4. Threats
 

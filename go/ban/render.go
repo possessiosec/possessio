@@ -44,6 +44,7 @@ func (s Settings) Files() []File {
 	var out []File
 	out = append(out, File{"/etc/fail2ban/filter.d/possessio-edge.conf", "0644", filterEdge})
 	out = append(out, File{"/etc/fail2ban/filter.d/possessio-modsecurity.conf", "0644", filterModSecurity})
+	out = append(out, File{"/etc/fail2ban/filter.d/possessio-trap.conf", "0644", filterTrap})
 	out = append(out, File{"/etc/fail2ban/action.d/" + ActionName + ".conf", "0644", actionCloudflare})
 	out = append(out, File{"/etc/fail2ban/jail.d/possessio.local", "0644", s.jails()})
 	out = append(out, File{"/etc/fail2ban/jail.d/zzz-possessio-cloudflare.local", "0644", s.existingJails()})
@@ -62,6 +63,9 @@ func (s Settings) CloudflareJails() []string {
 	}
 	if s.Nginx {
 		out = append(out, NginxJail)
+	}
+	if s.Trap {
+		out = append(out, TrapJail)
 	}
 	return append(out, s.Jails...)
 }
@@ -115,6 +119,15 @@ func (s Settings) jails() string {
 		write(NginxJail, "possessio-modsecurity", "backend  = auto\nlogpath  = "+s.NginxLog, "%(action_)s")
 	} else {
 		fmt.Fprintf(&b, "\n[%s]\nenabled = false\n", NginxJail)
+	}
+	if s.Trap {
+		// Decoy subdomain (S-0066, BK-TRAP06): one request is enough, nobody legitimate reaches the name. Only the
+		// Cloudflare challenge, for a short time: no local ban, because a shared address carries innocent people.
+		// Same source as the edge jail: the Envoy line on standard output, in the journal under possessio-edge.
+		fmt.Fprintf(&b, "\n[%s]\nenabled  = true\nbackend  = systemd\njournalmatch = %s\nfilter   = possessio-trap\nmaxretry = 1\nfindtime = 600\nbantime  = %d\nignoreip = %s\naction   = %s[name=%s]\n",
+			TrapJail, EdgeJournalMatch, s.TrapBanTime, s.IgnoreIP(), ActionName, TrapJail)
+	} else {
+		fmt.Fprintf(&b, "\n[%s]\nenabled = false\n", TrapJail)
 	}
 	return b.String()
 }
@@ -174,6 +187,19 @@ const filterEdge = header + `# Pedidos que o possessio-waf recusou na borda (403
 
 [Definition]
 failregex = ^(?:\S+ )?possessio-edge(?:\[\d+\])?: \d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ possessio-edge refused ip=<ADDR> peer=\S+ code=(?:403|413) by=possessio_waf rid=\S*$
+ignoreregex =
+`
+
+// TrapLogFormat is the line the edge writes for each request to the decoy subdomain (deploy/container/apps.sh).
+const TrapLogFormat = "%START_TIME(%Y-%m-%dT%H:%M:%SZ)% possessio-edge trap ip=%DOWNSTREAM_REMOTE_ADDRESS_WITHOUT_PORT% " +
+	"peer=%DOWNSTREAM_DIRECT_REMOTE_ADDRESS_WITHOUT_PORT% code=%RESPONSE_CODE% rid=%REQ(X-REQUEST-ID)%\n"
+
+const filterTrap = header + `# Pedidos ao subdomínio isca (S-0066). A linha é escrita pelo Envoy só para o host virtual da isca, com formato
+# fixo, na saída padrão, como a das recusas: a jail lê o journal (etiqueta possessio-edge) e a hora vem dele. O
+# endereço é o que o Envoy decidiu (com a Cloudflare na frente, a entrada do X-Forwarded-For que ela pôs).
+
+[Definition]
+failregex = ^(?:\S+ )?possessio-edge(?:\[\d+\])?: \d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ possessio-edge trap ip=<ADDR> peer=\S+ code=\d{3} rid=\S*$
 ignoreregex =
 `
 

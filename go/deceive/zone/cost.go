@@ -42,6 +42,7 @@ type costLedger struct {
 	mazePages, mazeMaxDepth, hiddenFollowed   int
 	blindProbes, blindTrue, dumps, tarpitHits int
 	catalogQueries, catalogRows               int
+	secretFiles                               int
 	tactics                                   [len(tacticNames)]int
 	nodes                                     map[uint64]struct{}
 	priorRequests, priorBytes                 int64
@@ -88,6 +89,14 @@ func (s *SessionState) noteBlind(truth bool) {
 	if truth {
 		s.cost.blindTrue++
 	}
+}
+
+// noteSecret conta um arquivo sensível pedido e devolve quantos a sessão já pediu, este incluído.
+func (s *SessionState) noteSecret() int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.cost.secretFiles++
+	return s.cost.secretFiles
 }
 
 func (s *SessionState) noteDump() { s.mu.Lock(); s.cost.dumps++; s.mu.Unlock() }

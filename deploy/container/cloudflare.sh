@@ -2,7 +2,8 @@
 # Copyright 2026 Under Protection
 # SPDX-License-Identifier: AGPL-3.0-only
 #
-# Integração com a Cloudflare por etapas (S-0052, spec/suite/cloudflare.md). Esta versão faz a etapa 3, prova de
+# Integração com a Cloudflare por etapas (S-0052, spec/suite/cloudflare.md) e o subdomínio isca (S-0066,
+# spec/suite/edge-trap.md). A etapa 3 é a prova de
 # origem: um certificado que só a nossa zona da Cloudflare apresenta à borda (Authenticated Origin Pulls por nome),
 # porque as faixas de IP da Cloudflare servem a todos os clientes dela. A console prepara o cloudflare.env; quem
 # aplica é um admin, aqui. Cada etapa tem o seu token (escopo mínimo), nunca o do bloqueio.
@@ -14,6 +15,13 @@
 #   sudo cloudflare.sh origin-proof status           estado de cada nome (e /etc/possessio/cloudflare.status)
 #   sudo cloudflare.sh origin-proof renew            o timer diário: renova perto do vencimento, limpa o antigo
 #   sudo cloudflare.sh origin-proof off              solta os nomes e apaga os certificados (exige a borda em off)
+#   sudo cloudflare.sh token trap                    grava o token da isca (Zone · DNS · Edit, só esta zona)
+#   sudo cloudflare.sh trap apply ARQ [--yes]        cria o registro do subdomínio isca (S-0066), com proxy, apontando
+#                                                    para a borda; exige o mesmo nome em POSSESSIO_EDGE_TRAP_HOST
+#   sudo cloudflare.sh trap status                   estado do registro (e /etc/possessio/cloudflare-trap.status)
+#   sudo cloudflare.sh trap off                      apaga o registro (só o que leva a marca possessio:trap)
+#   sudo cloudflare.sh trap suggest [-openapi ARQ] [-n N]  sugere nomes de isca pelo nicho e idioma das aplicações
+#                                                    (lê a primeira página de cada uma; descarta nomes que a zona tem)
 #
 # Ordem segura: a borda só passa a conferir o certificado (POSSESSIO_EDGE_ORIGIN_PROOF=log, depois require, no
 # apps.env) depois que este comando ligou os nomes na Cloudflare.
@@ -30,10 +38,13 @@ TOKEN=$CONF/secrets/cloudflare-origin.token
 TRUST=$PKI/envoy/cloudflare-origin-ca.crt
 ENVF=$CONF/cloudflare.env
 STATUS=$CONF/cloudflare.status
+TRAP_TOKEN=$CONF/secrets/cloudflare-trap.token
+TRAP_ENV=$CONF/cloudflare-trap.env
+TRAP_STATUS=$CONF/cloudflare-trap.status
 RESTART=${POSSESSIO_EDGE_RESTART:-$BUNDLE/deploy/hardening/compose/start.sh --force-recreate envoy}
 
 die() { echo "cloudflare: $1" >&2; exit "${2:-1}"; }
-usage() { sed -n '10,17p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2; }
+usage() { sed -n '10,24p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2; }
 need_root() { [ "$(id -u)" = 0 ] || die "rode como root (sudo)"; }
 # shellcheck disable=SC1091  # lib/cfban.sh: install_helper, write_token
 . "$HERE/lib/cfban.sh"
@@ -157,10 +168,64 @@ off() {
   echo "cloudflare: prova de origem desligada; a CA continua em $TRUST até a próxima ativação (inofensiva com a borda em off)"
 }
 
+# Subdomínio isca (S-0066, BK-TRAP03..TRAP05). A borda primeiro (apps.sh apply com POSSESSIO_EDGE_TRAP_HOST), o
+# registro depois: sem o host virtual da isca, o nome cairia na borda sem destino. O registro é o único DNS que a
+# integração cria, e só o que leva a marca possessio:trap é trocado ou apagado.
+trapcmd() { sub=$1; shift; "$HELPER" trap "$sub" -env "$TRAP_ENV" -token "$TRAP_TOKEN" "$@"; }
+trap_status_file() { trapcmd status >"$TRAP_STATUS.tmp" 2>&1; rc=$?; mv -f "$TRAP_STATUS.tmp" "$TRAP_STATUS"; chmod 0644 "$TRAP_STATUS"; return "$rc"; }
+
+trap_apply() {
+  need_root
+  f=$1 yes=$2
+  install_helper
+  "$HELPER" trap check -env "$f" -apps "$CONF/apps.env" || die "$f inválido ou a borda ainda não serve a isca (veja acima)" 2
+  [ -s "$TRAP_TOKEN" ] || die "sem token da isca: sudo $HERE/cloudflare.sh token trap (Zone · DNS · Edit, só esta zona)"
+  echo "== o que muda em $TRAP_ENV"
+  if [ -f "$TRAP_ENV" ]; then diff -u "$TRAP_ENV" "$f" || true; else echo "(primeiro arquivo)"; fi
+  if [ "$yes" != 1 ]; then
+    printf 'aplicar (cria ou corrige um registro DNS na Cloudflare)? [s/N] ' >&2; read -r a </dev/tty || a=n
+    case "$a" in s|S|y|Y) ;; *) die "nada mudou" ;; esac
+  fi
+  # Nome trocado: apaga antes o registro do nome antigo (só o nosso), com o arquivo antigo.
+  if [ -f "$TRAP_ENV" ] && ! cmp -s "$TRAP_ENV" "$f"; then
+    old=$(sed -n 's/^POSSESSIO_TRAP_HOST=//p' "$TRAP_ENV"); new=$(sed -n 's/^POSSESSIO_TRAP_HOST=//p' "$f")
+    if [ -n "$old" ] && [ "$old" != "$new" ]; then trapcmd off || die "não consegui apagar o registro de $old; nada mudou"; fi
+    cp -p "$TRAP_ENV" "$TRAP_ENV.prev" || die "não consegui guardar $TRAP_ENV.prev"
+  fi
+  if [ -f "$TRAP_ENV" ]; then cat "$f" >"$TRAP_ENV" || die "não consegui gravar $TRAP_ENV"; else install -m 0644 "$f" "$TRAP_ENV" || die "não consegui gravar $TRAP_ENV"; fi
+  trapcmd apply -apps "$CONF/apps.env" || die "a Cloudflare não aceitou o registro; veja acima"
+  trap_status_file || echo "cloudflare: aviso: o registro ainda não aparece como pronto; confira com: sudo $HERE/cloudflare.sh trap status" >&2
+  grep -qx 'POSSESSIO_BAN_TRAP=on' "$CONF/ban.env" 2>/dev/null \
+    || echo "cloudflare: aviso: a isca atende, mas o IP de quem chega nela não vai para a Cloudflare: ligue a isca em Bloqueio de atacantes (POSSESSIO_BAN_TRAP=on) e aplique o ban.env"
+  echo "cloudflare: subdomínio isca ligado. Nenhuma página deve apontar para ele."
+}
+
+trap_off() {
+  need_root
+  [ -f "$TRAP_ENV" ] || die "sem $TRAP_ENV"
+  trapcmd off || die "não consegui apagar o registro na Cloudflare"
+  trap_status_file || true
+  echo "cloudflare: registro da isca apagado; tire POSSESSIO_EDGE_TRAP_HOST do apps.env e POSSESSIO_BAN_TRAP do ban.env"
+}
+
 cmd=${1:-}
 case "$cmd" in
   check) [ $# -ge 2 ] || usage; [ -x "$HELPER" ] || die "possessio-cfban ausente em $HELPER"; "$HELPER" origin check -env "$2" -trust "$TRUST" ;;
-  token) [ "${2:-}" = origin-proof ] || usage; need_root; write_token "$TOKEN" ;;
+  token)
+    case "${2:-}" in
+      origin-proof) need_root; write_token "$TOKEN" ;;
+      trap) need_root; write_token "$TRAP_TOKEN" ;;
+      *) usage ;;
+    esac ;;
+  trap)
+    case "${2:-}" in
+      apply) [ $# -ge 3 ] || usage; y=0; [ "${4:-}" = --yes ] && y=1; trap_apply "$3" "$y" ;;
+      status) need_root; [ -f "$TRAP_ENV" ] || die "sem $TRAP_ENV"; trap_status_file; cat "$TRAP_STATUS" ;;
+      off) trap_off ;;
+      suggest) [ -x "$HELPER" ] || die "possessio-cfban ausente em $HELPER"; shift 2
+        "$HELPER" trap suggest -apps "$CONF/apps.env" -env "$TRAP_ENV" -ban "$CONF/ban.env" -token "$TRAP_TOKEN" "$@" ;;
+      *) usage ;;
+    esac ;;
   origin-proof)
     case "${2:-}" in
       apply) [ $# -ge 3 ] || usage; y=0; [ "${4:-}" = --yes ] && y=1; apply "$3" "$y" ;;

@@ -55,6 +55,8 @@ type Zone struct {
 	tactics   *Tactics
 	costSink  CostSink
 	costModel CostModel
+	secrets   *Secrets // arquivos sensíveis falsos (BK-TRAP13); nil = desligado
+	squeeze   *Squeeze // bomba de compressão só no transporte (BK-TRAP22); nil = desligado
 
 	// admissão (zone/admission.go): nil = sem expulsão
 	admit      *ZoneAdmission
@@ -81,6 +83,17 @@ func (z *Zone) EnableTactics(t *Tactics) {
 	}
 	z.tactics = t
 }
+
+// EnableSqueeze liga a bomba de compressão só no transporte (BK-TRAP22). nil desliga. Aplicada no transporte pelo
+// servidor da zona, só a quem anuncia gzip.
+func (z *Zone) EnableSqueeze(s *Squeeze) { z.squeeze = s }
+
+// Squeeze devolve a bomba de transporte ligada (nil se desligada); o servidor a usa no transporte.
+func (z *Zone) Squeeze() *Squeeze { return z.squeeze }
+
+// EnableSecrets liga os arquivos sensíveis falsos (BK-TRAP13..TRAP19). nil desliga. Os canaries dos arquivos saem
+// do emissor dado; para o uso de volta ser atribuído, use o mesmo emissor nas táticas.
+func (z *Zone) EnableSecrets(s *Secrets) { z.secrets = s }
 
 // SetCostSink liga a conta de custo por sessão encerrada (BK-Z40) e o modelo da estimativa.
 func (z *Zone) SetCostSink(s CostSink, m CostModel) { z.costSink, z.costModel = s, m }
@@ -124,7 +137,9 @@ func (z *Zone) Handle(req ZoneRequest) Handled {
 	// no labirinto o atacante paga o passeio: lá a regra de quem parou de ensinar não vale (o teto de páginas e a
 	// duração máxima da sessão limitam o nosso lado)
 	inMaze := z.maze != nil && z.maze.Owns(strings.SplitN(path, "?", 2)[0])
-	if z.admit != nil && !plan.Close && !inMaze && s.stale(req.Method+" "+template+" "+paramNames(path), now, *z.admit) {
+	// o despejo de um .git pede dezenas de objetos com a mesma forma: também paga o passeio (teto de arquivos)
+	secret := z.secrets != nil && ClassifySecret(path) != SecretNone
+	if z.admit != nil && !plan.Close && !inMaze && !secret && s.stale(req.Method+" "+template+" "+paramNames(path), now, *z.admit) {
 		plan = ResponsePlan{Stage: Release, Close: true}
 		z.expel(s.ID(), deceive.ExpelStale)
 	}
@@ -141,6 +156,9 @@ func (z *Zone) Handle(req ZoneRequest) Handled {
 	}
 	ind := Indicator{At: now, Session: s.ID(), JA4: req.JA4, Technique: req.Signal, Path: template, IntervalMs: interval,
 		Tool: toolFamily(req.UserAgent), SecretMask: secretMasked(path, req.Body)}
+	if secret && ind.Technique == "" {
+		ind.Technique = "secret_file:" + ClassifySecret(path).String()
+	}
 	if aiVendors[ind.Tool] {
 		s.MarkLLMAgent() // agente de IA declarado (BK-AID02)
 	}
@@ -197,6 +215,20 @@ func classOf(s *SessionState) SourceClass {
 // respond escolhe a tática e monta a resposta. Sem táticas e sem labirinto, é o respondedor de sempre.
 func (z *Zone) respond(s *SessionState, req ZoneRequest, path string, plan ResponsePlan, now time.Time) (FakeResponse, ResponsePlan, Tactic, *MazePage) {
 	bare, _, _ := strings.Cut(path, "?")
+	if z.secrets != nil {
+		if kind := ClassifySecret(bare); kind != SecretNone {
+			left := z.policy.Thresholds().MaxCharsPerSession - s.CharsServed()
+			n := s.noteSecret()
+			if n > z.secrets.cfg.MaxFilesPerSession {
+				sp := plan
+				sp.Latency, sp.DripBytesPerSecond, sp.ErrorStatus, sp.RetryAfter = max(plan.Latency, z.secrets.cfg.Latency), 0, 0, 0
+				return gitNotFound(), sp, TacticSecret, nil
+			}
+			r, sp := z.secrets.Serve(s.ID(), bare, kind, n, left)
+			sp.Latency = max(sp.Latency, plan.Latency)
+			return r, sp, TacticSecret, nil
+		}
+	}
 	mazeOn := z.maze != nil && z.maze.Available()
 	tac := TacticPlain
 	var p probe

@@ -43,6 +43,14 @@
 # cloudflare.sh) contra $POSSESSIO_PKI_DIR/envoy/cloudflare-origin-ca.crt; log registra quem chega sem ele, require
 # recusa no TLS. Com cloudflare o certificado da conexão nunca é o de um aparelho e não vai ao gate.
 #
+# Subdomínio isca (S-0066, BK-TRAP05, BK-TRAP08), opcional: POSSESSIO_EDGE_TRAP_HOST=admin.exemplo.com.br e
+# POSSESSIO_EDGE_TRAP_MODE=jail (padrão) | static. Nenhuma página aponta para esse nome: quem chega nele é robô ou
+# atacante. A borda manda todo pedido desse nome direto para a jaula (serviço possessio-trap, compose.trap.yaml) ou,
+# em static, responde ela mesma um "não encontrado" falso; nunca passa pelo WAF, pelo gate nem pela aplicação. Cada
+# pedido vira uma linha "possessio-edge trap" no log de recusas, que o fail2ban (jail possessio-trap, ban.env)
+# transforma em desafio na Cloudflare por pouco tempo. O registro DNS é criado por cloudflare.sh trap apply, depois
+# deste apply.
+#
 # Saída: 0 ok; 1 falha; 2 uso ou arquivo inválido.
 # shellcheck disable=SC2154  # variáveis vêm do arquivo pela lista de chaves (load)
 set -u
@@ -56,7 +64,7 @@ die() { echo "apps: $1" >&2; exit "${2:-1}"; }
 usage() { sed -n '14,27p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2; }
 
 # Só chaves conhecidas, nunca executa o arquivo (mesma regra das respostas do assistente, BK-CD67).
-KEYS='POSSESSIO_(APPS|EDGE_(CLIENT_IP|PROXY_CIDRS|PROXY_HOPS|ORIGIN_PROOF)|CHALLENGE_(PROVIDER|WHEN|SITE_KEY|HOSTNAME|ACTION)|APP_[1-9]_(NAME|HOST|BACKEND_HOST|UPSTREAM|PREFIX|MODE|OWNER|SET_AT|EXPIRES|PLATFORM|RELAY))'
+KEYS='POSSESSIO_(APPS|EDGE_(CLIENT_IP|PROXY_CIDRS|PROXY_HOPS|ORIGIN_PROOF|TRAP_HOST|TRAP_MODE|SECRET_FILES)|CHALLENGE_(PROVIDER|WHEN|SITE_KEY|HOSTNAME|ACTION)|APP_[1-9]_(NAME|HOST|BACKEND_HOST|UPSTREAM|PREFIX|MODE|OWNER|SET_AT|EXPIRES|PLATFORM|RELAY))'
 load() {
   [ -r "$1" ] || die "arquivo $1 não encontrado" 2
   while IFS= read -r l || [ -n "$l" ]; do
@@ -119,6 +127,29 @@ validate() {
   done
   validate_clientip
   validate_challenge
+  validate_trap "$names"
+  case "${POSSESSIO_EDGE_SECRET_FILES:-off}" in off|jail|notfound) ;; *) die "POSSESSIO_EDGE_SECRET_FILES: off, jail ou notfound" 2 ;; esac
+}
+
+# validate_trap: o nome isca é um subdomínio exato, em minúsculas, que não é o nome de nenhuma aplicação e cujo
+# primeiro rótulo não entrega a isca (a mesma regra do go/ban ValidTrapHost, BK-TRAP02).
+TRAP_GIVEAWAY='trap|honey|decoy|canary|isca|armadilha|possessio|deceive|engano|jail|jaula|tarpit|bait|fake'
+validate_trap() {
+  th=${POSSESSIO_EDGE_TRAP_HOST:-}
+  if [ -z "$th" ]; then
+    [ -z "${POSSESSIO_EDGE_TRAP_MODE:-}" ] || die "POSSESSIO_EDGE_TRAP_MODE só com POSSESSIO_EDGE_TRAP_HOST" 2
+    return 0
+  fi
+  ok "$th" '([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.){2,}[a-z]{2,63}' || die "POSSESSIO_EDGE_TRAP_HOST: um subdomínio em minúsculas, como admin.exemplo.com.br" 2
+  [ ${#th} -le 253 ] || die "POSSESSIO_EDGE_TRAP_HOST longo demais" 2
+  printf '%s\n' "${th%%.*}" | grep -Eq "$TRAP_GIVEAWAY" && die "POSSESSIO_EDGE_TRAP_HOST: o primeiro nome entrega a isca; use algo com cara de real (admin, staging, api-old)" 2
+  n=1
+  while [ "$n" -le "$POSSESSIO_APPS" ]; do
+    eval "h=\$POSSESSIO_APP_${n}_HOST"
+    [ "$(printf '%s' "$h" | tr '[:upper:]' '[:lower:]')" != "$th" ] || die "POSSESSIO_EDGE_TRAP_HOST é o nome da aplicação $n: a isca precisa de um nome só dela" 2
+    n=$((n + 1))
+  done
+  case "${POSSESSIO_EDGE_TRAP_MODE:-jail}" in jail|static) ;; *) die "POSSESSIO_EDGE_TRAP_MODE: jail ou static" 2 ;; esac
 }
 
 # cidr_ok CIDR: IPv4 a.b.c.d/8..32 com octetos até 255 (a borda escuta só IPv4). Prefixo mais largo que /8 é recusado:
@@ -217,6 +248,100 @@ deceive_langs() {
   echo "apps: POSSESSIO_DECEIVE_LANGS=$1 em $h; vale na próxima subida da pilha"
 }
 
+# SECRET_RE: caminhos de arquivo sensível (.git, .env, dump, backup, credencial, chave) que nenhum visitante legítimo
+# pede (S-0066, BK-TRAP13). É a mesma expressão (RE2) da jaula em go/deceive/zone (SecretPathPattern), conferida por
+# teste: um só lugar decide o que é caminho sensível. Não mexer sem mexer no Go.
+SECRET_RE='(?i)^/(.*/)?(\.(git|svn|hg|bzr)(/.*)?|\.env(\.[a-z0-9_-]+)?|\.(aws|ssh)/.+|(id_rsa|id_dsa|id_ecdsa|id_ed25519)|\.(htpasswd|git-credentials|npmrc|pgpass|DS_Store)|\.?(wp-config|config|configuration|settings|local_settings|database|db)\.php(\.(bak|old|save|orig|swp|txt|dist|1)|~)|(backup|backups|site|www|web|db|database|dump|html|public_html|wwwroot|data|old)\.(zip|tar|tar\.gz|tgz|sql|sql\.gz))$|^/[^/]+\.sql(\.gz)?$'
+
+# trap_cluster: o destino possessio_trap (jaula), na rede trap interna. Usado pelo subdomínio isca e pelo desvio de
+# arquivos sensíveis; emitido uma vez só.
+trap_cluster() {
+  printf '%s' "    # Jaula do engano (S-0066): só a borda e o possessio-trap na rede trap, interna.
+    - name: possessio_trap
+      type: STRICT_DNS
+      connect_timeout: 1s
+      circuit_breakers: { thresholds: [ { max_connections: 256, max_pending_requests: 64, max_requests: 256, max_retries: 0 } ] }
+      load_assignment:
+        cluster_name: possessio_trap
+        endpoints:
+          - lb_endpoints:
+              - endpoint: { address: { socket_address: { address: trap, port_value: 9195 } } }
+"
+}
+
+# secret_lines: SECRET_RT é a rota de arquivo sensível injetada em cada host virtual de aplicação, antes das rotas
+# dela (depois do bloco early), de modo que /.git, /.env, dump e backup nunca cheguem ao WAF, ao gate nem à aplicação.
+# POSSESSIO_EDGE_SECRET_FILES=off (padrão) | jail (vai à jaula, que goteja o arquivo falso) | notfound (404 barato da
+# borda). Em jail reusa o cluster possessio_trap e o cabeçalho que leva o endereço (BK-TRAP09).
+secret_lines() {
+  SECRET_RT="" SECRET_NEEDS_TRAP=0
+  case "${POSSESSIO_EDGE_SECRET_FILES:-off}" in
+    off) return 0 ;;
+    notfound)
+      SECRET_RT="                        # Arquivo sensível (S-0066, BK-TRAP13): não chega ao WAF, ao gate nem à aplicação.
+                        - match: { safe_regex: { regex: '$SECRET_RE' } }
+                          direct_response: { status: 404 }
+                          typed_per_filter_config:
+                            envoy.filters.http.ext_proc:
+                              \"@type\": type.googleapis.com/envoy.extensions.filters.http.ext_proc.v3.ExtProcPerRoute
+                              disabled: true
+                            envoy.filters.http.ext_authz:
+                              \"@type\": type.googleapis.com/envoy.extensions.filters.http.ext_authz.v3.ExtAuthzPerRoute
+                              disabled: true
+" ;;
+    jail)
+      SECRET_NEEDS_TRAP=1
+      SECRET_RT="                        # Arquivo sensível (S-0066, BK-TRAP13): vai à jaula, que entrega um falso devagar; nunca à aplicação.
+                        - match: { safe_regex: { regex: '$SECRET_RE' } }
+                          route: { cluster: possessio_trap, timeout: 120s }
+                          typed_per_filter_config:
+                            envoy.filters.http.ext_proc:
+                              \"@type\": type.googleapis.com/envoy.extensions.filters.http.ext_proc.v3.ExtProcPerRoute
+                              disabled: true
+                            envoy.filters.http.ext_authz:
+                              \"@type\": type.googleapis.com/envoy.extensions.filters.http.ext_authz.v3.ExtAuthzPerRoute
+                              disabled: true
+                          request_headers_to_add:
+                            - header: { key: possessio-trap-client, value: \"%DOWNSTREAM_REMOTE_ADDRESS_WITHOUT_PORT%\" }
+                              append_action: OVERWRITE_IF_EXISTS_OR_ADD
+" ;;
+  esac
+}
+
+# trap_lines: o host virtual da isca (BK-TRAP08) e, em jail, o destino possessio_trap. Sem WAF nem gate (ext_proc
+# e ext_authz desligados no host virtual), nunca um cluster de aplicação. O endereço que a borda decidiu vai à jaula
+# num cabeçalho que a borda sempre reescreve (BK-TRAP09). TLOG é o filtro da linha "trap" no log de recusas.
+TRAP_PAGE='<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><title>404 Not Found</title></head><body><h1>Not Found</h1><p>The requested URL was not found on this server.</p></body></html>'
+trap_lines() {
+  TRAP_VH="" TLOG='"false"'
+  th=${POSSESSIO_EDGE_TRAP_HOST:-}
+  [ -n "$th" ] || return 0
+  TLOG="\"xds.virtual_host_name == 'possessio_trap'\""
+  if [ "${POSSESSIO_EDGE_TRAP_MODE:-jail}" = jail ]; then
+    act="route: { cluster: possessio_trap, timeout: 120s }"
+  else
+    act="direct_response: { status: 404, body: { inline_string: \"$TRAP_PAGE\" } }"
+  fi
+  TRAP_VH="                    # Subdomínio isca (S-0066): nenhum visitante legítimo chega aqui; vai direto à jaula.
+                    - name: possessio_trap
+                      domains: [\"$th\", \"$th:8443\"]
+                      typed_per_filter_config:
+                        envoy.filters.http.ext_proc:
+                          \"@type\": type.googleapis.com/envoy.extensions.filters.http.ext_proc.v3.ExtProcPerRoute
+                          disabled: true
+                        envoy.filters.http.ext_authz:
+                          \"@type\": type.googleapis.com/envoy.extensions.filters.http.ext_authz.v3.ExtAuthzPerRoute
+                          disabled: true
+                      request_headers_to_add:
+                        - header: { key: possessio-trap-client, value: \"%DOWNSTREAM_REMOTE_ADDRESS_WITHOUT_PORT%\" }
+                          append_action: OVERWRITE_IF_EXISTS_OR_ADD
+                      routes:
+$early
+                        - match: { prefix: \"/\" }
+                          $act
+"
+}
+
 # origin_lines: exigência do certificado, CA do cliente, envio ao gate e registro de quem chega sem prova.
 origin_lines() {
   REQ=false CLIENTCA=/etc/possessio/tls/device-ca.crt PEER=true OLOG='"false"'
@@ -260,6 +385,7 @@ render() {
   # possessio-l7 early-routes do modelo vai na frente das rotas de cada aplicação (ST-745).
   early=$(awk '/# possessio-l7:begin early-routes/ { f = 1 } f { print } /# possessio-l7:end early-routes/ { exit }' "$tpl")
   [ -n "$early" ] || die "modelo da borda $tpl sem o bloco possessio-l7 early-routes"
+  secret_lines
   # Chaves dos baldes de tokens (vhost) e teto de concorrência do destino (backend-breakers): os mesmos blocos do
   # modelo em cada host virtual e em cada destino de aplicação (S-0029).
   vhostl7=$(awk '/# possessio-l7:begin vhost/ { f = 1 } f { print } /# possessio-l7:end vhost/ { exit }' "$tpl")
@@ -291,7 +417,7 @@ render() {
 $vhostl7
 $perfil                      routes:
 $early
-                        - match: { prefix: \"/\" }
+$SECRET_RT                        - match: { prefix: \"/\" }
                           route: { cluster: app_$name, host_rewrite_literal: \"$bh\" }
 "
     eval "relay=\${POSSESSIO_APP_${n}_RELAY:-observe}"
@@ -322,12 +448,21 @@ $breakers
 $tls"
     n=$((n + 1))
   done
+  trap_lines
+  vhosts="$vhosts$TRAP_VH"
+  # O cluster da jaula entra uma vez quando a isca está em jail ou quando o desvio de arquivos sensíveis está em jail.
+  trapjail=0
+  { [ -n "${POSSESSIO_EDGE_TRAP_HOST:-}" ] && [ "${POSSESSIO_EDGE_TRAP_MODE:-jail}" = jail ]; } && trapjail=1
+  if [ "$trapjail" = 1 ] || [ "${SECRET_NEEDS_TRAP:-0}" = 1 ]; then
+    clusters="$clusters$(trap_cluster)"
+  fi
   cat >"$gate" <<JSON
 {
   "gate": { "issuer": "https://gate.internal", "assertionLifetimeSeconds": 30 },
   "token": { "issuer": "https://login.internal/realms/possessio", "audience": "api", "jwks": { "keys": [] } },
   "dpop": { "maxAgeSeconds": 300, "skewSeconds": 60 },
   "callers": [ { "id": "edge-envoy", "edge": true } ],
+  "edge": { "certificateSource": "xfcc" },
   "challenge": $(challenge_json),
   "defaultOrigin": "https://$POSSESSIO_APP_1_HOST",
   "routes": [$routes
@@ -339,7 +474,7 @@ JSON
   fi
   clientip_lines
   origin_lines
-  VH=$vhosts CL=$clusters MATCH=$MATCH HOPS=$HOPS CFIP=$CFIP REQ=$REQ CLIENTCA=$CLIENTCA PEER=$PEER OLOG=$OLOG awk '
+  VH=$vhosts CL=$clusters MATCH=$MATCH HOPS=$HOPS CFIP=$CFIP REQ=$REQ CLIENTCA=$CLIENTCA PEER=$PEER OLOG=$OLOG TLOG=$TLOG awk '
     /# possessio:clientip-match/ { sub(/filter_chain_match: .*/, "filter_chain_match: " ENVIRON["MATCH"] "  # possessio:clientip-match") }
     # Cloudflare: o cliente vem do CF-Connecting-IP (só as faixas dela conectam); o Envoy não aceita a extensão junto
     # com use_remote_address nem xff_num_trusted_hops.
@@ -358,6 +493,7 @@ JSON
     /# possessio:client-ca/ { sub(/trusted_ca: .*/, "trusted_ca: { filename: " ENVIRON["CLIENTCA"] " }  # possessio:client-ca") }
     /# possessio:peer-cert/ { sub(/include_peer_certificate: .*/, "include_peer_certificate: " ENVIRON["PEER"] "  # possessio:peer-cert") }
     /# possessio:origin-log/ { sub(/expression: .*/, "expression: " ENVIRON["OLOG"] "  # possessio:origin-log") }
+    /# possessio:trap-log/ { sub(/expression: .*/, "expression: " ENVIRON["TLOG"] "  # possessio:trap-log") }
     /# possessio:routes-begin/ { print; printf "                  virtual_hosts:\n%s", ENVIRON["VH"]; skip = 1; next }
     /# possessio:routes-end/ { skip = 0 }
     /# possessio:backends-begin/ { print; printf "%s", ENVIRON["CL"]; skip = 1; next }
@@ -481,6 +617,29 @@ list() {
     eval "printf '  %-16s %-32s -> %-32s %-12s %-8s relay=%-8s %s\n' \"\$POSSESSIO_APP_${n}_NAME\" \"https://\$POSSESSIO_APP_${n}_HOST\" \"\$POSSESSIO_APP_${n}_UPSTREAM\" \"\$POSSESSIO_APP_${n}_PREFIX\" \"\${POSSESSIO_APP_${n}_MODE:-monitor}\" \"\${POSSESSIO_APP_${n}_RELAY:-observe}\" \"\${POSSESSIO_APP_${n}_PLATFORM:-}\""
     n=$((n + 1))
   done
+  [ -z "${POSSESSIO_EDGE_TRAP_HOST:-}" ] || printf '  %-16s %-32s -> %s\n' "(isca)" "https://$POSSESSIO_EDGE_TRAP_HOST" "${POSSESSIO_EDGE_TRAP_MODE:-jail}"
+}
+
+# trap_service: POSSESSIO_TRAP em host.env (on com a isca em jail, off sem), lido pelo start.sh para somar ou não o
+# compose.trap.yaml. Mesmo jeito do deceive-langs: troca a linha ou acrescenta, com o mesmo dono e modo.
+trap_service() {
+  h="$CONF/host.env" want=off
+  [ -n "${POSSESSIO_EDGE_TRAP_HOST:-}" ] && [ "${POSSESSIO_EDGE_TRAP_MODE:-jail}" = jail ] && want=on
+  [ "${POSSESSIO_EDGE_SECRET_FILES:-off}" = jail ] && want=on
+  [ -f "$h" ] || { [ "$want" = off ] && return 0; die "$h não existe: este servidor ainda não foi instalado pelo assistente"; }
+  if [ "$want" = on ]; then
+    # estado da jaula (chave de engano e indicadores): só a conta dos serviços (65532), criado uma vez
+    d="${POSSESSIO_DATA_DIR:-/srv/possessio}/trap"
+    if [ ! -d "$d" ]; then
+      install -d -m 0700 -o 65532 -g 65532 "$d" || die "não consegui criar $d"
+    fi
+  fi
+  cur=$(sed -n 's/^POSSESSIO_TRAP=//p' "$h" | tail -1)
+  [ "${cur:-off}" = "$want" ] && return 0
+  if ! cp -p "$h" "$h.tmp" || ! { grep -v '^POSSESSIO_TRAP=' "$h" || true; printf 'POSSESSIO_TRAP=%s\n' "$want"; } >"$h.tmp" || ! mv -f "$h.tmp" "$h"; then
+    rm -f "$h.tmp"; die "não consegui gravar POSSESSIO_TRAP em $h"
+  fi
+  echo "apps: POSSESSIO_TRAP=$want em $h"
 }
 
 cmd=${1:-}
@@ -531,6 +690,7 @@ case "$cmd" in
     edge_cert_split
     if ! install -m 0644 "$tmp/apps.env" "$CONF/apps.env" || ! install -m 0644 "$tmp/possessio-gate.json" "$CONF/possessio-gate.json" \
       || ! install -m 0644 "$tmp/envoy.yaml" "$CONF/envoy.yaml"; then die "falha ao instalar em $CONF; a anterior está em $CONF/*.prev"; fi
+    trap_service
     if [ -n "$relays" ]; then
       install -m 0644 "$tmp/compose.relay.yaml" "$CONF/compose.relay.yaml" || die "falha ao instalar $CONF/compose.relay.yaml"
       install -d -m 0700 -o 65532 -g 65532 "${POSSESSIO_DATA_DIR:-/srv/possessio}/relay" || die "falha ao criar o diretório de observação dos relays"
@@ -539,7 +699,10 @@ case "$cmd" in
       rm -f "$CONF/compose.relay.yaml"
     fi
     start="$BUNDLE/deploy/hardening/compose/start.sh"
-    "$start" --force-recreate envoy gate console || die "envoy, gate ou console não subiram; a configuração anterior está em $CONF/*.prev"
+    svc="envoy gate console"
+    [ "$(sed -n 's/^POSSESSIO_TRAP=//p' "$CONF/host.env" 2>/dev/null | tail -1)" = on ] && svc="trap $svc"
+    # shellcheck disable=SC2086  # svc é uma lista de serviços
+    "$start" --force-recreate $svc || die "$svc: algum não subiu; a configuração anterior está em $CONF/*.prev"
     if [ -n "$relays" ]; then
       # JWKS público do gate, só a pública (BK-RY33): o relay confere a marca e nunca a assina.
       if ! "$start" --gate-jwks >"$tmp/gate-jwks.json" || ! grep -q '"kty":"EC"' "$tmp/gate-jwks.json"; then

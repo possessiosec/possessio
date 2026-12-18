@@ -13,6 +13,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -88,29 +89,39 @@ type Decision struct {
 
 // Gate é o decisor.
 type Gate struct {
-	cfg      atomic.Pointer[Config]
-	stale    atomic.Bool // prazo do último bundle do sync passou (BK-R13)
-	clock    server.Clock
-	replay   server.ReplayCache
-	owners   SessionOwners // dono de cada sessão da aplicação (S-0070)
-	key      server.AssertionKey
-	fetch    func() (string, error) // Options.JwksFetch; nil = a fonte da configuração
-	base     *engines               // motores da configuração de partida (Config sem eng)
-	registry Registry
-	observer *Observer
-	audit    DecisionLog
-	mods     map[string]ProofModule
-	exts     []DecisionExtension
-	loosened atomic.Int64
-	certs    *server.ClientCertPolicy // CA de aparelhos; nil = só a forma do certificado (BK-EX13)
-	ch       *challenge.Engine        // desafio anti-robô (S-0032); nil = não desafia
-	scorer   *challenge.Scorer        // pontuação de risco (S-0033); nil = sem desafio
-	browser  BrowserFlow              // rotas "require": "reonboard" (S-0018); nil = sem essas rotas
-	flow     *flow.Scorer             // sinal de caminho aprendido (S-0030); nil = sem sinal
-	feed     *HistoryFeed             // feed da história do aparelho (S-0043); nil = sem feed
-	bsig     BrowserSignature         // assinatura do navegador (S-0046); nil = sem essas rotas
-	slow     chan struct{}            // vagas das buscas de token caras (slowLane)
-	agents   AgentVerifier            // agentes que assinam os pedidos (S-0058); nil = bloco agents desligado
+	cfg atomic.Pointer[Config]
+	// fonte e cabeçalho de certificado de outra fonte já avisados no log (uma vez por par, S-0062)
+	srcWarned sync.Map
+	stale     atomic.Bool // prazo do último bundle do sync passou (BK-R13)
+	clock     server.Clock
+	replay    server.ReplayCache
+	owners    SessionOwners // dono de cada sessão da aplicação (S-0070)
+	key       server.AssertionKey
+	fetch     func() (string, error) // Options.JwksFetch; nil = a fonte da configuração
+	base      *engines               // motores da configuração de partida (Config sem eng)
+	registry  Registry
+	observer  *Observer
+	audit     DecisionLog
+	mods      map[string]ProofModule
+	exts      []DecisionExtension
+	loosened  atomic.Int64
+	certs     *server.ClientCertPolicy // CA de aparelhos; nil = só a forma do certificado (BK-EX13)
+	ch        *challenge.Engine        // desafio anti-robô (S-0032); nil = não desafia
+	scorer    *challenge.Scorer        // pontuação de risco (S-0033); nil = sem desafio
+	browser   BrowserFlow              // rotas "require": "reonboard" (S-0018); nil = sem essas rotas
+	flow      *flow.Scorer             // sinal de caminho aprendido (S-0030); nil = sem sinal
+	feed      *HistoryFeed             // feed da história do aparelho (S-0043); nil = sem feed
+	bsig      BrowserSignature         // assinatura do navegador (S-0046); nil = sem essas rotas
+	slow      chan struct{}            // vagas das buscas de token caras (slowLane)
+	agents    AgentVerifier            // agentes que assinam os pedidos (S-0058); nil = bloco agents desligado
+	rev       RevocationCheck          // sinais SSF/CAEP/RISC (S-0063); nil = sem conferência
+}
+
+// RevocationCheck diz se um access token já verificado caiu por sinal do provedor de identidade (S-0063, BK-RV10):
+// "" vale; BLOCKED (conta desativada), REVOKED (token anterior ao corte) ou SESSION (sessão revogada). ssf.Receiver
+// cumpre. Erro é armazenamento fora do ar, e o gate responde indisponível, nunca "vale" (ST-894).
+type RevocationCheck interface {
+	Revoked(iss, sub, sid string, iat int64, hasIat bool) (string, error)
 }
 
 // SetClientCertPolicy liga a verificação do certificado do aparelho contra a CA de aparelhos (BK-EX12).
@@ -138,6 +149,8 @@ type Options struct {
 	BrowserSignature BrowserSignature
 	// Agents confere a assinatura dos agentes de IA (S-0058, go/botauth). Obrigatório com o bloco agents ligado.
 	Agents AgentVerifier
+	// Revocations confere cada access token contra os sinais SSF/CAEP/RISC (S-0063). nil = sem conferência.
+	Revocations RevocationCheck
 	// SessionOwners guarda o dono de cada sessão da aplicação (S-0070). nil = o próprio cache de replay, se ele
 	// também guardar donos (Redis); senão, memória.
 	SessionOwners SessionOwners
@@ -178,7 +191,7 @@ func NewWith(cfg *Config, clock server.Clock, replay server.ReplayCache, registr
 		// um cache só para a vida do gate: cada recarga monta outro validador, e ele não pode começar sem memória
 		replay = server.NewMemoryReplayCache(clock)
 	}
-	g := &Gate{clock: clock, mods: mods, exts: o.Extensions, browser: o.Browser, bsig: o.BrowserSignature,
+	g := &Gate{clock: clock, mods: mods, exts: o.Extensions, browser: o.Browser, bsig: o.BrowserSignature, rev: o.Revocations,
 		replay:   replay,
 		key:      key,
 		fetch:    o.JwksFetch,
@@ -256,6 +269,8 @@ type eval struct {
 	challenge      bool
 	path           string // caminho normalizado, sem a query
 	sigExempt      bool   // bilhete do navegador assinado dispensa o desafio (BK-BS52)
+	profile        string // perfil de conformidade do caminho (S-0063); vazio fora dele
+	interaction    string // x-fapi-interaction-id devolvido (S-0063)
 }
 
 func (e *eval) fail(reason string, status int, h map[string]string) {
@@ -326,6 +341,7 @@ func (g *Gate) Check(req *CheckRequest) (d Decision) {
 		if d.Forward && (d.Kind == "allow" || d.Kind == "monitor-allow") {
 			d.Flow = g.observeFlow(e)
 		}
+		d = conformanceExit(e, d)
 		g.record(e, d)
 	}()
 	return g.appSession(e, g.decide(e))
@@ -365,6 +381,13 @@ func (g *Gate) decide(e *eval) Decision {
 		}
 		return d
 	}
+	// S-0063: caminho de um perfil de conformidade (FAPI 2.0, FAPI-BR) é sempre enforce, com rota que cumpre a ligação
+	// obrigatória do token e o x-fapi-interaction-id conferido.
+	if e.cfg.Conformance.Covers(e.cfg.origins, e.req.Authority, path) {
+		if d, refused := g.conformanceEntry(e); refused {
+			return d
+		}
+	}
 	// BK-R13: passou o prazo do último bundle válido do sync; enforce falha fechado, monitor e off seguem
 	if e.mode == "enforce" && g.stale.Load() {
 		return g.unavailable(e, "unavailable.POLICY_STALE")
@@ -374,8 +397,16 @@ func (g *Gate) decide(e *eval) Decision {
 	if proofState == credentialInvalid {
 		return g.deny(e, proofReason, 401, www(wwwProof))
 	}
-	wantsDpop := require != "dbsc" && !(require == "dbsc-or-dpop" && proofState == credentialAbsent)
+	wantsDpop := require != "dbsc" && require != "mtls" && !(require == "dbsc-or-dpop" && proofState == credentialAbsent)
 	auth := readAuthorization(req.Headers["authorization"])
+	// S-0063: na rota dpop-or-mtls, o pedido sem cabeçalho DPoP e sem esquema DPoP segue o caminho do certificado
+	// (RFC 8705); quem traz DPoP prova tudo como na rota dpop.
+	if require == "dpop-or-mtls" && proofState == credentialAbsent &&
+		!(auth.state == credentialSingle && strings.EqualFold(auth.value.Scheme, "dpop")) {
+		wantsDpop = false
+	}
+	// rota de token sem DPoP: o token é obrigatório e preso ao certificado
+	certPath := (require == "mtls" || require == "dpop-or-mtls") && !wantsDpop
 	if auth.state == credentialInvalid && !legacyBrowserAuthorization(require, proofState, req.Headers["authorization"]) {
 		return g.deny(e, auth.reason, 401, www(wwwInvalidAccess))
 	}
@@ -476,11 +507,11 @@ func (g *Gate) decide(e *eval) Decision {
 
 	// 2. access token (só no caminho do token: na rota dbsc, e na mista sem cabeçalho DPoP, a sessão é a prova)
 	if tokenFailure != "" {
-		if wantsDpop {
-			e.fail(tokenFailure, 401, www(wwwInvalidAccess))
+		if wantsDpop || certPath {
+			e.fail(tokenFailure, 401, e.invalidAccess())
 		}
 	} else {
-		claims, err := g.eng(e).tokens.Verify(*e.token)
+		claims, alg, err := g.eng(e).tokens.VerifyAlg(*e.token)
 		if err != nil {
 			te := err.(*server.TokenError)
 			if te.Reason == "UNKNOWN_KEY" && !g.eng(e).jwks.Available() {
@@ -494,6 +525,8 @@ func (g *Gate) decide(e *eval) Decision {
 			if e.route.ACR != "" && claims["acr"] != e.route.ACR {
 				e.fail("token.ACR", 401, www(wwwInvalidAccess))
 			}
+			e.conformanceToken(alg)
+			g.revocation(e)
 		}
 	}
 
@@ -524,6 +557,14 @@ func (g *Gate) decide(e *eval) Decision {
 			// com proof de uma chave qualquer não prova posse de nada (BK-S1).
 			tokenPath := e.route.Require == "dpop" || (e.route.Require == "dbsc-or-dpop" && wantsDpop)
 			if e.claims != nil && tokenPath && (r == server.Bearer || r == server.MTLS) {
+				e.fail("binding.UNBOUND_TOKEN", 401, www(wwwInvalidAccess))
+			}
+			// S-0063: na rota de certificado o token tem de ser preso a ele (RFC 8705 §3); na dpop-or-mtls, preso a
+			// um dos dois, e o caminho DPoP aceita também o token preso ao certificado apresentado.
+			if e.claims != nil && certPath && r != server.MTLS && r != server.DPoPAndMTLS {
+				e.fail("binding.UNBOUND_TOKEN", 401, e.invalidAccess())
+			}
+			if e.claims != nil && require == "dpop-or-mtls" && wantsDpop && r == server.Bearer {
 				e.fail("binding.UNBOUND_TOKEN", 401, www(wwwInvalidAccess))
 			}
 		}
@@ -561,7 +602,8 @@ func (g *Gate) decide(e *eval) Decision {
 	// está fora do ar, embora passe em enforce. Sem a resposta do cadastro não dá para saber se o usuário tem
 	// aparelho, e o lado seguro é não passar (teorema session_route_registry_down_never_allows_relaxed).
 	deviceRoute := e.route.device()
-	settled := (require == "dpop" || (require == "dbsc-or-dpop" && wantsDpop)) && e.failure == "" && e.unavailable == ""
+	settled := (require == "dpop" || require == "mtls" || require == "dpop-or-mtls" || (require == "dbsc-or-dpop" && wantsDpop)) &&
+		e.failure == "" && e.unavailable == ""
 	if deviceRoute || (e.mode != "enforce" && !settled) {
 		sub := e.sub()
 		// token verificado sem sub: sem usuário não há vínculo a conferir, e passar calado pularia o BK-S5 (ST-116)
@@ -963,14 +1005,14 @@ func (e *eval) where() (mode, route string) {
 
 func (g *Gate) deny(e *eval, reason string, status int, h map[string]string) Decision {
 	mode, route := e.where()
-	return Decision{Kind: "deny", Status: status, Reason: reason, Mode: mode, RouteID: route, Remove: e.remove, ResponseHeaders: h, Body: body(reason)}
+	b, h := problem(e.cfg, status, body(reason), h)
+	return Decision{Kind: "deny", Status: status, Reason: reason, Mode: mode, RouteID: route, Remove: e.remove, ResponseHeaders: h, Body: b}
 }
 
 func (g *Gate) unavailable(e *eval, reason string) Decision {
 	mode, route := e.where()
-	return Decision{Kind: "deny", Status: 503, Reason: reason, Mode: mode, RouteID: route, Remove: e.remove,
-		ResponseHeaders: map[string]string{"retry-after": "5"},
-		Body:            `{"error":"temporarily_unavailable","reason":` + server.Quote(reason) + `}`}
+	b, h := problem(e.cfg, 503, `{"error":"temporarily_unavailable","reason":`+server.Quote(reason)+`}`, map[string]string{"retry-after": "5"})
+	return Decision{Kind: "deny", Status: 503, Reason: reason, Mode: mode, RouteID: route, Remove: e.remove, ResponseHeaders: h, Body: b}
 }
 
 func (g *Gate) identityHeaders(e *eval) {
@@ -1002,10 +1044,15 @@ func (g *Gate) identityHeaders(e *eval) {
 			add(h)
 		}
 	}
-	if !e.req.EdgeCaller {
-		add(xfccHeader)
-		if e.cfg.CertificateHeader != "" {
-			add(e.cfg.CertificateHeader)
+	// Certificado só da borda e só da fonte configurada (BK-E11, BK-OS03): os cabeçalhos das outras fontes nunca
+	// chegam ao backend, venham de quem vierem; os da fonte configurada saem quando o chamador não é a borda.
+	active := map[string]bool{}
+	for _, h := range e.cfg.ActiveCertificateHeaders() {
+		active[h] = true
+	}
+	for _, h := range e.cfg.CertificateHeaders() {
+		if !active[h] || !e.req.EdgeCaller {
+			add(h)
 		}
 	}
 }
@@ -1014,9 +1061,90 @@ func (g *Gate) certificate(e *eval) {
 	if !e.req.EdgeCaller {
 		return
 	}
+	switch e.cfg.CertificateSource {
+	case CertSourceXFCC:
+		g.certificateXFCC(e)
+	case CertSourceHeader:
+		g.certificateHeader(e)
+	default:
+		g.certificateRFC9440(e)
+	}
+	if e.x5t == nil && e.failure == "" {
+		g.warnOtherSource(e)
+	}
+}
+
+// warnOtherSource avisa no log, uma vez por par fonte e cabeçalho, quando a borda manda o certificado por uma fonte
+// que a configuração não usa. É o caso de quem atualiza com XFCC sem declarar edge.certificateSource: a fonte vira a
+// RFC 9440, o certificado não é lido e a rota que o exige recusa com cert.MISSING (falha fechada); o log diz o porquê.
+func (g *Gate) warnOtherSource(e *eval) {
+	active := map[string]bool{}
+	for _, h := range e.cfg.ActiveCertificateHeaders() {
+		active[h] = true
+	}
+	for _, h := range e.cfg.CertificateHeaders() {
+		if active[h] || len(e.req.Headers[h]) == 0 {
+			continue
+		}
+		if _, seen := g.srcWarned.LoadOrStore(e.cfg.CertificateSource+" "+h, true); !seen {
+			log.Printf("possessio-gate: aviso: a borda mandou o certificado em %s, mas edge.certificateSource é %s: ele não é lido e "+
+				"rota que exige certificado recusa (cert.MISSING); declare edge.certificateSource com a fonte da borda (S-0062)",
+				h, e.cfg.CertificateSource)
+		}
+		return
+	}
+}
+
+// certificateRFC9440 lê Client-Cert e Client-Cert-Chain (RFC 9440), a fonte padrão (S-0062, BK-OS01..OS02). A
+// cadeia vem sem a folha; sem Client-Cert, uma cadeia sozinha é recusada (RFC 9440 seção 2.3).
+func (g *Gate) certificateRFC9440(e *eval) {
+	leafLines := e.req.Headers["client-cert"]
+	chainLines := e.req.Headers["client-cert-chain"]
+	if len(leafLines) == 0 {
+		if len(chainLines) > 0 {
+			e.fail("cert.MALFORMED", 403, nil)
+		}
+		return
+	}
+	if len(leafLines) > 1 {
+		e.fail("cert.XFCC_MULTIPLE", 403, nil)
+		return
+	}
+	limits := server.DefaultCertLimits
+	if g.certs != nil {
+		limits = g.certs.Limits()
+	}
+	der, err := server.ParseClientCert(leafLines)
+	if errors.Is(err, server.ErrXfccTooLarge) || (err == nil && len(der) > limits.MaxCertDER) {
+		e.fail("cert.TOO_LARGE", 403, nil)
+		return
+	}
+	if err != nil {
+		e.fail("cert.MALFORMED", 403, nil)
+		return
+	}
+	chain, err := server.ParseClientCertChain(chainLines, limits.MaxDepth)
+	if errors.Is(err, server.ErrXfccTooLarge) {
+		e.fail("cert.TOO_LARGE", 403, nil)
+		return
+	}
+	if err != nil {
+		e.fail("cert.MALFORMED", 403, nil)
+		return
+	}
+	if reason := g.checkChain(der, chain, limits); reason != "" {
+		e.fail(reason, 403, nil)
+		return
+	}
+	x := server.X5tS256(der)
+	e.x5t = &x
+}
+
+// certificateXFCC lê o x-forwarded-client-cert do Envoy (e do F5 XC, que usa Envoy): adaptador opcional, só com
+// edge.certificateSource xfcc (S-0062, BK-OS04).
+func (g *Gate) certificateXFCC(e *eval) {
 	xfcc := e.req.Headers[xfccHeader]
 	if len(xfcc) == 0 {
-		g.certificateHeader(e)
 		return
 	}
 	if len(xfcc) > 1 {
@@ -1103,11 +1231,9 @@ func (g *Gate) observe(e *eval, d Decision) {
 	g.observer.Offer(o)
 }
 
-// certificateHeader lê o certificado em PEM url-encoded de um cabeçalho próprio da borda (edge.certificateHeader).
+// certificateHeader lê o certificado em PEM url-encoded de um cabeçalho próprio da borda (edge.certificateSource
+// header, edge.certificateHeader).
 func (g *Gate) certificateHeader(e *eval) {
-	if e.cfg.CertificateHeader == "" {
-		return
-	}
 	v := e.req.Headers[e.cfg.CertificateHeader]
 	if len(v) == 0 {
 		return
@@ -1227,13 +1353,13 @@ func NewRequestID() string {
 	return base64.RawURLEncoding.EncodeToString(b)
 }
 
-// checkCertificate devolve o motivo da recusa, ou "" (BK-EX10..EX16).
+// checkCertificate devolve o motivo da recusa, ou "" (BK-EX10..EX16), para o certificado do XFCC ou do cabeçalho
+// próprio.
 func (g *Gate) checkCertificate(el server.XfccElement, der []byte, limits server.CertLimits) string {
-	var err error
-	if g.certs == nil {
-		_, err = server.CheckCertShape(limits, der)
-	} else {
-		chain, cerr := el.ChainDERLimited(limits.MaxDepth + 1)
+	var chain [][]byte
+	if g.certs != nil {
+		var cerr error
+		chain, cerr = el.ChainDERLimited(limits.MaxDepth + 1)
 		switch {
 		case errors.Is(cerr, server.ErrXfccTooLarge):
 			return "cert.TOO_LARGE"
@@ -1246,6 +1372,17 @@ func (g *Gate) checkCertificate(el server.XfccElement, der []byte, limits server
 			}
 			chain = chain[1:]
 		}
+	}
+	return g.checkChain(der, chain, limits)
+}
+
+// checkChain aplica a política à folha e às intermediárias apresentadas (sem a folha), igual para toda fonte. Sem a
+// CA de aparelhos, só a forma da folha vale e a cadeia apresentada não muda nada.
+func (g *Gate) checkChain(der []byte, chain [][]byte, limits server.CertLimits) string {
+	var err error
+	if g.certs == nil {
+		_, err = server.CheckCertShape(limits, der)
+	} else {
 		_, err = g.certs.Check(der, chain)
 	}
 	var ce *server.CertError
@@ -1323,6 +1460,28 @@ func cnfAmbiguous(jwt string) bool {
 
 // maxSubjects é o maior número de sujeitos distintos que um pedido leva ao cadastro.
 const maxSubjects = 8
+
+// revocation confere o token contra os sinais do provedor (BK-RV10). Cai com 401 invalid_token, que manda o cliente
+// buscar token novo; o provedor, que emitiu o sinal, decide se emite.
+func (g *Gate) revocation(e *eval) {
+	if g.rev == nil {
+		return
+	}
+	iss, _ := e.claims["iss"].(string)
+	sid, _ := e.claims["sid"].(string)
+	iat, hasIat := e.claims["iat"].(int64)
+	why, err := g.rev.Revoked(iss, subText(e.claims["sub"]), sid, iat, hasIat)
+	switch {
+	case err != nil:
+		e.down("unavailable.REVOCATION")
+	case why == "BLOCKED":
+		e.fail("token.ACCOUNT_DISABLED", 401, e.invalidAccess())
+	case why == "SESSION":
+		e.fail("token.SESSION_REVOKED", 401, e.invalidAccess())
+	case why != "":
+		e.fail("token.REVOKED", 401, e.invalidAccess())
+	}
+}
 
 // bindingHashes devolve bh e hq do Possessio-Context (BK-RY10, BK-RY11). bh só quando o gate viu o corpo inteiro, ou
 // quando o pedido não tem corpo (sem transfer-encoding e com content-length ausente ou zero): o hash de um corpo

@@ -14,7 +14,7 @@ import (
 // What a sensor sent reaches the page only as text (ST-371): the interface
 // never writes markup from data, and has no inline script for the CSP to allow.
 func TestInterfaceWritesNoMarkup(t *testing.T) {
-	for _, f := range []string{"static/app.js", "static/i18n.js"} {
+	for _, f := range []string{"static/app.js", "static/i18n.js", "static/profile-diff.js"} {
 		b, err := static.ReadFile(f)
 		if err != nil {
 			t.Fatal(err)

@@ -5,7 +5,7 @@
 > 本文译自英文版。如有出入，以[英文版](README.md)为准。
 
 用 Lean 4 对 `spec/README.md` 中的规则建模，并证明它们具备库所承诺的安全属性。
-**364 条定理**，没有任何 `sorry`，只使用 Lean 的标准公理
+**436 条定理**，没有任何 `sorry`，只使用 Lean 的标准公理
 （`propext`、`Classical.choice`、`Quot.sound`），由 `bun formal/check.ts` 检查。
 
 ```bash
@@ -70,14 +70,14 @@ cd formal && lake build && lake exe vectors   # 或在根目录运行：bun form
 | `EdgeCert.lean` | `accept_implies_preParse`、`cert_der_too_large_rejected`、`chain_der_too_large_rejected`、`chain_too_deep_rejected`、`too_many_sans_rejected`、`too_many_extensions_rejected`、`unknown_critical_rejected`、`no_device_ca_anchor_rejected`、`weak_signature_rejected`、`weak_rsa_rejected`、`ed25519_rejected`、`tighter_limits_accept_less` | 客户端证书只有先通过解析前的大小检查才会被接受；超出任一限制、任一位置出现未知关键扩展、SHA-1、MD5、低于 2048 位的 RSA 或 Ed25519，或锚点不在设备 CA，都会被拒绝；收紧限制永远不会接受更多（BK-EX10..EX19） |
 | | `base_block_kept`、`block_has_reason`、`monitor_never_blocks_beyond_base`、`expired_package_inert`、`rollback_refused`、`non_deny_rule_rejects_package`、`bad_signature_refused` | WAF 虚拟补丁只收紧：任何补丁包都不会放行基础决策拦截的请求；`monitor` 或过期的包不改变任何结果；序号不递增、含非 `deny` 规则或签名无效的包整体被拒绝（BK-EX50..EX59） |
 
-其余定理是辅助引理；全部 364 条由 `Audit.lean` 从 Lean 环境中列出。`Gate.lean`、`Sync.lean`、`Fence.lean` 的新增行以及 “Link with the code” 一节目前仅有[英文版](README.md)。
+其余定理是辅助引理；全部 436 条由 `Audit.lean` 从 Lean 环境中列出。`Gate.lean`、`Sync.lean`、`Fence.lean` 的新增行以及 “Link with the code” 一节目前仅有[英文版](README.md)。
 
 `lake exe vectors` 使用 `spec/vectors/vectors.json`（与 Swift、Kotlin、服务器端和 JVM 集成测试相同的向量）
 运行可执行模型：DER 转换和 base64url 坐标均一致。
 
 ### 网关的完整决策（`Suite/GateFull.lean`，自 2026-12-09 起）
 
-`Suite.Full.decide` 用一个函数描述网关的完整决策，顺序与网关一致。它的输入是网关各部件对一个请求的回答。`go/gate/full_model_test.go` 把 6,367 个请求的这些回答和网关的决定记录在 `spec/contract/gate-full-observations.json` 中；只要模型在任何一个请求上的决定不同（类型、原因或 `jti` 记录），`check.ts` 就失败。`Suite/GateFullTheorems.lean` 对所有回答组合证明性质。细节、定理表和局限见 [README.md](README.md) 的 “The whole gate decision” 一节。
+`Suite.Full.decide` 用一个函数描述网关的完整决策，顺序与网关一致。它的输入是网关各部件对一个请求的回答。`go/gate/full_model_test.go` 把 6,386 个请求的这些回答和网关的决定记录在 `spec/contract/gate-full-observations.json` 中；只要模型在任何一个请求上的决定不同（类型、原因或 `jti` 记录），`check.ts` 就失败。`Suite/GateFullTheorems.lean` 对所有回答组合证明性质。细节、定理表和局限见 [README.md](README.md) 的 “The whole gate decision” 一节。
 
 ### 与代码绑定的模块（`OracleBind/`）
 

@@ -339,6 +339,9 @@ func (s *Server) setupPreview(w http.ResponseWriter, r *http.Request, op string)
 			warnings = append(warnings, "challenge_hostname")
 		}
 	}
+	if cur, cerr := s.currentEdge(); cerr == nil {
+		edge.keepTrap(cur) // the assistant does not touch the decoy (S-0066)
+	}
 	steps = append(steps, setupStep{ID: "apps", File: renderApps(next) + edge.lines() + in.Challenge.lines(), Name: "apps.env", Command: AppsCommand})
 	steps = append(steps, setupStep{ID: "deceive_langs", Command: DeceiveLangsCommand + in.Langs})
 	switch edge.Mode {

@@ -5,10 +5,12 @@
 # Instalador da pilha de proteção em contêiner (S-0040, spec/suite/container-delivery.md, BK-CD10..CD28).
 # Lê o host (CPU, distribuição, runtime de contêiner, Compose, LSM, seccomp, cgroups, eBPF, Tetragon, Falco,
 # Shirudo, cosign, relógio, memória, porta) e prepara o que o perfil de produção do S-0011 precisa. POSIX sh: roda
-# no dash, no ash do BusyBox e no bash. Não reconfigura Podman, kernel ou LSM; o Docker Engine, quando falta, é
-# instalado pelo prepare (docker-install.sh, repositório oficial do Docker com a chave conferida).
+# no dash, no ash do BusyBox e no bash. Não reconfigura Podman, kernel ou LSM. O que falta e dá para instalar, o
+# prepare instala: Docker Engine (docker-install.sh), Tetragon como base protegida (base-install.sh, release oficial
+# com SHA-256 fixado) e fail2ban com a jail do SSH (fail2ban-install.sh). O check confere também saídas de rede,
+# portas e recursos, e termina com a lista dos requisitos mínimos não atingidos.
 #
-#   install.sh prepare [--dry-run] [--ssh-port N] [--allow-port N]   # atualiza o SO, instala o Docker se faltar e endurece
+#   install.sh prepare [--dry-run] [--ssh-port N] [--allow-port N]   # atualiza o SO, instala o que falta e endurece
 #   install.sh check [--json] [--runtime docker|podman] [--accept-no-lsm]
 #   install.sh apply [--dry-run] [--runtime docker|podman] [--accept-no-lsm] [--apparmor-mode enforce|complain]
 #                    [--install-cosign] [--tetragon monitor|enforce] [--egress-allow CIDR,...] [--systemd]
@@ -48,7 +50,13 @@ if [ "$cmd" = prepare ]; then
   # Vem antes do harden, que endurece o daemon.json do Docker instalado.
   dry_arg=""; for a in "$@"; do [ "$a" = --dry-run ] && dry_arg=--dry-run; done
   sh "$(cd "$(dirname "$0")" && pwd)/docker-install.sh" ensure $dry_arg || exit 1
-  "$(cd "$(dirname "$0")" && pwd)/host-prepare.sh" harden "$@"; exit $?
+  # Base protegida (S-0053): sem Shirudo nem Tetragon, instala o Tetragon antes do harden (o kptr_restrict da linha
+  # de base depende de haver Tetragon). Requisito mínimo não atingido: para e diz qual.
+  sh "$(cd "$(dirname "$0")" && pwd)/base-install.sh" ensure $dry_arg || exit 1
+  "$(cd "$(dirname "$0")" && pwd)/host-prepare.sh" harden "$@" || exit $?
+  # fail2ban obrigatório (S-0052): depois do harden, para a jail do SSH já pegar a porta nova.
+  sh "$(cd "$(dirname "$0")" && pwd)/fail2ban-install.sh" ensure $dry_arg || exit 1
+  exit 0
 fi
 json=0 dry=0 want_runtime="" accept_no_lsm=0 aa_mode=enforce install_cosign=0 tetragon="" systemd=0 egress_allow="" auto_update=0
 signer_issuer=${POSSESSIO_SIGNER_ISSUER:-} signer_identity=${POSSESSIO_SIGNER_IDENTITY:-} trust_policy="" idp=${POSSESSIO_IDP:-none}
@@ -70,7 +78,7 @@ while [ $# -gt 0 ]; do
     --trust-policy) trust_policy=${2:-}; shift ;;
     --idp) idp=${2:-}; shift ;;
     --deceive) deceive=${2:-}; shift ;;
-    -h|--help) sed -n '5,19p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h|--help) sed -n '5,21p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) echo "install: argumento desconhecido: $1" >&2; exit 2 ;;
   esac
   shift
@@ -360,7 +368,52 @@ detect_base() {
     add warn base "base provisória: Tetragon com as políticas da suíte em $BASE_MODE; a base completa é o Shirudo (BK-PB06)"
     return
   fi
-  add block base "sem base protegida: instale o Shirudo (base completa) ou o Tetragon (base provisória) antes do Possessio; não há opção para pular (BK-PB01)"
+  # O que o base-install.sh diz: instalável (o prepare instala o Tetragon) ou cada requisito mínimo não atingido.
+  if sh "$HERE/base-install.sh" can-install >/dev/null 2>&1; then
+    add block base "sem base protegida: rode install.sh prepare, que instala o Tetragon (base provisória) da release oficial; não há opção para pular (BK-PB01)"
+  else
+    add block base "sem base protegida, e o Tetragon não pode ser instalado sozinho neste host (requisitos abaixo); não há opção para pular (BK-PB01)"
+    sh "$HERE/base-install.sh" check 2>/dev/null | grep -E '^(block|info)\|base\.(requisito|shirudo)\|' >>"$FIND"
+  fi
+}
+
+# fail2ban obrigatório (S-0052, BK-BAN30..BAN32): instalado, ativo e com a jail do SSH; a jail da borda é do apply.
+detect_fail2ban() {
+  out=$(sh "$HERE/fail2ban-install.sh" check 2>/dev/null)
+  printf '%s\n' "$out" | grep -E '^(ok|warn|block|info)\|fail2ban' >>"$FIND" || add block fail2ban "fail2ban-install.sh check não respondeu"
+}
+
+# Saídas de rede (BK-CD70): cada destino da instalação e do start responde por HTTPS. Qualquer resposta HTTP conta
+# (404 também); só falha de DNS, conexão ou TLS bloqueia. POSSESSIO_NETWORK_CHECK=no pula (espelho próprio).
+NET_HOSTS="github.com|cosign, Tetragon e releases do Possessio
+release-assets.githubusercontent.com|downloads das releases do GitHub
+ghcr.io|imagens do Possessio
+pkg-containers.githubusercontent.com|camadas das imagens do Possessio
+cgr.dev|imagens do Redis e do PostgreSQL
+registry-1.docker.io|imagem do Envoy
+tuf-repo-cdn.sigstore.dev|raiz de confiança do Sigstore (verificação das assinaturas)
+rekor.sigstore.dev|registro de transparência do Sigstore"
+NET_DOC=https://github.com/possessiosec/possessio/blob/main/docs/network-egress.md
+reach() { # reach <host>: 0 = respondeu por HTTPS (qualquer código)
+  if has curl; then curl -sS -o /dev/null --proto =https --connect-timeout 5 --max-time 10 "https://$1/" >/dev/null 2>&1
+  else wget -q --spider --timeout=10 --tries=1 "https://$1/" >/dev/null 2>&1; r=$?; [ "$r" = 0 ] || [ "$r" = 8 ]; fi
+}
+detect_network() {
+  if [ -n "$ROOT" ] || [ "${POSSESSIO_NETWORK_CHECK:-yes}" = no ]; then add info network "saídas de rede não conferidas"; return; fi
+  if ! has curl && ! has wget; then add warn network "sem curl nem wget: saídas de rede não conferidas"; return; fi
+  hosts=$NET_HOSTS
+  [ "$RUNTIME" = docker ] || hosts="$hosts
+download.docker.com|repositório oficial do Docker (o prepare instala o Docker Engine)"
+  [ "$idp" = keycloak ] && hosts="$hosts
+quay.io|imagem do Keycloak"
+  dead=0
+  while IFS='|' read -r h why; do
+    [ -n "$h" ] || continue
+    reach "$h" || { dead=1; add block network.egress "sem saída HTTPS (porta 443) para $h: $why; libere no firewall (lista completa: $NET_DOC)"; }
+  done <<EOF
+$hosts
+EOF
+  [ "$dead" = 1 ] || add ok network "saídas HTTPS para os destinos da instalação, das imagens e do Sigstore"
 }
 
 detect_tools() { # BK-CD17, BK-CD18
@@ -377,7 +430,23 @@ detect_tools() { # BK-CD17, BK-CD18
       *) add info clock "sincronização do relógio desconhecida" ;;
     esac
   else add info clock "sem timedatectl: confira a sincronização do relógio (chrony/ntp)"; fi
-  if has ss && ss -Hltn 2>/dev/null | awk '{ print $4 }' | grep -Eq '[:.]8443$'; then add warn port "porta 8443 já em uso"; fi
+  detect_ports
+}
+
+# Portas da pilha (BK-CD71): 8443 (borda) e 9443 (sensores). Com a pilha do Possessio rodando, são dela; senão, outro
+# programa escutando nelas faria o start falhar no meio: bloqueia e diz qual.
+detect_ports() {
+  has ss || { add info port "sem ss: portas 8443 e 9443 não conferidas"; return; }
+  if has systemctl && systemctl is-active --quiet possessio-stack 2>/dev/null; then add ok port "portas 8443 e 9443 com a pilha do Possessio"; return; fi
+  busy=0
+  for p in 8443 9443; do
+    l=$(ss -Hltnp 2>/dev/null | awk -v p="$p" '$4 ~ ("[:.]" p "$") { print; exit }')
+    [ -n "$l" ] || continue
+    who=$(printf '%s' "$l" | sed -n 's/.*users:(("\([^"]*\)".*/\1/p')
+    busy=1
+    add block port "porta $p já em uso${who:+ por $who}: a pilha precisa dela livre (8443 borda, 9443 sensores); pare ou mova esse programa e rode de novo"
+  done
+  [ "$busy" = 1 ] || add ok port "portas 8443 e 9443 livres"
 }
 
 # BK-OP01, BK-OP02 (S-0047): CPU, memória e disco para a pilha, as cotas de dados e um canário completo ao lado da
@@ -496,7 +565,7 @@ detect_host_baseline() { # BK-CD40: atualizações, reinício e linha de base v�
 }
 
 run_checks() {
-  detect_host_baseline; detect_arch; detect_os; detect_kernel; detect_runtime; detect_lsm; detect_shields; detect_base; detect_tools; detect_capacity; detect_bundle
+  detect_host_baseline; detect_arch; detect_os; detect_kernel; detect_runtime; detect_lsm; detect_shields; detect_base; detect_fail2ban; detect_tools; detect_capacity; detect_network; detect_bundle
 }
 
 report() {
@@ -509,7 +578,12 @@ report() {
   else
     awk -F'|' '{ l = $1; t = (l == "ok" ? "ok   " : l == "warn" ? "aviso" : l == "block" ? "BLOQ " : "info ")
       printf "  [%s] %-18s %s\n", t, $2, substr($0, length($1) + length($2) + 3) }' "$FIND"
-    if blocking; then echo "resultado: há bloqueios; o host ainda não pode rodar a pilha"; else echo "resultado: host pronto (lsm=$LSM, runtime=$RUNTIME, cpu=$ARCH)"; fi
+    if blocking; then
+      # Resumo no fim (BK-CD72): por que não instalou e cada requisito mínimo não atingido, um por linha.
+      echo "requisitos mínimos não atingidos:"
+      awk -F'|' '$1 == "block" { printf "  - %s\n", substr($0, length($1) + length($2) + 3) }' "$FIND"
+      echo "resultado: há bloqueios; o host ainda não pode rodar a pilha (o que o install.sh prepare consegue instalar sozinho, ele instala; o resto está na lista)"
+    else echo "resultado: host pronto (lsm=$LSM, runtime=$RUNTIME, cpu=$ARCH)"; fi
   fi
 }
 blocking() { grep -q '^block|' "$FIND"; }
@@ -556,6 +630,8 @@ apply_dirs() { # BK-CD21, BK-CD26
   printf '%s\n' '# possessio: log do WAF lido pela console' '/srv/possessio/waf-log/waf.log {' \
     '  daily' '  rotate 14' '  compress' '  delaycompress' '  missingok' '  notifempty' '  copytruncate' '  su 65532 65532' '}' \
     | write 0644 /etc/logrotate.d/possessio-waf
+  # Pacote de suporte (S-0068): support-spool.sh (root) copia a saída dos contêineres; a console (65532) só lê.
+  mkd 0750 0:65532 /srv/possessio/support-spool
   # Camada de runtime do L7 (BK-L7-22): dono o escritor (gate, 65532), grupo possessio-l7 (1729) que o Envoy recebe
   # por group_add, 2750 com setgid para cada versão herdar o grupo (pastas 0750, arquivos 0640 pelo escritor).
   mkd 2750 65532:1729 /srv/possessio/envoy-runtime
@@ -698,6 +774,28 @@ apply_tetragon() { # BK-CD27
   fi
 }
 
+# Jail da borda obrigatória (S-0052, BK-BAN31): sem ban.env configurado, grava o padrão (recusas do WAF na borda,
+# bloqueio local na cadeia DOCKER-USER, Cloudflare desligada) e aplica pelo ban.sh, que confere com fail2ban-client -t
+# e volta a anterior se o fail2ban recusar. ban.env já configurado (pela console) fica como está. A Cloudflare liga
+# depois, pela console e pelo token do administrador (ban.sh token), nunca aqui.
+BAN_DEFAULT="# Possessio (S-0052): padrão do instalador. Recusas do WAF na borda, bloqueio local; Cloudflare desligada.
+# Para ligar a Cloudflare: prepare na console, grave o token com ban.sh token e aplique com ban.sh apply.
+POSSESSIO_BAN_EDGE=on
+POSSESSIO_BAN_LOCAL=on
+POSSESSIO_BAN_CF=off"
+apply_fail2ban() {
+  if grep -qs '^POSSESSIO_BAN_' "$ROOT/etc/possessio/ban.env"; then
+    printf '  = %s\n' "ban.env já configurado: o fail2ban segue o que está nele"; return 0
+  fi
+  if [ "$dry" = 1 ]; then printf '  + %s\n' "jail possessio-edge (recusas do WAF, bloqueio local) pelo ban.sh apply"; return 0; fi
+  if [ -n "$ROOT" ]; then printf '%s\n' "$BAN_DEFAULT" | write 0644 /etc/possessio/ban.env; return 0; fi   # testes: sem fail2ban real
+  bsh="/opt/possessio/current/deploy/container/ban.sh"; [ -f "$bsh" ] || bsh="$HERE/ban.sh"
+  t=$(mktemp "${TMPDIR:-/tmp}/possessio-ban.XXXXXX") || { FAILED=1; return; }
+  printf '%s\n' "$BAN_DEFAULT" >"$t"
+  act "liga a jail possessio-edge (recusas do WAF na borda, bloqueio local)" sh "$bsh" apply "$t" --yes
+  rm -f "$t"
+}
+
 apply_systemd() { # BK-CD28
   [ "$systemd" = 1 ] || return 0
   case "$RUNTIME" in docker) after=docker.service ;; *) after=podman.socket ;; esac
@@ -720,7 +818,34 @@ TimeoutStartSec=600
 [Install]
 WantedBy=multi-user.target
 EOF
+  # Pacote de suporte (S-0068, BK-SUP14): a cada 5 minutos a saída dos contêineres vai para /srv/possessio/support-spool.
+  write 0644 /etc/systemd/system/possessio-support-spool.service <<EOF
+# Gerado por deploy/container/install.sh (S-0068).
+[Unit]
+Description=Possessio: copia os logs dos contêineres para o pacote de suporte
+
+[Service]
+Type=oneshot
+Environment=POSSESSIO_HOST_ENV=/etc/possessio/host.env
+ExecStart=/opt/possessio/current/deploy/container/support-spool.sh run
+Nice=10
+IOSchedulingClass=idle
+EOF
+  write 0644 /etc/systemd/system/possessio-support-spool.timer <<EOF
+# Gerado por deploy/container/install.sh (S-0068).
+[Unit]
+Description=Possessio: logs dos contêineres para o pacote de suporte, a cada 5 minutos
+
+[Timer]
+OnBootSec=2min
+OnUnitActiveSec=5min
+RandomizedDelaySec=30s
+
+[Install]
+WantedBy=timers.target
+EOF
   act "systemctl daemon-reload e enable possessio-stack" sh -c 'systemctl daemon-reload && systemctl enable possessio-stack.service'
+  act "enable possessio-support-spool.timer" sh -c 'systemctl enable possessio-support-spool.timer'
   # Log do WAF para a console (BK-CO22): copia do journal (etiqueta possessio-waf, escrito pelo motor de contêineres
   # como root) para o arquivo que a console lê. O cursor evita repetir ou perder linhas entre reinícios.
   write 0644 /etc/systemd/system/possessio-waf-log.service <<'UNIT'
@@ -901,6 +1026,7 @@ apply_bundle
 apply_host_env
 apply_cosign
 apply_tetragon
+apply_fail2ban
 apply_systemd
 apply_auto_update
 if [ "$FAILED" = 1 ]; then echo "install: terminou com falhas" >&2; exit 1; fi

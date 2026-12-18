@@ -16,6 +16,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"path/filepath"
 	"sort"
 	"sync"
 	"testing"
@@ -79,7 +80,13 @@ func TestBattery(t *testing.T) {
 	}
 	if p := os.Getenv("POSSESSIO_BATTERY_OUT"); p != "" {
 		b, _ := json.MarshalIndent(out, "", "  ")
-		if err := os.WriteFile(p, append(b, '\n'), 0o600); err != nil {
+		// relatório gravado pela pasta indicada (os.Root): o nome final não sai dela
+		root, err := os.OpenRoot(filepath.Dir(filepath.Clean(p)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = root.Close() }()
+		if err := root.WriteFile(filepath.Base(p), append(b, '\n'), 0o600); err != nil {
 			t.Fatal(err)
 		}
 	}

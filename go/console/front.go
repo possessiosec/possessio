@@ -261,6 +261,9 @@ func (s *Server) frontPreview(w http.ResponseWriter, r *http.Request, op string)
 		return
 	}
 	warnings := []string{}
+	if cur, cerr := s.currentEdge(); cerr == nil {
+		edge.keepTrap(cur) // this screen does not touch the decoy (S-0066)
+	}
 	out := map[string]any{"realip": realIP(edge), "edge_lines": edge.lines()}
 	if cur, cerr := s.currentEdge(); cerr != nil || cur.Mode != edge.Mode || cur.lines() != edge.lines() {
 		ch, _ := s.currentChallenge() // the challenge lines stay as they are (BK-CO32)

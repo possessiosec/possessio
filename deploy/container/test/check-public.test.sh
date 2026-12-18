@@ -30,13 +30,13 @@ export PATH="$B:$PATH"
 
 D=sha256:$(printf '%064d' 0)
 REL="$H_TMP/release.env"
-for n in GATE:gate WAF:waf TELEMETRY:telemetry CONSOLE:console COLLECTOR:collector KEYCLOAK:keycloak CLI:cli; do
+for n in GATE:gate WAF:waf TELEMETRY:telemetry TRAP:trap CONSOLE:console COLLECTOR:collector KEYCLOAK:keycloak CLI:cli; do
   echo "POSSESSIO_${n%%:*}_IMAGE=ghcr.io/dono/repo/${n#*:}@$D"
 done >"$REL"
 
 h_run sh "$C/check-public.sh" "$REL"
 h_expect "todas públicas: passa" 0
-[ "$(printf '%s\n' "$H_OUT" | grep -c 'baixa sem login')" = 7 ] && h_pass "as 7 imagens conferidas" || h_failed "as 7 imagens conferidas" "$H_OUT"
+[ "$(printf '%s\n' "$H_OUT" | grep -c 'baixa sem login')" = 8 ] && h_pass "as 8 imagens conferidas" || h_failed "as 8 imagens conferidas" "$H_OUT"
 grep -q -- "-H Authorization: Bearer anon-dono/repo/gate" "$STUB_LOG" && h_pass "manifesto lido com o token anônimo" || h_failed "manifesto lido com o token anônimo" "$(cat "$STUB_LOG")"
 grep -q "manifests/$D" "$STUB_LOG" && h_pass "manifesto pedido pelo digest do release.env" || h_failed "manifesto pedido pelo digest" "$(cat "$STUB_LOG")"
 

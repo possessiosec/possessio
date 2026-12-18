@@ -212,6 +212,20 @@ static_resources:
                       log_format:
                         text_format_source:
                           inline_string: "%START_TIME(%Y-%m-%dT%H:%M:%SZ)% possessio-edge unproven peer=%DOWNSTREAM_DIRECT_REMOTE_ADDRESS_WITHOUT_PORT% code=%RESPONSE_CODE%\n"
+                  # Subdomínio isca (S-0066, BK-TRAP06): uma linha por pedido ao host virtual da isca, que só existe quando
+                  # o apps.env tem POSSESSIO_EDGE_TRAP_HOST. apps.sh troca a expressão; "false" = nunca registra.
+                  - name: envoy.access_loggers.stdout
+                    filter:
+                      extension_filter:
+                        name: envoy.access_loggers.extension_filters.cel
+                        typed_config:
+                          "@type": type.googleapis.com/envoy.extensions.access_loggers.filters.cel.v3.ExpressionFilter
+                          expression: "false"  # possessio:trap-log
+                    typed_config:
+                      "@type": type.googleapis.com/envoy.extensions.access_loggers.stream.v3.StdoutAccessLog
+                      log_format:
+                        text_format_source:
+                          inline_string: "%START_TIME(%Y-%m-%dT%H:%M:%SZ)% possessio-edge trap ip=%DOWNSTREAM_REMOTE_ADDRESS_WITHOUT_PORT% peer=%DOWNSTREAM_DIRECT_REMOTE_ADDRESS_WITHOUT_PORT% code=%RESPONSE_CODE% rid=%REQ(X-REQUEST-ID)%\n"
                   # Prontidão do WAF (S-0021, BK-WAF23, BK-WAF31): uma linha JSON por pedido, permitido ou não, que o
                   # possessio-waf evaluate junta ao log do WAF pelo request_id para contar os pedidos que o gate deixou
                   # passar. Sem caminho, consulta nem cabeçalho: o caminho só sai no log do WAF. Mesmo journal das recusas

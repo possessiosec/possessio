@@ -697,4 +697,21 @@ func TestPolicyPreview(t *testing.T) {
 	if res := r.do("POST", "/api/policy/preview", bad, c, nil); res.code != http.StatusUnprocessableEntity {
 		t.Fatalf("monitor without owner: %d", res.code)
 	}
+	// posture screen (BK-O56..O58): turning "one device, one account" on tightens; widening the cardinality loosens
+	pix := map[string]interface{}{"id": "pix", "match": "/pix/**", "require": "dpop+device"}
+	lock := map[string]interface{}{"policy": map[string]interface{}{"antiDowngrade": true, "routes": []interface{}{pix},
+		"reonboard": map[string]interface{}{"deviceLock": "under-attack", "cardinality": "one_to_one"}}}
+	if res := r.do("POST", "/api/policy/preview", lock, c, nil); res.code != 200 || !strings.Contains(string(res.body), `"second_signature":false`) {
+		t.Fatalf("device lock %d %s", res.code, res.body)
+	}
+	shared := map[string]interface{}{"policy": map[string]interface{}{"antiDowngrade": true, "routes": []interface{}{pix},
+		"reonboard": map[string]interface{}{"cardinality": "many_to_many", "maxAccountsPerPasskey": 3}}}
+	if res := r.do("POST", "/api/policy/preview", shared, c, nil); res.code != 200 || !strings.Contains(string(res.body), `"second_signature":true`) ||
+		!strings.Contains(string(res.body), "reonboard: cardinality") {
+		t.Fatalf("shared accounts %d %s", res.code, res.body)
+	}
+	badLock := map[string]interface{}{"policy": map[string]interface{}{"antiDowngrade": true, "routes": []interface{}{pix}, "reonboard": map[string]interface{}{"deviceLock": "sometimes"}}}
+	if res := r.do("POST", "/api/policy/preview", badLock, c, nil); res.code != http.StatusUnprocessableEntity {
+		t.Fatalf("unknown device lock: %d", res.code)
+	}
 }

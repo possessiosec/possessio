@@ -86,7 +86,7 @@ O nginx só entende 2xx, 401 e 403 de um `auth_request` e transforma o resto em 
 
 ### Mapeamento do Sensedia
 
-O Sensedia não lê DPoP. O interceptor manda ao `/v1/check`: método, URI com query, `Host`, todos os cabeçalhos do cliente (entre eles `Authorization` e `DPoP`, que o gate valida) e, em `tls`, o PEM url-encoded ou o SHA-256 hex do certificado que o próprio Sensedia validou no mTLS. Nunca leia o certificado de um cabeçalho mandado pelo cliente. A resposta vira: permitir (remover `upstream.remove`, escrever `upstream.set`) ou responder `status`, `response.headers` e `response.body`; qualquer falha é 503. Ver `deploy/adapters/sensedia`.
+O Sensedia não lê DPoP. O interceptor manda ao `/v1/check`: método, URI com query, `Host`, todos os cabeçalhos do cliente (entre eles `Authorization` e `DPoP`, que o gate valida) e, em `tls`, o PEM url-encoded ou o SHA-256 hex do certificado que o próprio Sensedia validou no mTLS. Nunca leia o certificado de um cabeçalho mandado pelo cliente. Só o PEM inteiro pode ser escrito como o `Client-Cert` da RFC 9440, o padrão do gate (S-0062): com só o `clientCertSha256`, ponha `edge.certificateSource` em `xfcc` no gate, ou faça o interceptor mandar o certificado inteiro. Senão nada é escrito e o gate trata o pedido como sem certificado, e um token preso a certificado é recusado (falha fechada). A resposta vira: permitir (remover `upstream.remove`, escrever `upstream.set`) ou responder `status`, `response.headers` e `response.body`; qualquer falha é 503. Ver `deploy/adapters/sensedia`.
 
 ## 4. O terminador TLS da borda (`possessio edge render`)
 

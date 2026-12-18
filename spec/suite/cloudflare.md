@@ -15,7 +15,7 @@ The console's rules hold for every stage (the console checks and generates, the 
 - One token per stage, with the smallest scope possible, each in a root 0600 file in `/etc/possessio/secrets/`. A stolen token of one stage cannot touch the others.
 - The state of each stage (on, off, failing, last check) is written by the server in a status file the console reads read-only. The console shows what is true at Cloudflare without holding a credential.
 - Everything the integration creates at Cloudflare carries the mark `possessio:` in its description or note, and it only deletes what carries that mark.
-- No DNS change. Proxy on or off for a name is the admin's decision in the Cloudflare dashboard.
+- No DNS change. Proxy on or off for a name is the admin's decision in the Cloudflare dashboard. The one exception is the decoy subdomain record, with its own token and the `possessio:trap` mark ([edge-trap.md](edge-trap.md), S-0066).
 
 ## 2. The stages
 

@@ -47,3 +47,12 @@ test("falha até o gate é 503", () => {
     expect(c.possessioApplyVerdict(s, b as any)).toEqual(c.POSSESSIO_UNAVAILABLE);
   }
 });
+
+ test("gateway certificate fields remain separate from client headers", () => {
+ const pem = "synthetic gateway certificate";
+ const hash = "ab".repeat(32);
+ const out = JSON.parse(c.possessioBuildCheck({method:"GET", path:"/", headers:{"Client-Cert":":synthetic-client:","X-Forwarded-Client-Cert":"Hash=synthetic-client"}, clientCertificate:pem, clientCertSha256:hash}));
+ expect(out.tls).toEqual({clientCertificate:pem, clientCertSha256:hash});
+ const without = JSON.parse(c.possessioBuildCheck({method:"GET", path:"/", headers:{"Client-Cert":pem}}));
+ expect(without.tls).toEqual({});
+ });

@@ -39,9 +39,11 @@ const (
 	TacticDump
 	// TacticCatalog: enumeração do esquema; um catálogo falso enorme, lento e coerente (BK-Z83).
 	TacticCatalog
+	// TacticSecret: arquivo sensível falso (.git, .env, dump, backup), devagar e marcado (BK-TRAP13).
+	TacticSecret
 )
 
-var tacticNames = [...]string{"plain", "maze", "tarpit", "hybrid", "blind", "dump", "catalog"}
+var tacticNames = [...]string{"plain", "maze", "tarpit", "hybrid", "blind", "dump", "catalog", "secret"}
 
 func (t Tactic) String() string { return tacticNames[t] }
 

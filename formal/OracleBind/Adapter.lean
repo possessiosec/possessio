@@ -23,15 +23,16 @@ def run (id : String) (o : Json) : Except String Json := do
   let hs ← strs o "headers"
   let e ← bool o "edge"
   let cd ← bool o "certDeclared"
-  let dx ← bool o "declaredXfcc"
+  let dx ← strs o "declared"
+  let act ← strs o "active"
   let r : Suite.Adapter.Request := { headers := hs, edge := e, certDeclared := cd }
   let pass ← strs o "pass"
   let fp ← str o "fp"
   let fixed ← strs o "fixed"
   let ch ← str o "certHeader"
-  let v := adapterCode pass fp fixed ch dx (fun _ => out') r
+  let v := adapterCode pass fp fixed ch act dx (fun _ => out') r
   let mode := v.mode.getD "-"
   pure (out id s!"{v.forward}:{v.kind}:{v.status}:{mode}"
-    (setStr (toGate pass fp fixed ch dx r) ++ "|" ++ setStr v.upstreamRemove))
+    (setStr (toGate pass fp fixed ch act dx r) ++ "|" ++ setStr v.upstreamRemove))
 
 end OracleBind.Adapter

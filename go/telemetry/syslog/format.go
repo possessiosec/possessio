@@ -93,6 +93,8 @@ func Format(e telemetry.Event, d Destination, procID string) ([]byte, error) {
 		b.WriteString(CEF(e))
 	case "leef":
 		b.WriteString(LEEF(e))
+	case "ocsf": // OCSF 1.10.0 em JSON (BK-T90)
+		b.Write(oneLine([]byte(OCSF(e))))
 	default:
 		return nil, errors.New("syslog: format")
 	}

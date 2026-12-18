@@ -38,6 +38,7 @@ check_file() { "$HELPER" check "$1" >/dev/null || die "$1 inválido (veja acima)
 
 # Arquivos que o ban.env gera, relativos a /.
 FILES="etc/fail2ban/filter.d/possessio-edge.conf etc/fail2ban/filter.d/possessio-modsecurity.conf
+etc/fail2ban/filter.d/possessio-trap.conf
 etc/fail2ban/action.d/possessio-cloudflare.conf etc/fail2ban/jail.d/possessio.local
 etc/fail2ban/jail.d/zzz-possessio-cloudflare.local etc/possessio/nginx/realip.conf"
 dest() { # caminho real de um item de FILES (testes trocam /etc/fail2ban e /etc/possessio)
@@ -100,7 +101,7 @@ apply() {
   if [ -f "$CONF/ban.env" ]; then diff -u "$CONF/ban.env" "$file" || true; else echo "(primeiro arquivo)"; fi
   # Jail que já existia e vai ganhar a ação: precisa estar ativa agora (nome errado não vira bloqueio que ninguém dispara).
   for j in $("$HELPER" jails "$file"); do
-    case "$j" in possessio-edge|possessio-modsecurity) continue ;; esac
+    case "$j" in possessio-edge|possessio-modsecurity|possessio-trap) continue ;; esac
     fail2ban-client status "$j" >/dev/null 2>&1 || die "a jail $j não existe ou não está ativa neste fail2ban; nada mudou" 2
   done
   if cf_on "$file"; then
@@ -137,7 +138,7 @@ apply() {
   for f in $FILES; do rm -f "$(dest "$f").new-file"; done
   fail2ban-client reload >/dev/null || die "fail2ban-client reload falhou; a anterior está em *.prev"
   # shellcheck disable=SC2086  # listas de nomes validados pelo possessio-cfban (sem espaço)
-  restart_jails possessio-edge possessio-modsecurity $old_jails $new_jails
+  restart_jails possessio-edge possessio-modsecurity possessio-trap $old_jails $new_jails
   bad=0
   for j in $new_jails; do
     if ! fail2ban-client get "$j" actions 2>/dev/null | grep -q possessio-cloudflare; then

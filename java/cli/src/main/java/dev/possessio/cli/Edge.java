@@ -255,6 +255,10 @@ final class Edge {
           "name", host, "domains", List.of(host, host + ":" + p.listen()), "routes", routes))));
       List<Object> removals = new ArrayList<>();
       for (String h : Stack.IDENTITY_HEADERS) removals.add(Stack.map("remove", h));
+      // S-0062: esta borda escreve o certificado no XFCC (fonte xfcc do gate); Client-Cert e Client-Cert-Chain da
+      // RFC 9440 só podem ter vindo do cliente e saem antes do gate, mesmo que o gate também os descarte
+      removals.add(Stack.map("remove", "client-cert"));
+      removals.add(Stack.map("remove", "client-cert-chain"));
       List<Object> filters = new ArrayList<>();
       // BK-X13: identidade de fora sai antes do gate (o adaptador também descarta Possessio-* e X-Possessio-*)
       filters.add(Stack.map("name", "envoy.filters.http.header_mutation", "typed_config", Stack.map(
@@ -386,7 +390,7 @@ final class Edge {
   static String nginx(Plan p) {
     if (p.hop()) throw new Config.ConfigException("nginx target renders layout l1 only; behind a balancer use --target envoy --layout l2");
     StringBuilder s = new StringBuilder(header("#"));
-    s.append("# Include inside http {}. nginx >= 1.25.1. The gate's edge.certificateHeader must be \"").append(p.certificateHeader()).append("\"\n");
+    s.append("# Include inside http {}. nginx >= 1.25.1. The gate's edge.certificateSource must be \"header\" and edge.certificateHeader \"").append(p.certificateHeader()).append("\"\n");
     s.append("# and this nginx must be declared as an edge caller (callers[].edge) with its hop certificate.\n\n");
     s.append("# Certificate identity only from a certificate this nginx verified (BK-E11).\n");
     s.append("map $ssl_client_verify $possessio_client_cert {\n    SUCCESS $ssl_client_escaped_cert;\n    default \"\";\n}\n\n");
@@ -602,7 +606,8 @@ final class Edge {
         + "4. XC has no external authorization call to the gate: the decision happens at the Envoy behind it (`envoy-behind-xc.yaml`,\n"
         + "   `FORWARD_ONLY`), which trusts XFCC only over that hop mTLS. Do not point the origin pool at the backend directly.\n"
         + "5. Check that XC replaces a client-sent `x-forwarded-client-cert` when mTLS XFCC is on. If your tenant appends instead,\n"
-        + "   the gate refuses with `cert.XFCC_MULTIPLE` (fails closed); set `edge.xfccBy` in the gate configuration if XC writes `By`.\n"
+        + "   the gate refuses with `cert.XFCC_MULTIPLE` (fails closed). XFCC is an optional adapter: set `edge.certificateSource` to\n"
+        + "   `xfcc` in the gate configuration (the default is the RFC 9440 `Client-Cert`), and `edge.xfccBy` if XC writes `By`.\n"
         + "6. Client certificate " + (required ? "required on every host." : "optional at the handshake: routes with `dpop+device+mtls` are refused by the gate without one.") + "\n"
         + "7. Health checks of the origin pool use the Envoy health listener (port 8081), outside mTLS (BK-E46).\n";
   }

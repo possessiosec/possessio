@@ -46,8 +46,9 @@ func (g *Gate) engines(cfg *Config, prev *engines) *engines {
 		jwks = server.NewJwksResolver(fetch, 30*time.Second, g.clock)
 	}
 	return &engines{
-		proofs:     server.NewValidator(server.ValidatorConfig{Clock: g.clock, MaxAge: cfg.MaxAge, ClockSkew: cfg.Skew, Replay: g.replay}),
-		tokens:     &server.TokenVerifier{Keys: jwks, Issuer: cfg.TokenIssuer, Audience: cfg.TokenAudience, Clock: g.clock, Skew: cfg.Skew},
+		proofs: server.NewValidator(server.ValidatorConfig{Clock: g.clock, MaxAge: cfg.MaxAge, ClockSkew: cfg.Skew, Replay: g.replay}),
+		tokens: &server.TokenVerifier{Keys: jwks, Issuer: cfg.TokenIssuer, Audience: cfg.TokenAudience, Clock: g.clock, Skew: cfg.Skew,
+			Algs: cfg.TokenAlgs},
 		jwks:       jwks,
 		signer:     &server.ContextSigner{Key: g.key, Issuer: cfg.Issuer, Lifetime: cfg.AssertionLifetime, Clock: g.clock},
 		jwksSource: src,

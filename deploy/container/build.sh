@@ -40,6 +40,7 @@ done
 IMAGES='gate|deploy/container/images/go-service.Dockerfile|gate|POSSESSIO_GATE_IMAGE
 waf|deploy/container/images/go-service.Dockerfile|waf|POSSESSIO_WAF_IMAGE
 telemetry|deploy/container/images/go-service.Dockerfile|telemetry|POSSESSIO_TELEMETRY_IMAGE
+trap|deploy/container/images/go-service.Dockerfile|trap|POSSESSIO_TRAP_IMAGE
 console|deploy/container/images/go-service.Dockerfile|console|POSSESSIO_CONSOLE_IMAGE
 collector|deploy/container/images/go-service.Dockerfile|collector|POSSESSIO_COLLECTOR_IMAGE
 keycloak|deploy/hardening/images/keycloak.Dockerfile||POSSESSIO_KEYCLOAK_IMAGE

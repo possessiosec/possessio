@@ -112,9 +112,12 @@ func TestCheckAPIRoundTripDoesNotDecide(t *testing.T) {
 }
 
 // Sensedia/Kong: com "tls", o XFCC dentro de headers é do cliente e não chega ao gate, mesmo de chamador de borda.
+// Fonte xfcc (adaptador opcional): só nela o hash sozinho é levado ao gate.
 func TestCheckAPITLSFieldReplacesClientXfcc(t *testing.T) {
 	f := &fakeGate{d: denyProof}
-	srv := server(f, true)
+	s := &Server{Adapter: &core.Adapter{Gate: f, CertificateSource: "xfcc", CertificateHeader: "x-client-cert"},
+		Callers: core.Callers{Edge: map[string]bool{"edge": true}, Loopback: "edge"}}
+	srv := httptest.NewServer(s.Handler())
 	defer srv.Close()
 	body := `{"method":"GET","path":"/v1/accounts","headers":{"x-forwarded-client-cert":["Hash=` + strings.Repeat("0", 64) +
 		`"],"x-client-cert":["x"]},"tls":{"clientCertSha256":"` + strings.Repeat("a", 64) + `"}}`
