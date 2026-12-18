@@ -21,9 +21,12 @@ const answer = (req, res) => {
   leaves(path.split("/"), "path", vals);
   if (raws.has(req)) vals.push(["raw", raws.get(req).toString("utf8")]);
   for (const f of req.files ?? []) { vals.push(["file", f.buffer.toString("utf8")], ["file", f.originalname]); }
-  const join = {}; // cookies em pedaços, juntados pelo índice
-  for (const [k, v] of Object.entries(req.cookies)) { const m = /^(.*)\.(\d+)$/.exec(k); if (m && typeof v === "string") (join[m[1]] ??= [])[Number(m[2]) % 100] = v; }
-  for (const p of Object.values(join)) vals.push(["cookie-join", p.join("")]);
+  const join = new Map(); // cookies em pedaços, juntados pelo índice; Map: o nome do cookie nunca vira propriedade
+  for (const [k, v] of Object.entries(req.cookies)) {
+    const m = /^(.*)\.(\d+)$/.exec(k);
+    if (m && typeof v === "string") { const p = join.get(m[1]) ?? []; p[Number(m[2]) % 100] = v; join.set(m[1], p); }
+  }
+  for (const p of join.values()) vals.push(["cookie-join", p.join("")]);
   for (let depth = 0; depth < 3; depth++) {
     const next = [];
     for (const [how, v] of vals) {
