@@ -43,6 +43,10 @@ export PATH="$TOOLS:$HOME/go/bin:$HOME/.bun/bin:$PATH"
 export GOTOOLCHAIN="${CI_GOTOOLCHAIN:-$GO_TOOLCHAIN}"   # versions.env; a local fica de fora
 # Módulos Go: todo go.mod versionado fora de testdata (go/passkey entrou no módulo go/ na fix/enforce-blockers).
 GO_MODULES=$(cd "$ROOT" && git ls-files "*go.mod" | grep -v /testdata/ | sed "s#/go.mod\$##" | tr "\n" " ")
+# Tags de testes de integração que precisam de serviço do laboratório (Redis real em TLS mútuo...): os arquivos com
+# a tag compilam em toda rodada da lane go (vet, também com GOOS=linux) e rodam só no laboratório. A lane lista nas
+# notas cada arquivo que compila sem rodar.
+GO_INT_TAGS="redisint"
 ALWAYS_LANES="policy secrets sast deps"
 ALL_LANES="policy secrets sast deps go fuzz jvm contract vectors formal web rn flutter swift android hardening"
 
@@ -225,9 +229,9 @@ lane_go() {
       unformatted=$(gofmt -l . | grep -v '^vendor/' || true)
       [ -z "$unformatted" ] || { say "gofmt pendente:"; say "$unformatted"; exit 1; }
       go mod verify
-      go vet -tags isolated ./...   # a tag isolated só acrescenta arquivos: a análise vê tudo
+      go vet -tags "isolated $GO_INT_TAGS" ./...   # as tags só acrescentam arquivos: a análise vê tudo
       # Fora do Linux, vet/staticcheck/errcheck rodam também com GOOS=linux: *_linux.go só compila para Linux.
-      [ "$(go env GOHOSTOS)" = linux ] || GOOS=linux go vet -tags isolated ./...
+      [ "$(go env GOHOSTOS)" = linux ] || GOOS=linux go vet -tags "isolated $GO_INT_TAGS" ./...
       # Teste que se pula dentro de lane verde não é teste que passou: os pulos saem do -json e só valem os
       # aceitos por escrito em tools/ci/go-skips.txt; pulo novo bloqueia.
       go test -race -count=1 -shuffle=on -json ./... > "$LANE_DIR/gotest-${m//\//_}.json" \
@@ -239,8 +243,13 @@ lane_go() {
         > "$LANE_DIR/testfiles-${m//\//_}.txt" || true
       GOOS=linux go list -tags isolated -e -json=Dir,TestGoFiles,XTestGoFiles ./... > "$LANE_DIR/golist-linux-${m//\//_}.json"
       GOOS=darwin go list -tags isolated -e -json=Dir,TestGoFiles,XTestGoFiles ./... > "$LANE_DIR/golist-darwin-${m//\//_}.json"
+      # arquivos das tags de integração: compilados pelo vet acima, não rodam aqui; saem nas notas pelo nome.
+      GOOS=linux go list -tags "isolated $GO_INT_TAGS" -e -json=Dir,TestGoFiles,XTestGoFiles ./... > "$LANE_DIR/golist-int-${m//\//_}.json"
+      intf=$(grep -rlE --include="*_test.go" "^//go:build ($(printf "%s" "$GO_INT_TAGS" | tr " " "|"))$" . | sort | tr "\n" " " || true)
+      [ -z "$intf" ] || printf "go %s: compilam sem rodar (tags %s): %s; " "$m" "$GO_INT_TAGS" "$intf" >> "$LANE_DIR/notes"
       bun "$CI_DIR/go-skips.ts" check "$CI_DIR/go-skips.txt" "$LANE_DIR/gotest-${m//\//_}.json" "$LANE_DIR/notes" \
-        "$LANE_DIR/testfiles-${m//\//_}.txt" "$LANE_DIR/golist-linux-${m//\//_}.json" "$LANE_DIR/golist-darwin-${m//\//_}.json"
+        "$LANE_DIR/testfiles-${m//\//_}.txt" "$LANE_DIR/golist-linux-${m//\//_}.json" "$LANE_DIR/golist-darwin-${m//\//_}.json" \
+        "$LANE_DIR/golist-int-${m//\//_}.json"
       # testes de custo em tempo de parede (build tag isolated): fora da rodada paralela, sozinhos em seguida.
       # Os nomes saem dos arquivos com a tag; cada um tem de aparecer como PASS (teste que não rodou reprova).
       iso=$(grep -rl --include="*_test.go" "^//go:build isolated$" . | sort | while read -r f; do grep -o "^func Test[A-Za-z0-9_]*" "$f" | sed "s/^func //"; done | sort -u || true)

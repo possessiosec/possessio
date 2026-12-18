@@ -1,5 +1,17 @@
 {
   "version": 1,
   "policy": "Aceites do modo padrão do codeql.sh, um por linha de código: o id é a impressão digital do trecho (codeql, regra, arquivo e texto da linha); mudar o trecho, vencer o prazo ou aparecer achado fora da lista faz o codeql.sh sair com 1.",
-  "entries": []
+  "entries": [
+    {
+      "id": "ee6cf6efa0cd28bbf1110232",
+      "rule": "go/disabled-certificate-check",
+      "file": "go/sensor/internal/transport/transport.go",
+      "line": 67,
+      "reason": "O coletor é identificado pelo pin SHA-256 da chave pública, conferido em VerifyConnection (BK-N62); a cadeia de certificados não é usada de propósito.",
+      "tool": "codeql",
+      "approved_by": "maintainer",
+      "approved_at": "2026-11-29",
+      "expires": "2027-02-27"
+    }
+  ]
 }
