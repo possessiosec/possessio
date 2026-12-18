@@ -16,12 +16,17 @@ import (
 // Probe measures this host. dataDir is where the stack keeps its data (the
 // filesystem whose free space counts).
 func Probe(dataDir string) (Host, error) {
+	return probeWith(dataDir, diskInodes, memory)
+}
+
+// probeWith junta as sondas do sistema; qualquer erro devolve Host vazio, nunca parcial.
+func probeWith(dataDir string, disk func(string) (int64, int64, int64, int64, error), mem func() (int64, int64, error)) (Host, error) {
 	h := Host{CPUs: runtime.NumCPU()}
 	var err error
-	if h.DiskTotal, h.DiskFree, h.Inodes, h.InodesFree, err = diskInodes(dataDir); err != nil {
+	if h.DiskTotal, h.DiskFree, h.Inodes, h.InodesFree, err = disk(dataDir); err != nil {
 		return Host{}, err
 	}
-	if h.Mem, h.MemAvailable, err = memory(); err != nil {
+	if h.Mem, h.MemAvailable, err = mem(); err != nil {
 		return Host{}, err
 	}
 	return h, nil

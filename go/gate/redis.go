@@ -5,13 +5,16 @@ package gate
 
 import (
 	"bufio"
+	"context"
 	"crypto/sha256"
 	"crypto/tls"
 	"encoding/base64"
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"net"
+	"net/netip"
 	"strconv"
 	"time"
 )
@@ -75,13 +78,12 @@ func (r *RedisReplayCache) take() (*redisConn, error) {
 		_ = c.c.Close() // conexão ociosa que não aceita prazo: descarta e abre outra
 	default:
 	}
-	nc, err := net.DialTimeout("tcp", r.Addr, r.Timeout)
+	tcp, err := r.dial()
 	if err != nil {
 		return nil, err
 	}
-	if tc, ok := nc.(*net.TCPConn); ok {
-		_ = tc.SetNoDelay(true)
-	}
+	_ = tcp.SetNoDelay(true)
+	var nc net.Conn = tcp
 	if r.TLS != nil {
 		tc := tls.Client(nc, r.TLS)
 		if err := tc.SetDeadline(time.Now().Add(r.Timeout)); err != nil { // sem prazo, o handshake pode travar
@@ -111,6 +113,35 @@ func (r *RedisReplayCache) take() (*redisConn, error) {
 		}
 	}
 	return c, nil
+}
+
+// dial abre a conexão TCP com o Redis: host:porta de r.Addr, nome resolvido a cada conexão nova (o IP do
+// contêiner pode mudar) e conexão aberta por endereço IP e porta, tentando cada IP em ordem, tudo dentro de r.Timeout.
+func (r *RedisReplayCache) dial() (*net.TCPConn, error) {
+	host, portText, err := net.SplitHostPort(r.Addr)
+	if err != nil {
+		return nil, fmt.Errorf("endereço do Redis: %w", err)
+	}
+	port, err := strconv.ParseUint(portText, 10, 16)
+	if err != nil || port == 0 || port > math.MaxUint16 {
+		return nil, fmt.Errorf("porta do Redis inválida: %q", portText)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), r.Timeout)
+	defer cancel()
+	ips, err := net.DefaultResolver.LookupNetIP(ctx, "ip", host)
+	if err != nil {
+		return nil, err
+	}
+	var d net.Dialer
+	last := errors.New("nenhum endereço resolvido para o Redis")
+	for _, ip := range ips {
+		c, err := d.DialTCP(ctx, "tcp", netip.AddrPort{}, netip.AddrPortFrom(ip.Unmap(), uint16(port)))
+		if err == nil {
+			return c, nil
+		}
+		last = err
+	}
+	return nil, last
 }
 
 func (r *RedisReplayCache) release(c *redisConn) {

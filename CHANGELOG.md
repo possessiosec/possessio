@@ -4,6 +4,19 @@ Formato [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/), versionamen
 
 ## [Unreleased]
 
+### Corrigido (achados do CodeQL e do gosec)
+
+- `go/gate`: a conexão ao Redis só segue para endereços resolvidos do nome configurado (gosec G704); dois mapas de cabeçalhos sem dica de tamanho e uma faixa conferida antes de somar ao tamanho de um buffer (CodeQL `go/allocation-size-overflow`).
+- Teste do sensor monta o JSON só com bytes do codificador (CodeQL `go/unsafe-quoting`); `tools/release/codeql-accepted.json` sem entradas que não casavam mais com nada.
+
+### Corrigido (teste da sonda de capacidade que não rodava em lugar nenhum)
+
+- `go/ops/capacity`: as sondas de sistema sem suporte saem da build tag `!linux && !darwin` para `probe_none.go`, e `Probe` passa por `probeWith`. O teste delas (`probe_none_test.go`) roda em linux e darwin, onde a CI roda; antes só compilava em outros sistemas e a lane go bloqueava o arquivo.
+
+### Corrigido (mensagem de erro do Redis fora do padrão Go)
+
+- `go/gate/redis.go`: o erro quando o nome do Redis não resolve para nenhum endereço começa em minúscula (staticcheck ST1005).
+
 ### Segurança (gate: leitura dos formatos alternativos)
 
 - Melhora a detecção de credenciais em formatos alternativos.

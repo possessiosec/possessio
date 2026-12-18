@@ -211,3 +211,17 @@ func TestCommonRequestsNeverQueue(t *testing.T) {
 		}
 	}
 }
+
+// loose recusa, antes de somar ao tamanho do buffer, um texto maior que o saldo do pedido (CodeQL
+// go/allocation-size-overflow): a conta de text já o teria recusado, e a guarda vale para quem chamar loose direto.
+func TestLooseRefusesTextOverRequestWork(t *testing.T) {
+	sc := newScanner(unbounded())
+	sc.loose(strings.Repeat("QUJD", maxRequestWork/4+1), 1)
+	if !sc.tooLarge {
+		t.Fatal("texto acima de maxRequestWork lido por loose sem recusa")
+	}
+	ok := newScanner(unbounded())
+	if ok.loose(strings.Repeat("QUJD", 16), 1); ok.tooLarge {
+		t.Fatal("texto curto recusado por loose")
+	}
+}

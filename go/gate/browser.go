@@ -73,7 +73,7 @@ func (g *Gate) browserFlow(e *eval, p Decision, device bool) Decision {
 	var d Decision
 	if f.Forward {
 		d = out
-		set := make(map[string]string, len(out.Set)+len(f.Set))
+		set := map[string]string{} // sem dica de tamanho: nenhuma soma de tamanhos para transbordar (CodeQL)
 		for k, v := range out.Set {
 			set[k] = v
 		}
@@ -131,7 +131,7 @@ func mergeHeaders(a, b map[string]string) map[string]string {
 	if len(a) == 0 && len(b) == 0 {
 		return a
 	}
-	out := make(map[string]string, len(a)+len(b))
+	out := map[string]string{} // sem dica de tamanho: nenhuma soma de tamanhos para transbordar (CodeQL)
 	for k, v := range a {
 		out[strings.ToLower(k)] = v
 	}

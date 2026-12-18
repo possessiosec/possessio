@@ -4,6 +4,7 @@
 package agent
 
 import (
+	"bytes"
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
@@ -152,9 +153,11 @@ func TestRenewRefusesDuplicateKey(t *testing.T) {
 				http.Error(w, "rig: no certificate", http.StatusInternalServerError)
 				return
 			}
-			c, _ := json.Marshal(out.Cert)
+			// a mesma chave duas vezes, montada só com bytes do encoder JSON: {"cert":x} vira {"cert":x,"cert":x}
+			one, _ := json.Marshal(out)
+			twice := append(append(append(bytes.Clone(one[:len(one)-1]), ','), one[1:len(one)-1]...), '}')
 			w.Header().Set("Content-Type", "application/json")
-			_, _ = w.Write([]byte(`{"cert":` + string(c) + `,"cert":` + string(c) + `}`))
+			_, _ = w.Write(twice)
 		})
 	}
 	a, _, _, certPath, _ := renewRig(t, dup)

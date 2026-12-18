@@ -675,6 +675,12 @@ func (s *scanner) loose(t string, depth int) {
 	url, plus := strings.ContainsAny(t, "-_"), strings.IndexByte(t, '+') >= 0
 	// valores de 6 bits, com três de enchimento na frente: cada alinhamento completa o primeiro grupo em vez de descartar
 	// o começo, que pode ser a primeira letra do token; 63 põe bytes altos, lidos como espaço
+	// Faixa antes da soma: um texto maior que o saldo do pedido já foi recusado pela conta de text; se chegar aqui, é
+	// recusa também, e o tamanho do buffer fica abaixo de maxRequestWork+3.
+	if len(t) > maxRequestWork {
+		s.tooLarge = true
+		return
+	}
 	run := append(make([]byte, 0, len(t)+3), 63, 63, 63)
 	for v := range 4 {
 		skipURL, skipPlus := v&1 != 0, v&2 != 0

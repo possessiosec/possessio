@@ -406,3 +406,25 @@ func redisURLWithPassword(pw string) string {
 	u := url.URL{Scheme: "rediss", User: url.UserPassword("possessio-gate", pw), Host: "redis:6379"}
 	return u.String()
 }
+
+// BK-E44: o endereço do Redis pode ser um nome (localhost resolve para mais de um IP; o listener só ouve no IPv4, então o
+// cliente tenta cada IP em ordem) e uma porta fora da faixa é recusada antes de qualquer conexão.
+func TestRedisAddrByNameAndPortOutOfRange(t *testing.T) {
+	lis, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	fakeRedis(t, lis, "possessio-gate", "x")
+	_, port, _ := net.SplitHostPort(lis.Addr().String())
+	r := NewRedisReplayCache(net.JoinHostPort("localhost", port), "x", 1)
+	r.Username, r.Timeout = "possessio-gate", 2*time.Second
+	if first, err := r.FirstSeen("jkt", "jti-nome", time.Minute); err != nil || !first {
+		t.Fatalf("por nome: %v %v", first, err)
+	}
+	for _, addr := range []string{"127.0.0.1:70000", "127.0.0.1:0", "127.0.0.1:http"} {
+		bad := NewRedisReplayCache(addr, "x", 1)
+		if _, err := bad.FirstSeen("jkt", "jti", time.Minute); !errors.Is(err, ErrUnavailable) || !strings.Contains(err.Error(), "porta do Redis inválida") {
+			t.Fatalf("%s: %v", addr, err)
+		}
+	}
+}

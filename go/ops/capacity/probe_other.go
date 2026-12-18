@@ -5,6 +5,6 @@
 
 package capacity
 
-import "errors"
+func diskInodes(dir string) (int64, int64, int64, int64, error) { return noDiskProbe(dir) }
 
-func memory() (int64, int64, error) { return 0, 0, errors.New("capacity: sistema sem sonda") }
+func memory() (int64, int64, error) { return noMemoryProbe() }

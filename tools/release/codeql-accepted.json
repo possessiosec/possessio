@@ -1,50 +1,5 @@
 {
   "version": 1,
   "policy": "Aceites do modo padrão do codeql.sh, um por linha de código: o id é a impressão digital do trecho (codeql, regra, arquivo e texto da linha); mudar o trecho, vencer o prazo ou aparecer achado fora da lista faz o codeql.sh sair com 1.",
-  "entries": [
-    {
-      "id": "ee6cf6efa0cd28bbf1110232",
-      "rule": "go/disabled-certificate-check",
-      "file": "go/sensor/internal/transport/transport.go",
-      "line": 67,
-      "reason": "O coletor é identificado pelo pin SHA-256 da chave pública, conferido em VerifyConnection (BK-N62); a cadeia de certificados não é usada de propósito.",
-      "tool": "codeql",
-      "approved_by": "maintainer",
-      "approved_at": "2026-11-29",
-      "expires": "2027-02-27"
-    },
-    {
-      "id": "8d1c4a4e2bc72e37a2790c05",
-      "rule": "go/weak-crypto-key",
-      "file": "go/battery/pki_test.go",
-      "line": 713,
-      "reason": "Teste: gera uma chave RSA de 1024 bits para provar que a matrícula a recusa (BAT-ENR-07).",
-      "tool": "codeql",
-      "approved_by": "maintainer",
-      "approved_at": "2026-11-29",
-      "expires": "2027-02-27"
-    },
-    {
-      "id": "1ead83590fa8f3aaf1bcc8da",
-      "rule": "go/weak-crypto-key",
-      "file": "go/dbsc/dbsc_test.go",
-      "line": 57,
-      "reason": "Teste: mustWeakRSA1024 gera a chave RSA de 1024 bits que o DBSC tem que recusar; a mustRSA genérica só aceita 2048 bits ou mais.",
-      "tool": "codeql",
-      "approved_by": "maintainer",
-      "approved_at": "2026-11-29",
-      "expires": "2027-02-27"
-    },
-    {
-      "id": "ebbf25956c728787d5597d9d",
-      "rule": "go/weak-crypto-key",
-      "file": "go/server/clientcert_test.go",
-      "line": 138,
-      "reason": "Teste: rsaKey gera a chave RSA de 1024 bits que a política de certificado de cliente tem que recusar (TestClientCertPolicyTable); sem a chave fraca não há como provar a recusa.",
-      "tool": "codeql",
-      "approved_by": "maintainer",
-      "approved_at": "2026-12-01",
-      "expires": "2027-03-01"
-    }
-  ]
+  "entries": []
 }
