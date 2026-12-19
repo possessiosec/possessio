@@ -15,8 +15,14 @@ import (
 var requireRank = map[string]int{"dbsc-or-dpop": 0, "dpop": 1, "dpop+device": 2, "dpop+device+mtls": 3}
 
 func stronger(n, o string) bool {
-	if n == o || o == "dbsc-or-dpop" {
+	if n == o {
 		return true
+	}
+	// dbsc-or-dpop aceita sessão presa ao aparelho ou DPoP. mtls e dpop-or-mtls aceitam token preso ao certificado sem
+	// nenhum dos dois, que a rota antiga recusava: não são "ao menos tão fortes" (Suite/RequireOrder.lean,
+	// before_misses_cert_only).
+	if o == "dbsc-or-dpop" {
+		return n == "dbsc" || n == "dpop" || n == "dpop+device" || n == "dpop+device+mtls"
 	}
 	// S-0063: mtls (token preso ao certificado) e dpop não se comparam; dpop-or-mtls aceita qualquer um dos dois e é
 	// mais fraco que cada um; só dpop+device+mtls é mais forte que mtls.

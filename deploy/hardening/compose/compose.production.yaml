@@ -216,6 +216,10 @@ services:
       - ${POSSESSIO_CONFIG_DIR:-/etc/possessio}/providers:/etc/possessio/providers:ro
       # Só o aceite de risco do KMS virtual (S-0045), nunca as chaves: o banner fixa enquanto houver chave em software.
       - ${POSSESSIO_CONFIG_DIR:-/etc/possessio}/risk:/etc/possessio/risk:ro
+      # Conselheira de IA (S-0067): advisor.json e advisor.status (key=set|missing, nunca a chave), e o estado dela
+      # (orçamento, eventos, rascunhos); só leitura. A pasta secrets nunca entra na console.
+      - ${POSSESSIO_CONFIG_DIR:-/etc/possessio}/advisor:/etc/possessio/advisor:ro
+      - ${POSSESSIO_DATA_DIR:-/srv/possessio}/advisor:/var/lib/possessio/advisor:ro
       # Pacote de suporte (S-0068): recusas da borda e a saída dos contêineres copiada pelo support-spool.sh, só leitura.
       - ${POSSESSIO_LOG_DIR:-/var/log/possessio}/edge:/var/log/possessio-edge:ro
       - ${POSSESSIO_DATA_DIR:-/srv/possessio}/support-spool:/var/log/possessio-support:ro
@@ -224,7 +228,7 @@ services:
     environment:
       # Versão da suíte (release.env, lida pelo start.sh) no nome do pacote de suporte.
       POSSESSIO_VERSION: "${POSSESSIO_VERSION:-}"
-    command: ["-listen", "0.0.0.0:9440", "-origin", "http://localhost:9440", "-collector-log", "/var/log/possessio/collector.jsonl", "-state", "/var/lib/possessio-console", "-heartbeat", "60s", "-gate-log", "/var/log/possessio-gate/decisions.log", "-gate-config", "/etc/possessio/possessio-gate.json", "-apps-file", "/etc/possessio/apps.env", "-ban-file", "/etc/possessio/ban.env", "-providers-dir", "/etc/possessio/providers", "-posture-root", "/etc/envoy/runtime", "-edge-config", "/etc/possessio/envoy.yaml", "-keys-risk", "/etc/possessio/risk/software-risk.json", "-waf-log", "/var/log/possessio-waf/waf.log", "-edge-log", "/var/log/possessio-edge/refused.log", "-support-spool", "/var/log/possessio-support"]
+    command: ["-listen", "0.0.0.0:9440", "-origin", "http://localhost:9440", "-collector-log", "/var/log/possessio/collector.jsonl", "-state", "/var/lib/possessio-console", "-heartbeat", "60s", "-gate-log", "/var/log/possessio-gate/decisions.log", "-gate-config", "/etc/possessio/possessio-gate.json", "-apps-file", "/etc/possessio/apps.env", "-ban-file", "/etc/possessio/ban.env", "-providers-dir", "/etc/possessio/providers", "-posture-root", "/etc/envoy/runtime", "-edge-config", "/etc/possessio/envoy.yaml", "-keys-risk", "/etc/possessio/risk/software-risk.json", "-waf-log", "/var/log/possessio-waf/waf.log", "-edge-log", "/var/log/possessio-edge/refused.log", "-support-spool", "/var/log/possessio-support", "-advisor-dir", "/etc/possessio/advisor", "-advisor-state", "/var/lib/possessio/advisor"]
     deploy: { resources: { limits: { cpus: "1", memory: 128M, pids: 128 } } }
     depends_on: [collector]
 

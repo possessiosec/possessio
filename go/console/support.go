@@ -63,6 +63,15 @@ func (s *Server) supportSources() []support.Source {
 		{Name: "estado/operacao.json", Path: c.OpsStatus, Kind: support.KindJSON, Role: "state",
 			About: "possessio-ops status: health, latency, versions, alarms, storage"},
 	}
+	if c.RemoteSupportDir != "" {
+		src = append(src, support.Source{Name: "auditoria/suporte-remoto", Path: c.RemoteSupportDir, Kind: support.KindDir, Role: support.RoleAudit,
+			About: "remote support sessions: history and signed recordings (asciicast) of every command and its output"})
+	}
+	if c.RemoteSupportState != "" {
+		src = append(src, support.Source{Name: "auditoria/suporte-remoto-instalacoes.json", Path: filepath.Join(c.RemoteSupportState, rsStateFile),
+			Kind: support.KindJSON, Role: support.RoleAudit,
+			About: "remote support: download links (who made them, who downloaded, IP, when), installations, access codes per installation, revocations"})
+	}
 	for i, d := range c.AuditDirs {
 		src = append(src, support.Source{Name: "auditoria/outra-" + strconv.Itoa(i+1), Path: d, Kind: support.KindDir, Role: support.RoleAudit,
 			About: "another audit trail configured in the console (e.g. telemetry)"})

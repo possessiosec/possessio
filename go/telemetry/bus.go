@@ -234,4 +234,5 @@ func saturatingInt64(n uint64) int64 {
 }
 
 var sources = map[string]bool{"gate": true, "guard": true, "waf": true, "sensor": true, "fence": true, "deceive": true,
-	"tetragon": true, "panel": true, "bundle": true, "audit": true, "telemetry": true, "unknown": true, "bus": true, "trail": true}
+	"tetragon": true, "panel": true, "bundle": true, "audit": true, "telemetry": true, "unknown": true, "bus": true, "trail": true,
+	"history": true, "advisor": true}

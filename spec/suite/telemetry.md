@@ -81,8 +81,13 @@ flowchart LR
 | `history.capacity` | warning | `what` (`memory`, `pending`, `disk`, `stopped`, `refused`), `count` |
 | `history.purge_failed` | alert | `cause` |
 | `history.source_chain_broken` | alert | `source`, `line` |
+| `advisor.call` | info | `feature`, `cached`, `tokens_in`, `tokens_out` |
+| `advisor.call_failed` | warning | `feature`, `reason` |
+| `advisor.draft` | info | `feature`, `validator` |
+| `advisor.draft_rejected` | notice | `feature`, `validator` |
+| `advisor.budget` | warning | `feature`, `reason` |
 
-Reason families added here: `waf.RULE_MATCH`, `waf.WOULD_BLOCK`, `waf.INTERRUPTED`, `waf.MONITOR_TO_ENFORCE`, `waf.ENFORCE_TO_MONITOR`, `waf.MODE_FILE_UNREADABLE`, `waf.MODE_COMPILE_FAILED`, `waf.POSITIVE_KEY_MISMATCH`, `bundle.<event>`, `tetragon.<policy name without the possessio- prefix>` (for example `tetragon.unexpected-exec`), `tetragon.PROCESS_EXEC`, `sensor.BYPASS`, `sensor.<alarm>`, `fence.<result or alarm>`, `deceive.<from>_TO_<to>`, `audit.CHECKPOINT`, `audit.CHAIN_BROKEN`, `panel.CREATE`, `panel.REPLACE`, `panel.DELETE`, `panel.REFUSED`, `telemetry.HEARTBEAT`, `telemetry.DROPPED`, `telemetry.PLAINTEXT`, `telemetry.INGEST_ERROR`, `telemetry.TEST`, `telemetry.UNKNOWN_REASON`, `history.<TYPE>`. Format: `^[a-z][a-z0-9_]*\.[A-Za-z0-9_.-]{1,96}$`.
+Reason families added here: `waf.RULE_MATCH`, `waf.WOULD_BLOCK`, `waf.INTERRUPTED`, `waf.MONITOR_TO_ENFORCE`, `waf.ENFORCE_TO_MONITOR`, `waf.MODE_FILE_UNREADABLE`, `waf.MODE_COMPILE_FAILED`, `waf.POSITIVE_KEY_MISMATCH`, `bundle.<event>`, `tetragon.<policy name without the possessio- prefix>` (for example `tetragon.unexpected-exec`), `tetragon.PROCESS_EXEC`, `sensor.BYPASS`, `sensor.<alarm>`, `fence.<result or alarm>`, `deceive.<from>_TO_<to>`, `audit.CHECKPOINT`, `audit.CHAIN_BROKEN`, `panel.CREATE`, `panel.REPLACE`, `panel.DELETE`, `panel.REFUSED`, `telemetry.HEARTBEAT`, `telemetry.DROPPED`, `telemetry.PLAINTEXT`, `telemetry.INGEST_ERROR`, `telemetry.TEST`, `telemetry.UNKNOWN_REASON`, `history.<TYPE>`, `advisor.<TYPE>`. Format: `^[a-z][a-z0-9_]*\.[A-Za-z0-9_.-]{1,96}$`.
 
 ## 5. Bus (`BK-T3x`)
 
@@ -158,6 +163,7 @@ Reason families added here: `waf.RULE_MATCH`, `waf.WOULD_BLOCK`, `waf.INTERRUPTE
 | BK-T76 | Every ingested line is untrusted: parsed with `jsonstrict`, at most 256 KiB per line and depth 16; a malformed line is counted (`telemetry.ingest_error`) and never echoed. |
 | BK-T77 | Bundle changes (BK-R15), update decisions (BK-U44) and registry writes (BK-A32) use the same export with types `bundle.*`, `update.*` and `registry.*`, reserved here; their adapters come with those modules. |
 | BK-T80 | **Device history.** The ingestor reads the events file of `possessio-history` (`inputs.history`, S-0043): `history.freeze`, `history.freeze_capped`, `history.checkpoint`, `history.capacity`, `history.purge_failed` and `history.source_chain_broken`, reason `history.<TYPE>`. Subjects and sessions arrive already pseudonymized with the history key, which is not the telemetry key; they pass as text. |
+| BK-T81 | **LLM advisor.** The ingestor reads the events file of `possessio-advisor` (`inputs.advisor`, S-0067): `advisor.call`, `advisor.call_failed`, `advisor.draft`, `advisor.draft_rejected` and `advisor.budget`, reason `advisor.<TYPE>`. Events carry counts, feature names and validator names only; prompts and answers never reach telemetry (BK-LLM23, BK-LLM40). |
 
 ## 10. Tests
 

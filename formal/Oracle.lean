@@ -19,7 +19,7 @@ cumprir. Dois modos:
 - `oracle gate-full <observações.json>`: `Suite.Full.decide`, a decisão inteira do gate sobre o que as peças
   dele disseram de cada pedido (`go/gate/full_model_test.go` grava as observações).
 
-Os modos dos módulos ligados ao modelo (`sync`, `fence`, `client-cert`, `vpatch`, `guard`, `deceive`, `crl-number`, `adapter`, `audit-chain`) ficam em
+Os modos dos módulos ligados ao modelo (`sync`, `require-order`, `fence`, `client-cert`, `vpatch`, `guard`, `deceive`, `crl-number`, `adapter`, `audit-chain`) ficam em
 `OracleBind/`.
 -/
 
@@ -224,6 +224,7 @@ def main (args : List String) : IO UInt32 := do
       | "token-route" => cases.mapM tokenRouteCase
       | "gate-full" => cases.mapM gateFullCase
       | "sync" => OracleBind.each cases OracleBind.Sync.run
+      | "require-order" => OracleBind.each cases OracleBind.RequireOrder.run
       | "fence" => OracleBind.each cases OracleBind.Fence.run
       | "client-cert" => OracleBind.each cases OracleBind.EdgeCert.run
       | "vpatch" => OracleBind.each cases OracleBind.Vpatch.run

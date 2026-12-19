@@ -142,7 +142,10 @@ jobs:
           cp deploy/container/bootstrap.sh dist/possessio-install.sh
           (cd dist && sha256sum possessio-install.sh > possessio-install.sh.sha256)
           cosign="$HOME/.cache/possessio-ci/bin/cosign"
-          for f in dist/possessio-install.sh "dist/possessio-stack-$V.tar.gz"; do
+          # Ponte do suporte remoto (S-0069, BK-RSUP14): a console a entrega com o token da instância por link de uso único.
+          deploy/remote-support/bundle.sh --version "$V" --out dist
+          for f in dist/possessio-install.sh "dist/possessio-stack-$V.tar.gz" dist/possessio-remote-support-install.sh \
+                   "dist/possessio-remote-support-$V.tar.gz"; do
             "$cosign" sign-blob --yes --bundle "$f.sigstore.json" "$f"
             # Ensaio do que o operador roda: a assinatura tem de casar com a identidade publicada no README.
             "$cosign" verify-blob --bundle "$f.sigstore.json" --certificate-identity-regexp "$IDENTITY" \
@@ -157,7 +160,9 @@ jobs:
           gh release create "$GITHUB_REF_NAME" --verify-tag --title "Possessio $V" \
             --notes "Instalação: veja a seção Install do README. Verifique possessio-install.sh com cosign verify-blob antes de rodar." \
             dist/possessio-install.sh dist/possessio-install.sh.sha256 dist/possessio-install.sh.sigstore.json \
-            "dist/possessio-stack-$V.tar.gz" "dist/possessio-stack-$V.tar.gz.sigstore.json"
+            "dist/possessio-stack-$V.tar.gz" "dist/possessio-stack-$V.tar.gz.sigstore.json" \
+            dist/possessio-remote-support-install.sh dist/possessio-remote-support-install.sh.sigstore.json \
+            "dist/possessio-remote-support-$V.tar.gz" "dist/possessio-remote-support-$V.tar.gz.sigstore.json"
 
   # Sensor do servidor legado (BK-N17, BK-N18): pacotes deb, rpm, apk e tar.gz de cada CPU e camada, binários
   # Windows e o instalador de um comando (possessio-sensor-install.sh, com o SHA-256 de cada pacote embutido).

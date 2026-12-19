@@ -82,11 +82,13 @@ func catalog() []Screen {
 		{"deception", "deception", "possessio-deceive", CodeMain, false, ""},
 		{"policy", "control", "control-plane sync (go/cpsync)", CodeMain, false, ""},
 		{"updates", "control", "possessio-ops update guard: canary, health rollback, bad versions (go/ops/rollout)", CodeBranch, true, ""},
+		{"advisor", "control", "possessio-advisor: optional AI advisor (go/advisor), prepared here, applied on the server; the API key is typed on the server, never here", CodeBranch, true, ""},
 		{"keys", "control", "signing keys (go/keys): software-key risk, migration to KMS or HSM", CodeBranch, true, ""},
 		{"siem", "audit", "possessio-telemetry (SIEM, syslog)", CodeMain, true, ""},
 		{"audit", "audit", "audit trail (go/audit)", CodeMain, true, ""},
 		{"operators", "audit", "console accounts + operator keys reported by each fence", CodeMain, true, ""},
 		{"support", "audit", "support package: main logs of the application and of the suite, redacted, with a summary for an AI (go/console/support)", CodeBranch, true, ""},
+		{"remote-support", "audit", "remote support: time-boxed SSH over HTTPS for the support team, recorded and shown live (possessio-support-bridge, go/rsupport)", CodeBranch, true, ""},
 		{"home", "overview", "possessio-ops status: health, latency, versions, alarms (go/ops)", CodeBranch, true, ""},
 		{"storage", "overview", "possessio-ops disk shares per kind, oldest record, rotation (go/ops/quota)", CodeBranch, true, ""},
 	}

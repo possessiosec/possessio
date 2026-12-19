@@ -34,6 +34,25 @@ func TestTokenRoundTripAndBinding(t *testing.T) {
 	}
 }
 
+// A token has one spelling: the 2 spare bits of the last character must be zero. Before, whenever the last
+// character was the first of its group of four, the other three spellings verified too.
+func TestTokenHasOneSpelling(t *testing.T) {
+	k, _ := NewKeyring(key(1))
+	const alphabet = "abcdefghijklmnopqrstuvwxyz234567"
+	for day := uint16(0); day < 200; day++ {
+		s := k.Mint(KindCredential, "c:fp", day)
+		accepted := 0
+		for _, c := range alphabet {
+			if _, ok := k.Verify(s[:TokenLen-1] + string(c)); ok {
+				accepted++
+			}
+		}
+		if accepted != 1 {
+			t.Fatalf("day %d: %d spellings of the last character verify", day, accepted)
+		}
+	}
+}
+
 func TestTokenTamperAndForeignKeyFail(t *testing.T) {
 	k, _ := NewKeyring(key(1))
 	other, _ := NewKeyring(key(2))

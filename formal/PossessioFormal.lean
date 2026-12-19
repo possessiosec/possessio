@@ -21,6 +21,7 @@ import PossessioFormal.Suite.Deceive
 import PossessioFormal.Suite.WafOrder
 import PossessioFormal.Suite.AuditChain
 import PossessioFormal.Suite.Sync
+import PossessioFormal.Suite.RequireOrder
 import PossessioFormal.Suite.Adapter
 import PossessioFormal.Suite.AdapterCode
 import PossessioFormal.Suite.CrlNumber

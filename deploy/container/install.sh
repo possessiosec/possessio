@@ -623,7 +623,7 @@ apply_dirs() { # BK-CD21, BK-CD26
   mkd 0755 0:0 /srv/possessio
   mkd 0700 70:70 /srv/possessio/postgres
   # Coletor e console (65532): o JSONL do coletor (0600) só é lido pela console com o mesmo usuário.
-  for d in collector console fence-commands gate-log waf-log; do mkd 0700 65532:65532 "/srv/possessio/$d"; done
+  for d in collector console fence-commands gate-log waf-log advisor; do mkd 0700 65532:65532 "/srv/possessio/$d"; done
   # Log do WAF para a console (-waf-log, BK-CO22): o WAF grava só na saída padrão (journal, etiqueta possessio-waf) e a
   # unidade possessio-waf-log (root) acrescenta aqui; a console (65532) lê só leitura. Giro diário, 14 dias.
   act "arquivo /srv/possessio/waf-log/waf.log (0600, escrito pela unidade possessio-waf-log)" sh -c 'touch "$1" && chmod 0600 "$1" && "$2" 65532:65532 "$1"' _ "$ROOT/srv/possessio/waf-log/waf.log" "$OWN"
@@ -643,6 +643,9 @@ apply_dirs() { # BK-CD21, BK-CD26
     | write 0644 /etc/possessio/ban.env
   # Lista do fornecedor na frente (provider.sh): a pasta existe desde a instalação para a console montar só leitura.
   mkd 0755 0:0 /etc/possessio/providers
+  # Conselheira de IA (S-0067, opcional e desligada): a pasta existe para a console montar só leitura; a chave da API
+  # vai para /etc/possessio/secrets pelo advisor.sh key, nunca para cá.
+  mkd 0755 0:0 /etc/possessio/advisor
   [ -f "$ROOT/etc/possessio/sensor-keys.json" ] || printf '{}\n' | write 0644 /etc/possessio/sensor-keys.json
   mkd 0755 0:0 /opt/possessio
   mkd 0700 0:0 /run/possessio-secrets

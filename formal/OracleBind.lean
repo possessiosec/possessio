@@ -2,6 +2,7 @@
 -- SPDX-License-Identifier: AGPL-3.0-only
 import OracleBind.Common
 import OracleBind.Sync
+import OracleBind.RequireOrder
 import OracleBind.Fence
 import OracleBind.EdgeCert
 import OracleBind.Vpatch

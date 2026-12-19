@@ -53,7 +53,9 @@ type options struct {
 	heartbeat, poll                                                time.Duration
 	learnWindow, learnQuiet                                        int
 	tracerConfig                                                   string
+	advisorDir, advisorState                                       string
 	suiteVersion, edgeLog, supportSpool, supportLogs               string
+	rsSocket, rsDir, rsState, rsPkgDir                             string
 }
 
 func parse(args []string, stderr io.Writer) (options, error) {
@@ -73,6 +75,8 @@ func parse(args []string, stderr io.Writer) (options, error) {
 	fs.StringVar(&o.gateLog, "gate-log", "", "possessio-gate decision log file (POSSESSIO_DECISION_LOG_FILE), read-only: dashboard and routes")
 	fs.StringVar(&o.appsFile, "apps-file", "", "the installer's apps.env (read-only): protected applications screen")
 	fs.StringVar(&o.providersDir, "providers-dir", "", "the server's provider lists and status (read-only): protection in front screen")
+	fs.StringVar(&o.advisorDir, "advisor-dir", "", "the server's advisor directory with advisor.json and advisor.status (read-only): AI advisor screen")
+	fs.StringVar(&o.advisorState, "advisor-state", "", "the AI advisor's state directory: budget, events, drafts (read-only)")
 	fs.StringVar(&o.banFile, "ban-file", "", "the server's ban.env (read-only): attacker blocking screen (fail2ban and Cloudflare)")
 	fs.StringVar(&o.syncBundle, "sync-bundle", "", "bundle the gate applied (possessio sync -out), read-only: Protections screen")
 	fs.StringVar(&o.wafLog, "waf-log", "", "possessio-waf log file, read-only: WAF screen")
@@ -102,6 +106,10 @@ func parse(args []string, stderr io.Writer) (options, error) {
 	fs.StringVar(&o.suiteVersion, "suite-version", os.Getenv("POSSESSIO_VERSION"), "the suite's version (release.env POSSESSIO_VERSION), used in the support package name")
 	fs.StringVar(&o.edgeLog, "edge-log", "", "the edge's refusal log (Envoy 403/413, refused.log), read-only: support package")
 	fs.StringVar(&o.supportSpool, "support-spool", "", "folder where the server's support-spool copies each container's output, read-only: support package")
+	fs.StringVar(&o.rsSocket, "remote-support-socket", "", "possessio-support-bridge's Unix socket: remote support screen (S-0069); empty = not configured")
+	fs.StringVar(&o.rsState, "remote-support-state", "", "the console's remote support state (0700): download links, installations, access-code signing key")
+	fs.StringVar(&o.rsPkgDir, "remote-support-pkg-dir", "", "folder with the release's signed bridge package (possessio-remote-support-*.tar.gz, installer, .sigstore.json)")
+	fs.StringVar(&o.rsDir, "remote-support-dir", "", "the bridge's recordings folder, read-only: remote support history in the support package")
 	fs.StringVar(&o.supportLogs, "support-log", "", "protected application logs for the support package, name=path comma separated (file or folder, read-only)")
 	fs.StringVar(&o.auditDirs, "audit-dir", "", "other audit trail directories to show read-only, comma separated (e.g. the telemetry trail)")
 	fs.DurationVar(&o.heartbeat, "heartbeat", 60*time.Second, "sensor heartbeat interval (silence is 5 missed heartbeats)")
@@ -186,12 +194,13 @@ func main() {
 	tail := collectorlog.NewTailer(o.collectorLog, store)
 	srv, err := console.New(console.Config{Origin: o.origin, StateDir: o.state, Store: store, Source: tail, Heartbeat: o.heartbeat, Log: os.Stderr,
 		AuditDirs: splitList(o.auditDirs), Telemetry: tel, PostureRoot: o.postureRoot, EdgeConfig: o.edgeConfig,
-		SyncBundle: o.syncBundle, AppsFile: o.appsFile, BanFile: o.banFile, ProvidersDir: o.providersDir, GateConfig: o.gateConfig, GateSources: prefixes(o.gateSources),
+		SyncBundle: o.syncBundle, AppsFile: o.appsFile, BanFile: o.banFile, ProvidersDir: o.providersDir, AdvisorConfigDir: o.advisorDir, AdvisorStateDir: o.advisorState, GateConfig: o.gateConfig, GateSources: prefixes(o.gateSources),
 		Traffic: tr, EnrollDir: o.enrollDir, CollectorURL: o.collectorURL, CollectorPin: strings.ToLower(o.collectorPin), InstallURL: o.installURL, PackagesDir: o.packagesDir, OIDC: oidc,
 		HistoryDir: o.historyDir, HistoryRequests: o.historyRequests, HistoryPub: hpub, KeysRisk: o.keysRisk, KeysDir: o.keysDir, OpsStatus: o.opsStatus,
 		LearnWindowDays: o.learnWindow, LearnQuietDays: o.learnQuiet, TracerConfig: o.tracerConfig,
 		CSPDir: o.cspDir, CSPEvents: o.cspEvents, CSPState: o.cspState,
-		SuiteVersion: o.suiteVersion, GateLog: o.gateLog, WAFLog: o.wafLog, EdgeLog: o.edgeLog, SupportSpool: o.supportSpool, SupportLogs: slogs})
+		SuiteVersion: o.suiteVersion, GateLog: o.gateLog, WAFLog: o.wafLog, EdgeLog: o.edgeLog, SupportSpool: o.supportSpool, SupportLogs: slogs,
+		RemoteSupportSocket: o.rsSocket, RemoteSupportDir: o.rsDir, RemoteSupportState: o.rsState, RemoteSupportPkgDir: o.rsPkgDir})
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "possessio-console:", err)
 		os.Exit(1)

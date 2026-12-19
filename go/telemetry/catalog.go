@@ -91,6 +91,13 @@ var Catalog = map[string]TypeSpec{
 		"event": Str, "version": Int, "prev_version": Int, "digest": Str, "diff": Str, "loosening": Bool, "signers": Str,
 		"deadline": Str, "loosened": Str}},
 	// história do aparelho (S-0043, BK-T80): os sujeitos já vêm como pseudônimo h1 da chave da história
+	// Conselheiro de LLM opcional (S-0067, BK-LLM40): chamadas, falhas, rascunhos e orçamento. Nunca leva conteúdo.
+	"advisor.call": {Source: "advisor", Default: Info, Attrs: map[string]Kind{
+		"feature": Str, "cached": Bool, "tokens_in": Int, "tokens_out": Int}},
+	"advisor.call_failed":    {Source: "advisor", Default: Warning, Attrs: map[string]Kind{"feature": Str, "reason": Str}},
+	"advisor.draft":          {Source: "advisor", Default: Notice, Attrs: map[string]Kind{"feature": Str, "validator": Str}},
+	"advisor.draft_rejected": {Source: "advisor", Default: Notice, Attrs: map[string]Kind{"feature": Str, "validator": Str}},
+	"advisor.budget":         {Source: "advisor", Default: Warning, Attrs: map[string]Kind{"feature": Str, "reason": Str}},
 	"history.freeze": {Source: "history", Default: Notice, Audit: true, Attrs: map[string]Kind{
 		"id": Str, "trigger": Str, "subject": Str, "session": Str, "lines": Int, "digest": Str, "hold_until": Str}},
 	"history.freeze_capped":       {Source: "history", Default: Warning, Attrs: map[string]Kind{"trigger": Str, "count": Int}},

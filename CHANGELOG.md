@@ -4,6 +4,15 @@ Formato [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/), versionamen
 
 ## [Unreleased]
 
+### Alterado (ordem de força do `require` provada em Lean, S-0063)
+
+- Plano de controle: trocar `dbsc-or-dpop` por `mtls` ou `dpop-or-mtls` numa rota passa a contar como afrouxamento e pede a segunda assinatura; esses valores aceitam token preso ao certificado sem DPoP nem sessão. Um valor de `require` que o esquema não conhece deixa de ser tratado como ao menos tão forte que `dbsc-or-dpop`.
+- `formal/PossessioFormal/Suite/RequireOrder.lean` prova a ordem (ao menos tão forte = não aceita nada que o valor anterior recusava); `go/cpsync/require_order_model_test.go` confere `stronger()` contra as observações do modelo em `spec/contract/require-order-observations.json`.
+
+### Corrigido (token de isca com uma só grafia)
+
+- `go/decoy`: `Verify` recusa o token cuja última letra não é a que o `Mint` escreve. Os 16 bytes ocupam 26 letras com 2 bits de sobra, e antes as quatro grafias da última letra eram aceitas como o mesmo token; um teste trocava letras por `a` ou `b` e passava ou falhava conforme a chave. Sem efeito sobre quem recebe a isca: as quatro grafias já levavam ao mesmo registro.
+
 ### Adicionado (instalador alcança sozinho os pré-requisitos)
 
 - `deploy/container/base-install.sh`: sem Shirudo nem Tetragon, o `install.sh prepare` e o assistente instalam o Tetragon 1.8.0 pelo pacote oficial da release (SHA-256 fixado, sem rodar o script baixado), ligam o serviço e esperam o agente. Antes, conferem os requisitos mínimos (CPU, kernel 5.4+ ou 4.18 do Enterprise Linux 8, BTF, eBPF, lockdown, systemd, espaço); faltando algum, param e listam cada um. O Shirudo presente é usado no lugar; ele não é instalado por script (BK-PB13..PB15).
@@ -16,6 +25,54 @@ Formato [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/), versionamen
 - `go/gate`: a conexão ao Redis só segue para endereços resolvidos do nome configurado (gosec G704); dois mapas de cabeçalhos sem dica de tamanho e uma faixa conferida antes de somar ao tamanho de um buffer (CodeQL `go/allocation-size-overflow`).
 - Teste do sensor monta o JSON só com bytes do codificador (CodeQL `go/unsafe-quoting`); `tools/release/codeql-accepted.json` sem entradas que não casavam mais com nada.
 
+### Adicionado (teste público da recuperação depois de cadastro hostil)
+
+- `go/gate`: `TestRecoveryAfterHostileFirstEnrollment` exercita, com o serviço de matrícula, o cadastro e o gate reais (só a CA é de teste), o procedimento de `docs/server-requirements.md` para quem teve um aparelho cadastrado antes por quem tinha a senha: o dano em observação, a revogação que tira o invasor da rota de aparelho, a recusa de nova matrícula sem o passo a mais (e da chave revogada mesmo com ele) e a matrícula do dono com o passo a mais. A documentação, nas quatro línguas, aponta para ele.
+
+### Alterado (suporte remoto, sem #nosec)
+
+- `go/rsupport`: a ponte só roda programa conferido (`cloudflared`, `useradd`, `visudo`, o shell): caminho absoluto ou nome nos diretórios fixos de sistema (o `PATH` do ambiente não conta), arquivo executável de root ou do próprio processo, que grupo e outros não gravam, num diretório que eles também não gravam. Argumentos sem shell.
+- Arquivos de estado (chave, gravações, `history.jsonl`) e os que o administrador passa ao `verify` são abertos pelo diretório (`os.Root`): link para fora é recusado.
+- A chave pública das gravações é criada 0600; a regra do sudo, 0400; o diretório pai da home de suporte tem de existir (a ponte não o cria mais como root).
+- O campo `client_key` do estado e do histórico passa a se chamar `client_fingerprint`: é a impressão digital da chave, não a chave.
+- Os 20 `#nosec` do ramo saíram; nenhum entrou na linha de base.
+
+### Corrigido (suporte remoto, achados de gosec, staticcheck e errcheck)
+
+- `go/rsupport`: a autenticação SSH da ponte decide pelo que o handshake devolve. O `PublicKeyCallback` não guarda estado e devolve nas `Permissions` a impressão digital da chave aceita; a conexão só segue se ela for a chave do cliente da sessão e se a sessão ainda tiver essa chave. As recusas são contadas e registradas pelo `AuthLogCallback` (contam tentativas, não chaves distintas).
+- `go/console`: a console só chama na ponte os pontos que conhece (`bridgeURL`), com a query à parte; um caminho de fora é recusado antes de discar.
+- Testes: depois de encerrar ou revogar, o comando em curso tem de terminar com erro; scripts falsos nascem 0600 e ganham o bit de execução pelo `os.Root`.
+
+### Adicionado (suporte remoto: baixa uma vez, acesso por chamado, S-0069, BK-RSUP14..RSUP18, branch `feat/suporte-remoto-link`)
+
+- Console: "Pacote da ponte (baixa uma vez)". Só admin com entrada pela passkey de menos de 10 minutos gera um link de download de uso único (5, 15 por padrão ou 60 min) em `/rs-pkg/<segredo>`; o link é gasto e escrito na trilha antes de sair o primeiro byte, e uma segunda tentativa, um link vencido ou desconhecido dá 410/404, também na trilha. O pacote leva a ponte e o instalador assinados pela release e o token de instalação desta instância (`install.json`, 0600); a console guarda só o hash do token. Tabela de instalações com quem gerou, quem baixou (IP, `X-Forwarded-For`, agente, quando), códigos emitidos e botão Revogar instalação.
+- Acesso por chamado: ligar o suporte remoto pede o número do chamado e a janela do código de acesso (5, 15 por padrão, 30 ou 60 min). A console assina com Ed25519 uma autorização presa à instalação, ao chamado, à sessão, à chave colada, ao nível e à duração, com nonce de uso único; a ponte confere cada campo e encerra a sessão como `code_expired` se ninguém entrar na janela. Expirou, o admin liga de novo; nada é baixado de novo. A console prende a instalação à primeira máquina que a usou e recusa token que não confere.
+- Revogação: a ponte grava `install.revoked`, encerra a sessão aberta (`install_revoked`) e recusa qualquer início, também depois de reiniciar. Sem `install.json` a ponte não sobe (`-install`).
+- MFA recente (`mfa_stale`) para gerar link e para ligar o suporte remoto; a tela pede a passkey de novo e repete o passo. Entrada pela empresa não conta.
+- Release: `deploy/remote-support/bundle.sh` monta `possessio-remote-support-<versão>.tar.gz` (ponte linux amd64/arm64, unidade systemd, `SHA256SUMS`), assinado com cosign junto com `possessio-remote-support-install.sh`; o instalador confere a assinatura (keyless da release ou `--key`) e o `SHA256SUMS` antes de instalar. `possessio-console`: `-remote-support-state`, `-remote-support-pkg-dir`. Estado (`remote-support-installs.json`) no pacote de suporte.
+- Spec em `spec/suite/console.md` §4d (com par pt-BR), S-0069 e protocolo atualizados, ameaças ST-1078, ST-1079 e ST-1084 a ST-1089, guia `docs/remote-support.md` (com par pt-BR).
+
+### Adicionado (suporte remoto, S-0069, BK-RSUP01..RSUP13, branch `feat/suporte-remoto`)
+
+- Console: tela "Suporte remoto" (Auditoria e integração). Um admin cola a chave `ssh-ed25519` que o suporte enviou, escreve o motivo, escolhe duração (30 min a 8 h, prorrogável de 30 em 30 min) e nível (total, ajustes, só leitura) e aceita que trechos de log podem passar por uma IA; recebe o comando de acesso com a impressão da host key. Aba ao vivo com comandos, saída, pedidos e decisões; botões Encerrar, +30 min, mudar nível, responder pedido e Revogar elevação. Cada passo na trilha `console.remote_support.*`.
+- Elevação temporária dentro da sessão: em ajustes e só leitura, um `sudo` recusado ou `possessio-elevate "<motivo>"` vira pedido; o admin aprova só o comando, libera sudo total por 15 min, 30 min ou até o fim da sessão, ou recusa. Nunca passa do fim da sessão; revogar ou vencer devolve a regra na hora e mata os comandos em execução; pedido sem resposta expira em 5 minutos.
+- `possessio-support-bridge` (`go/rsupport`): servidor SSH embutido atrás de um WebSocket num caminho secreto de 128 bits, host key nova por sessão, troca de chaves `mlkem768x25519-sha256`/`curve25519-sha256`, só canais de sessão; conta temporária `possessio-support` com sudoers conferido pelo `visudo`; gravação asciicast com cada linha no disco antes de rodar, assinada com Ed25519 no fim (`verify`); túnel rápido do cloudflared sem conta, rota na borda ou local; fim por tempo, botão, console calada por 30 s, túnel caído ou SIGTERM, com limpeza em falha fechada.
+- `possessio-console`: `-remote-support-socket`, `-remote-support-dir`. `golang.org/x/crypto` vira dependência direta e entra em `tools/ci/go-deps-allow.txt` junto com `golang.org/x/sys` (já importada por `go/ops/capacity`, antes marcada como indireta).
+- Spec em `spec/suite/console.md` §4d (com par pt-BR), decisão S-0069, protocolo neutro em `spec/suite/remote-support-protocol.md`, ameaças ST-1060 a ST-1077, guia em `docs/remote-support.md` (com par pt-BR).
+### Corrigido (conselheiro LLM, achados de staticcheck e gosec)
+
+- `go/advisor`: a trilha e os eventos são acrescentados pelo `os.Root` do diretório de estado; um link no lugar do arquivo não leva a escrita para fora dele (`TestAppendLineStaysInStateDir`). Comentário de pacote, formas de comentário e índice da lista de engano sem conversão de inteiro; testes com modos 0600/0700 e leitura da spec pelo `os.Root`.
+
+### Adicionado (LLM opcional como conselheira, S-0067, branch `spec/llm-advisor`)
+
+- `go/advisor` e `possessio-advisor`: processo próprio no plano de controle, desligado por padrão e fora do caminho do pedido. Fala o formato de chat compatível com OpenAI com saída em esquema JSON fechado; perfil local por padrão, provedor externo só por funcionalidade, com host listado e HTTPS. Manda só formas por padrão, por um redator que falha fechado; trabalha em lote, com orçamento por dia e por mês, tetos fixos no código e cache por hash; a trilha guarda hashes.
+- Nove subcomandos, todos gerando rascunho para os fluxos que já existem: `routes` (rotas caras pela estatística, útil sem LLM), `vpatch` (patch virtual reexecutado no Coraza contra o ataque e contra tráfego normal), `summary`, `positive-review`, `flow-review`, `contract-draft` (OpenAPI para contrato do guard em observação), `deceive-pool` (textos falsos do engano gerados fora do pedido), `vulns` (OSV e KEV com prazos), `lab-plan` (só em laboratório, com escopo assinado), `self-review` e `eval`.
+- Telemetria: eventos `advisor.*` e entrada `inputs.advisor` no `possessio-telemetry` (BK-T81).
+- Console: tela "Conselheira de IA" (BK-CO33) com predefinições OpenAI, servidor local e outro serviço compatível, modelo, nível de raciocínio, preços, tetos do servidor por dia, semana e mês e as funcionalidades; prepara o `advisor.json`, mostra se a chave existe, o gasto, o último lote e os rascunhos. A chave da API nunca passa pela console.
+- `deploy/container/advisor.sh` (`key`, `apply`, `run`, `status`, `off`, `eval`): grava a chave sem eco em `/etc/possessio/secrets/advisor-api-key` (0400), confere e instala o `advisor.json`, liga o timer de hora em hora e roda a conselheira num contêiner descartável da imagem da telemetria, que passa a levar `/possessio-advisor`.
+- Teto geral do servidor em dinheiro (dia, semana ISO e mês, somando as funcionalidades) e `reasoning_effort` no provedor; segredos por `secret:<nome>` em `/run/secrets`.
+- Documentação `docs/llm-advisor.md` (com pt-BR).
+- Spec `spec/suite/llm-advisor.md` (com par pt-BR), ADR S-0067, regras BK-LLM10..LLM43 e BK-CO33, ameaças ST-1000 a ST-1013.
 ### Adicionado (pacote de suporte, S-0068, BK-SUP01..SUP15, branch `feat/pacote-suporte`)
 
 - Console: tela "Pacote de suporte" com um botão que baixa `AAAA-MM-DD_HH-MM_Possessio_vN.N.zip` com os principais logs da aplicação e da suíte (decisões do gate, WAF, recusas da borda, saída dos contêineres, sensores, trilhas, configuração em vigor) no período escolhido (1 hora a 7 dias). Segredos removidos e dados pessoais em pseudônimos do próprio pacote antes de compactar; `resumo.json` com recusas agrupadas por rota e motivo e pistas; `LEIA-ME.md` com guia e pergunta pronta para uma IA; `manifest.json` com hash de cada arquivo. Cada download vai para a trilha de auditoria com o hash do pacote. `go/console/support`.

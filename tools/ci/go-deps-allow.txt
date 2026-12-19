@@ -14,6 +14,9 @@ github.com/jackc/pgx/v5
 # (registrado no CHANGELOG, entrada do possessio-waf). As indiretas (libinjection-go etc.) vêm delas.
 github.com/corazawaf/coraza/v3
 github.com/corazawaf/coraza-coreruleset/v4
+# Suporte remoto (S-0069): servidor SSH embutido na possessio-support-bridge (golang.org/x/crypto/ssh, biblioteca do
+# time do Go; troca de chaves ML-KEM híbrida).
+golang.org/x/crypto
 # WebSocket da biblioteca do time do Go (golang.org/x/net/websocket) no laboratório do browser-sign, no lugar do
 # handshake manual com SHA-1. Já vinha como indireta via grpc (v0.62.0, sem vulnerabilidade conhecida no OSV).
 golang.org/x/net

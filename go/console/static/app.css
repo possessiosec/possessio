@@ -173,6 +173,7 @@ svg.chart .ax{font-size:10.5px;fill:var(--muted)} svg.chart .gl{stroke:var(--lin
 .grid2{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:8px 16px;margin:10px 0}
 .grid2 input,.grid2 select{width:100%}
 ol.steps li{margin:0 0 12px} ol.steps p{margin:4px 0}
+pre.cmd.live{max-height:28em;overflow-y:auto}
 
 .profile-diff { max-height: 18rem; max-width: 100%; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
 /* Fixed synthetic payload: keep long JSON lines contained on narrow screens. */

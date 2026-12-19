@@ -30,6 +30,8 @@ O Possessio prende tokens de acesso OAuth a uma chave que nunca sai do aparelho.
 | Revisar as propriedades e os limites de segurança | [Segurança e modelo de ameaças](security.md) |
 | Depurar uma requisição recusada | [Solução de problemas](troubleshooting.md) |
 | Mandar decisões e auditoria para o SIEM | [Telemetria e SIEM](telemetry.md) |
+| Deixar uma LLM opcional (OpenAI ou servidor local) rascunhar proteções a partir dos logs | [Conselheira de IA](llm-advisor.md) |
+| Deixar o suporte entrar por tempo limitado | [Suporte remoto](remote-support.md) |
 | Contribuir | [Como contribuir](contributing.md) |
 
 ## Fontes normativas

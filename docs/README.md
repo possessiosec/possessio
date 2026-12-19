@@ -30,6 +30,8 @@ Possessio binds OAuth access tokens to a key that never leaves the device. It sh
 | Review the security properties and limits | [Security and threat model](security.md) |
 | Debug a rejected request | [Troubleshooting](troubleshooting.md) |
 | Send decisions and audit to your SIEM | [Telemetry and SIEM](telemetry.md) |
+| Let an optional LLM (OpenAI or a local server) draft protections from the logs | [AI advisor](llm-advisor.md) |
+| Let support in for a limited time | [Remote support](remote-support.md) |
 | Contribute | [Contributing](contributing.md) |
 
 ## Normative sources

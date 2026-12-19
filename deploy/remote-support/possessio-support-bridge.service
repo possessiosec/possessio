@@ -1,0 +1,14 @@
+# Copyright 2026 Under Protection
+# SPDX-License-Identifier: AGPL-3.0-only
+# Ponte do suporte remoto (S-0069). Instalada por possessio-remote-support-install.sh.
+[Unit]
+Description=Possessio remote support bridge
+After=network-online.target
+
+[Service]
+ExecStart=@SBIN@/possessio-support-bridge -install @ETC@/install.json -socket /run/possessio/remote-support.sock -socket-group @GID@
+Restart=on-failure
+KillMode=mixed
+
+[Install]
+WantedBy=multi-user.target

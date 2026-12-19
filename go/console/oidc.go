@@ -371,7 +371,7 @@ func (s *Server) oidcCallback(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.audit("login", name, "ok", "sso")
-	s.startSession(w, name)
+	s.startSession(w, name, false)
 	back("ok")
 }
 

@@ -61,6 +61,21 @@
 
   // ---- sign-in and enrollment ----
   function logoBox() { return document.querySelector('.brand .logo').cloneNode(true); }
+  // passkeyAgain repeats the passkey sign-in in place (a recent MFA for sensitive steps, BK-RSUP18).
+  function passkeyAgain() {
+    if (!passkeysUsable()) return Promise.reject(new Error(t('login.unsupported')));
+    return api('/api/login/begin', {}).then(function (r) {
+      if (r.status !== 200) throw new Error(t('login.fail'));
+      var pk = r.body.publicKey;
+      pk.challenge = fromB64(pk.challenge);
+      pk.allowCredentials = (pk.allowCredentials || []).map(function (c) { return { type: c.type, id: fromB64(c.id) }; });
+      return navigator.credentials.get({ publicKey: pk }).then(function (cred) {
+        return api('/api/login/finish', { ceremony: r.body.ceremony, id: toB64(cred.rawId),
+          clientDataJSON: toB64(cred.response.clientDataJSON), authenticatorData: toB64(cred.response.authenticatorData),
+          signature: toB64(cred.response.signature) });
+      });
+    }).then(function (f) { if (f.status !== 200) throw new Error(t('login.fail')); });
+  }
   function loginView() {
     $('nav').hidden = true; $('who').hidden = true; $('post').hidden = true; $('attack').hidden = true;
     var msg = el('p', { 'class': 'msg', role: 'status' });
@@ -182,6 +197,7 @@
     if (s.id === 'apps' && s.available) return appsView();
     if (s.id === 'ban' && s.available) return banView();
     if (s.id === 'front' && s.available) return frontView();
+    if (s.id === 'advisor' && s.available) return advisorView();
     if (s.id === 'overview' && s.available) return overviewView();
     if (s.id === 'routes' && s.available) return routesView();
     if (s.id === 'waf' && s.available) return wafView();
@@ -192,6 +208,7 @@
     if (s.id === 'siem' && s.available) return siemView();
     if (s.id === 'operators' && s.available) return operatorsView();
     if (s.id === 'support' && s.available) return supportView();
+    if (s.id === 'remote-support' && s.available) return remoteSupportView();
     if (s.id === 'history' && s.available) return historyView();
     if (s.id === 'profile' && s.available) return profileView();
     if (s.id === 'keys' && s.available) return keysView();
@@ -664,6 +681,212 @@
       });
     }
     load();
+  }
+
+  // ---- remote support (S-0069): the support team over SSH inside HTTPS, for a bounded time, recorded and shown live ----
+  var rsKeyRe = /^ssh-ed25519 AAAAC3NzaC1lZDI1NTE5[0-9A-Za-z+/]+={0,2}( possessio-[a-z0-9][a-z0-9-]{3,39})?$/;
+  function remoteSupportView() {
+    var root = el('div', null, el('h2', { text: t('rs.title') }), el('span', { 'class': 'sub', text: t('rs.sub') }));
+    var msg = el('p', { 'class': 'msg', role: 'status' });
+    var body = el('div', null, el('p', { 'class': 'loading', text: t('loading') }));
+    root.appendChild(msg); root.appendChild(body);
+    show(root);
+    var seq = 0, live = null, drawnActive = null, tick = 0;
+    function say(ok, text) { msg.className = 'msg ' + (ok ? 'ok' : 'err'); msg.textContent = text; }
+    function errText(j) { var k = 'rs.err.' + ((j && j.error) || 'other'); return t(k) === k ? t('rs.err.other') : t(k); }
+    function act(path, payload, done, again) {
+      api(path, payload).then(function (r) {
+        if (r.status === 401) { state.op = null; return route(); }
+        if (r.status === 403 && r.body && r.body.error === 'mfa_stale' && !again) { // confirm with the passkey, then retry once
+          say(true, t('rs.mfa'));
+          return passkeyAgain().then(function () { act(path, payload, done, true); }, function (e) { say(false, (e && e.message) || t('rs.err.mfa_stale')); });
+        }
+        if (r.status !== 200) return say(false, errText(r.body));
+        if (done) done(r.body);
+        load(true);
+      });
+    }
+    function level(l) { return t('rs.level.' + l); }
+    function history(d) {
+      var h = (d.status && d.status.history) || [];
+      if (!h.length) return el('p', { 'class': 'note', text: t('rs.nohist') });
+      return el('div', { 'class': 'tbl' }, el('table', null, el('thead', null, el('tr', null,
+        [t('rs.h.started'), t('rs.ticket'), t('rs.h.by'), t('rs.h.level'), t('rs.h.reason'), t('rs.h.end'), t('rs.h.cmds'), t('rs.h.rec')].map(function (x) { return el('th', { text: x }); }))),
+        el('tbody', null, h.map(function (x) {
+          var endk = 'rs.end.' + x.end_reason;
+          return el('tr', null, el('td', { text: when(x.started) }), el('td', { text: x.ticket || '—' }), el('td', { text: x.operator }), el('td', { text: level(x.level) }), el('td', { text: x.reason }),
+            el('td', { text: (t(endk) === endk ? x.end_reason : t(endk)) + (x.ended_by ? ' (' + x.ended_by + ')' : '') + (x.cleanup === 'ok' ? '' : ' · ' + t('rs.cleanfail')) }),
+            el('td', { 'class': 'mono', text: String(x.commands) }), el('td', null, el('code', { text: x.recording }), el('br'), el('span', { 'class': 'mono', text: 'SHA-256 ' + String(x.sha256 || '').slice(0, 16) + '…' })));
+        }))));
+    }
+    function form(d) {
+      var key = el('textarea', { rows: '3', spellcheck: 'false', 'class': 'mono', 'aria-label': t('rs.key'), placeholder: 'ssh-ed25519 AAAA… possessio-…' });
+      var reason = el('input', { type: 'text', maxlength: '300', 'aria-label': t('rs.reason') });
+      var mins = el('select', { 'aria-label': t('rs.duration') }, (d.minutes || []).map(function (m) { var o = el('option', { value: String(m), text: t('rs.m' + m) }); if (m === 60) o.selected = true; return o; }));
+      var levels = el('div', { role: 'radiogroup', 'aria-label': t('rs.level') }, (d.levels || []).map(function (l) {
+        var r = el('input', { type: 'radio', name: 'rslevel', value: l }); if (l === d.default_level) r.checked = true;
+        return el('label', { 'class': 'row' }, r, ' ', el('b', { text: level(l) }), ' — ', el('span', { text: t('rs.level.' + l + '.about') }));
+      }));
+      var ack = el('input', { type: 'checkbox' });
+      var ticket = el('input', { type: 'text', maxlength: '40', 'aria-label': t('rs.ticket'), placeholder: 'CH-4521' });
+      var code = el('select', { 'aria-label': t('rs.codewin') }, (d.code_minutes || [15]).map(function (m) { var o = el('option', { value: String(m), text: t('rs.cm', { m: m }) }); if (m === d.default_code_minutes) o.selected = true; return o; }));
+      var go = el('button', { type: 'button', 'class': 'btn pri', text: t('rs.start') });
+      go.addEventListener('click', function () {
+        var k = key.value.trim().replace(/\s+/g, ' ');
+        if (!rsKeyRe.test(k)) return say(false, t('rs.err.key'));
+        if (!/^[A-Za-z0-9][A-Za-z0-9._\/#-]{0,39}$/.test(ticket.value.trim())) return say(false, t('rs.err.ticket'));
+        if (!reason.value.trim()) return say(false, t('rs.err.reason'));
+        if (!ack.checked) return say(false, t('rs.err.ai_ack'));
+        var lv = (levels.querySelector('input:checked') || {}).value || d.default_level;
+        go.disabled = true;
+        act('/api/remote-support/start', { public_key: k, reason: reason.value.trim(), minutes: Number(mins.value), level: lv, ai_ack: true, ticket: ticket.value.trim(), code_minutes: Number(code.value) }, function () { say(true, t('rs.started')); });
+        setTimeout(function () { go.disabled = false; }, 3000);
+      });
+      return el('div', { 'class': 'box' }, el('h3', { text: t('rs.open') }),
+        el('p', { 'class': 'note', text: t('rs.howkey') }),
+        el('label', null, t('rs.key'), el('br'), key),
+        el('p', null, el('label', null, t('rs.ticket') + ' ', ticket), ' ', el('label', null, t('rs.codewin') + ' ', code)),
+        el('p', { 'class': 'note', text: t('rs.codenote') }),
+        el('p', null, el('label', null, t('rs.reason') + ' ', reason)),
+        el('p', null, el('label', null, t('rs.duration') + ' ', mins), ' ', el('span', { 'class': 'note', text: t('rs.cap', { h: d.max_minutes / 60, m: d.extend_minutes }) })),
+        el('fieldset', null, el('legend', { text: t('rs.level') }), levels),
+        el('p', null, el('label', null, ack, ' ', t('rs.ack'))),
+        go);
+    }
+    function activeBox(d, s) {
+      var box = el('div', { 'class': 'box' });
+      var copy = el('button', { type: 'button', 'class': 'btn', text: t('rs.copy') });
+      copy.addEventListener('click', function () { if (navigator.clipboard) navigator.clipboard.writeText(s.access).then(function () { say(true, t('rs.copied')); }); });
+      box.appendChild(el('h3', { text: t('rs.on', { level: level(s.level) }) }));
+      box.appendChild(el('p', { 'class': 'note', text: t('rs.until', { at: when(s.expires), by: s.operator, reason: s.reason }) }));
+      if (s.ticket) box.appendChild(el('p', null, t('rs.ticketon', { ticket: s.ticket }), ' ', el('b', { text: s.connected ? t('rs.connected') : t('rs.codeuntil', { at: when(s.connect_by) }) })));
+      box.appendChild(el('p', null, t('rs.send')));
+      box.appendChild(el('pre', { 'class': 'cmd', text: s.access }));
+      box.appendChild(copy);
+      box.appendChild(el('p', { 'class': 'note', text: t('rs.hostkey', { fp: s.host_key, key: s.client_fingerprint }) }));
+      box.appendChild(el('p', { 'class': 'note', text: t('rs.conns', { n: s.connections, paths: s.bad_paths, keys: s.bad_keys }) }));
+      if (s.elevation) {
+        var eb = el('div', { 'class': 'box warnbox' }, el('p', null, s.elevation.until_end ? t('rs.elev.end', { by: s.elevation.by }) : t('rs.elev.until', { at: when(s.elevation.until), by: s.elevation.by })));
+        if (d.admin) {
+          var rv = el('button', { type: 'button', 'class': 'btn danger', text: t('rs.revoke') });
+          rv.addEventListener('click', function () { act('/api/remote-support/revoke', {}, function () { say(true, t('rs.revoked')); }); });
+          eb.appendChild(rv);
+        }
+        box.appendChild(eb);
+      }
+      if (d.admin) {
+        var stop = el('button', { type: 'button', 'class': 'btn danger', text: t('rs.stop') });
+        stop.addEventListener('click', function () { if (window.confirm(t('rs.stopconfirm'))) act('/api/remote-support/stop', {}, function () { say(true, t('rs.stopped')); }); });
+        var ext = el('button', { type: 'button', 'class': 'btn', text: t('rs.extend', { m: d.extend_minutes }) });
+        ext.addEventListener('click', function () { act('/api/remote-support/extend', {}); });
+        var row = el('div', { 'class': 'row' }, stop, ' ', ext);
+        (d.levels || []).forEach(function (l) {
+          if (l === s.level) return;
+          var b = el('button', { type: 'button', 'class': 'btn', text: t('rs.setlevel', { level: level(l) }) });
+          b.addEventListener('click', function () { act('/api/remote-support/level', { level: l }); });
+          row.appendChild(document.createTextNode(' ')); row.appendChild(b);
+        });
+        box.appendChild(row);
+      } else box.appendChild(el('p', { 'class': 'note', text: t('rs.onlyadmin') }));
+      if ((s.pending || []).length) {
+        box.appendChild(el('h3', { text: t('rs.pending') }));
+        s.pending.forEach(function (p) {
+          var line = el('div', { 'class': 'box warnbox' }, el('p', null, t(p.kind === 'elevate' ? 'rs.req.elev' : 'rs.req', { id: p.id, at: when(p.at) })),
+            p.reason ? el('p', null, t('rs.req.reason') + ' ', el('b', { text: p.reason })) : null,
+            p.command ? el('pre', { 'class': 'cmd', text: p.command }) : null);
+          if (d.admin) {
+            var row2 = el('div', { 'class': 'row' });
+            [['once', 'btn pri'], ['elevate_15m', 'btn'], ['elevate_30m', 'btn'], ['elevate_session', 'btn'], ['refuse', 'btn']].forEach(function (o) {
+              if (o[0] === 'once' && !p.command) return;
+              var bt = el('button', { type: 'button', 'class': o[1], text: t('rs.dec.' + o[0]) });
+              bt.addEventListener('click', function () { act('/api/remote-support/decide', { id: p.id, decision: o[0] }); });
+              row2.appendChild(bt); row2.appendChild(document.createTextNode(' '));
+            });
+            line.appendChild(row2);
+            line.appendChild(el('p', { 'class': 'note', text: t('rs.req.expires') }));
+          }
+          box.appendChild(line);
+        });
+      }
+      return box;
+    }
+    function draw(d) {
+      clear(body);
+      if (!d.configured) { body.appendChild(el('div', { 'class': 'box unavail' }, el('p', { text: t('rs.notconf') }))); return; }
+      if (d.bridge !== 'up') { body.appendChild(el('div', { 'class': 'box warnbox' }, el('p', { text: t('rs.down') }))); body.appendChild(packageBox(d)); return; }
+      var s = d.status.active ? d.status.session : null;
+      if (s) body.appendChild(activeBox(d, s));
+      else if (d.admin) body.appendChild(form(d));
+      else body.appendChild(el('p', { 'class': 'note', text: t('rs.onlyadmin') }));
+      if (s) {
+        if (!live || drawnActive !== s.sid) { live = el('pre', { 'class': 'cmd live', 'aria-live': 'polite' }); seq = 0; }
+        drawnActive = s.sid;
+        body.appendChild(el('div', { 'class': 'box' }, el('h3', { text: t('rs.live') }), el('p', { 'class': 'note', text: t('rs.livenote') }), live));
+      } else { live = null; drawnActive = null; }
+      body.appendChild(packageBox(d));
+      body.appendChild(el('div', { 'class': 'box' }, el('h3', { text: t('rs.history') }), history(d), el('p', { 'class': 'note', text: t('rs.reckey', { key: d.status.recording_key || '' }) })));
+    }
+    function packageBox(d) {
+      var box = el('div', { 'class': 'box' }, el('h3', { text: t('rs.pkg') }), el('p', { 'class': 'note', text: t('rs.pkgnote') }));
+      if (d.package === undefined) { box.appendChild(el('p', { 'class': 'note', text: t('rs.pkgoff') })); return box; }
+      if (d.admin) {
+        if (!d.package) box.appendChild(el('p', { 'class': 'msg err', text: t('rs.err.no_package') }));
+        var lm = el('select', { 'aria-label': t('rs.linkfor') }, (d.link_minutes || [15]).map(function (m) { var o = el('option', { value: String(m), text: t('rs.cm', { m: m }) }); if (m === 15) o.selected = true; return o; }));
+        var mk = el('button', { type: 'button', 'class': 'btn pri', text: t('rs.mklink') });
+        var out = el('div');
+        mk.addEventListener('click', function () {
+          act('/api/remote-support/package-link', { minutes: Number(lm.value) }, function (j) {
+            say(true, t('rs.linkmade', { at: when(j.expires) }));
+            clear(out);
+            out.appendChild(el('p', null, t('rs.linkonce')));
+            out.appendChild(el('pre', { 'class': 'cmd', text: j.command }));
+          });
+        });
+        box.appendChild(el('p', null, el('label', null, t('rs.linkfor') + ' ', lm), ' ', mk, ' ', el('span', { 'class': 'note', text: d.mfa_fresh ? '' : t('rs.mfa') })));
+        box.appendChild(out);
+      }
+      var inst = d.installs || [], links = d.links || [];
+      if (!inst.length) { box.appendChild(el('p', { 'class': 'note', text: t('rs.noinst') })); return box; }
+      var cur = d.status && d.status.install ? d.status.install.iid : '';
+      box.appendChild(el('div', { 'class': 'tbl' }, el('table', null, el('thead', null, el('tr', null,
+        [t('rs.i.iid'), t('rs.i.made'), t('rs.i.download'), t('rs.i.codes'), t('rs.i.state'), ''].map(function (x) { return el('th', { text: x }); }))),
+        el('tbody', null, inst.map(function (i) {
+          var l = links.filter(function (x) { return x.iid === i.iid; })[0] || {};
+          var dl = l.used_at ? t('rs.i.got', { at: when(l.used_at), ip: l.used_ip || '?', agent: l.used_agent || '?' }) : l.cancelled ? t('rs.i.cancelled') : t('rs.i.until', { at: when(l.expires) });
+          var stTxt = i.revoked ? t('rs.i.revoked', { at: when(i.revoked), by: i.revoked_by }) : i.iid === cur ? t('rs.i.here') : '—';
+          var cell = null;
+          if (d.admin && !i.revoked) {
+            cell = el('button', { type: 'button', 'class': 'btn danger', text: t('rs.i.revoke') });
+            cell.addEventListener('click', function () { if (window.confirm(t('rs.i.confirm', { iid: i.iid }))) act('/api/remote-support/install/revoke', { iid: i.iid }, function () { say(true, t('rs.i.done')); }); });
+          }
+          return el('tr', null, el('td', null, el('code', { text: i.iid })), el('td', { text: when(i.created) + ' · ' + i.by }), el('td', { text: dl }),
+            el('td', { 'class': 'mono', text: String(i.codes) }), el('td', { text: stTxt }), el('td', null, cell));
+        })))));
+      return box;
+    }
+    function events() {
+      if (!live) return;
+      api('/api/remote-support/events?since=' + seq).then(function (r) {
+        if (r.status !== 200 || !live) return;
+        (r.body.events || []).forEach(function (e) {
+          seq = Math.max(seq, e.seq);
+          var prefix = e.kind === 'out' ? '' : e.kind === 'cmd' || e.kind === 'typed' ? '\n$ ' : e.kind === 'cmd-root' ? '\n# ' : '\n[' + e.kind + '] ';
+          live.appendChild(document.createTextNode(prefix + e.text));
+        });
+        if (r.body.events && r.body.events.length) live.scrollTop = live.scrollHeight;
+      });
+    }
+    function load(force) {
+      api('/api/remote-support').then(function (r) {
+        if (r.status === 401) { state.op = null; return route(); }
+        var focus = document.activeElement && body.contains(document.activeElement) && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName);
+        var act = !!(r.body.status && r.body.status.active);
+        if (!force && focus && !act) return; // do not wipe what the admin is typing
+        draw(r.body); events();
+      });
+    }
+    load(true);
+    state.timer = setInterval(function () { tick++; events(); if (tick % 3 === 0) load(false); }, 1000);
   }
 
   // ---- operators: console accounts (passkeys) and the operator keys each fence accepts ----
@@ -2040,6 +2263,124 @@
           }
           box.appendChild(el('p', null, t('front.step.nginx', { n: n++ })));
           box.appendChild(el('details', null, el('summary', null, el('code', { text: '/etc/possessio/nginx/realip.conf' })), el('pre', { 'class': 'cmd', text: x.body.realip })));
+          out.appendChild(box);
+        });
+      });
+    });
+  }
+
+  // ---- AI advisor (optional LLM): drafts protections from the logs; prepared here, applied on the server ----
+  // The API key never passes through this page: the admin types it on the server (advisor.sh key, no echo) and the
+  // page only shows whether it is set.
+  function advisorView() {
+    var root = el('div', null, el('h2', { text: t('ai.title') }), el('span', { 'class': 'sub', text: t('ai.sub') }));
+    var msg = el('p', { 'class': 'msg', role: 'status' });
+    var body = el('div', null, el('p', { 'class': 'loading', text: t('loading') }));
+    var out = el('div');
+    root.appendChild(msg); root.appendChild(body); root.appendChild(out);
+    show(root);
+    api('/api/advisor').then(function (r) {
+      if (r.status === 401) { state.op = null; return route(); }
+      clear(body);
+      if (!r.body.configured) { body.appendChild(el('div', { 'class': 'box unavail' }, el('p', { text: t('ai.noconfig') }))); return; }
+      var st = r.body.status || {}, cur = r.body.config || null, feats = r.body.features || [];
+      function field(label, input, note) { return el('label', { 'class': 'fl' }, label, input, note ? el('span', { 'class': 'note', text: note }) : null); }
+      // state now
+      var now = el('div', { 'class': 'box' }, el('h3', { text: t('ai.now') }));
+      if (r.body.error) now.appendChild(el('p', { 'class': 'msg err', text: t('ai.err.' + r.body.error) }));
+      if (!r.body.applied) now.appendChild(el('p', { text: t('ai.off') }));
+      if (cur) {
+        var on = Object.keys(cur.features || {}).filter(function (k) { return cur.features[k].enabled; });
+        now.appendChild(el('p', null, t('ai.provider.now', { p: t('ai.preset.' + cur.preset), h: cur.host, m: cur.model })));
+        var bg = cur.budget || {};
+        now.appendChild(el('p', null, t('ai.cap.now', { c: (cur.price || {}).currency || '', d: bg.money_per_day || '—', w: bg.money_per_week || '—', m: bg.money_per_month || '—' })));
+        if (cur.reasoning_effort) now.appendChild(el('p', { 'class': 'note', text: t('ai.effort.now', { e: cur.reasoning_effort }) }));
+        now.appendChild(el('p', null, on.length ? t('ai.feats.now', { f: on.map(function (k) { return t('ai.f.' + k); }).join(', ') }) : t('ai.feats.none')));
+      }
+      now.appendChild(el('p', { 'class': st.key === 'set' ? 'msg ok' : 'msg warn', text: t('ai.key.' + (st.key || 'unknown')) }));
+      now.appendChild(el('pre', { 'class': 'cmd', text: r.body.key_command }));
+      if (st.last_run) now.appendChild(el('p', { 'class': 'note', text: t('ai.lastrun', { d: st.last_run, r: t('ai.res.' + (st.last_result || 'ok')) }) }));
+      now.appendChild(el('p', { 'class': 'note', text: t('ai.timer.' + (st.timer || 'unknown')) }));
+      var b = r.body.budget, ev = r.body.events;
+      if (b && (b.tokens || b.money)) {
+        var rows = Object.keys(Object.assign({}, b.tokens || {}, b.money || {})).sort().map(function (k) {
+          return el('tr', null, el('td', { text: t('ai.f.' + k) }), el('td', { text: String((b.tokens || {})[k] || 0) }), el('td', { text: String((b.money || {})[k] || 0) }));
+        });
+        now.appendChild(el('table', null, el('thead', null, el('tr', null, el('th', { text: t('ai.col.feature') }), el('th', { text: t('ai.col.tokens', { d: b.day || '' }) }), el('th', { text: t('ai.col.money', { m: b.month || '' }) }))), el('tbody', null, rows)));
+      }
+      if (b && b.total) now.appendChild(el('p', null, t('ai.spent', { d: (b.total.day || 0).toFixed(2), w: (b.total.week || 0).toFixed(2), m: (b.total.month || 0).toFixed(2) })));
+      if (ev) now.appendChild(el('p', { 'class': 'note', text: t('ai.events', { c: ev.call || 0, f: ev.call_failed || 0, d: ev.draft || 0, x: ev.draft_rejected || 0, b: ev.budget || 0 }) }));
+      var drafts = r.body.drafts || [];
+      if (drafts.length) {
+        now.appendChild(el('h3', { text: t('ai.drafts') }));
+        now.appendChild(el('p', { 'class': 'note', text: t('ai.drafts.note') }));
+        now.appendChild(el('ul', null, drafts.map(function (d) { return el('li', null, el('code', { text: d.name }), ' ' + d.modified); })));
+      }
+      now.appendChild(el('p', { 'class': 'note', text: t('ai.status.how') }));
+      now.appendChild(el('pre', { 'class': 'cmd', text: r.body.status_command }));
+      body.appendChild(now);
+      // form
+      var preset = el('select', null, ['openai', 'local', 'other'].map(function (o) { var x = el('option', { value: o, text: t('ai.preset.' + o) }); if (cur && cur.preset === o) x.selected = true; return x; }));
+      var base = el('input', { type: 'url', value: cur && cur.preset !== 'openai' ? cur.base_url : 'http://127.0.0.1:11434/v1', maxlength: '256', spellcheck: 'false' });
+      var model = el('input', { type: 'text', value: cur ? cur.model : 'gpt-6-luna', maxlength: '128', spellcheck: 'false' });
+      var useKey = el('input', { type: 'checkbox' }); useKey.checked = !!(cur && cur.uses_key && cur.preset === 'local');
+      var pr = (cur && cur.price) || {};
+      var cur$ = el('input', { type: 'text', value: pr.currency || 'USD', maxlength: '3' });
+      var pin = el('input', { type: 'number', step: 'any', min: '0', value: String(pr.input_per_mtok || 0) });
+      var pout = el('input', { type: 'number', step: 'any', min: '0', value: String(pr.output_per_mtok || 0) });
+      var effort = el('select', null, [''].concat(r.body.reasoning_efforts || []).map(function (o) { var x = el('option', { value: o, text: o ? t('ai.effort.' + o) : t('ai.effort.default') }); if (((cur && cur.reasoning_effort) || (cur ? '' : 'low')) === o) x.selected = true; return x; }));
+      var bgc = (cur && cur.budget) || {};
+      var capD = el('input', { type: 'number', step: 'any', min: '0', value: String(bgc.money_per_day || 0) });
+      var capW = el('input', { type: 'number', step: 'any', min: '0', value: String(bgc.money_per_week || 0) });
+      var capM = el('input', { type: 'number', step: 'any', min: '0', value: String(bgc.money_per_month || 0) });
+      var lang = el('select', null, ['pt-BR', 'en', 'es'].map(function (o) { var x = el('option', { value: o, text: o }); if ((cur && cur.language) === o) x.selected = true; return x; }));
+      var baseBox = field(t('ai.base'), base, t('ai.base.note'));
+      var keyBox = el('label', { 'class': 'fl' }, useKey, ' ', t('ai.usekey'));
+      function toggle() { baseBox.hidden = preset.value === 'openai'; keyBox.hidden = preset.value !== 'local'; }
+      preset.addEventListener('change', function () { if (preset.value === 'openai' && !model.value) model.value = 'gpt-6-luna'; toggle(); }); toggle();
+      var frows = feats.map(function (k) {
+        var c = (cur && cur.features && cur.features[k]) || {};
+        var en = el('input', { type: 'checkbox' }); en.checked = !!c.enabled;
+        var data = el('select', null, ['shape', 'redacted'].map(function (o) { var x = el('option', { value: o, text: t('ai.data.' + o) }); if ((c.data || 'shape') === o) x.selected = true; return x; }));
+        if (k === 'vpatch') { data.value = 'redacted'; data.disabled = true; }
+        var tok = el('input', { type: 'number', min: '0', step: '1000', value: String(c.tokens_per_day != null ? c.tokens_per_day : 100000) });
+        var money = el('input', { type: 'number', min: '0', step: 'any', value: String(c.money_per_month || 0) });
+        return { k: k, en: en, data: data, tok: tok, money: money,
+          tr: el('tr', null, el('td', null, el('label', null, en, ' ', t('ai.f.' + k))), el('td', { 'class': 'note', text: t('ai.fd.' + k) }), el('td', null, data), el('td', null, tok), el('td', null, money)) };
+      });
+      var prep = el('button', { type: 'button', 'class': 'btn pri', text: t('ai.prepare') });
+      body.appendChild(el('div', { 'class': 'box' }, el('h3', { text: t('ai.choose') }),
+        el('p', { 'class': 'note', text: t('ai.safety') }),
+        el('div', { 'class': 'grid2' }, field(t('ai.preset'), preset, t('ai.preset.note')), field(t('ai.model'), model, t('ai.model.note')), baseBox, keyBox),
+        el('div', { 'class': 'grid2' }, field(t('ai.effort'), effort, t('ai.effort.note')), field(t('ai.lang'), lang)),
+        el('div', { 'class': 'grid2' }, field(t('ai.currency'), cur$), field(t('ai.pin'), pin), field(t('ai.pout'), pout)),
+        el('h3', { text: t('ai.caps') }), el('p', { 'class': 'note', text: t('ai.caps.note') }),
+        el('div', { 'class': 'grid2' }, field(t('ai.cap.day'), capD), field(t('ai.cap.week'), capW), field(t('ai.cap.month'), capM)),
+        el('table', null, el('thead', null, el('tr', null, el('th', { text: t('ai.col.feature') }), el('th', { text: t('ai.col.what') }), el('th', { text: t('ai.col.data') }), el('th', { text: t('ai.col.tday') }), el('th', { text: t('ai.col.mmonth') }))), el('tbody', null, frows.map(function (f) { return f.tr; })))));
+      body.appendChild(el('div', { 'class': 'row' }, prep));
+      prep.addEventListener('click', function () {
+        var req = { preset: preset.value, model: model.value.trim(), language: lang.value, reasoning_effort: effort.value,
+          money_per_day: parseFloat(capD.value) || 0, money_per_week: parseFloat(capW.value) || 0, money_per_month: parseFloat(capM.value) || 0, currency: cur$.value.trim(), input_per_mtok: parseFloat(pin.value) || 0, output_per_mtok: parseFloat(pout.value) || 0, features: {} };
+        if (preset.value !== 'openai') req.base_url = base.value.trim();
+        if (preset.value === 'local') req.uses_key = useKey.checked;
+        frows.forEach(function (f) { req.features[f.k] = { enabled: f.en.checked, data: f.data.value, tokens_per_day: parseInt(f.tok.value, 10) || 0, money_per_month: parseFloat(f.money.value) || 0 }; });
+        api('/api/advisor/preview', req).then(function (x) {
+          clear(out);
+          if (x.status !== 200) { msg.className = 'msg err'; msg.textContent = t('ai.invalid'); return; }
+          msg.className = 'msg ok'; msg.textContent = t('ai.ready');
+          var box = el('div', { 'class': 'box' }, el('h3', { text: t('ai.files') }));
+          (x.body.warnings || []).forEach(function (w) { box.appendChild(el('p', { 'class': 'msg warn', text: t('ai.warn.' + w) })); });
+          var n = 1;
+          if (x.body.key_command) {
+            box.appendChild(el('p', null, t('ai.step.key', { n: n++ })));
+            box.appendChild(el('pre', { 'class': 'cmd', text: x.body.key_command }));
+          }
+          box.appendChild(el('p', null, t('ai.step.apply', { n: n++ })));
+          box.appendChild(el('div', { 'class': 'row' }, el('a', { 'class': 'btn', href: URL.createObjectURL(new Blob([x.body.advisor_file], { type: 'application/json' })), download: 'advisor.json', text: t('ai.download') })));
+          box.appendChild(el('pre', { 'class': 'cmd', text: x.body.apply_command }));
+          box.appendChild(el('p', null, t('ai.step.run', { n: n++ })));
+          box.appendChild(el('pre', { 'class': 'cmd', text: x.body.run_command }));
+          box.appendChild(el('details', null, el('summary', null, el('code', { text: 'advisor.json' })), el('pre', { 'class': 'cmd', text: x.body.advisor_file })));
           out.appendChild(box);
         });
       });

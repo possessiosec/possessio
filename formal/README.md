@@ -3,7 +3,7 @@
 **English** · [Português (Brasil)](README.pt-BR.md) · [Español](README.es.md) · [简体中文](README.zh-Hans.md)
 
 Lean 4 models of the rules in `spec/README.md` and proofs that they have the security
-properties the library promises. **436 theorems**, no `sorry`, only Lean's standard axioms
+properties the library promises. **446 theorems**, no `sorry`, only Lean's standard axioms
 (`propext`, `Classical.choice`, `Quot.sound`), checked by `bun formal/check.ts`.
 
 ```bash
@@ -96,7 +96,7 @@ cd formal && lake build && lake exe vectors   # or, from the root: bun formal/ch
 | | `base_block_kept`, `adding_package_never_unblocks`, `block_has_reason`, `monitor_package_inert`, `monitor_never_blocks_beyond_base`, `expired_package_inert`, `invalid_package_inert` | WAF virtual patches only tighten: no package lets through what the base blocks, and every new block comes from a `deny` rule of a valid package in `enforce` within its time; `monitor`, expired or invalid packages change nothing (BK-EX51, BK-EX53, BK-EX54) |
 | | `rollback_refused`, `non_deny_rule_rejects_package`, `bad_signature_refused`, `expired_at_load_refused`, `admitted_validity_at_most_14_days` | A package is refused whole with a serial at or below the last one, with any rule that is not `deny`, with a bad signature or already expired; an admitted one lasts at most 14 days (BK-EX50, BK-EX52, BK-EX55) |
 
-The remaining theorems are auxiliary lemmas. `Audit.lean` lists all 436 from Lean's own environment, and `check.ts` fails if that count differs from the `theorem` declarations in the sources or if any source declares an `axiom`, `opaque`, `unsafe`, `native_decide` or `implemented_by`.
+The remaining theorems are auxiliary lemmas. `Audit.lean` lists all 446 from Lean's own environment, and `check.ts` fails if that count differs from the `theorem` declarations in the sources or if any source declares an `axiom`, `opaque`, `unsafe`, `native_decide` or `implemented_by`.
 
 Some theorems hold by the shape of a definition and are kept as documentation of a rule, not as evidence: `client_cannot_choose_mode` (the decision function has no client input to read), `clear_removes_rule`, `anti_downgrade_floor`. The theorems named `old_*` and `configValid_alone_unbounded` are counterexamples kept on purpose: each records a way an earlier rule let something through.
 

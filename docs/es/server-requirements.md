@@ -106,6 +106,15 @@ Un endpoint autenticado que convierte un CSR en un certificado después de demos
 - Revoque en el logout de todos los dispositivos, la recuperación de cuenta, la pérdida del dispositivo, un fallo de atestación y la reinstalación.
 - Publique en la CRL/OCSP y actualice el registro de dispositivos. Con certificados de corta duración, rechazar la renovación suele ser la revocación efectiva más rápida.
 
+### Recuperación cuando un intruso se enroló primero
+
+Con la autenticación reforzada desactivada en el primer enrolamiento (`POSSESSIO_ENROLL_FIRST_DEVICE_STEP_UP=false`; está activada por defecto), quien tiene la contraseña puede enrolar un dispositivo antes que el usuario. Con ella activada necesita además el segundo factor. En ambos casos, el usuario queda rechazado con el cliente antiguo, sin vínculo, en todas las rutas y en todos los modos, y revocar el dispositivo hostil no lo cambia: un dispositivo revocado sigue contando como enrolado. Recupere en este orden:
+
+1. En el proveedor de identidad: cambie la credencial y revoque las sesiones y los tokens de la cuenta. Esto es lo que detiene al intruso en las rutas que solo exigen un token vinculado; allí el gate no consulta el dispositivo.
+2. Revoque el dispositivo hostil (`POST /v1/operator/devices/{id}/revoke`). Esto lo detiene en las rutas que exigen dispositivo.
+3. El usuario vuelve a entrar con autenticación reforzada y enrola su propio dispositivo. Sin ella, nadie enrola otro dispositivo en esa cuenta.
+
+La secuencia se ejercita en `TestRecoveryAfterHostileFirstEnrollment` (`go/gate/recovery_hostile_test.go`), con el servicio de inscripción, el registro de dispositivos y el gate reales.
 ## 5. Borde y terminación TLS
 
 ### Para DPoP

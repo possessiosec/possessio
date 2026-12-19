@@ -90,7 +90,7 @@ The state is the last applied bundle (version, digest, policy and trust lists). 
 A change is a loosening, and needs the second signature, when any of these holds against the state:
 
 - a route is removed, or its `match`, `methods`, `origin` or `backend` changes;
-- its `require` is not at least as strong as before, in the order `dpop+device+mtls` > `dpop+device` > `dpop` > `dbsc-or-dpop` and `dbsc` > `dbsc-or-dpop` (`dpop` and `dbsc` are not comparable, so a switch between them is a loosening);
+- its `require` is not at least as strong as before, in the order `dpop+device+mtls` > `dpop+device` > `dpop` > `dbsc-or-dpop` and `dbsc` > `dbsc-or-dpop` (`dpop` and `dbsc` are not comparable, so a switch between them is a loosening; `mtls` and `dpop-or-mtls` in place of `dbsc-or-dpop` are a loosening too, because they accept a certificate-bound token with neither DPoP nor a session; the order is the one proved in `formal/PossessioFormal/Suite/RequireOrder.lean`: at least as strong means accepting nothing the previous value refused);
 - an entry of `stepUp` disappears, or an `acr` that was set changes;
 - its mode goes down (`enforce` > `monitor` > `off`, absent is `enforce`), or stays `monitor` or `off` with a later `expiresAt`;
 - a new route is `monitor` or `off`, or overlaps (same or nested path, common methods) an existing route or the default route (`dpop`, `enforce`) without being at least as strict in `require`, `stepUp` and `acr`, or overlaps an existing route with another `origin` or `backend`;

@@ -123,6 +123,7 @@ type Config struct {
 		Collector string `json:"collector"`
 		Tetragon  string `json:"tetragon"`
 		History   string `json:"history"` // eventos do possessio-history (S-0043, BK-T80)
+		Advisor   string `json:"advisor"` // eventos do possessio-advisor (S-0067, BK-LLM40)
 	} `json:"inputs"`
 	PollMS int `json:"poll_ms"`
 }
@@ -283,7 +284,7 @@ func run(ctx context.Context, c *Config) error {
 		p          ingest.Parser
 	}{{"gate_log", c.Inputs.GateLog, false, &ingest.GateLog{}}, {"waf", c.Inputs.WAF, false, &ingest.WAF{}}, {"coraza", c.Inputs.Coraza, false, ingest.Coraza{}},
 		{"collector", c.Inputs.Collector, false, &ingest.Collector{}}, {"tetragon", c.Inputs.Tetragon, true, &ingest.Tetragon{}},
-		{"history", c.Inputs.History, false, &ingest.History{}}}
+		{"history", c.Inputs.History, false, &ingest.History{}}, {"advisor", c.Inputs.Advisor, false, &ingest.Advisor{}}}
 	type follower struct {
 		name string
 		t    *ingest.Tail

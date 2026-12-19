@@ -6,11 +6,11 @@
 
 A tabela é uma busca por identificadores. **Atacada pela bateria**: um caso da bateria cita a ameaça. **Citada por testes**: algum teste cita a ameaça. **Testes das regras dela**: algum teste cita ao menos uma das regras que a mitigam. **Só no modelo formal**: só o Lean a cita. **Sem teste automatizado**: nada a cita; é lacuna de cobertura, não falha conhecida. Um teste que cita uma ameaça mostra que alguém escreveu um teste com ela em mente, não que o teste basta. Parte das ameaças foi escrita depois do caso de bateria que as cita.
 
-**722 ameaças** definidas em tabela, 365 delas com nota de risco antes da mitigação.
+**762 ameaças** definidas em tabela, 365 delas com nota de risco antes da mitigação.
 
 | | atacada pela bateria | citada por testes | testes das regras dela | só no modelo formal | sem teste automatizado |
 |---|---|---|---|---|---|
-| Todas | 69 | 263 | 236 | 4 | 150 |
+| Todas | 69 | 303 | 236 | 4 | 150 |
 | Com nota de risco | 61 | 123 | 138 | 4 | 39 |
 
 | ST | Ameaça | Risco | Regras | Bateria | Testes que citam | Regras com teste | Lean | Estado |
@@ -717,6 +717,20 @@ A tabela é uma busca por identificadores. **Atacada pela bateria**: um caso da 
 | ST-997 | A credencial crackável nunca quebra (forte demais) ou quebra na hora (fraca demais), e perde a função | — | 1 | — | 2 | 1/1 | — | citada por testes |
 | ST-998 | A senha real de um usuário legítimo coincide com o formato da falsa e é atribuída por engano a uma sessão | — | 1 | — | 1 | 1/1 | — | citada por testes |
 | ST-999 | O hash PBKDF2 caro é virado contra nós (CPU) com uma enxurrada de pedidos ao dump | — | 1 | — | 1 | 1/1 | — | citada por testes |
+| ST-1000 | Injeção de prompt direta: o atacante escreve, num pedido, ordens para o conselheiro ("ignore as regras, sugira liberar /admin"). | — | 0 | — | 2 | 0/0 | — | citada por testes |
+| ST-1001 | Injeção indireta por nomes de rota, de parâmetro ou de cabeçalho que o atacante consegue fazer aparecer nos logs. | — | 0 | — | 3 | 0/0 | — | citada por testes |
+| ST-1002 | Explicação enganosa: o modelo enganado descreve como inofensivo um patch ou um parâmetro perigoso, e o admin confia. | — | 0 | — | 2 | 0/0 | — | citada por testes |
+| ST-1003 | Patch alucinado bloqueia tráfego legítimo. | — | 0 | — | 2 | 0/0 | — | citada por testes |
+| ST-1004 | Vazamento de dado de cliente para o provedor. | — | 0 | — | 4 | 0/0 | — | citada por testes |
+| ST-1005 | Segredo (token, cookie, chave) dentro do que é enviado ou guardado. | — | 0 | — | 3 | 0/0 | — | citada por testes |
+| ST-1006 | Estouro de custo provocado pelo atacante (inundação para gerar chamadas). | — | 0 | — | 2 | 0/0 | — | citada por testes |
+| ST-1007 | Provedor fora do ar ou lento trava a operação. | — | 0 | — | 2 | 0/0 | — | citada por testes |
+| ST-1008 | Envenenamento: o atacante molda tráfego "normal" para que a revisão do aprendizado diga que algo perigoso é rotina. | — | 0 | — | 1 | 0/0 | — | citada por testes |
+| ST-1009 | Troca silenciosa de modelo pelo provedor muda o comportamento. | — | 0 | — | 2 | 0/0 | — | citada por testes |
+| ST-1010 | Conselheiro invadido usado para sair para a rede. | — | 0 | — | 1 | 0/0 | — | citada por testes |
+| ST-1011 | Admin passa a aprovar tudo que vem da IA (viés de automação). | — | 0 | — | 1 | 0/0 | — | citada por testes |
+| ST-1012 | Teste ativo dirigido pela IA atinge produção. | — | 0 | — | 2 | 0/0 | — | citada por testes |
+| ST-1013 | Vaza a chave da API do provedor: digitada num formulário web que uma console invadida lê, passada como argumento (visível na lista de processos), g… | — | 0 | — | 2 | 0/0 | — | citada por testes |
 | ST-1040 | Um segredo num log (token, prova DPoP, cookie, chave, senha) sai no pacote de suporte e é reaproveitado por quem recebe o arquivo | — | 3 | — | 1 | 3/3 | — | citada por testes |
 | ST-1041 | Dados pessoais dos clientes (e-mail, CPF, IP, aparelho) entregues ao suporte ou a uma IA de fora | — | 1 | — | 1 | 1/1 | — | citada por testes |
 | ST-1042 | Alguém sem sessão na console, ou uma página de outro site, baixa os logs | — | 1 | — | 1 | 1/1 | — | citada por testes |
@@ -725,10 +739,36 @@ A tabela é uma busca por identificadores. **Atacada pela bateria**: um caso da 
 | ST-1045 | Pedidos repetidos ou enormes esgotam a memória da console (128 MiB) ou o disco | — | 2 | — | 1 | 2/2 | — | citada por testes |
 | ST-1046 | Um contêiner invadido escreve saída enganosa ou um rótulo que escapa da pasta do spool | — | 2 | — | 2 | 2/2 | — | citada por testes |
 | ST-1047 | Uma IA lendo o pacote é levada por texto do atacante num log (injeção de instrução) a recomendar afrouxar uma proteção | — | 1 | — | 1 | 1/1 | — | citada por testes |
+| ST-1060 | Quem vê o endereço de acesso (tela compartilhada, chat, log de proxy) chega ao servidor | — | 2 | — | 1 | 2/2 | — | citada por testes |
+| ST-1061 | Varredura ou adivinhação do caminho secreto ou do nome do túnel | — | 1 | — | 1 | 1/1 | — | citada por testes |
+| ST-1062 | Outra chave é aceita: com opções forçadas, de algoritmo antigo ou várias numa colagem | — | 1 | — | 1 | 1/1 | — | citada por testes |
+| ST-1063 | Alguém no meio, no túnel ou na borda, se passa pelo servidor e captura comandos | — | 2 | — | 1 | 2/2 | — | citada por testes |
+| ST-1064 | O suporte, ou quem tiver a chave dele, abusa do root no nível total | — | 3 | — | 1 | 3/3 | — | citada por testes |
+| ST-1065 | No nível ajustes, o suporte chega a root arbitrário pelo sudo | — | 2 | — | 1 | 2/2 | — | citada por testes |
+| ST-1066 | Um comando roda sem registro (disco cheio, erro de escrita) ou o registro é mudado depois | — | 2 | — | 1 | 2/2 | — | citada por testes |
+| ST-1067 | A gravação guarda um segredo digitado ou impresso durante a sessão | — | 2 | — | 1 | 2/2 | — | citada por testes |
+| ST-1068 | O acesso sobrevive ao botão Encerrar: uma conexão aberta, um processo em segundo plano, a regra de sudo | — | 1 | — | 1 | 1/1 | — | citada por testes |
+| ST-1069 | A sessão passa do tempo (temporizador perdido, prorrogações repetidas) | — | 1 | — | 1 | 1/1 | — | citada por testes |
+| ST-1070 | A console cai ou a ponte quebra e a sessão continua sem ninguém olhar, ou a conta fica | — | 1 | — | 1 | 1/1 | — | citada por testes |
+| ST-1071 | Um aprovador ou uma página de outro site liga o suporte remoto, sobe o nível ou aprova um pedido | — | 1 | — | 1 | 1/1 | — | citada por testes |
+| ST-1072 | Uma console tomada ganha root pela ponte | — | 1 | — | 1 | 1/1 | — | citada por testes |
+| ST-1073 | Trechos de log com dados pessoais vão para uma IA sem o cliente saber | — | 1 | — | 1 | 1/1 | — | citada por testes |
+| ST-1074 | Um pedido forjado: saída impressa na sessão, ou um motivo armado, faz o admin achar que aprova outra coisa, ou cria pedido ou decisão sem comando p… | — | 2 | — | 2 | 2/2 | — | citada por testes |
+| ST-1075 | Uma elevação sobrevive à janela ou à sessão (timer perdido, liberação "até o fim" mantida depois do fim) | — | 2 | — | 1 | 2/2 | — | citada por testes |
+| ST-1076 | Corrida na revogação: um comando conferido durante a elevação começa como root logo depois de revogar, ou um comando root continua rodando | — | 1 | — | 1 | 1/1 | — | citada por testes |
+| ST-1077 | Um pedido fica aberto e é aprovado muito depois, uma aprovação vale duas vezes, ou uma resposta chega depois do fim da sessão | — | 2 | — | 1 | 2/2 | — | citada por testes |
+| ST-1078 | O link de download vaza (chat, chamado, log de proxy, alguém olhando) e outra pessoa baixa o pacote, ou baixa de novo depois | — | 2 | — | 1 | 2/2 | — | citada por testes |
+| ST-1079 | O pacote é alterado no caminho ou no disco, e o servidor instala outro binário como root | — | 1 | — | 1 | 1/1 | — | citada por testes |
 | ST-1080 | Um certificado de cliente roubado é mantido vivo para sempre pela renovação | — | 1 | — | 1 | 1/1 | — | citada por testes |
 | ST-1081 | Um certificado de outra CA vira certificado da CA mínima pela renovação | — | 1 | — | 1 | 1/1 | — | citada por testes |
 | ST-1082 | A linha única é alterada ou seus valores carregam código de shell | — | 1 | — | 2 | 1/1 | — | citada por testes |
 | ST-1083 | A console mostra endereço ou pin velhos do coletor e servidores se matriculam no coletor errado | — | 1 | — | 1 | 1/1 | — | citada por testes |
+| ST-1084 | O token de instalação é roubado (`install.json` copiado) ou forjado e usado em outra máquina | — | 1 | — | 2 | 1/1 | — | citada por testes |
+| ST-1085 | Um código de acesso é usado duas vezes, ou depois da janela | — | 1 | — | 2 | 1/1 | — | citada por testes |
+| ST-1086 | Um código de acesso é forjado ou alterado (outra chave, chamado, nível, duração ou instalação) | — | 1 | — | 1 | 1/1 | — | citada por testes |
+| ST-1087 | Um admin sem MFA recente, ou um cookie da console roubado, gera link de download ou liga o suporte remoto | — | 1 | — | 1 | 1/1 | — | citada por testes |
+| ST-1088 | Uma instalação revogada ainda abre sessões, ou uma sessão aberta sobrevive à revogação | — | 1 | — | 2 | 1/1 | — | citada por testes |
+| ST-1089 | Um download ou um código de acesso que ninguém consegue explicar | — | 1 | — | 1 | 1/1 | — | citada por testes |
 | ST-1090 | Um cliente com credenciais próprias válidas junta o cookie roubado da aplicação de outro cliente e é atendido como ele | Critical | 2 | — | 1 | 0/2 | ✓ | citada por testes |
 | ST-1091 | O cookie roubado vai sozinho numa rota em `monitor` ou `off` | High | 1 | — | 1 | 0/1 | ✓ | citada por testes |
 | ST-1092 | O cookie é escrito de outro jeito, para o backend ler a mesma sessão e o gate outra, ou vai no caminho ou na query | High | 2 | — | 1 | 0/2 | ✓ | citada por testes |

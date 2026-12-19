@@ -24,6 +24,7 @@ ENV CGO_ENABLED=0 GOTOOLCHAIN=local
 RUN GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath -ldflags='-s -w -buildid=' -o /out/possessio-gate ./cmd/possessio-gate \
  && GOOS=$TARGETOS GOARCH=$TARGETARCH go build -tags no_fs_access -trimpath -ldflags='-s -w -buildid=' -o /out/possessio-waf ./cmd/possessio-waf \
  && GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath -ldflags='-s -w -buildid=' -o /out/possessio-telemetry ./cmd/possessio-telemetry \
+ && GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath -ldflags='-s -w -buildid=' -o /out/possessio-advisor ./cmd/possessio-advisor \
  && GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath -ldflags='-s -w -buildid=' -o /out/possessio-keys ./cmd/possessio-keys \
  && GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath -ldflags='-s -w -buildid=' -o /out/possessio-trap ./cmd/possessio-trap \
  && GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath -ldflags='-s -w -buildid=' -o /out/possessio-agents ./cmd/possessio-agents \
@@ -55,6 +56,9 @@ ENTRYPOINT ["/possessio-waf", "serve", "-listen", "127.0.0.1:9192", "-health", "
 FROM ${BASE} AS telemetry
 LABEL org.opencontainers.image.title="possessio-telemetry" org.opencontainers.image.licenses="AGPL-3.0-only" possessio.component="telemetry"
 COPY --from=build --chown=0:0 --chmod=0555 /out/possessio-telemetry /possessio-telemetry
+# possessio-advisor (S-0067): conselheira de IA opcional, plano de controle; deploy/container/advisor.sh roda com
+# docker run --rm --entrypoint /possessio-advisor, de hora em hora, nunca no caminho do pedido.
+COPY --from=build --chown=0:0 --chmod=0555 /out/possessio-advisor /possessio-advisor
 USER 65532:65532
 ENTRYPOINT ["/possessio-telemetry", "run", "-config", "/etc/possessio/telemetry.json"]
 

@@ -1,0 +1,10 @@
+# S-0067 · Optional LLM as an advisor, off the request path
+
+**English** · [Português (Brasil)](S-0067-optional-llm-advisor.pt-BR.md)
+
+- Status: **accepted** (2026-12-13, maintainer: "implement all")
+- Context: installers may want an LLM to read attack logs, propose virtual patches, mark expensive routes, review what the suite learned and look for vulnerabilities. An LLM is confidently wrong at times, can be fooled by the attack traffic itself, costs per token and, when third-party, receives installation data. Details: [llm-advisor.md](../llm-advisor.md).
+- Decision: a separate, optional `possessio-advisor` process on the control plane, off by default. It speaks the OpenAI-compatible chat format with closed JSON-schema output, served by many vendors and by local servers; local profile by default, an external provider only enabled feature by feature. It sends shapes only by default, through a fail-closed redactor. It works in batches with budgets and ceilings. Every output is a draft that enters an existing flow with deterministic validators and a human signature; the schemas cannot express loosening; AI opinion never counts as review or shortens readiness. Provider failure means no draft (BK-LLM10..LLM40).
+- Rejected alternatives: LLM on the request path, classifying each request (latency, per-request cost, direct injection by the attacker); LLM inside the console (widens what a compromised console reaches); a single vendor SDK (vendor lock-in); text generated on the fly inside the deception jail (latency, cost, recognisable jail); LLM applying patches by itself after N good ones (one well-crafted injection would be enough).
+- Consequences: one more optional process, and the only one with egress to the provider; an evaluation set to maintain; the expensive-route statistics (F2) are useful without an LLM and can ship before the rest.
+- Open question for the maintainer: whether the LLM is in the free tier or paid only. The maintainer chose to implement all nine features.

@@ -134,6 +134,11 @@ func (k *Keyring) Verify(s string) (Token, bool) {
 	if err != nil || len(b) != 16 {
 		return Token{}, false
 	}
+	// 16 bytes take 26 characters with 2 bits to spare: only the spelling Mint writes is a token, or each token
+	// would have four accepted spellings that differ in the last character.
+	if b32.EncodeToString(b) != s {
+		return Token{}, false
+	}
 	kind := Kind(b[0])
 	if !kind.valid() {
 		return Token{}, false

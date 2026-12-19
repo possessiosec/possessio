@@ -93,6 +93,9 @@ type Config struct {
 	// OpsStatus is possessio-ops' ops-status.json (S-0047), read-only: start
 	// page, storage and updates. Empty = those screens say not configured.
 	OpsStatus string
+	// AI advisor (S-0067): the directory with advisor.json and advisor.status written by advisor.sh, and the
+	// advisor's state directory (budget, events, drafts); both read-only. Empty = the screen says not configured.
+	AdvisorConfigDir, AdvisorStateDir string
 	// Support package (S-0068): the suite's version (release.env POSSESSIO_VERSION) for the package name, the log
 	// paths the package reads (gate decisions, WAF, edge refusals), the host's container spool folder and the
 	// protected application's own logs. All read-only; empty = left out of the package and said so in it.
@@ -100,9 +103,15 @@ type Config struct {
 	GateLog, WAFLog, EdgeLog string
 	SupportSpool             string
 	SupportLogs              []SupportLog
+	// Remote support (S-0069): the bridge's Unix socket and its folder of signed recordings (read-only, also
+	// in the support package). Empty socket = the screen says not configured.
+	RemoteSupportSocket, RemoteSupportDir string
 	// EdgeConfig is the edge's Envoy configuration, read-only: the L7 traffic
 	// limits screen checks its possessio-l7 blocks. Empty = not configured.
 	EdgeConfig string
+	// Download once, access per ticket (BK-RSUP14..RSUP18): the console's own state (download links, installations,
+	// the key that signs access codes) and the folder with the release's signed files of the bridge package.
+	RemoteSupportState, RemoteSupportPkgDir string
 }
 
 // Server is the console.
@@ -128,6 +137,9 @@ type Server struct {
 	supportBusy sync.Mutex // one support package at a time
 	supportMu   sync.Mutex
 	supportLast *supportRecord
+
+	rs  *remoteSupport // nil = remote support not configured
+	rsi *rsInstalls    // nil = no download links / installations (tests, old setups)
 }
 
 type invite struct {
@@ -153,9 +165,10 @@ type ceremony struct {
 }
 
 type session struct {
-	operator string
-	created  time.Time
-	seen     time.Time
+	operator  string
+	created   time.Time
+	seen      time.Time
+	passkeyAt time.Time // passkey sign-in with user verification; zero for SSO (BK-RSUP18)
 }
 
 // New returns a console; with no operator enrolled it creates the bootstrap
@@ -194,6 +207,12 @@ func New(cfg Config) (*Server, error) {
 	}
 	if err := s.loadLearn(); err != nil {
 		return nil, err
+	}
+	if s.rsi, err = newRSInstalls(cfg.RemoteSupportState, cfg.RemoteSupportPkgDir); err != nil {
+		return nil, err
+	}
+	if s.rs = newRemoteSupport(cfg.RemoteSupportSocket); s.rs != nil {
+		go s.heartbeatLoop()
 	}
 	if ops.count() == 0 {
 		s.newInvite("bootstrap", RoleAdmin) // the first operator is admin
@@ -314,6 +333,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("/api/ban/preview", s.withSession(s.banPreview))
 	mux.HandleFunc("/api/front", s.withSession(s.frontView))
 	mux.HandleFunc("/api/front/preview", s.withSession(s.frontPreview))
+	mux.HandleFunc("/api/advisor", s.withSession(s.advisorView))
+	mux.HandleFunc("/api/advisor/preview", s.withSession(s.advisorPreview))
 	mux.HandleFunc("/api/policy/preview", s.withSession(s.policyPreview))
 	mux.HandleFunc("/api/agents", s.withSession(s.agents))
 	mux.HandleFunc("/api/agents/code", s.withSession(s.agentCode))
@@ -338,6 +359,17 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("/api/ops", s.withSession(s.opsView))
 	mux.HandleFunc("/api/support", s.withSession(s.supportView))
 	mux.HandleFunc("/api/support/bundle", s.withSession(s.supportBundle))
+	mux.HandleFunc("/api/remote-support", s.withSession(s.remoteSupportView))
+	mux.HandleFunc("/api/remote-support/package-link", s.withSession(s.remoteSupportPackageLink))
+	mux.HandleFunc("/api/remote-support/install/revoke", s.withSession(s.remoteSupportInstallRevoke))
+	mux.HandleFunc(rsPkgPrefix, s.remoteSupportDownload)
+	mux.HandleFunc("/api/remote-support/start", s.withSession(s.remoteSupportStart))
+	mux.HandleFunc("/api/remote-support/stop", s.withSession(s.remoteSupportStop))
+	mux.HandleFunc("/api/remote-support/level", s.withSession(s.remoteSupportLevel))
+	mux.HandleFunc("/api/remote-support/extend", s.withSession(s.remoteSupportExtend))
+	mux.HandleFunc("/api/remote-support/decide", s.withSession(s.remoteSupportDecide))
+	mux.HandleFunc("/api/remote-support/revoke", s.withSession(s.remoteSupportRevoke))
+	mux.HandleFunc("/api/remote-support/events", s.withSession(s.remoteSupportEvents))
 	return s.guard(mux)
 }
 
@@ -431,7 +463,7 @@ func (s *Server) withSession(f func(http.ResponseWriter, *http.Request, string))
 	}
 }
 
-func (s *Server) startSession(w http.ResponseWriter, operator string) {
+func (s *Server) startSession(w http.ResponseWriter, operator string, passkey bool) {
 	tok := b64.EncodeToString(random(32))
 	now := s.cfg.Now()
 	s.mu.Lock()
@@ -449,7 +481,11 @@ func (s *Server) startSession(w http.ResponseWriter, operator string) {
 		}
 		delete(s.sessions, oldest)
 	}
-	s.sessions[digest(tok)] = &session{operator: operator, created: now, seen: now}
+	se := &session{operator: operator, created: now, seen: now}
+	if passkey {
+		se.passkeyAt = now
+	}
+	s.sessions[digest(tok)] = se
 	s.mu.Unlock()
 	http.SetCookie(w, &http.Cookie{Name: SessionCookie, Value: tok, Path: "/", HttpOnly: true, Secure: true,
 		SameSite: http.SameSiteStrictMode, MaxAge: int(SessionMax / time.Second)})
@@ -701,7 +737,7 @@ func (s *Server) enrollFinish(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.audit("enroll", c.name, "ok", "")
-	s.startSession(w, c.name)
+	s.startSession(w, c.name, true)
 	writeJSON(w, http.StatusOK, map[string]string{"operator": c.name})
 }
 
@@ -783,7 +819,7 @@ func (s *Server) loginFinish(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.audit("login", name, "ok", "")
-	s.startSession(w, name)
+	s.startSession(w, name, true)
 	writeJSON(w, http.StatusOK, map[string]string{"operator": name})
 }
 

@@ -102,6 +102,7 @@ if (full) {
 // [modo do oráculo, arquivo, onde o código decide, mínimo de entradas]
 const MODULES: [string, string, string, number][] = [
   ["sync", "control-plane-sync-observations.json", "go/cpsync (Verify)", 2000],
+  ["require-order", "require-order-observations.json", "go/cpsync (stronger)", 49],
   ["fence", "fence-observations.json", "go/sensor/internal/fence (Handle, Tick, Start, Clear)", 400],
   ["client-cert", "client-cert-observations.json", "go/server (ClientCertPolicy.Check)", 1000],
   ["vpatch", "vpatch-observations.json", "go/waf/vpatch (Verify)", 1000],

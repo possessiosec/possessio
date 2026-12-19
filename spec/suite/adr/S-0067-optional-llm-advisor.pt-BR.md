@@ -1,0 +1,10 @@
+# S-0067 · LLM opcional como conselheira, fora do caminho do pedido
+
+[English](S-0067-optional-llm-advisor.md) · **Português (Brasil)**
+
+- Situação: **aceita** (2026-12-13, mantenedor: "implemente todas")
+- Contexto: quem instala pode querer usar uma LLM para ler logs de ataque, propor patches virtuais, marcar rotas caras, revisar o que a suíte aprendeu e procurar vulnerabilidades. Uma LLM erra com confiança, pode ser enganada pelo próprio tráfego de ataque, custa por token e, se for de terceiro, recebe dados da instalação. Detalhes: [llm-advisor.pt-BR.md](../llm-advisor.pt-BR.md).
+- Decisão: um processo próprio e opcional, `possessio-advisor`, no plano de controle, desligado por padrão. Fala o formato de chat compatível com OpenAI com saída por esquema JSON fechado, servido por vários fabricantes e por servidores locais; perfil local por padrão, provedor externo só ligado recurso por recurso. Manda só formas por padrão, com redator que falha fechado. Trabalha em lote, com orçamento e tetos. Toda saída é rascunho que entra num fluxo existente com validadores determinísticos e assinatura humana; os esquemas não conseguem expressar afrouxamento; opinião da IA não conta como revisão nem encurta prontidão. Falha do provedor vira ausência de rascunho (BK-LLM10..LLM40).
+- Alternativas recusadas: LLM no caminho do pedido, classificando cada requisição (tempo, custo por pedido, injeção direta pelo atacante); LLM dentro da console (amplia o que uma console invadida alcança); SDK de um fornecedor só (prende a um fabricante); resposta gerada na hora dentro da jaula do engano (tempo, custo e a jaula fica reconhecível); LLM aplicando patch sozinha depois de N acertos (uma injeção bem-feita bastaria).
+- Consequências: mais um processo opcional e o único com saída para o provedor; conjunto de avaliação a manter; a estatística de rotas caras (F2) nasce útil sem LLM e pode ser feita antes do resto.
+- Questão aberta ao mantenedor: se a LLM entra no plano grátis ou só no pago. O mantenedor escolheu implementar as nove funcionalidades.

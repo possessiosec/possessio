@@ -90,7 +90,7 @@ O estado é o último bundle aplicado (versão, digest, política e listas de co
 Uma mudança é afrouxamento, e exige a segunda assinatura, quando qualquer destas vale contra o estado:
 
 - uma rota some, ou muda o seu `match`, `methods`, `origin` ou `backend`;
-- o seu `require` não é pelo menos tão forte quanto antes, na ordem `dpop+device+mtls` > `dpop+device` > `dpop` > `dbsc-or-dpop` e `dbsc` > `dbsc-or-dpop` (`dpop` e `dbsc` não se comparam, então trocar um pelo outro é afrouxamento);
+- o seu `require` não é pelo menos tão forte quanto antes, na ordem `dpop+device+mtls` > `dpop+device` > `dpop` > `dbsc-or-dpop` e `dbsc` > `dbsc-or-dpop` (`dpop` e `dbsc` não se comparam, então trocar um pelo outro é afrouxamento; `mtls` e `dpop-or-mtls` no lugar de `dbsc-or-dpop` também são, porque aceitam token preso ao certificado sem DPoP nem sessão; a ordem é a provada em `formal/PossessioFormal/Suite/RequireOrder.lean`: pelo menos tão forte quer dizer não aceitar nada que o valor anterior recusava);
 - some uma entrada de `stepUp`, ou muda um `acr` que estava definido;
 - o modo desce (`enforce` > `monitor` > `off`, ausente é `enforce`), ou continua `monitor` ou `off` com `expiresAt` mais tarde;
 - uma rota nova é `monitor` ou `off`, ou se sobrepõe (mesmo caminho ou caminho aninhado, métodos em comum) a uma rota existente ou à rota padrão (`dpop`, `enforce`) sem ser pelo menos tão estrita em `require`, `stepUp` e `acr`, ou se sobrepõe a uma rota existente com outra `origin` ou outro `backend`;
