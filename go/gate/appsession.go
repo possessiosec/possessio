@@ -202,7 +202,7 @@ func (g *Gate) appSession(e *eval, d Decision) Decision {
 		}
 	}
 	if foreign && proven == "" {
-		return g.deny(e, "session.PROOF_REQUIRED", 401, www(wwwProof))
+		return g.deny(e, "session.PROOF_REQUIRED", 401, www(e.cfg.wwwProof()))
 	}
 	if foreign {
 		return g.deny(e, "session.OTHER_SUBJECT", 403, nil)

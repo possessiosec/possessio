@@ -246,7 +246,7 @@ func (e *eval) invalidAccess() map[string]string {
 	if e.route != nil && e.route.Require == "mtls" {
 		return www(bearerChallenge("invalid_token"))
 	}
-	return www(wwwInvalidAccess)
+	return www(e.cfg.wwwInvalidAccess())
 }
 
 // tokenAlgsFrom lê token.algs; ausente vale o padrão de antes (RS256, ES256).

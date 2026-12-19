@@ -3,9 +3,11 @@
 public import Foundation
 
 /// Conversão entre a assinatura ECDSA em DER (X9.62, como devolvem SecKey e o
-/// Android Keystore) e o formato JOSE R || S de 64 bytes exigido pelo ES256.
+/// Android Keystore) e o formato JOSE R || S: 64 bytes no ES256 e 96 no ES384.
 public enum ECDSASignature {
-    public static func raw(fromDER der: Data) throws -> Data {
+    /// - Parameter size: bytes de cada inteiro: 32 (ES256, o padrão) ou 48 (ES384).
+    public static func raw(fromDER der: Data, size: Int = 32) throws -> Data {
+        guard size == 32 || size == 48 else { throw PossessioError.invalidSignature("tamanho de inteiro fora de 32 e 48") }
         var r = DERReader([UInt8](der))
         let seq = try r.read(tag: 0x30)
         guard r.isAtEnd else { throw PossessioError.invalidSignature("bytes após a SEQUENCE") }
@@ -13,21 +15,22 @@ public enum ECDSASignature {
         let rInt = try inner.read(tag: 0x02)
         let sInt = try inner.read(tag: 0x02)
         guard inner.isAtEnd else { throw PossessioError.invalidSignature("SEQUENCE com membros extras") }
-        return try Data(fixed32(rInt) + fixed32(sInt))
+        return try Data(fixed(rInt, size) + fixed(sInt, size))
     }
 
     public static func der(fromRaw raw: Data) throws -> Data {
-        guard raw.count == 64 else { throw PossessioError.invalidSignature("ES256 tem 64 bytes") }
+        guard raw.count == 64 || raw.count == 96 else { throw PossessioError.invalidSignature("ES256 tem 64 bytes e ES384 tem 96") }
         let bytes = [UInt8](raw)
-        let body = DER.integer(unsigned: Array(bytes[0..<32])) + DER.integer(unsigned: Array(bytes[32..<64]))
+        let h = bytes.count / 2
+        let body = DER.integer(unsigned: Array(bytes[0..<h])) + DER.integer(unsigned: Array(bytes[h..<bytes.count]))
         return Data(DER.tlv(0x30, body))
     }
 
-    private static func fixed32(_ value: [UInt8]) throws -> [UInt8] {
+    private static func fixed(_ value: [UInt8], _ size: Int) throws -> [UInt8] {
         guard !value.isEmpty, value[0] & 0x80 == 0 else { throw PossessioError.invalidSignature("INTEGER vazio ou negativo") }
         let trimmed = Array(value.drop(while: { $0 == 0 }))
-        guard trimmed.count <= 32 else { throw PossessioError.invalidSignature("INTEGER maior que 32 bytes") }
-        return [UInt8](repeating: 0, count: 32 - trimmed.count) + trimmed
+        guard trimmed.count <= size else { throw PossessioError.invalidSignature("INTEGER maior que \(size) bytes") }
+        return [UInt8](repeating: 0, count: size - trimmed.count) + trimmed
     }
 }
 

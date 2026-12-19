@@ -82,6 +82,11 @@ func execute(c map[string]any) []outcome {
 		if len(nonces) > 0 || vc.RequireNonce {
 			vc.Nonces = nonces
 		}
+		if raw, ok := cfg["algs"].([]any); ok { // S-0064: lista de algoritmos do caso
+			for _, a := range raw {
+				vc.Algs = append(vc.Algs, a.(string))
+			}
+		}
 		v := server.NewValidator(vc)
 		var out []outcome
 		for _, s := range c["steps"].([]any) {

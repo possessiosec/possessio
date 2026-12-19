@@ -10,10 +10,15 @@ public final class DPoPValidationException extends Exception {
   public enum Reason { MISSING, MULTIPLE, MALFORMED, TYP, ALG, JWK, SIGNATURE, HTM, HTU, IAT, NONCE, JTI, ATH, JKT_MISMATCH }
 
   private final Reason reason;
+  private final String algs;
 
-  public DPoPValidationException(Reason reason) {
+  public DPoPValidationException(Reason reason) { this(reason, DPoPProofValidator.DEFAULT_ALGS); }
+
+  /** Recusa com a lista de algoritmos que o validador aceita, para o desafio (S-0064). */
+  public DPoPValidationException(Reason reason, java.util.List<String> algs) {
     super("proof DPoP recusado: " + reason.name().toLowerCase(java.util.Locale.ROOT));
     this.reason = reason;
+    this.algs = String.join(" ", algs);
   }
 
   public Reason reason() { return reason; }
@@ -29,7 +34,7 @@ public final class DPoPValidationException extends Exception {
   }
 
   /** Valor de {@code WWW-Authenticate} para o servidor de recurso (status 401). */
-  public String wwwAuthenticate() { return "DPoP error=\"" + errorCode() + "\", algs=\"ES256\""; }
+  public String wwwAuthenticate() { return "DPoP error=\"" + errorCode() + "\", algs=\"" + algs + "\""; }
 
   /** Corpo JSON para o token endpoint (status 400). */
   public String tokenEndpointBody() { return "{\"error\":\"" + errorCode() + "\"}"; }

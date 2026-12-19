@@ -130,6 +130,9 @@ the last valid one and raises an alarm.
   BK-FP03), plus optional `acr` and `stepUp` operations. `mtls` takes a token bound to the client certificate
   (RFC 8705) without DPoP; `dpop-or-mtls` takes either binding and never a bearer token. A path that matches no
   route gets `require: dpop` in `enforce` (BK-X1).
+- `dpop.algs`: accepted proof algorithms, default `["ES384", "ES256"]`; also `ML-DSA-65` (BK-CA01..CA05,
+  [crypto-agility.md](../../spec/suite/crypto-agility.md)). The list is announced in `WWW-Authenticate` and each
+  decision records `dpop_alg`. An empty, repeated or unknown name refuses the start (`DPOP_ALGS`).
 - `token.algs`: access token algorithms accepted, from `RS256`, `PS256`, `ES256`, `EdDSA`; default
   `["RS256", "ES256"]` (BK-FP02).
 - `conformance`: `{ "profile": "fapi2-sp" | "ofb-fapi-br", "paths": ["/open-banking/**"] }` turns on the FAPI 2.0 or

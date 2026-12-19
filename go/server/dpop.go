@@ -5,7 +5,11 @@ package server
 
 import (
 	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/mldsa"
 	"crypto/sha256"
+	"crypto/sha512"
+	"errors"
 	"math/big"
 	"strings"
 	"sync"
@@ -16,6 +20,48 @@ import (
 
 // MaxProofLength é o tamanho máximo aceito para o cabeçalho DPoP; um proof típico tem cerca de 600 bytes.
 const MaxProofLength = 8192
+
+// MaxProofLengthPQ é o limite quando ML-DSA-65 está entre os algoritmos aceitos: a chave pública (1952 bytes) e
+// a assinatura (3309 bytes) não cabem em 8 KiB depois do base64url. Só vale quando o operador liga o ML-DSA.
+const MaxProofLengthPQ = 12288
+
+// Algoritmos de proof DPoP (S-0064). ES384 é o preferido; ES256 segue aceito pelos aparelhos cuja chave de
+// hardware só existe em P-256 (Secure Enclave, StrongBox). ML-DSA-65 (AKP, draft-ietf-cose-dilithium) só entra
+// se o operador o puser na lista: nenhum SDK o emite ainda.
+const (
+	AlgES256   = "ES256"
+	AlgES384   = "ES384"
+	AlgMLDSA65 = "ML-DSA-65"
+)
+
+// DefaultProofAlgs é a lista padrão, em ordem de preferência, também anunciada em WWW-Authenticate (algs).
+var DefaultProofAlgs = []string{AlgES384, AlgES256}
+
+// ErrProofAlgs é a recusa de uma lista de algoritmos vazia, repetida ou com nome desconhecido.
+var ErrProofAlgs = errors.New("lista de algoritmos DPoP inválida: só ES384, ES256 e ML-DSA-65, sem repetição")
+
+// CheckProofAlgs confere uma lista de algoritmos configurada pelo operador.
+func CheckProofAlgs(algs []string) error {
+	if len(algs) == 0 {
+		return ErrProofAlgs
+	}
+	seen := map[string]bool{}
+	for _, a := range algs {
+		if seen[a] || (a != AlgES256 && a != AlgES384 && a != AlgMLDSA65) {
+			return ErrProofAlgs
+		}
+		seen[a] = true
+	}
+	return nil
+}
+
+// AlgsHeader é o valor do parâmetro algs de WWW-Authenticate (RFC 9449 §7.1): os nomes separados por espaço.
+func AlgsHeader(algs []string) string {
+	if len(algs) == 0 {
+		algs = DefaultProofAlgs
+	}
+	return strings.Join(algs, " ")
+}
 
 // ProofReason é o motivo de recusa do proof, com os nomes do contrato (BK-S8).
 type ProofReason string
@@ -37,8 +83,12 @@ const (
 	ProofJKTMismatch ProofReason = "JKT_MISMATCH"
 )
 
-// ProofError é a recusa do proof. A mensagem traz só o motivo, nunca o proof.
-type ProofError struct{ Reason ProofReason }
+// ProofError é a recusa do proof. A mensagem traz só o motivo, nunca o proof. Algs é a lista anunciada no
+// desafio; vazia, vale DefaultProofAlgs.
+type ProofError struct {
+	Reason ProofReason
+	Algs   []string
+}
 
 func (e *ProofError) Error() string {
 	return "proof DPoP recusado: " + strings.ToLower(string(e.Reason))
@@ -53,10 +103,10 @@ func (e *ProofError) WWWAuthenticate() string {
 	case ProofMissing:
 		code = "invalid_token"
 	}
-	return `DPoP error="` + code + `", algs="ES256"`
+	return `DPoP error="` + code + `", algs="` + AlgsHeader(e.Algs) + `"`
 }
 
-func pfail(r ProofReason) error { return &ProofError{r} }
+func pfail(r ProofReason) error { return &ProofError{Reason: r} }
 
 // DPoPRequest — todos os valores do cabeçalho DPoP, método, htu público, token (opcional) e cnf.jkt (opcional).
 type DPoPRequest struct {
@@ -67,12 +117,13 @@ type DPoPRequest struct {
 	ExpectedJKT *string
 }
 
-// ValidatedProof é o proof aceito.
+// ValidatedProof é o proof aceito. Alg é o algoritmo do proof, para a telemetria da transição (BK-CA04).
 type ValidatedProof struct {
 	JKT   string
 	JTI   string
 	IAT   int64
 	Nonce *string
+	Alg   string
 }
 
 // ReplayCache grava (jkt, jti) atômico; false se já visto na janela.
@@ -92,8 +143,10 @@ const (
 	MaxProofSkew = 60 * time.Second
 )
 
-// ValidatorConfig — padrões iat até 300 s no passado e 60 s no futuro, nonce opcional.
+// ValidatorConfig — padrões iat até 300 s no passado e 60 s no futuro, nonce opcional. Algs é a lista de
+// algoritmos aceitos; vazia, vale DefaultProofAlgs (ES384 e ES256).
 type ValidatorConfig struct {
+	Algs         []string
 	Clock        Clock
 	MaxAge       time.Duration
 	ClockSkew    time.Duration
@@ -102,8 +155,14 @@ type ValidatorConfig struct {
 	RequireNonce bool
 }
 
-// Validator valida proofs DPoP (RFC 9449 §4.3) na ordem da especificação. Só ES256. Seguro para uso concorrente.
-type Validator struct{ c ValidatorConfig }
+// Validator valida proofs DPoP (RFC 9449 §4.3) na ordem da especificação. Aceita os algoritmos de Algs; a curva
+// e o tamanho da assinatura vêm do alg, e a chave do proof precisa ser exatamente dessa curva. Seguro para uso
+// concorrente.
+type Validator struct {
+	c        ValidatorConfig
+	accepted map[string]bool
+	maxLen   int
+}
 
 // NewValidator monta o validador; requireNonce exige um NonceVerifier.
 func NewValidator(c ValidatorConfig) *Validator {
@@ -122,7 +181,29 @@ func NewValidator(c ValidatorConfig) *Validator {
 	if c.RequireNonce && c.Nonces == nil {
 		panic("requireNonce exige um NonceVerifier")
 	}
-	return &Validator{c}
+	if len(c.Algs) == 0 {
+		c.Algs = DefaultProofAlgs
+	}
+	if err := CheckProofAlgs(c.Algs); err != nil {
+		panic(err.Error())
+	}
+	c.Algs = append([]string(nil), c.Algs...)
+	v := &Validator{c: c, accepted: map[string]bool{}, maxLen: MaxProofLength}
+	for _, a := range c.Algs {
+		v.accepted[a] = true
+		if a == AlgMLDSA65 {
+			v.maxLen = MaxProofLengthPQ
+		}
+	}
+	return v
+}
+
+// Algs é a lista de algoritmos aceitos, em ordem de preferência; sem validador, a padrão.
+func (v *Validator) Algs() []string {
+	if v == nil {
+		return append([]string(nil), DefaultProofAlgs...)
+	}
+	return append([]string(nil), v.c.Algs...)
 }
 
 // Validate faz Check e grava o jti.
@@ -153,6 +234,14 @@ func (v *Validator) Record(p *ValidatedProof) (bool, error) {
 
 // Check faz todas as checagens de Validate sem gravar o jti (o gate grava só no fim, BK-E21).
 func (v *Validator) Check(req DPoPRequest) (*ValidatedProof, error) {
+	p, err := v.check(req)
+	if pe, ok := err.(*ProofError); ok {
+		pe.Algs = v.c.Algs
+	}
+	return p, err
+}
+
+func (v *Validator) check(req DPoPRequest) (*ValidatedProof, error) {
 	// 1. exatamente um cabeçalho DPoP, JWT bem formado
 	if len(req.DPoP) == 0 {
 		return nil, pfail(ProofMissing)
@@ -161,7 +250,7 @@ func (v *Validator) Check(req DPoPRequest) (*ValidatedProof, error) {
 		return nil, pfail(ProofMultiple)
 	}
 	jwt := owsTrim(req.DPoP[0])
-	if utf16Len(jwt) > MaxProofLength {
+	if utf16Len(jwt) > v.maxLen {
 		return nil, pfail(ProofMalformed)
 	}
 	parts := strings.Split(jwt, ".")
@@ -190,17 +279,14 @@ func (v *Validator) Check(req DPoPRequest) (*ValidatedProof, error) {
 	if header["typ"] != "dpop+jwt" {
 		return nil, pfail(ProofTyp)
 	}
-	if header["alg"] != "ES256" {
+	alg, _ := header["alg"].(string)
+	if !v.accepted[alg] {
 		return nil, pfail(ProofAlg)
 	}
 
-	// 3. jwk público P-256 e assinatura
-	key, err := P256PublicKey(header["jwk"])
-	if err != nil {
-		return nil, pfail(ProofJWK)
-	}
-	if len(sig) != 64 || !verifyES256(key, parts[0]+"."+parts[1], sig) {
-		return nil, pfail(ProofSignature)
+	// 3. jwk público da curva que o alg fixa, e assinatura
+	if reason := verifyProofSignature(alg, header["jwk"], parts[0]+"."+parts[1], sig); reason != "" {
+		return nil, pfail(reason)
 	}
 
 	// 4. htm e htu
@@ -263,15 +349,57 @@ func (v *Validator) Check(req DPoPRequest) (*ValidatedProof, error) {
 	if req.ExpectedJKT != nil && !constantTimeEquals(jkt, *req.ExpectedJKT) {
 		return nil, pfail(ProofJKTMismatch)
 	}
-	return &ValidatedProof{JKT: jkt, JTI: jti, IAT: iat, Nonce: nonce}, nil
+	return &ValidatedProof{JKT: jkt, JTI: jti, IAT: iat, Nonce: nonce, Alg: alg}, nil
 }
 
-// verifyES256: assinatura R||S de 64 bytes sobre a entrada ASCII.
-func verifyES256(key *ecdsa.PublicKey, input string, sig []byte) bool {
-	h := sha256.Sum256(javaASCII(input))
-	r := new(big.Int).SetBytes(sig[:32])
-	s := new(big.Int).SetBytes(sig[32:])
-	return ecdsa.Verify(key, h[:], r, s)
+// verifyProofSignature importa a chave da curva do alg e confere a assinatura; devolve o motivo da recusa ou "".
+func verifyProofSignature(alg string, jwk any, input string, sig []byte) ProofReason {
+	if alg == AlgMLDSA65 {
+		key, err := MLDSA65PublicKey(jwk)
+		if err != nil {
+			return ProofJWK
+		}
+		if len(sig) != mldsa65SignatureSize || mldsa.Verify(key, javaASCII(input), sig, nil) != nil {
+			return ProofSignature
+		}
+		return ""
+	}
+	key, err := ECPublicKeyFor(alg, jwk)
+	if err != nil {
+		return ProofJWK
+	}
+	if !VerifyES(alg, key, input, sig) {
+		return ProofSignature
+	}
+	return ""
+}
+
+const mldsa65SignatureSize = 3309
+
+// VerifyES confere uma assinatura JWS ECDSA R||S: ES256 tem 64 bytes sobre SHA-256 e ES384 tem 96 bytes sobre
+// SHA-384. A chave precisa ser da curva do alg; outra combinação é recusada.
+func VerifyES(alg string, key *ecdsa.PublicKey, input string, sig []byte) bool {
+	if key == nil {
+		return false
+	}
+	var digest []byte
+	var size int
+	switch {
+	case alg == AlgES256 && key.Curve == elliptic.P256():
+		h := sha256.Sum256(javaASCII(input))
+		digest, size = h[:], 32
+	case alg == AlgES384 && key.Curve == elliptic.P384():
+		h := sha512.Sum384(javaASCII(input))
+		digest, size = h[:], 48
+	default:
+		return false
+	}
+	if len(sig) != 2*size {
+		return false
+	}
+	r := new(big.Int).SetBytes(sig[:size])
+	s := new(big.Int).SetBytes(sig[size:])
+	return ecdsa.Verify(key, digest, r, s)
 }
 
 // MemoryReplayCache é o cache de replay de um nó só (ou testes).

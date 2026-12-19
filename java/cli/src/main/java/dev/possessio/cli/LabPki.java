@@ -20,7 +20,9 @@ import java.util.List;
 /**
  * Material de laboratório gerado localmente (BK-L12): todo subject leva {@code LAB}, a validade é de
  * no máximo 30 dias e o gate em produção recusa esses certificados. A CA de aparelhos (raiz e duas
- * intermediárias sobrepostas) é separada da CA de infraestrutura (edge, saltos internos).
+ * intermediárias sobrepostas) é separada da CA de infraestrutura (edge, saltos internos). As CAs e os certificados de
+ * servidor são P-384 com ecdsa-with-SHA384 (S-0064); o aparelho de exemplo segue P-256, como a chave de hardware do
+ * Secure Enclave e do StrongBox.
  */
 public final class LabPki {
   /** Validade máxima de qualquer item de laboratório. */
@@ -28,6 +30,7 @@ public final class LabPki {
   static final String ORG = "Possessio LAB";
 
   private static final String OID_EC_SHA256 = "1.2.840.10045.4.3.2";
+  private static final String OID_EC_SHA384 = "1.2.840.10045.4.3.3";
 
   /** Um certificado emitido com a sua chave. */
   public record Issued(String name, String subject, byte[] der, KeyPair key) {
@@ -70,7 +73,7 @@ public final class LabPki {
       p.deviceI2 = p.ca("device-intermediate-2", "Possessio LAB Device I2", p.deviceRoot, start, end, random, 0);
       p.infraRoot = p.ca("infra-root", "Possessio LAB Infrastructure Root", null, start, end, random, 1);
       p.edgeServer = p.leaf("edge-server", hosts.isEmpty() ? "edge" : hosts.get(0), p.infraRoot, start, end, random, hosts, true);
-      p.sampleDevice = p.leaf("sample-device", "sample-device", p.deviceI1, start, end, random, List.of(), false);
+      p.sampleDevice = p.leaf("sample-device", "sample-device", p.deviceI1, start, end, random, List.of(), false, ecKey(random, "secp256r1"));
       p.hopCa = p.ca("hop-ca", "Possessio LAB Hop CA", null, start, end, random, 0);
       p.balancerClient = p.leaf("balancer-client", "balancer", p.hopCa, start, end, random, List.of("balancer.lab.internal"), false);
       p.gateCaller = p.leaf("gate-caller-envoy", "envoy-edge", p.infraRoot, start, end, random,
@@ -119,11 +122,23 @@ public final class LabPki {
 
   // ---------------------------------------------------------------- emissão
 
-  static KeyPair ecKey(SecureRandom random) throws GeneralSecurityException {
+  static KeyPair ecKey(SecureRandom random) throws GeneralSecurityException { return ecKey(random, "secp256r1"); }
+
+  /** Chave de CA ou de servidor: P-384 (S-0064). */
+  static KeyPair caKey(SecureRandom random) throws GeneralSecurityException { return ecKey(random, "secp384r1"); }
+
+  static KeyPair ecKey(SecureRandom random, String curve) throws GeneralSecurityException {
     KeyPairGenerator g = KeyPairGenerator.getInstance("EC");
-    g.initialize(new ECGenParameterSpec("secp256r1"), random);
+    g.initialize(new ECGenParameterSpec(curve), random);
     return g.generateKeyPair();
   }
+
+  private static boolean isP384(KeyPair k) {
+    return ((java.security.interfaces.ECPublicKey) k.getPublic()).getParams().getCurve().getField().getFieldSize() == 384;
+  }
+
+  /** ecdsa-with-SHA384 para chave P-384 e ecdsa-with-SHA256 para P-256: o hash acompanha a curva de quem assina. */
+  private static byte[] algorithm(KeyPair signer) { return Der.seq(Der.oid(isP384(signer) ? OID_EC_SHA384 : OID_EC_SHA256)); }
 
   private static byte[] name(String cn) {
     return Der.seq(
@@ -145,7 +160,7 @@ public final class LabPki {
 
   private Issued ca(String file, String cn, Issued issuer, Instant from, Instant to, SecureRandom r, int pathLen)
       throws GeneralSecurityException {
-    KeyPair kp = ecKey(r);
+    KeyPair kp = caKey(r);
     KeyPair signer = issuer == null ? kp : issuer.key();
     byte[] issuerName = issuer == null ? name(cn) : name(issuerCn(issuer));
     byte[] exts = Der.seq(
@@ -160,7 +175,11 @@ public final class LabPki {
 
   private Issued leaf(String file, String cn, Issued issuer, Instant from, Instant to, SecureRandom r, List<String> dns, boolean server)
       throws GeneralSecurityException {
-    KeyPair kp = ecKey(r);
+    return leaf(file, cn, issuer, from, to, r, dns, server, caKey(r));
+  }
+
+  private Issued leaf(String file, String cn, Issued issuer, Instant from, Instant to, SecureRandom r, List<String> dns, boolean server,
+                      KeyPair kp) throws GeneralSecurityException {
     List<byte[]> e = new ArrayList<>();
     e.add(ext("2.5.29.19", true, Der.seq()));
     e.add(ext("2.5.29.15", true, Der.flags(0))); // digitalSignature
@@ -187,7 +206,7 @@ public final class LabPki {
 
   private static byte[] sign(byte[] issuer, byte[] subject, PublicKey pub, KeyPair signer, Instant from, Instant to,
                              SecureRandom r, byte[] extensions) throws GeneralSecurityException {
-    byte[] alg = Der.seq(Der.oid(OID_EC_SHA256));
+    byte[] alg = algorithm(signer);
     byte[] tbs = Der.seq(
         Der.explicit(0, Der.integer(2)),
         Der.integer(serial(r)),
@@ -201,7 +220,7 @@ public final class LabPki {
   }
 
   private static byte[] signature(byte[] data, KeyPair signer) throws GeneralSecurityException {
-    Signature s = Signature.getInstance("SHA256withECDSA");
+    Signature s = Signature.getInstance(isP384(signer) ? "SHA384withECDSA" : "SHA256withECDSA");
     s.initSign(signer.getPrivate());
     s.update(data);
     return s.sign();
@@ -238,7 +257,7 @@ public final class LabPki {
 
   private byte[] crl(Issued issuer, Instant thisUpdate, Instant end, SecureRandom r, boolean idp, long number)
       throws GeneralSecurityException {
-    byte[] alg = Der.seq(Der.oid(OID_EC_SHA256));
+    byte[] alg = algorithm(issuer.key());
     Instant next = thisUpdate.plus(Duration.ofDays(7)).isBefore(end) ? thisUpdate.plus(Duration.ofDays(7)) : end;
     byte[] exts = Der.seq(
         ext("2.5.29.35", false, Der.seq(Der.implicitPrimitive(0, keyId(issuer.key().getPublic())))),

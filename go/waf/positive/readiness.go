@@ -29,6 +29,7 @@ type Policy struct {
 	MinLearnedRequests  int           // a model learned from fewer requests is refused; floor 1000
 	MinLearnedSources   int           // ... or from fewer sources; floor 10
 	MaxLearnedShare     float64       // share of the learned requests one source may give; ceiling 20 %
+	MinItemSources      int           // corroborated learner: distinct sources an item needs (BK-PM20); 0 reads as 1
 }
 
 // DefaultPolicy returns the default policy: 3 days observing the same model, 10 000 requests from 50 sources, at most 0.1 % would-refuse,
@@ -44,6 +45,7 @@ func DefaultPolicy() Policy {
 		MinLearnedRequests:  10000,
 		MinLearnedSources:   50,
 		MaxLearnedShare:     0.05,
+		MinItemSources:      3,
 	}
 }
 
@@ -66,6 +68,8 @@ func (p Policy) Validate() error {
 		return fmt.Errorf("positive: a model needs at least 1000 learned requests from 10 sources")
 	case p.MaxLearnedShare <= 0 || p.MaxLearnedShare > 0.2:
 		return fmt.Errorf("positive: learned share per source %g outside (0, 20 %%]", p.MaxLearnedShare)
+	case p.MinItemSources < 0 || p.MinItemSources > p.MinLearnedSources:
+		return fmt.Errorf("positive: an item cannot need %d sources when a model needs %d", p.MinItemSources, p.MinLearnedSources)
 	}
 	return nil
 }
@@ -135,6 +139,7 @@ const (
 	WhyInvalidPolicy  Why = "invalid_policy"
 	WhyLearning       Why = "learning"
 	WhyKeyMismatch    Why = "key_mismatch" // the model was learned with another key: it never promotes (BK-PM13)
+	WhyAppChanged     Why = "app_changed"  // the application is not the version the model was learned on (BK-PM26)
 )
 
 // Decision is the outcome of one evaluation. It carries counts, never request values.

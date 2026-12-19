@@ -189,6 +189,20 @@ const proofPayload = {
 const signingInput = `${b64u(enc.encode(JSON.stringify(proofHeader)))}.${b64u(enc.encode(JSON.stringify(proofPayload)))}`;
 const proof = `${signingInput}.${b64u(await signRaw(keys.primary, enc.encode(signingInput)))}`;
 
+// S-0064: chave P-384 e proof ES384 de exemplo, à parte de thumbprints (que são P-256 em todos os SDKs). A chave
+// fica a mesma entre execuções; o proof é assinado de novo, como o ES256 acima.
+type PrivJwk384 = { kty: "EC"; crv: "P-384"; x: string; y: string; d: string };
+const p384Key: PrivJwk384 = previous?.p384?.key ?? await (async () => {
+  const kp = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-384" }, true, ["sign"]);
+  const j = (await crypto.subtle.exportKey("jwk", kp.privateKey)) as PrivJwk384;
+  return { kty: "EC", crv: "P-384", x: j.x, y: j.y, d: j.d };
+})();
+const p384Jkt = b64u(await sha256(enc.encode(`{"crv":"P-384","kty":"EC","x":"${p384Key.x}","y":"${p384Key.y}"}`)));
+const p384Header = { typ: "dpop+jwt", alg: "ES384", jwk: { kty: "EC", crv: "P-384", x: p384Key.x, y: p384Key.y } };
+const p384Input = `${b64u(enc.encode(JSON.stringify(p384Header)))}.${b64u(enc.encode(JSON.stringify(proofPayload)))}`;
+const p384Signer = await crypto.subtle.importKey("jwk", { ...p384Key, ext: true }, { name: "ECDSA", namedCurve: "P-384" }, false, ["sign"]);
+const p384Proof = `${p384Input}.${b64u(new Uint8Array(await crypto.subtle.sign({ name: "ECDSA", hash: "SHA-384" }, p384Signer, enc.encode(p384Input))))}`;
+
 // Vínculo da atestação com a sessão (BK-B8): clientDataHash = SHA-256 de
 // "possessio-attest-v1.<challenge>.<jkt>.<spki>", spki = base64url(SHA-256(SPKI)) do mTLS ou "-".
 const attestPrefix = "possessio-attest-v1";
@@ -220,6 +234,11 @@ const out = {
     nonce: proofPayload.nonce,
     iat: proofIat,
     jkt: thumbprints[0].jkt,
+  },
+  p384: {
+    key: p384Key,
+    jkt: p384Jkt,
+    proof: { jwt: p384Proof, accessToken, method: "POST", url: "https://api.example.com/v1/transfers", nonce: proofPayload.nonce, iat: proofIat },
   },
 };
 writeFileSync(OUT, JSON.stringify(out, null, 2) + "\n");

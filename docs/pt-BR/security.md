@@ -57,7 +57,7 @@ flowchart LR
 | T4 | Usar um proof em outra URL ou método | `htm` e `htu` conferidos contra a URL pública | Validador, cabeçalhos da borda |
 | T5 | Usar um proof com outro token | O `ath` precisa bater | Validador |
 | T6 | Forjar um proof com outra chave | Assinatura verificada; `jkt` igual a `cnf.jkt` | Validador |
-| T7 | Confusão de algoritmo (`none`, `HS256`, chave privada embutida) | Só ES256; `jwk` pública P-256, na curva, sem `d`; `crit` recusado | Validador |
+| T7 | Confusão de algoritmo (`none`, `HS256`, chave privada embutida) | Só os algoritmos da lista configurada (padrão ES384 e ES256); a curva é fixada pelo `alg`, `jwk` pública, nessa curva, sem `d`; `crit` recusado | Validador |
 | T8 | Diferenças entre parsers (membros duplicados, dados sobrando) | Parser JSON estrito | Validador |
 | T9 | Envenenar o cache de replay com proofs inválidos | O `jti` só é gravado depois de todas as outras checagens, e a assinatura vem antes de nonce e cache (provado em Lean: `bad_signature_rejected_early`) | Validador |
 | T10 | Refresh token roubado | Refresh token vinculado à chave DPoP | IdP |
@@ -73,7 +73,7 @@ flowchart LR
 
 ## Regras de projeto que protegem você
 
-- Só ES256. Sem negociação de algoritmo.
+- Só os algoritmos configurados (padrão ES384 e ES256, S-0064). A curva é fixada pelo `alg`; nada mais é negociado.
 - Todo envio, inclusive repetição, leva proof novo.
 - Proofs nunca são guardados nem reaproveitados.
 - O anti-downgrade vale em todas as fases do rollout.

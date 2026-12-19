@@ -109,3 +109,52 @@ possessio-waf positive-evaluate -state positive-state.json -model positive-model
 ```
 
 O plano de controle aplica a decisão: promover escreve `"mode":"enforce"` mantendo `model` e `observe_since`; reiniciar escreve `"mode":"observe"`, a impressão digital do modelo em vigor e `observe_since` agora.
+
+## 8. Aprendizado corroborado, retirada e versão da aplicação
+
+Decisão: [S-0071](adr/S-0071-corroborated-learning.pt-BR.md). Código: `go/waf/positive/corroborate.go`. Modelo: `formal/PossessioFormal/Suite/Corroborate.lean`. Esta seção responde ao item em aberto das ameaças ST-760 e ST-763.
+
+O aprendizado da §3 faz a união de todas as formas: um pedido permitido de uma única fonte acrescenta um nome, uma classe ou um limite maior, para sempre, e nada registra quem ensinou. Aqui cada fonte ensina um modelo próprio e o modelo em vigor é montado a partir deles.
+
+| ID | Requisito |
+|---|---|
+| BK-PM20 | `positive-learn -item-sources k`: um site, uma rota, um cabeçalho, um tipo de mídia, uma codificação, um nome de parâmetro, um tipo ou uma classe de caractere só entra em vigor quando pelo menos `k` fontes distintas o mostraram. Um limite (maior valor, campos, partes, cabeçalhos por parte, tamanho de lista) é o `k`-ésimo maior entre as fontes. `k = 1` é a união da §3 e é o padrão; `k` não passa do mínimo de fontes do BK-PM5. |
+| BK-PM21 | Menos de `k` fontes agindo juntas não põem em vigor nada que nenhuma outra fonte mostrou, nem levam um limite acima do maior valor que outra fonte mostrou. |
+| BK-PM22 | Um valor de enumeração só conta quando `k` fontes o mostraram. Um nome só vira de valor livre quando `k` fontes mostraram, cada uma, um valor não corroborado. Menos de `k` fontes não acrescentam valor a uma enumeração nem a transformam em valor livre. |
+| BK-PM23 | `positive-learn -retract arquivo` deixa de fora as fontes listadas, uma por linha. O resultado é o modelo aprendido sem elas, e as regras de volume do BK-PM5 valem para o que sobra: uma retirada que deixa pouco recusa o modelo. |
+| BK-PM24 | A retirada nunca alarga o modelo: tudo o que está em vigor depois dela já estava antes, e nenhum limite fica maior. |
+| BK-PM25 | O arquivo do modelo registra a procedência: `corroboration` (k), `app_version`, `retracted` (quantas fontes ficaram de fora) e `retraction_id` (primeiros 64 bits do SHA-256 da lista ordenada). Não registra fonte alguma. O texto do formato não muda: um modelo sem `provenance` é um modelo da §3. Uma retirada muda a impressão digital, então o modelo volta a observar antes de recusar (BK-PM8). |
+| BK-PM26 | `-app-version` é o SHA-256 do manifesto de versão da aplicação (o que o sensor verifica). O `positive-learn` o grava no modelo; o `positive-evaluate`, recebendo a versão instalada, manda de volta para `observe`, a cada avaliação, o modelo que cita outra versão ou nenhuma (`app_changed`, saída 11), com alarme quando ele estava recusando. Só volta a recusar com um modelo aprendido na versão instalada. |
+| BK-PM27 | `positive-learn -source device` usa como fonte a impressão SHA-256 do certificado de cliente que a borda verificou (`peer_cert` no log de acesso) no lugar do endereço de origem; um pedido sem certificado não ensina. O modelo registra com qual tipo de fonte foi aprendido. Com isso, `k` fontes custam `k` aparelhos registrados. |
+| BK-PM28 | `possessio-waf positive-app-version -root dir [-skip a,b]` imprime a versão da aplicação pelos arquivos: o SHA-256 da lista ordenada de caminho e hash do conteúdo de cada arquivo regular sob a raiz (um link simbólico é registrado, não seguido). Modos, donos e datas não contam; as pastas de `-skip` (envios, caches, logs) ficam de fora. Qualquer outro jeito de nomear uma versão serve, desde que sejam 64 dígitos hexadecimais. |
+
+| ID | Cenário | Esperado | Regras |
+|---|---|---|---|
+| CT-01 | As mesmas formas com `k = 1` e com o aprendizado simples | O mesmo modelo | BK-PM20 |
+| CT-02 | Um nome que duas fontes mostraram, uma classe que uma fonte mostrou, limites de 10 a 14 e um de 900, com `k = 3` | Nenhum dos dois entra em vigor; o limite é o terceiro maior | BK-PM20 |
+| CT-03 | 300 rodadas com semente: fontes honestas e `k − 1` fontes que ensinam outras rotas, nomes, classes e limites de até 5000 | O modelo fica dentro da união das fontes honestas | BK-PM21 |
+| CT-04 | Três fontes corroboram um campo mais largo; uma é retirada; depois as três | O campo mais largo sai; o modelo é igual ao aprendido sem a fonte e está dentro do anterior; sobrando poucas fontes, recusa | BK-PM23, BK-PM24 |
+| CT-05 | Uma fonte manda 30 valores novos para uma enumeração de três | Continua enumeração de três | BK-PM22 |
+| CT-06 | Arquivo de modelo com procedência; procedência malformada | Ida e volta; recusado | BK-PM25 |
+| PMT-20 | Janela pronta, com a versão que o modelo cita, com outra, e com um modelo que não cita versão | Promove; `app_changed` com reinício, alarme só a partir de `enforce`; `app_changed` | BK-PM26 |
+| PMT-21 | A fonte de um pedido com e sem certificado de cliente, nos dois tipos | O endereço; a impressão; nenhuma | BK-PM27 |
+| CT-07 | Uma árvore; a mesma com outros modos, datas e um arquivo numa pasta ignorada; um byte trocado, um arquivo acrescentado, removido, renomeado, dois arquivos trocados entre si | A mesma versão; uma diferente para cada mudança | BK-PM28 |
+
+**Medição** (`go run ./waf/positive/labpoison -lab <captura>`, na captura da quarta medição da §5). A captura não tem fontes, então cada um dos 3640 pedidos de aprendizado recebe, por sorteio com semente, uma de 60 fontes sintéticas, e cada fonte atacante ensina os 54 ataques uma vez, como se o gate e as regras os tivessem deixado passar. Recusas por conteúdo, de 54 ataques:
+
+| Fontes por item `k` | Sem atacante | 1 fonte atacante | 2 | 3 | 5 | Depois de retirá-las |
+|---|---|---|---|---|---|---|
+| 1 (união) | 43 | 8 | 8 | 8 | 8 | 43 |
+| 2 | 43 | 43 | 8 | 8 | 8 | 43 |
+| 3 | 43 | 43 | 43 | 8 | 8 | 43 |
+| 5 | 43 | 43 | 43 | 43 | 8 | 43 |
+
+Recusas indevidas nos 3640 pedidos de validação: 0 para `k` até 3 com cinco sementes e com 20, 60 e 200 fontes; com `k = 5`, 1 ou 2 em três das sete execuções. Limites: as fontes são atribuídas, não observadas; o atacante recebe o pior caso (todo ataque é aprendido); os ataques e o tráfego são os da §5, com os limites ditos lá. A medição mostra a aritmética da regra sobre formas reais de pedido, não quantas fontes um atacante consegue.
+
+**Medição da regra de versão.** Nos 457 arquivos (2,5 MB) da aplicação de uma imagem do laboratório, fixada por digest, a versão leva cerca de 0,6 s para ser calculada, contando a partida do processo. Em 200 mudanças de um único arquivo, com semente (67 com um bit trocado, 67 com um arquivo acrescentado, 66 com um arquivo removido), a versão mudou 200 vezes e o `positive-evaluate` respondeu `app_changed` com alarme 200 vezes, a partir de `enforce`; desfazer cada mudança devolveu a primeira versão 200 vezes, e um arquivo gravado na pasta de envios ignorada não a mudou. O resultado decorre do hash; o que a execução mostra é que os comandos concordam de ponta a ponta numa árvore real. Ela não diz nada sobre mudanças fora dos arquivos: configuração em banco de dados, outra versão do interpretador.
+
+| ID | Ameaça | Tratamento | Regras | Nível |
+|---|---|---|---|---|
+| ST-1100 | A aplicação é atualizada e o modelo aprendido na versão anterior continua recusando, ou continua aceitando o que a versão nova não deveria receber | O modelo cita a versão em que foi aprendido; com outra versão instalada ele só observa, com alarme. Residual: o operador precisa passar `-app-version`; sem isso a regra fica desligada | BK-PM26 | Medium |
+| ST-1101 | O atacante controla `k` fontes e ensina o que quiser | Com `-source device` a fonte é um certificado de cliente que a borda verificou, então `k` fontes custam `k` aparelhos registrados, e o aparelho flagrado ensinando ataques é retirado e pode ser revogado. Residual: a fonte padrão é o endereço de origem, barato de multiplicar, e rotas sem certificado de cliente não podem usar o aparelho; o mínimo do BK-PM5 e a observação do BK-PM9 continuam valendo | BK-PM20, BK-PM21, BK-PM27 | High |
+| ST-1102 | Uma lista de retirada que cita fontes honestas estreita o modelo até usuários reais serem recusados | O modelo depois de uma retirada tem outra impressão digital e observa a janela inteira antes de recusar; as regras de volume recusam um modelo com pouco material; o arquivo registra quantas fontes ficaram de fora e o resumo da lista | BK-PM23, BK-PM25 | Low |

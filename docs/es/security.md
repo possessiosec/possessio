@@ -59,7 +59,7 @@ flowchart LR
 | T4 | Usar una prueba para otra URL o método | `htm` y `htu` comparados con la URL pública | Validador, encabezados del borde |
 | T5 | Usar una prueba con otro token | `ath` debe coincidir | Validador |
 | T6 | Falsificar una prueba con otra clave | Firma verificada; `jkt` debe ser igual a `cnf.jkt` | Validador |
-| T7 | Confusión de algoritmos (`none`, `HS256`, clave privada incrustada) | Solo ES256; `jwk` pública P-256, en la curva, sin `d`; `crit` rechazado | Validador |
+| T7 | Confusión de algoritmos (`none`, `HS256`, clave privada incrustada) | Solo los algoritmos de la lista configurada (por defecto ES384 y ES256); la curva la fija `alg`, `jwk` pública, en esa curva, sin `d`; `crit` rechazado | Validador |
 | T8 | Diferencias entre parsers (miembros duplicados, datos sobrantes) | Parser JSON estricto | Validador |
 | T9 | Envenenar la caché de replay con pruebas inválidas | El `jti` solo se registra después de todas las demás verificaciones, y la firma se verifica antes del nonce y la caché (probado en Lean: `bad_signature_rejected_early`) | Validador |
 | T10 | Refresh token robado | Refresh token vinculado a la clave DPoP | IdP |
@@ -75,7 +75,7 @@ flowchart LR
 
 ## Reglas de diseño que lo protegen
 
-- Solo ES256. Sin negociación de algoritmos.
+- Solo los algoritmos configurados (por defecto ES384 y ES256, S-0064). La curva la fija `alg`; no se negocia nada más.
 - Cada envío, incluidos los reintentos, lleva una prueba nueva.
 - Las pruebas nunca se guardan ni se reutilizan.
 - El anti-downgrade se aplica en todas las fases del despliegue.

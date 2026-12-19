@@ -66,6 +66,8 @@ func TestBypassAndFenceAlarms(t *testing.T) {
 		payload map[string]interface{}
 		alarm   string
 	}{
+		// BK-N50, BK-N204: a new or changed executable in a document root is an integrity alarm, not only an event.
+		{map[string]interface{}{"event": "web_executable_change", "path": "shell.php", "indicators": []string{"exec_fed_by_request"}}, `"alarm":"web_executable_change"`},
 		{map[string]interface{}{"event": "bypass_detected", "bypass": []map[string]interface{}{{"remote": "203.0.113.7", "port": 80, "source": "connection", "count": 1}}}, `"alarm":"bypass"`},
 		{map[string]interface{}{"event": "rolled_back", "result": "ok", "reason": "health", "port": 80}, `"alarm":"fence_rolled_back"`},
 		{map[string]interface{}{"event": "fence_command", "result": "refused", "reason": "bad_signature"}, `"alarm":"fence_refused"`},
@@ -81,6 +83,19 @@ func TestBypassAndFenceAlarms(t *testing.T) {
 	}
 	if !strings.Contains(out.String(), `"port":80`) {
 		t.Fatalf("fence port missing: %s", out.String())
+	}
+	// and only those: a fence start or an executable change outside the alarm list stays an event
+	for _, payload := range []map[string]interface{}{
+		{"event": "start", "result": "ok", "port": 80},
+		{"event": "fence_command", "result": "ok", "action": "simulate"},
+		{"event": "web_executable_changed", "path": "x.php", "indicators": []string{"exec_fed_by_request"}},
+	} {
+		out.Reset()
+		p, _ := json.Marshal(payload)
+		s.Accepted(collector.Result{Envelope: envelope.Envelope{Sensor: "s1", Seq: 1, Kind: envelope.KindEvent, Payload: p}})
+		if strings.Contains(out.String(), `"alarm"`) {
+			t.Errorf("alarm without cause: %s", out.String())
+		}
 	}
 }
 

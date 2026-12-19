@@ -45,7 +45,7 @@ Status: **hybrid** (done in this change), **prefer** (hybrid offered, classical 
 | Console's own trail | `go/console` | Ed25519 | hybrid, automatic key migration, ratchet in the view |
 | Edge TLS (devices → reference proxy) | `deploy/envoy`, `deploy/hardening/mtls` | `X25519`, `P-256` | pending: put `X25519MLKEM768` first once the pinned proxy version is validated with it; keep classical groups for older phones (BK-PQ05) |
 | Sensor ↔ collector TLS and sensor signatures (envelopes, fence and heal commands, update channel) | `go/sensor` | Ed25519, TLS 1.2+ | pending: the sensor module builds with older toolchains (S-0015 §4) that lack ML-DSA and ML-KEM; needs an embedded ML-DSA and BK-PQ08 |
-| Control-plane bundles and delegations (JWS ES256) | `go/cpsync` | ECDSA P-256 | pending: the signer lives outside the Go module; composite JWS once both sides move |
+| Control-plane bundles and delegations (JWS ES256) | `go/cpsync` | ECDSA P-256 | verifier ready: the floor accepts the composite through `signatureAlgs` (S-0064, BK-CA08); pending: the signer in `java/cli` |
 | Guard policy bundles, license tokens, `possessio-context` assertion, virtual patches | `go/guard`, `go/license`, `go/server`, `go/waf/vpatch` | ECDSA / Ed25519 | pending, same pattern (composite key, own `ctx`, ratchet) |
 | Device-key PKI, step-ca, CRL | `go/pki`, `deploy` | ECDSA | limit: device certificates must be accepted by phones and by the edge; ML-DSA certificates are not yet accepted by mobile TLS stacks. Revisit with RFC 10073 certificates. |
 | Keys in KMS/HSM (`go/keys`) | AWS KMS, Vault, software KMS | ECDSA / HMAC | limit/pending: composite signing needs ML-DSA support in the KMS; HMAC-SHA-256 is already quantum-safe at 256-bit keys |
@@ -55,7 +55,7 @@ Status: **hybrid** (done in this change), **prefer** (hybrid offered, classical 
 
 | Standard | Why it stays classical | What the suite does |
 |---|---|---|
-| DPoP proofs from the app (RFC 9449, JOSE) | The registered JOSE algorithms the phones' secure hardware can use are ES256 and friends; Secure Enclave and Android Keystore do not sign with ML-DSA. | DPoP stays ES256 with the key in hardware; the channel under it is hybrid TLS where the phone supports it. Revisit when JOSE ML-DSA algorithms and hardware support arrive. |
+| DPoP proofs from the app (RFC 9449, JOSE) | The registered JOSE algorithms the phones' secure hardware can use are ES256 and friends; Secure Enclave and Android Keystore do not sign with ML-DSA. | DPoP stays ES256 with the key in hardware (ES384 accepted and ML-DSA-65 behind configuration since S-0064, see [crypto-agility.md](crypto-agility.md)); the channel under it is hybrid TLS where the phone supports it. Revisit when JOSE ML-DSA algorithms and hardware support arrive. |
 | WebAuthn / passkeys | Authenticators sign with COSE ES256, EdDSA or RS256; no post-quantum COSE algorithm is deployed in authenticators. | Unchanged. The gate's own session and audit around the ceremony are hybrid. |
 | App Attest, Key Attestation | Apple and Google sign the attestation chains with classical keys. | Unchanged; verified as before. |
 | DBSC | The browser generates the session key (ES256 / RS256). | Unchanged. |

@@ -9,15 +9,12 @@
 package cpsync
 
 import (
-	"crypto/ecdsa"
 	"crypto/sha256"
-	"math/big"
 	"strings"
 	"time"
 	"unicode/utf8"
 
 	"possessiosec.com/possessio/go/jsonstrict"
-	"possessiosec.com/possessio/go/server"
 )
 
 // MaxBundleBytes é o tamanho máximo do envelope.
@@ -106,7 +103,7 @@ func Verify(raw []byte, st *State, fl *Floor, now time.Time) Decision {
 
 type sigEntry struct {
 	protected, signature string
-	key                  *ecdsa.PublicKey
+	key                  *signingKey
 	kid, role, dlg       string
 	sig                  []byte
 }
@@ -143,7 +140,7 @@ func envelope(raw []byte, fl *Floor, now time.Time, o options) (*Bundle, bool, *
 	entries := make([]*sigEntry, 0, len(sigs))
 	kids := map[string]bool{}
 	for _, s := range sigs {
-		e, ok := parseSignature(s)
+		e, ok := parseSignature(s, fl.algs)
 		if !ok || kids[e.kid] {
 			return refuse("bundle.MALFORMED")
 		}
@@ -184,7 +181,7 @@ func envelope(raw []byte, fl *Floor, now time.Time, o options) (*Bundle, bool, *
 				}
 				delegated = true
 			}
-			if !es256Verify(e.key, input, e.sig) {
+			if !e.key.verify(input, e.sig) {
 				return refuse("bundle.SIGNATURE")
 			}
 			control = true
@@ -196,7 +193,7 @@ func envelope(raw []byte, fl *Floor, now time.Time, o options) (*Bundle, bool, *
 				}
 				return refuse("bundle.UNTRUSTED")
 			}
-			if !es256Verify(e.key, input, e.sig) {
+			if !e.key.verify(input, e.sig) {
 				return refuse("bundle.SIGNATURE")
 			}
 			local = true
@@ -269,7 +266,9 @@ func requiresLocalApproval(loosened, indeterminate bool) bool {
 
 var headerMembers = set("alg", "typ", "role", "kid", "jwk", "dlg")
 
-func parseSignature(v any) (*sigEntry, bool) {
+// parseSignature lê uma assinatura do envelope. O alg do cabeçalho precisa ser o que o tipo da chave fixa, e o
+// tamanho da assinatura o desse alg (S-0064); algs é a lista do piso.
+func parseSignature(v any, algs map[string]bool) (*sigEntry, bool) {
 	m, ok := v.(map[string]any)
 	if !ok || len(m) != 2 {
 		return nil, false
@@ -284,7 +283,7 @@ func parseSignature(v any) (*sigEntry, bool) {
 		return nil, false
 	}
 	sig, err := b64Strict(e.signature)
-	if err != nil || len(sig) != 64 {
+	if err != nil {
 		return nil, false
 	}
 	e.sig = sig
@@ -296,7 +295,7 @@ func parseSignature(v any) (*sigEntry, bool) {
 	if err != nil || extra(h, headerMembers) {
 		return nil, false
 	}
-	if h["alg"] != "ES256" || h["typ"] != "possessio-cp+jws" {
+	if h["typ"] != "possessio-cp+jws" {
 		return nil, false
 	}
 	e.role, _ = h["role"].(string)
@@ -304,13 +303,13 @@ func parseSignature(v any) (*sigEntry, bool) {
 		return nil, false
 	}
 	jwk, ok := h["jwk"].(map[string]any)
-	if !ok || len(jwk) != 4 || extra(jwk, set("kty", "crv", "x", "y")) {
+	if !ok {
 		return nil, false
 	}
-	if e.key, err = server.P256PublicKey(jwk); err != nil {
+	var tp string
+	if e.key, tp, ok = keyFromJWK(jwk, algs); !ok || h["alg"] != e.key.alg || len(sig) != sigSize(e.key.alg) {
 		return nil, false
 	}
-	tp, _ := server.Thumbprint(jwk)
 	if e.kid, ok = h["kid"].(string); !ok || e.kid != tp {
 		return nil, false
 	}
@@ -324,11 +323,6 @@ func parseSignature(v any) (*sigEntry, bool) {
 	return e, true
 }
 
-func es256Verify(k *ecdsa.PublicKey, input string, sig []byte) bool {
-	h := sha256.Sum256([]byte(input))
-	return ecdsa.Verify(k, h[:], new(big.Int).SetBytes(sig[:32]), new(big.Int).SetBytes(sig[32:]))
-}
-
 // delegationOK confere a delegação da raiz fixada para a chave kid (control-plane-sync §4.3).
 func (fl *Floor) delegationOK(token, kid string, now time.Time) bool {
 	parts := strings.Split(token, ".")
@@ -338,16 +332,17 @@ func (fl *Floor) delegationOK(token, kid string, now time.Time) bool {
 	hb, err1 := b64Strict(parts[0])
 	pb, err2 := b64Strict(parts[1])
 	sig, err3 := b64Strict(parts[2])
-	if err1 != nil || err2 != nil || err3 != nil || len(sig) != 64 || !utf8.Valid(hb) || !utf8.Valid(pb) {
+	if err1 != nil || err2 != nil || err3 != nil || !utf8.Valid(hb) || !utf8.Valid(pb) {
 		return false
 	}
 	h, err := jsonstrict.ParseObject(string(hb))
-	if err != nil || len(h) != 3 || h["alg"] != "ES256" || h["typ"] != "possessio-cp-dlg+jwt" {
+	if err != nil || len(h) != 3 || h["typ"] != "possessio-cp-dlg+jwt" {
 		return false
 	}
 	rootKid, _ := h["kid"].(string)
 	root := fl.roots[rootKid]
-	if root == nil || !es256Verify(root, parts[0]+"."+parts[1], sig) {
+	// o alg da delegação é o da raiz que a assina (S-0064)
+	if root == nil || h["alg"] != root.alg || !root.verify(parts[0]+"."+parts[1], sig) {
 		return false
 	}
 	p, err := jsonstrict.ParseObject(string(pb))
@@ -364,14 +359,8 @@ func (fl *Floor) delegationOK(token, kid string, now time.Time) bool {
 	if !ok1 || !ok2 || !ok3 || !ok4 || org != fl.Org || now.Unix() < nbf || now.Unix() >= exp {
 		return false
 	}
-	if len(jwk) != 4 || extra(jwk, set("kty", "crv", "x", "y")) {
-		return false
-	}
-	if _, err := server.P256PublicKey(jwk); err != nil {
-		return false
-	}
-	tp, err := server.Thumbprint(jwk)
-	return err == nil && tp == kid
+	_, tp, ok := keyFromJWK(jwk, fl.algs)
+	return ok && tp == kid
 }
 
 func parsePayload(top map[string]any) (*Bundle, error) {

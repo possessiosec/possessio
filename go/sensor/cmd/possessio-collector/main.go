@@ -303,6 +303,11 @@ func (s *jsonSink) Accepted(r collector.Result) {
 			default:
 				out["not_evaluated"] = ev.NotEvaluated
 			}
+			// BK-N50, BK-N204: a new or changed executable in a web root is an integrity alarm; the indicators
+			// above still say how it was judged.
+			if ev.Event == "web_executable_change" {
+				out["alarm"] = "web_executable_change"
+			}
 		}
 	}
 	s.emit(out)

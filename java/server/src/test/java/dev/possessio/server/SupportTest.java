@@ -239,7 +239,7 @@ class NonceAndReplayTest {
 
   @Test
   void wwwAuthenticateValues() {
-    assertEquals("DPoP error=\"invalid_dpop_proof\", algs=\"ES256\"",
+    assertEquals("DPoP error=\"invalid_dpop_proof\", algs=\"ES384 ES256\"",
         new DPoPValidationException(DPoPValidationException.Reason.HTU).wwwAuthenticate());
     assertEquals("{\"error\":\"use_dpop_nonce\"}",
         new DPoPValidationException(DPoPValidationException.Reason.NONCE).tokenEndpointBody());

@@ -27,11 +27,17 @@ import (
 // IdentityHeaders nunca chegam ao backend vindos de fora (BK-X13).
 var IdentityHeaders = []string{"possessio-context", "x-possessio-user", "x-possessio-device", "x-possessio-mode", "x-possessio-checks"}
 
-const (
-	xfccHeader       = "x-forwarded-client-cert" // nome de cabeçalho, não credencial
-	wwwProof         = `DPoP error="invalid_dpop_proof", algs="ES256"`
-	wwwInvalidAccess = `DPoP error="invalid_token", algs="ES256"` // desafio de access token inválido (RFC 9449 §7.1)
-)
+const xfccHeader = "x-forwarded-client-cert" // nome de cabeçalho, não credencial
+
+// wwwProof é o desafio de proof inválido; algs lista os algoritmos que a configuração aceita (S-0064).
+func (c *Config) wwwProof() string {
+	return `DPoP error="invalid_dpop_proof", algs="` + server.AlgsHeader(c.ProofAlgs) + `"`
+}
+
+// wwwInvalidAccess é o desafio de access token inválido (RFC 9449 §7.1).
+func (c *Config) wwwInvalidAccess() string {
+	return `DPoP error="invalid_token", algs="` + server.AlgsHeader(c.ProofAlgs) + `"`
+}
 
 // ErrUnavailable marca dependência fora do ar (Redis, cadastro).
 var ErrUnavailable = errors.New("dependência indisponível")
@@ -395,7 +401,7 @@ func (g *Gate) decide(e *eval) Decision {
 	require := e.route.Require
 	proofState, proofReason := proofInput(req.Headers["dpop"])
 	if proofState == credentialInvalid {
-		return g.deny(e, proofReason, 401, www(wwwProof))
+		return g.deny(e, proofReason, 401, www(e.cfg.wwwProof()))
 	}
 	wantsDpop := require != "dbsc" && require != "mtls" && !(require == "dbsc-or-dpop" && proofState == credentialAbsent)
 	auth := readAuthorization(req.Headers["authorization"])
@@ -408,7 +414,7 @@ func (g *Gate) decide(e *eval) Decision {
 	// rota de token sem DPoP: o token é obrigatório e preso ao certificado
 	certPath := (require == "mtls" || require == "dpop-or-mtls") && !wantsDpop
 	if auth.state == credentialInvalid && !legacyBrowserAuthorization(require, proofState, req.Headers["authorization"]) {
-		return g.deny(e, auth.reason, 401, www(wwwInvalidAccess))
+		return g.deny(e, auth.reason, 401, www(e.cfg.wwwInvalidAccess()))
 	}
 	// Cabeçalho de identidade com outra grafia é ambíguo: o backend pode lê-lo como o canônico.
 	if identitySpelling(req.Headers, e.remove) {
@@ -448,12 +454,12 @@ func (g *Gate) decide(e *eval) Decision {
 		(auth.state == credentialOther || !strings.EqualFold(auth.value.Scheme, "dpop") && !strings.EqualFold(auth.value.Scheme, "bearer")) {
 		r := scanDecoded(auth.value.Scheme + " " + auth.value.Token)
 		if r.found {
-			return g.deny(e, "token.SCHEME", 401, www(wwwInvalidAccess))
+			return g.deny(e, "token.SCHEME", 401, www(e.cfg.wwwInvalidAccess()))
 		}
 		e.stray.subs = append(e.stray.subs, r.subs...)
 	}
 	if e.stray.reason != "" && (e.stray.reason != "token.QUERY" || require != "reonboard") {
-		return g.deny(e, e.stray.reason, 401, www(wwwInvalidAccess))
+		return g.deny(e, e.stray.reason, 401, www(e.cfg.wwwInvalidAccess()))
 	}
 	// O cookie de sessão DBSC é conferido em toda rota, não só nas de sessão: o backend o lê em qualquer uma.
 	if g.mods["dbsc"] != nil {
@@ -517,13 +523,13 @@ func (g *Gate) decide(e *eval) Decision {
 			if te.Reason == "UNKNOWN_KEY" && !g.eng(e).jwks.Available() {
 				e.down("unavailable.JWKS")
 			} else {
-				e.fail("token."+te.Reason, 401, www(wwwInvalidAccess))
+				e.fail("token."+te.Reason, 401, www(e.cfg.wwwInvalidAccess()))
 			}
 		} else {
 			e.claims, e.unverifiedCnf = claims, nil
 			_, e.bound = claims["cnf"].(map[string]any)
 			if e.route.ACR != "" && claims["acr"] != e.route.ACR {
-				e.fail("token.ACR", 401, www(wwwInvalidAccess))
+				e.fail("token.ACR", 401, www(e.cfg.wwwInvalidAccess()))
 			}
 			e.conformanceToken(alg)
 			g.revocation(e)
@@ -548,7 +554,7 @@ func (g *Gate) decide(e *eval) Decision {
 		}
 		r, err := server.CheckTokenBinding(cnf, e.scheme, jkt, e.x5t)
 		if err != nil {
-			e.fail("binding."+err.(*server.BindingError).Reason, 401, www(wwwInvalidAccess))
+			e.fail("binding."+err.(*server.BindingError).Reason, 401, www(e.cfg.wwwInvalidAccess()))
 		} else {
 			if cnf != nil && cnf["x5t#S256"] != nil {
 				e.certChecked = true
@@ -557,7 +563,7 @@ func (g *Gate) decide(e *eval) Decision {
 			// com proof de uma chave qualquer não prova posse de nada (BK-S1).
 			tokenPath := e.route.Require == "dpop" || (e.route.Require == "dbsc-or-dpop" && wantsDpop)
 			if e.claims != nil && tokenPath && (r == server.Bearer || r == server.MTLS) {
-				e.fail("binding.UNBOUND_TOKEN", 401, www(wwwInvalidAccess))
+				e.fail("binding.UNBOUND_TOKEN", 401, www(e.cfg.wwwInvalidAccess()))
 			}
 			// S-0063: na rota de certificado o token tem de ser preso a ele (RFC 8705 §3); na dpop-or-mtls, preso a
 			// um dos dois, e o caminho DPoP aceita também o token preso ao certificado apresentado.
@@ -565,7 +571,7 @@ func (g *Gate) decide(e *eval) Decision {
 				e.fail("binding.UNBOUND_TOKEN", 401, e.invalidAccess())
 			}
 			if e.claims != nil && require == "dpop-or-mtls" && wantsDpop && r == server.Bearer {
-				e.fail("binding.UNBOUND_TOKEN", 401, www(wwwInvalidAccess))
+				e.fail("binding.UNBOUND_TOKEN", 401, www(e.cfg.wwwInvalidAccess()))
 			}
 		}
 	}
@@ -584,7 +590,7 @@ func (g *Gate) decide(e *eval) Decision {
 		}
 		for _, s := range e.stray.subs {
 			if s != own {
-				return g.deny(e, "token.FOREIGN_SUBJECT", 401, www(wwwInvalidAccess))
+				return g.deny(e, "token.FOREIGN_SUBJECT", 401, www(e.cfg.wwwInvalidAccess()))
 			}
 		}
 	}
@@ -703,7 +709,7 @@ func (g *Gate) decide(e *eval) Decision {
 		// teto é não dá para conferir todos, e isso não passa.
 		subjects = slices.Compact(slices.Sorted(slices.Values(subjects)))
 		if len(subjects) > maxSubjects {
-			return g.deny(e, "request.TOO_MANY_TOKENS", 401, www(wwwInvalidAccess))
+			return g.deny(e, "request.TOO_MANY_TOKENS", 401, www(e.cfg.wwwInvalidAccess()))
 		}
 		for _, s := range subjects {
 			if e.device != nil && sub != nil && s == *sub || e.bound && verified[s] {
@@ -761,7 +767,7 @@ func (g *Gate) decide(e *eval) Decision {
 			e.down("unavailable.REPLAY_CACHE")
 			v = g.verdict(e)
 		case !fresh:
-			e.fail("proof.JTI", 401, www(wwwProof))
+			e.fail("proof.JTI", 401, www(e.cfg.wwwProof()))
 			v = g.verdict(e)
 		}
 	}

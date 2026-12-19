@@ -4,12 +4,9 @@
 package cpsync
 
 import (
-	"crypto/ecdsa"
 	"crypto/x509"
 	"errors"
 	"time"
-
-	"possessiosec.com/possessio/go/server"
 )
 
 // Limites do teto local da janela de tolerância (BK-R13).
@@ -24,50 +21,78 @@ type Floor struct {
 	Org      string // da identidade mTLS do gate
 	MaxGrace time.Duration
 	Skew     time.Duration
-	roots    map[string]*ecdsa.PublicKey
-	second   map[string]*ecdsa.PublicKey
+	roots    map[string]*signingKey
+	second   map[string]*signingKey
+	algs     map[string]bool // algoritmos aceitos (S-0064): sem signatureAlgs, ES384 e ES256
 }
 
 // ErrFloor recusa um piso inválido; o gate não liga o sync com ele.
 var ErrFloor = errors.New("cpsync: piso local inválido")
 
-func keys(v any) (map[string]*ecdsa.PublicKey, error) {
+// keys lê a lista de JWK fixados: EC P-256 ou P-384, ou AKP composta, cada um com kid opcional (ignorado; a
+// identidade é o thumbprint). Chave de alg fora de algs recusa o piso inteiro.
+func keys(v any, algs map[string]bool) (map[string]*signingKey, error) {
 	l, ok := v.([]any)
 	if v == nil {
-		return map[string]*ecdsa.PublicKey{}, nil
+		return map[string]*signingKey{}, nil
 	}
 	if !ok {
 		return nil, ErrFloor
 	}
-	out := map[string]*ecdsa.PublicKey{}
+	out := map[string]*signingKey{}
 	for _, e := range l {
 		m, ok := e.(map[string]any)
-		if !ok || extra(m, set("kty", "crv", "x", "y", "kid")) {
+		if !ok {
 			return nil, ErrFloor
 		}
-		pub := map[string]any{"kty": m["kty"], "crv": m["crv"], "x": m["x"], "y": m["y"]}
-		k, err := server.P256PublicKey(pub)
-		if err != nil {
+		pub := map[string]any{}
+		for k, v := range m {
+			if k != "kid" {
+				pub[k] = v
+			}
+		}
+		k, tp, ok := keyFromJWK(pub, algs)
+		if !ok {
 			return nil, ErrFloor
 		}
-		tp, _ := server.Thumbprint(pub)
 		out[tp] = k
 	}
 	return out, nil
 }
 
-// FloorFromJSON lê {"roots":[jwk],"secondSigners":[jwk],"maxGraceSeconds":n,"skewSeconds":n}; org vem do
-// certificado do gate (OrgFromCertificate).
+// FloorFromJSON lê {"roots":[jwk],"secondSigners":[jwk],"maxGraceSeconds":n,"skewSeconds":n,"signatureAlgs":[alg]};
+// org vem do certificado do gate (OrgFromCertificate). signatureAlgs (S-0064, BK-CA08) é a lista de algoritmos
+// aceitos, ES384 e ES256 sem o membro; a composta ML-DSA-65 + Ed25519 só entra por ela, e uma lista só com a
+// composta recusa toda assinatura clássica (anti-rebaixamento).
 func FloorFromJSON(m map[string]any, org string) (*Floor, error) {
-	if extra(m, set("roots", "secondSigners", "maxGraceSeconds", "skewSeconds", "underAttackLoosening")) || !orgRe.MatchString(org) {
+	if extra(m, set("roots", "secondSigners", "maxGraceSeconds", "skewSeconds", "underAttackLoosening", "signatureAlgs")) || !orgRe.MatchString(org) {
 		return nil, ErrFloor
 	}
 	f := &Floor{Org: org, MaxGrace: DefaultMaxGrace, Skew: DefaultSkew}
-	var err error
-	if f.roots, err = keys(m["roots"]); err != nil || len(f.roots) == 0 {
+	list := DefaultSignatureAlgs
+	if v, has := m["signatureAlgs"]; has {
+		l, ok := v.([]any)
+		if !ok {
+			return nil, ErrFloor
+		}
+		list = nil
+		for _, a := range l {
+			s, ok := a.(string)
+			if !ok {
+				return nil, ErrFloor
+			}
+			list = append(list, s)
+		}
+	}
+	var ok bool
+	if f.algs, ok = checkAlgs(list); !ok {
 		return nil, ErrFloor
 	}
-	if f.second, err = keys(m["secondSigners"]); err != nil {
+	var err error
+	if f.roots, err = keys(m["roots"], f.algs); err != nil || len(f.roots) == 0 {
+		return nil, ErrFloor
+	}
+	if f.second, err = keys(m["secondSigners"], f.algs); err != nil {
 		return nil, ErrFloor
 	}
 	for k := range f.second {

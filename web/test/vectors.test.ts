@@ -9,9 +9,11 @@ import {
   attestationClientDataHash,
   base64url,
   createProof,
+  CURVES,
   htu,
   importSessionKeyForTests,
   PossessioError,
+  publicJwk,
   thumbprint,
 } from "../src/index.ts";
 
@@ -116,5 +118,49 @@ describe("BK-P1..P3 proof", () => {
     expect(a.ath).toBeUndefined();
     expect(a.nonce).toBeUndefined();
     expect(Number.isInteger(a.iat)).toBe(true);
+  });
+});
+
+// S-0064 (BK-CA01, BK-CA02): chave P-384 assina ES384 com SHA-384 e assinatura de 96 bytes; o alg segue a curva.
+describe("S-0064 ES384", () => {
+  const v = vectors.p384;
+  test("vector p384: same header and claims, signature verifies with SHA-384", async () => {
+    const key = await importSessionKeyForTests(v.key);
+    expect(key.jwk.crv).toBe("P-384");
+    expect(key.jkt).toBe(v.jkt);
+    const expected = part(v.proof.jwt, 1);
+    const jwt = await createProof(key, {
+      method: v.proof.method,
+      url: v.proof.url,
+      accessToken: v.proof.accessToken,
+      nonce: v.proof.nonce,
+      iat: v.proof.iat,
+      jti: expected.jti,
+    });
+    const header = part(jwt, 0);
+    expect(header).toEqual(part(v.proof.jwt, 0));
+    expect(header.alg).toBe("ES384");
+    expect(part(jwt, 1)).toEqual(expected);
+    const sig = base64url.decode(jwt.split(".")[2]!);
+    expect(sig.length).toBe(96);
+    const pub = await crypto.subtle.importKey("jwk", header.jwk, { name: "ECDSA", namedCurve: "P-384" }, false, ["verify"]);
+    const [h, p] = jwt.split(".");
+    expect(await crypto.subtle.verify({ name: "ECDSA", hash: "SHA-384" }, pub, sig, new TextEncoder().encode(`${h}.${p}`))).toBe(true);
+  });
+
+  test("vector p384 proof verifies with the vector public key", async () => {
+    const [h, p, s] = v.proof.jwt.split(".");
+    const key = await crypto.subtle.importKey("jwk", part(v.proof.jwt, 0).jwk, { name: "ECDSA", namedCurve: "P-384" }, false, ["verify"]);
+    expect(await crypto.subtle.verify({ name: "ECDSA", hash: "SHA-384" }, key, base64url.decode(s), new TextEncoder().encode(`${h}.${p}`))).toBe(true);
+  });
+
+  test("publicJwk: P-384 needs 48-byte coordinates; other curves refused", () => {
+    const { d: _d, ...pub } = v.key;
+    expect(publicJwk(pub).crv).toBe("P-384");
+    expect(() => publicJwk({ ...pub, crv: "P-256" })).toThrow(PossessioError);
+    expect(() => publicJwk({ ...pub, crv: "P-521" })).toThrow(PossessioError);
+    const { d: _p, ...p256 } = vectors.keys.primary;
+    expect(() => publicJwk({ ...p256, crv: "P-384" })).toThrow(PossessioError);
+    expect(CURVES["P-384"]).toEqual({ alg: "ES384", hash: "SHA-384", size: 48 });
   });
 });

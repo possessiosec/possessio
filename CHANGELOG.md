@@ -4,6 +4,32 @@ Formato [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/), versionamen
 
 ## [Unreleased]
 
+### Corrigido (teste prático da v0.1.17 numa VM nova)
+
+- Um executável novo ou alterado na pasta web (`web_executable_change`) passa a ser alarme no coletor: a console conta o servidor como "com alarme" em vez de mostrar só um evento.
+- O assistente deixa o serviço `possessio-stack` ativo depois de subir a pilha. Antes ele ficava parado, e o `systemctl stop possessio-stack` do backup não parava nada (o PostgreSQL era copiado com a pilha de pé).
+- O `install.sh check` reconhece as portas 8443 e 9443 publicadas por contêiner da própria pilha e não as acusa mais como bloqueio numa máquina já instalada.
+
+### Adicionado (P-384 e agilidade criptográfica, S-0064, branch `feat/p384-agilidade`)
+
+- Testes que faltavam da S-0064: `check-cert-curves.sh` com CA RSA abaixo e acima de 3072 bits, CA P-521 e CA de chave desconhecida (recusada); o wizard confere o certificado público com `--borda-publica` e gera o autoassinado de teste em P-384; no navegador, sessão P-256 aberta antes da troca segue assinando ES256 e o próximo login passa a P-384 (ST-904); ST-906, ST-907, ST-909 e ST-910 citados pelos testes que os provam.
+- DPoP aceita ES384 (P-384, SHA-384, assinatura de 96 bytes) ao lado de ES256 no gate, na matrícula, no servidor Go e no JVM. O `alg` fixa a curva; coordenadas canônicas de 48 bytes; token preso a chave P-384 não aceita prova P-256. Lista por configuração: `dpop.algs` no gate (padrão `ES384 ES256`), `algs` no builder do validador JVM. ML-DSA-65 (`kty: AKP`) só quando listado, com limite de prova de 12 KiB só então. Cada decisão grava `dpop_alg`.
+- `deploy/hardening/check-cert-curves.sh`: confere as cadeias TLS; CA P-256 avisa e, com `--borda-publica`, é recusada a partir do corte do Chrome (constante `cutoff`, fonte no script); o `wizard.sh` roda a checagem com `--borda-publica` no certificado público (`POSSESSIO_TLS=files`). CA privada ou interna só avisa.
+- Matrícula aceita CSR P-384 com ecdsa-with-SHA384; mistura de curva e hash é `BAD_CSR`.
+- Bundle do plano de controle: `signatureAlgs` no piso (padrão `ES384 ES256`); a composta ML-DSA-65 + Ed25519 da S-0057 só entra pela lista, e lista só com ela recusa assinatura clássica, inclusive de chave delegada.
+- SDKs: web em P-384 por padrão (`WebSession({ curve: "P-256" })` por escolha, com aviso no console); Android em P-384 no TEE por padrão (`EcCurve`, `AndroidKeyStoreKeys.createDPoPKey(curve = EcCurve.P256)` por escolha, com aviso no log, para usar o StrongBox); iOS segue com a chave P-256 no Secure Enclave, e `SoftwareP384SigningKey` e o CSR P-384 ficam disponíveis com aviso. As chaves do mTLS seguem P-256 por padrão.
+- Especificação `spec/suite/crypto-agility.md` (regras BK-CA01..CA08, inventário, plano de transição, limites dos fornecedores), ADR S-0064, ameaças ST-900 a ST-911, modelo Lean `CryptoAgility`, vetor `p384` em `spec/vectors`.
+
+### Alterado (atualização, S-0064)
+
+- `WWW-Authenticate` passa de `algs="ES256"` para `algs="ES384 ES256"`. Cliente que compara o texto exato precisa aceitar a lista.
+- CAs e certificados de servidor gerados pela CLI (`LabPki`), pelo `lab-ca.sh`, pelo instalador (autoassinado e Vault local), pelo `tools/edge/validate.sh` e pelo SPIRE (`ec-p384`) passam a P-384 com SHA-384. O aparelho de exemplo e a chave de asserção seguem P-256.
+- Pendente: asserção Possessio-Context e chaves do KMS em ES384 (depois de `feat/fapi2-conformidade`), grupos TLS da borda (S-0057), assinador Java do bundle.
+
+### Adicionado (aprendizado corroborado do modelo positivo, S-0071, BK-PM20..PM28, branch `feat/aprendizado-rastreavel`)
+
+- Modelo positivo: aprendizado corroborado por fonte (`positive-learn -item-sources k`), retirada de fonte por reconstrução (`-retract`), aparelho como fonte (`-source device`) e modelo preso à versão da aplicação (`-app-version`, `positive-app-version`); o padrão continua a união. Spec em `spec/suite/positive-model.md` §8 (com par pt-BR), decisão S-0071, ameaças ST-1100 a ST-1102, `formal/PossessioFormal/Suite/Corroborate.lean`, medição em `go/waf/positive/labpoison`.
+
 ### Corrigido (conselheira LLM, achados do CodeQL)
 
 - Status e código HTTP lidos dos logs só valem de 0 a 999, e os inteiros do esquema da resposta só dentro do intervalo de int32: nada estoura `int` em plataforma de 32 bits (go/incorrect-integer-conversion em `advisor/routes.go` e `advisor/schema.go`). Fora do intervalo, a linha do log de rotas é ignorada e o código fica 0.

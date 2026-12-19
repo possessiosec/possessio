@@ -11,6 +11,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"possessiosec.com/possessio/go/jsonstrict"
@@ -153,9 +154,29 @@ func positiveLearn(args []string) {
 	accessLog := fs.String("access-log", "", "Envoy access log in the reference JSON format")
 	out := fs.String("model", "", "model file to write")
 	keyPath := fs.String("positive-key", "", "the -positive-key of the serve that logged the shapes; its id goes in the model")
+	itemSources := fs.Int("item-sources", 1, "distinct sources an item needs to be in force (BK-PM20); 1 is the plain union")
+	retractPath := fs.String("retract", "", "file with one source per line to leave out of the model (BK-PM23)")
+	appVer := fs.String("app-version", "", "SHA-256 of the release manifest of the application the log was taken on (BK-PM26)")
+	sourceKind := fs.String("source", "address", "what a source is: address (downstream address) or device (client certificate fingerprint; a request without one does not teach) (BK-PM27)")
 	_ = fs.Parse(args)
 	if *wafLog == "" || *accessLog == "" || *out == "" || *keyPath == "" {
 		usage()
+	}
+	if *appVer != "" && !positive.ValidAppVersion(*appVer) {
+		fail(errors.New("-app-version is not 64 lowercase hex digits"))
+	}
+	if *sourceKind != "address" && *sourceKind != "device" {
+		fail(errors.New("-source is address or device"))
+	}
+	var retracted []string
+	if *retractPath != "" {
+		if err := eachLine(*retractPath, func(l string) {
+			if l = strings.TrimSpace(l); l != "" {
+				retracted = append(retracted, l)
+			}
+		}); err != nil {
+			fail(err)
+		}
 	}
 	key, err := readPositiveKey(*keyPath)
 	if err != nil {
@@ -168,7 +189,7 @@ func positiveLearn(args []string) {
 	accs := map[string]acc{}
 	if err := eachLine(*accessLog, func(l string) {
 		if a, ok := waf.ParseAccessLine(l); ok {
-			accs[a.RequestID] = acc{a.Source, a.GateAllowed() && a.Code < 400}
+			accs[a.RequestID] = acc{learnSource(a, *sourceKind), a.GateAllowed() && a.Code < 400}
 		}
 	}); err != nil {
 		fail(err)
@@ -181,19 +202,23 @@ func positiveLearn(args []string) {
 	}); err != nil {
 		fail(err)
 	}
-	l := positive.NewLearner()
+	l := positive.NewSourceLearner()
 	if err := eachLine(*wafLog, func(line string) {
 		tx, s, ok := positive.ParseShapeLine(line)
-		if a := accs[tx]; ok && a.ok && !flagged[tx] {
+		if a := accs[tx]; ok && a.ok && a.source != "" && !flagged[tx] {
 			l.Add(s, a.source)
 		}
 	}); err != nil {
 		fail(err)
 	}
-	m, err := l.Finish(positive.DefaultPolicy())
+	pol := positive.DefaultPolicy()
+	pol.MinItemSources = *itemSources
+	m, err := l.Finish(pol, retracted)
 	if err != nil {
 		fail(err)
 	}
+	m.Provenance.AppVersion = *appVer
+	m.Provenance.Source = *sourceKind
 	// O id da chave entra nos bytes do modelo, e portanto na impressão digital: trocar a chave zera a observação.
 	m.KeyID = positive.KeyID(key)
 	raw, err := m.Marshal()
@@ -203,7 +228,43 @@ func positiveLearn(args []string) {
 	if err := writeOperatorFile(*out, raw); err != nil {
 		fail(err)
 	}
-	fmt.Printf("{\"model\":%q,\"learned\":%d,\"sources\":%d}\n", positive.Fingerprint(raw), m.Learned, m.Sources)
+	fmt.Printf("{\"model\":%q,\"learned\":%d,\"sources\":%d,\"item_sources\":%d,\"retracted\":%d}\n", positive.Fingerprint(raw), m.Learned, m.Sources, m.Provenance.Corroboration, m.Provenance.Retracted)
+}
+
+// positiveAppVersion prints the version of the application under -root: the hash of its files (BK-PM28).
+func positiveAppVersion(args []string) {
+	fs := flag.NewFlagSet("positive-app-version", flag.ExitOnError)
+	root := fs.String("root", "", "directory of the application's files")
+	skip := fs.String("skip", "", "comma-separated directories under the root to leave out (uploads, caches, logs)")
+	_ = fs.Parse(args)
+	if *root == "" {
+		usage()
+	}
+	var out []string
+	for _, s := range strings.Split(*skip, ",") {
+		if s = strings.Trim(strings.TrimSpace(s), "/"); s != "" {
+			out = append(out, s)
+		}
+	}
+	r, err := os.OpenRoot(filepath.Clean(*root))
+	if err != nil {
+		fail(err)
+	}
+	defer func() { _ = r.Close() }()
+	v, n, err := positive.AppVersion(r.FS(), out)
+	if err != nil {
+		fail(err)
+	}
+	fmt.Printf("{\"app_version\":%q,\"files\":%d}\n", v, n)
+}
+
+// learnSource names who taught a request. With kind "device" it is the client certificate the edge verified, so
+// one source costs one enrolled device; a request without a certificate has no source and does not teach (BK-PM27).
+func learnSource(a waf.Access, kind string) string {
+	if kind == "device" {
+		return a.PeerCert
+	}
+	return a.Source
 }
 
 // positiveEvaluate decides the readiness step of the model in force; exits 0 (stay), 10 (promote), 11 (restart).
@@ -215,7 +276,11 @@ func positiveEvaluate(args []string) {
 	accessLog := fs.String("access-log", "", "Envoy access log in the reference JSON format")
 	nowFlag := fs.String("now", "", "evaluation time, RFC 3339 (default: now)")
 	keyPath := fs.String("positive-key", "", "the -positive-key of serve; a model learned with another key never promotes")
+	appVer := fs.String("app-version", "", "SHA-256 of the release manifest of the application in place; a model learned on another version goes back to observe (BK-PM26)")
 	_ = fs.Parse(args)
+	if *appVer != "" && !positive.ValidAppVersion(*appVer) {
+		fail(errors.New("-app-version is not 64 lowercase hex digits"))
+	}
 	if *statePath == "" || *modelPath == "" || *wafLog == "" || *accessLog == "" || *keyPath == "" {
 		usage()
 	}
@@ -254,7 +319,7 @@ func positiveEvaluate(args []string) {
 	}); err != nil {
 		fail(err)
 	}
-	d, err := decidePositive(positive.DefaultPolicy(), st, raw, key, w, now)
+	d, err := decidePositive(positive.DefaultPolicy(), st, raw, key, *appVer, w, now)
 	if err != nil {
 		fail(err)
 	}
@@ -273,13 +338,17 @@ func positiveEvaluate(args []string) {
 
 // decidePositive is the readiness step of positive-evaluate for the model file raw. A model learned with another key,
 // or with no key id, never promotes nor restarts the clock: it stays with an alarm (BK-PM13).
-func decidePositive(p positive.Policy, st positive.State, raw, key []byte, w *positive.Window, now time.Time) (positive.Decision, error) {
+// When the application version in place is given, a model that names another version, or none, goes back to observe (BK-PM26).
+func decidePositive(p positive.Policy, st positive.State, raw, key []byte, appVersion string, w *positive.Window, now time.Time) (positive.Decision, error) {
 	m, err := positive.Parse(raw)
 	if err != nil {
 		return positive.Decision{}, err
 	}
 	if !m.KeyMatches(key) {
 		return positive.KeyMismatch(), nil
+	}
+	if appVersion != "" && (m.Provenance == nil || m.Provenance.AppVersion != appVersion) {
+		return positive.AppChanged(st), nil
 	}
 	return positive.Evaluate(p, st, positive.Fingerprint(raw), w, now), nil
 }

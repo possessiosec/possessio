@@ -57,7 +57,7 @@ flowchart LR
 | T4 | Use a proof for another URL or method | `htm` and `htu` checked against the public URL | Validator, edge headers |
 | T5 | Use a proof with another token | `ath` must match | Validator |
 | T6 | Forge a proof with another key | Signature verified; `jkt` must equal `cnf.jkt` | Validator |
-| T7 | Algorithm confusion (`none`, `HS256`, embedded private key) | ES256 only; `jwk` must be public P-256, on the curve, no `d`; `crit` rejected | Validator |
+| T7 | Algorithm confusion (`none`, `HS256`, embedded private key) | Only the algorithms of the configured list (default ES384 and ES256); the curve is fixed by `alg`, `jwk` must be public, on that curve, no `d`; `crit` rejected | Validator |
 | T8 | Parser differentials (duplicate members, trailing data) | Strict JSON parser | Validator |
 | T9 | Poison the replay cache with invalid proofs | The `jti` is recorded only after every other check, and the signature is checked before nonce and cache (proved in Lean: `bad_signature_rejected_early`) | Validator |
 | T10 | Stolen refresh token | Refresh token bound to the DPoP key | IdP |
@@ -73,7 +73,7 @@ flowchart LR
 
 ## Design rules that protect you
 
-- ES256 only. No algorithm negotiation.
+- Only the configured algorithms (default ES384 and ES256, S-0064). The curve is fixed by `alg`; nothing else is negotiated.
 - Every send, including retries, carries a new proof.
 - Proofs are never cached or reused.
 - Anti-downgrade applies in every rollout phase.

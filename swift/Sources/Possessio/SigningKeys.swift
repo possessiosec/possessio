@@ -12,11 +12,11 @@ public enum KeyProtection: String, Sendable, Codable {
     case software
 }
 
-/// Chave que assina proofs DPoP com ES256.
+/// Chave que assina proofs DPoP com ES256 (P-256) ou ES384 (P-384); o alg segue a curva de publicJWK.
 public protocol DPoPSigningKey: Sendable {
     var publicJWK: ECPublicJWK { get }
     var protection: KeyProtection { get }
-    /// Assina `message` com ECDSA P-256 + SHA-256 e devolve R || S (64 bytes, formato JWS).
+    /// Assina `message` com ECDSA e o hash da curva; devolve R || S (64 bytes na P-256, 96 na P-384, formato JWS).
     func sign(_ message: Data) throws -> Data
 }
 
@@ -25,6 +25,19 @@ public struct SoftwareP256SigningKey: DPoPSigningKey {
     let signer: P256.Signing.PrivateKey
     // O tipo vai qualificado pelo módulo (é o mesmo P256.Signing.PrivateKey do CryptoKit; a API pública não muda).
     public init(privateKey: CryptoKit.P256.Signing.PrivateKey = .init()) { self.signer = privateKey }
+    public var publicJWK: ECPublicJWK { ECPublicJWK(publicKey: signer.publicKey) }
+    public var protection: KeyProtection { .software }
+    public func sign(_ message: Data) throws -> Data { try signer.signature(for: message).rawRepresentation }
+}
+
+/// Chave P-384 em software (S-0064): assina ES384.
+///
+/// - Warning: o Secure Enclave só faz P-256, então esta chave fica fora do hardware e é extraível em aparelho
+///   comprometido. No iOS o padrão é a chave P-256 no Secure Enclave (KeychainDPoPKeyStore), que protege mais.
+///   Use esta só se a política exigir P-384 e aceitar perder o vínculo com o hardware.
+public struct SoftwareP384SigningKey: DPoPSigningKey {
+    let signer: P384.Signing.PrivateKey
+    public init(privateKey: CryptoKit.P384.Signing.PrivateKey = .init()) { self.signer = privateKey }
     public var publicJWK: ECPublicJWK { ECPublicJWK(publicKey: signer.publicKey) }
     public var protection: KeyProtection { .software }
     public func sign(_ message: Data) throws -> Data { try signer.signature(for: message).rawRepresentation }
@@ -42,7 +55,8 @@ public struct SecureEnclaveP256SigningKey: DPoPSigningKey {
 }
 #endif
 
-/// Chave guardada como item da Keychain (SecKey), por exemplo a mesma usada no mTLS.
+/// Chave guardada como item da Keychain (SecKey), por exemplo a mesma usada no mTLS. Aceita P-256 e P-384 (o
+/// nome ficou da primeira versão); o hash segue a curva.
 /// SecKey é um objeto CoreFoundation imutável e seguro entre threads.
 public struct SecKeyP256SigningKey: DPoPSigningKey, @unchecked Sendable {
     let key: SecKey
@@ -62,9 +76,11 @@ public struct SecKeyP256SigningKey: DPoPSigningKey, @unchecked Sendable {
 
     public func sign(_ message: Data) throws -> Data {
         var error: Unmanaged<CFError>?
-        guard let der = SecKeyCreateSignature(key, .ecdsaSignatureMessageX962SHA256, message as CFData, &error) as Data? else {
+        let p384 = publicJWK.crv == "P-384"
+        let algorithm: SecKeyAlgorithm = p384 ? .ecdsaSignatureMessageX962SHA384 : .ecdsaSignatureMessageX962SHA256
+        guard let der = SecKeyCreateSignature(key, algorithm, message as CFData, &error) as Data? else {
             throw PossessioError.invalidSignature("SecKeyCreateSignature falhou")
         }
-        return try ECDSASignature.raw(fromDER: der)
+        return try ECDSASignature.raw(fromDER: der, size: p384 ? 48 : 32)
     }
 }

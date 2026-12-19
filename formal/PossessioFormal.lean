@@ -19,6 +19,7 @@ import PossessioFormal.Suite.Guard
 import PossessioFormal.Suite.AppSession
 import PossessioFormal.Suite.Deceive
 import PossessioFormal.Suite.WafOrder
+import PossessioFormal.Suite.Corroborate
 import PossessioFormal.Suite.AuditChain
 import PossessioFormal.Suite.Sync
 import PossessioFormal.Suite.RequireOrder
@@ -28,6 +29,7 @@ import PossessioFormal.Suite.CrlNumber
 import PossessioFormal.Suite.EdgeCert
 import PossessioFormal.Suite.History
 import PossessioFormal.Suite.PqHybrid
+import PossessioFormal.Suite.CryptoAgility
 import PossessioFormal.Suite.FapiProfile
 import PossessioFormal.Suite.RevocationSignals
 import PossessioFormal.Suite.CookieFlags

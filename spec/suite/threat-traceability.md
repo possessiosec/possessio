@@ -6,12 +6,12 @@
 
 The table is a search for identifiers. **Attacked by the battery**: a battery case cites the threat. **Cited by tests**: some test cites the threat. **Tests of its rules**: some test cites at least one of the rules that mitigate it. **Formal model only**: only the Lean development cites it. **No automated test**: nothing cites it; a coverage gap, not a known flaw. A test that cites a threat shows that someone wrote a test with it in mind, not that the test is sufficient. Some threats were written after the battery case that cites them.
 
-**762 threats** defined in a table, 365 of them rated for risk before mitigation.
+**777 threats** defined in a table, 377 of them rated for risk before mitigation.
 
 | | attacked by the battery | cited by tests | tests of its rules | formal model only | no automated test |
 |---|---|---|---|---|---|
-| All | 69 | 303 | 236 | 4 | 150 |
-| Rated | 61 | 123 | 138 | 4 | 39 |
+| All | 69 | 317 | 236 | 4 | 151 |
+| Rated | 61 | 134 | 138 | 4 | 40 |
 
 | ST | Threat | Risk | Rules | Battery | Tests citing it | Rules with tests | Lean | Status |
 |---|---|---|---|---|---|---|---|---|
@@ -670,6 +670,18 @@ The table is a search for identifiers. **Attacked by the battery**: a battery ca
 | ST-897 | A VEX claims "not affected" for a vulnerability that does reach the gate, or a forged VEX is passed around | Low | 1 | — | 1 | 1/1 | — | cited by tests |
 | ST-898 | An attacker posts forged SETs to `/v1/ssf/push` to disable accounts (denial of service) | Low | 2 | — | 1 | 2/2 | — | cited by tests |
 | ST-899 | The transmitter pauses or drops the stream and the gate stops learning about revocations without anyone noticing | Low | 3 | — | 1 | 3/3 | — | cited by tests |
+| ST-900 | A break of P-256 lets an attacker forge DPoP proofs for a device's public key | Medium | 2 | — | 2 | 2/2 | ✓ | cited by tests |
+| ST-901 | Algorithm confusion: a proof says ES256 with a P-384 key, or ES384 with a P-256 key, to reach a weaker check | Medium | 1 | — | 2 | 1/1 | ✓ | cited by tests |
+| ST-902 | Downgrade across curves: a token bound to a P-384 key is presented with a P-256 proof | Medium | 1 | — | 1 | 1/1 | ✓ | cited by tests |
+| ST-903 | A misconfigured `dpop.algs` (empty, typo, unknown name) silently accepts nothing or something unexpected | Low | 1 | — | 1 | 1/1 | ✓ | cited by tests |
+| ST-904 | Dropping ES256 too early locks out devices whose hardware only does P-256 (every iPhone with a Secure Enclave key) | Medium | 2 | — | 3 | 2/2 | ✓ | cited by tests |
+| ST-905 | Large ML-DSA proofs exhaust memory or header limits | Low | 1 | — | 1 | 1/1 | ✓ | cited by tests |
+| ST-906 | Chrome stops trusting a P-256 CA in the chain from its cutoff and the browser channel breaks | Critical | 1 | — | 2 | 1/1 | ✓ | cited by tests |
+| ST-907 | A CSR mixes curve and hash to pass a weaker verification | Medium | 1 | — | 1 | 1/1 | ✓ | cited by tests |
+| ST-908 | A bundle header claims another algorithm than the key type | High | 1 | — | 1 | 1/1 | ✓ | cited by tests |
+| ST-909 | A classical signature is accepted after the floor moved to the composite | High | 1 | — | 1 | 1/1 | ✓ | cited by tests |
+| ST-910 | A composite signature made for another artifact is replayed on a bundle | Low | 1 | — | 1 | 1/1 | ✓ | cited by tests |
+| ST-911 | The context assertion and KMS keys stay ES256 until the follow-up | Low | 0 | — | — | 0/0 | — | no automated test |
 | ST-920 | Hardening breaks the legacy application: a script stops reading its CSRF cookie, a payment return loses the session | Low | 4 | — | 1 | 4/4 | ✓ | cited by tests |
 | ST-921 | The session cookie is read by an injected script, sent from another site or over plain HTTP | Low | 2 | — | 1 | 2/2 | ✓ | cited by tests |
 | ST-922 | The rewrite corrupts the cookie (value changed, attribute duplicated) and logs the customer out | Low | 2 | — | — | 2/2 | ✓ | tests of its rules |
@@ -777,3 +789,6 @@ The table is a search for identifiers. **Attacked by the battery**: a battery ca
 | ST-1095 | Unauthenticated requests built to make the gate's token search expensive (nested base64, "+" in long runs) take every processor, and legitimate req… | High | 2 | — | 1 | 2/2 | — | cited by tests |
 | ST-1096 | A `_method` or `access_token` field placed after many others in the body is not seen by the gate, and the backend runs another method or reads the … | Low | 1 | — | 1 | 1/1 | — | cited by tests |
 | ST-1097 | The cost of the WAF's inspection grows with the size of the body | Medium | 2 | — | — | 1/2 | — | tests of its rules |
+| ST-1100 | The application is updated and the model learned on the earlier version keeps refusing, or keeps accepting what the new version should not receive | — | 1 | — | 2 | 1/1 | — | cited by tests |
+| ST-1101 | The attacker controls `k` sources, and teaches what they want | — | 3 | — | 2 | 3/3 | ✓ | cited by tests |
+| ST-1102 | A retraction list that names honest sources narrows the model until real users are refused | — | 2 | — | 1 | 2/2 | ✓ | cited by tests |

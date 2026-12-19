@@ -1,6 +1,6 @@
 // Copyright 2026 Under Protection
 // SPDX-License-Identifier: Apache-2.0
-import { type SessionKey, sessionKeyFrom } from "./dpop.ts";
+import { type Curve, type SessionKey, sessionKeyFrom } from "./dpop.ts";
 import { PossessioError } from "./errors.ts";
 
 /**
@@ -65,19 +65,31 @@ export class IndexedDBKeyStorage implements KeyStorage {
 
 export type SessionInfo = { jkt: string; protection: "browser" };
 
+/** Shown when a session is created with the weaker curve on purpose (S-0064). */
+export const P256_WARNING =
+  "possessio: DPoP key on P-256 (ES256) by choice. The default is P-384 (ES384); use P-256 only for a gate that does not accept ES384 yet.";
+
 /** The DPoP key of one login session (BK-B20, BK-B25). */
 export class WebSession {
   private readonly storage: KeyStorage;
   private cached: SessionKey | null = null;
+  private readonly curve: Curve;
 
-  constructor(opts: { storage?: KeyStorage } = {}) {
+  /**
+   * `curve` is "P-384" (ES384) by default (S-0064). "P-256" (ES256) stays available for a gate that still lists
+   * only ES256, with a security warning: it is the curve S-0064 moves away from (spec/suite/crypto-agility.md).
+   */
+  constructor(opts: { storage?: KeyStorage; curve?: Curve } = {}) {
     this.storage = opts.storage ?? new IndexedDBKeyStorage();
+    this.curve = opts.curve ?? "P-384";
+    if (this.curve !== "P-256" && this.curve !== "P-384") throw new PossessioError("unsupported", "curve must be P-256 or P-384");
+    if (this.curve === "P-256") console.warn(P256_WARNING);
   }
 
   /** New key for a new login; the previous one is deleted (BK-K4). Use `jkt` as `dpop_jkt` (BK-W1). */
   async startSession(): Promise<SessionInfo> {
     await this.endSession();
-    const pair = (await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, false, ["sign", "verify"])) as CryptoKeyPair;
+    const pair = (await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: this.curve }, false, ["sign", "verify"])) as CryptoKeyPair;
     if (pair.privateKey.extractable) throw new PossessioError("unsupported", "browser returned an extractable key");
     await this.storage.put(pair);
     await this.storage.setStarted(true);

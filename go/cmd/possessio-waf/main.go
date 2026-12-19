@@ -80,6 +80,8 @@ func main() {
 		serve(out, *listen, *health, *modeFile, vp, tf, base, pf)
 	case "positive-learn":
 		positiveLearn(os.Args[2:])
+	case "positive-app-version":
+		positiveAppVersion(os.Args[2:])
 	case "positive-evaluate":
 		positiveEvaluate(os.Args[2:])
 	case "evaluate":

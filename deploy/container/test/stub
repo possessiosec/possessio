@@ -18,6 +18,8 @@ case "$n" in
       "info --format {{json .SecurityOptions}}") echo "${STUB_DOCKER_SECOPTS:-[\"name=apparmor\",\"name=seccomp,profile=builtin\",\"name=cgroupns\"]}" ;;
       "compose version --short") [ -n "${STUB_COMPOSE_VERSION:-}" ] || exit 1; echo "$STUB_COMPOSE_VERSION" ;;
       "ps --format {{.ID}}|{{.Image}}") [ -n "${STUB_DOCKER_PS:-}" ] && printf '%s\n' "$STUB_DOCKER_PS" ;;
+      "ps -q --filter label=possessio.component --filter publish="*) # STUB_STACK_PUBLISH: portas publicadas por contêiner da pilha
+        pp=$*; pp=${pp##*publish=}; case " ${STUB_STACK_PUBLISH:-} " in *" $pp "*) echo 0123abcd ;; esac ;;
       *) exit 0 ;;
     esac ;;
   docker-compose) [ "$*" = "version --short" ] && { [ -n "${STUB_DCOMPOSE_VERSION:-}" ] || exit 1; echo "$STUB_DCOMPOSE_VERSION"; } ;;
@@ -39,7 +41,7 @@ case "$n" in
     { grep -v "^$p " "$f" 2>/dev/null; echo "$p ($mode)"; } >"$f.n"; mv "$f.n" "$f" ;;
   cosign) [ "${1:-}" = version ] && echo "GitVersion:    ${STUB_COSIGN_VERSION:-v2.6.5}" ;;
   timedatectl) echo "${STUB_NTP:-yes}" ;;
-  ss) [ -n "${STUB_PORT_BUSY:-}" ] && echo "LISTEN 0 4096 0.0.0.0:${STUB_PORT_BUSY_PORT:-8443} 0.0.0.0:* users:((\"nginx\",pid=812,fd=6))" ;;
+  ss) [ -n "${STUB_PORT_BUSY:-}" ] && echo "LISTEN 0 4096 0.0.0.0:${STUB_PORT_BUSY_PORT:-8443} 0.0.0.0:* users:((\"${STUB_PORT_OWNER:-nginx}\",pid=812,fd=6))" ;;
   systemctl) case "$*" in "is-active --quiet possessio-stack") [ -n "${STUB_STACK_UP:-}" ] || exit 3 ;;
     "is-enabled docker") [ -n "${STUB_DOCKER_MASKED:-}" ] && { echo masked; exit 1; }; [ -n "${STUB_SERVICES_OK:-}" ] || exit 3 ;;
     *is-active*|*is-enabled*) [ -n "${STUB_SERVICES_OK:-}" ] || exit 3 ;;

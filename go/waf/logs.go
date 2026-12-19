@@ -60,6 +60,9 @@ type Access struct {
 	Flags     string
 	Upstream  string
 	Source    string
+	// PeerCert is the SHA-256 fingerprint of the client certificate ("peer_cert" in the reference format), in
+	// lowercase hex; empty when the line has none or the client presented no certificate.
+	PeerCert string
 }
 
 // GateAllowed says whether the gate allowed the request: it reached the backend and ext_authz did not refuse it.
@@ -82,5 +85,9 @@ func ParseAccessLine(line string) (Access, bool) {
 	if !(ok1 && ok2 && ok3 && ok4 && ok5) || id == "" || code < 0 || code > 999 {
 		return Access{}, false
 	}
-	return Access{RequestID: id, Code: int(code), Flags: flags, Upstream: up, Source: src}, true
+	cert, _ := str("peer_cert")
+	if cert = strings.ToLower(cert); len(cert) != 64 || strings.Trim(cert, "0123456789abcdef") != "" {
+		cert = ""
+	}
+	return Access{RequestID: id, Code: int(code), Flags: flags, Upstream: up, Source: src, PeerCert: cert}, true
 }

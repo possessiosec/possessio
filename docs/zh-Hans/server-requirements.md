@@ -54,7 +54,7 @@
 3. **使用公开的 `htu`**（`BK-S3`）。代理会改写主机、端口和路径。请根据配置（路由的公开基础 URL）或只有你的边缘能设置的转发请求头来重建客户端使用的 URL。绝不要为此信任客户端提供的 `Host`。
 4. 在服务同一受众的所有节点之间**共享重放缓存**。`firstSeen` 操作必须是原子的。确定并记录缓存不可用时的行为；优先选择拒绝。
 5. 如果使用 `StatelessNonceService`，在各节点之间**共享 nonce 密钥**，并以重叠方式轮换（`BK-S6`）：nonce 中带有密钥 ID，因此先部署 `[新, 旧]`，等待两个窗口，然后再撤下旧密钥。
-6. **返回正确的错误**（`BK-S2`）：`401` + `WWW-Authenticate: DPoP error="invalid_dpop_proof"|"use_dpop_nonce"|"invalid_token", algs="ES256"`。要求 nonce 时附带 `DPoP-Nonce`。
+6. **返回正确的错误**（`BK-S2`）：`401` + `WWW-Authenticate: DPoP error="invalid_dpop_proof"|"use_dpop_nonce"|"invalid_token", algs="ES384 ES256"`。要求 nonce 时附带 `DPoP-Nonce`。
 7. **安全地记录日志**（`BK-S4`）：记录拒绝原因和 `jkt`，绝不记录证明、令牌或证书。
 8. **不要重定向**受 DPoP 保护的端点。启用 DPoP 时客户端不会跟随重定向。
 9. 在所有执行验证的节点上**同步时钟**（NTP）。`iat` 的窗口以秒计。
@@ -76,7 +76,7 @@
 | 签发 | 只能通过注册服务签发，绝不允许设备直接调用 |
 | 审计 | 记录每次签发、续期和吊销，包括设备、用户和证明结果 |
 
-库生成的 CSR 具有空 subject（或仅 CN）、P-256 SPKI、空属性和 `ecdsa-with-SHA256`（`BK-M4`）。CA 必须接受这种格式，并自行设置所有扩展。
+库生成的 CSR 具有空 subject（或仅 CN）、P-256 SPKI、空属性和 `ecdsa-with-SHA256`（`BK-M4`），或 P-384 SPKI 与 `ecdsa-with-SHA384`（`BK-CA07`）。CA 必须接受这种格式，并自行设置所有扩展。
 
 ## 4. 注册服务
 
@@ -90,7 +90,7 @@
    - **iOS**：基于 CSR 哈希和挑战值的 App Attest 断言。
    - **Android**：通过 `attestationChain(alias)` 获得的 Key Attestation 证书链，以及 Play Integrity 令牌。
 4. 服务器验证：
-   - CSR 的自签名，以及密钥为 P-256；
+   - CSR 的自签名，以及密钥为 P-256 配 SHA-256 或 P-384 配 SHA-384，绝不混用；
    - 证明：应用和设备是真实的，挑战值匹配，并且（Android）被证明的密钥与 CSR 中的密钥一致，安全级别符合预期；
    - 按用户和设备的频率限制。
 5. 服务器登记设备（证书指纹、相关时的 DPoP `jkt`、用户、证明结果、密钥保护级别），并返回不含根证书的证书链。

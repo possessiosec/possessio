@@ -22,6 +22,14 @@ struct Vectors: Decodable {
         let iat: Int
     }
 
+    /// S-0064: chave P-384 e prova ES384.
+    struct P384: Decodable {
+        struct P: Decodable { let jwt, accessToken, method, url, nonce: String; let iat: Int }
+        let key: Key
+        let jkt: String
+        let proof: P
+    }
+
     let keys: [String: Key]
     let thumbprints: [Thumbprint]
     let ath: [Ath]
@@ -30,6 +38,7 @@ struct Vectors: Decodable {
     let der: [Der]
     let certificate: Certificate
     let proof: Proof
+    let p384: P384
 
     static let shared: Vectors = {
         let url = URL(fileURLWithPath: #filePath)

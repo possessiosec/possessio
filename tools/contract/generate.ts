@@ -18,12 +18,15 @@ const sha256 = async (s: string) => new Uint8Array(await crypto.subtle.digest("S
 type Jwk = { kty: string; crv: string; x: string; y: string; d: string };
 const KEY: Jwk = vectors.keys.primary;
 const OTHER: Jwk = vectors.keys.leadingZeroX;
+const KEY384: Jwk = vectors.p384.key; // S-0064
 const pub = (k: Jwk) => ({ kty: k.kty, crv: k.crv, x: k.x, y: k.y });
-const jkt = async (k: Jwk) => b64u(await sha256(`{"crv":"P-256","kty":"EC","x":"${k.x}","y":"${k.y}"}`));
+const jkt = async (k: Jwk) => b64u(await sha256(`{"crv":"${k.crv}","kty":"EC","x":"${k.x}","y":"${k.y}"}`));
 
-async function signRaw(k: Jwk, data: string) {
-  const key = await crypto.subtle.importKey("jwk", { ...k, ext: true }, { name: "ECDSA", namedCurve: "P-256" }, false, ["sign"]);
-  return new Uint8Array(await crypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, key, enc.encode(data)));
+// hash: o da curva da chave, salvo quando o caso quer a assinatura com o hash errado.
+async function signRaw(k: Jwk, data: string, hash?: string) {
+  const key = await crypto.subtle.importKey("jwk", { ...k, ext: true }, { name: "ECDSA", namedCurve: k.crv }, false, ["sign"]);
+  const h = hash ?? (k.crv === "P-384" ? "SHA-384" : "SHA-256");
+  return new Uint8Array(await crypto.subtle.sign({ name: "ECDSA", hash: h }, key, enc.encode(data)));
 }
 
 function rawToDer(raw: Uint8Array) {
@@ -34,7 +37,7 @@ function rawToDer(raw: Uint8Array) {
     if (b[0] & 0x80) b = new Uint8Array([0, ...b]);
     return [0x02, b.length, ...b];
   };
-  const body = [...int(raw.slice(0, 32)), ...int(raw.slice(32))];
+  const body = [...int(raw.slice(0, raw.length / 2)), ...int(raw.slice(raw.length / 2))];
   return new Uint8Array([0x30, body.length, ...body]);
 }
 
@@ -46,16 +49,16 @@ const jti = () => `contract-jti-${String(++counter).padStart(4, "0")}`;
 
 type Opts = {
   key?: Jwk; signWith?: Jwk; header?: Record<string, unknown>; headerRaw?: string; payload?: Record<string, unknown>;
-  payloadRaw?: string; der?: boolean; drop?: string[];
+  payloadRaw?: string; der?: boolean; drop?: string[]; hash?: string;
 };
 async function proof(o: Opts = {}) {
   const key = o.key ?? KEY;
-  const header = { typ: "dpop+jwt", alg: "ES256", jwk: pub(key), ...(o.header ?? {}) };
+  const header = { typ: "dpop+jwt", alg: key.crv === "P-384" ? "ES384" : "ES256", jwk: pub(key), ...(o.header ?? {}) };
   const payload: Record<string, unknown> = { jti: jti(), htm: "GET", htu: HTU, iat: NOW, ...(o.payload ?? {}) };
   for (const d of o.drop ?? []) delete payload[d];
   const h = b64u(enc.encode(o.headerRaw ?? JSON.stringify(header)));
   const p = b64u(enc.encode(o.payloadRaw ?? JSON.stringify(payload)));
-  const raw = await signRaw(o.signWith ?? key, `${h}.${p}`);
+  const raw = await signRaw(o.signWith ?? key, `${h}.${p}`, o.hash);
   return `${h}.${p}.${b64u(o.der ? rawToDer(raw) : raw)}`;
 }
 
@@ -67,6 +70,7 @@ const flipTrailingBits = (s: string) => {
 };
 const ath = b64u(await sha256(TOKEN));
 const KJKT = await jkt(KEY);
+const K384JKT = await jkt(KEY384);
 const config = (extra: Record<string, unknown> = {}) => ({ now: NOW, maxAge: 300, skew: 60, requireNonce: false, nonces: [] as string[], ...extra });
 const req = (dpop: string[], extra: Record<string, unknown> = {}) => ({ dpop, method: "GET", htu: HTU, ...extra });
 const ok = { ok: true, jkt: KJKT };
@@ -130,6 +134,24 @@ const validator = [
   ["oversized", "Cabeçalho acima de 8 KiB", config(), [[req(["a".repeat(9000) + ".b.c"]), no("MALFORMED")]]],
   ["jti-short", "jti com menos de 8 caracteres", config(), [[req([await proof({ payload: { jti: "abc" } })]), no("MALFORMED")]]],
   ["jti-missing", "Sem jti", config(), [[req([await proof({ drop: ["jti"] })]), no("MALFORMED")]]],
+  // S-0064: ES384 (P-384) aceito por padrão ao lado do ES256; a curva vem do alg; a lista do operador fecha o ES256.
+  ["es384-valid", "Proof ES384 com chave P-384: aceito por padrão", config(), [[req([await proof({ key: KEY384 })]), { ok: true, jkt: K384JKT }]]],
+  ["es384-with-token", "Proof ES384 com ath e jkt esperado", config(),
+    [[req([await proof({ key: KEY384, payload: { ath } })], { accessToken: TOKEN, expectedJkt: K384JKT }), { ok: true, jkt: K384JKT }]]],
+  ["es384-alg-p256-key", "alg ES384 com chave P-256: JWK, a curva vem do alg", config(),
+    [[req([await proof({ header: { alg: "ES384" }, hash: "SHA-384" })]), no("JWK")]]],
+  ["es256-alg-p384-key", "alg ES256 com chave P-384: JWK", config(),
+    [[req([await proof({ key: KEY384, header: { alg: "ES256" }, hash: "SHA-256" })]), no("JWK")]]],
+  ["es384-sha256", "ES384 assinado com SHA-256: SIGNATURE", config(),
+    [[req([await proof({ key: KEY384, hash: "SHA-256" })]), no("SIGNATURE")]]],
+  ["es384-der", "ES384 com assinatura em DER: SIGNATURE", config(), [[req([await proof({ key: KEY384, der: true })]), no("SIGNATURE")]]],
+  ["es384-jwk-p256-length", "jwk P-384 com coordenada do tamanho de P-256: JWK", config(),
+    [[req([await proof({ key: KEY384, header: { jwk: { ...pub(KEY384), x: KEY.x } } })]), no("JWK")]]],
+  ["algs-es384-only", "Lista do operador só com ES384: ES256 é ALG", config({ algs: ["ES384"] }), [[req([await proof()]), no("ALG")]]],
+  ["algs-es384-only-accepts", "Lista do operador só com ES384: ES384 passa", config({ algs: ["ES384"] }),
+    [[req([await proof({ key: KEY384 })]), { ok: true, jkt: K384JKT }]]],
+  ["p256-proof-p384-binding", "Token ligado à chave P-384 com proof de chave P-256: JKT_MISMATCH", config(),
+    [[req([await proof({ payload: { ath } })], { accessToken: TOKEN, expectedJkt: K384JKT }), no("JKT_MISMATCH")]]],
 ].map(([id, description, cfg, steps]) => ({
   id, kind: "validator", description, config: cfg,
   steps: (steps as [unknown, unknown][]).map(([request, expect]) => ({ request, expect })),

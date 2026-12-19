@@ -141,6 +141,7 @@ type Config struct {
 	JwksInline        string
 	JwksURI           string
 	MaxAge, Skew      time.Duration
+	ProofAlgs         []string        // algoritmos DPoP aceitos, em ordem de preferência; vazio = ES384, ES256 (S-0064)
 	RefuseUnseenBody  bool            // corpo que pode levar token e não foi visto inteiro: recusa também o pedido conforme
 	Callers           map[string]bool // id → borda
 	// CertificateSource é de onde vem o certificado do aparelho escrito pela borda confiável (S-0062): "rfc9440"
@@ -375,6 +376,23 @@ func ParseConfig(text string, now time.Time, modules map[string]bool) (*Config, 
 				return nil, cerr("DPOP_WINDOW", fmt.Sprintf("dpop.skewSeconds %d fora de 0..60 (desde a v0.1.12; o padrão é 60)", v))
 			}
 			c.Skew = time.Duration(v) * time.Second
+		}
+		// algs: lista do operador (S-0064, BK-CA03). Sem o membro, ES384 e ES256; ML-DSA-65 só entra por aqui.
+		if raw, has := dp["algs"]; has {
+			list, ok := raw.([]any)
+			if !ok {
+				return nil, cerr("DPOP_ALGS", "dpop.algs precisa ser lista")
+			}
+			for _, a := range list {
+				s, ok := a.(string)
+				if !ok {
+					return nil, cerr("DPOP_ALGS", "dpop.algs só aceita nomes")
+				}
+				c.ProofAlgs = append(c.ProofAlgs, s)
+			}
+			if err := server.CheckProofAlgs(c.ProofAlgs); err != nil {
+				return nil, cerr("DPOP_ALGS", err.Error())
+			}
 		}
 	}
 	for _, o := range r.list(root, "callers") {

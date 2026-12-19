@@ -29,6 +29,7 @@ type DecisionRecord struct {
 	Status                                     int
 	Reason                                     string
 	JKT, DeviceID, X5t, SubHash                string
+	ProofAlg                                   string // alg do proof DPoP aceito (S-0064): mede a transição de ES256 para ES384
 	ConfigHash                                 string
 	FlowLevel, FlowReason                      string // sinal de caminho em monitor (S-0030); vazio sem sinal
 	AgentStatus, Agent, AgentReason            string // agente assinado (S-0058); vazio sem assinatura de agente
@@ -48,6 +49,7 @@ func (g *Gate) record(e *eval, d Decision) {
 		Route: d.RouteID, Mode: d.Mode, Decision: d.Kind, Status: d.Status, Reason: d.Reason, ConfigHash: e.cfg.Hash}
 	if e.proof != nil {
 		r.JKT = e.proof.JKT
+		r.ProofAlg = e.proof.Alg
 	}
 	if e.device != nil {
 		r.DeviceID = e.device.DeviceID
@@ -153,6 +155,9 @@ func (l *JSONDecisionLog) line(r DecisionRecord) string {
 	b.WriteString(strconv.Itoa(r.Status))
 	field(&b, "reason", r.Reason)
 	field(&b, "jkt", r.JKT)
+	if r.ProofAlg != "" { // só com proof: as linhas sem proof ficam como eram
+		field(&b, "dpop_alg", r.ProofAlg)
+	}
 	field(&b, "device_id", r.DeviceID)
 	field(&b, "x5t#S256", r.X5t)
 	field(&b, "sub_hash", r.SubHash)

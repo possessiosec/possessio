@@ -313,10 +313,14 @@ install -m 0440 -o 0 -g 65532 "$CA/envoy/envoy.key" "$PKI/envoy/"; install -m 04
 # envoy.crt/envoy.key acima são do Envoy no mTLS interno (WAF e gate só aceitam a CA interna). Gravar o público por
 # cima deles fazia o WAF recusar o Envoy (unknown CA) e todo pedido virar 500.
 if [ "$POSSESSIO_TLS" = files ]; then
+  # S-0064 (BK-CA06): é a cadeia que os navegadores veem; CA P-256 avisa e, a partir do corte do Chrome
+  # (cutoff em check-cert-curves.sh), é recusada.
+  curves=$(bash "$HARD/check-cert-curves.sh" --borda-publica "$POSSESSIO_TLS_CERT" 2>&1) || die "certificado público recusado: $curves"
+  [ -z "$curves" ] || ui_warn "$curves"
   install -m 0644 "$POSSESSIO_TLS_CERT" "$PKI/envoy/edge.crt"; install -m 0440 -o 0 -g 65532 "$POSSESSIO_TLS_KEY" "$PKI/envoy/edge.key"
 else
   san=""; n=1; while [ "$n" -le "$POSSESSIO_APPS" ]; do eval "h=\$POSSESSIO_APP_${n}_HOST"; san="$san${san:+,}DNS:$h"; n=$((n + 1)); done
-  openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -days 90 -subj "/CN=possessio-edge (teste)" \
+  openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-384 -nodes -days 90 -subj "/CN=possessio-edge (teste)" \
     -addext "subjectAltName=$san" -keyout "$PKI/envoy/edge.key" -out "$PKI/envoy/edge.crt" >>"$UI_LOG" 2>&1 || die "certificado autoassinado falhou"
   chown 0:65532 "$PKI/envoy/edge.key"; chmod 0440 "$PKI/envoy/edge.key"; chmod 0644 "$PKI/envoy/edge.crt"
   ui_warn "certificado público autoassinado (teste): troque por um de verdade antes de abrir para clientes"
@@ -427,6 +431,13 @@ fi
 docker ps --filter label=possessio.component --format '{{.Label "possessio.component"}}|{{.Status}}' | sort | while IFS='|' read -r c st; do
   case "$st" in *unhealthy*|*Restarting*) ui_err "$c: $st" ;; *) ui_ok "$c: $st" ;; esac
 done
+# A pilha subiu por fora do systemd (start.sh acima, para a barra e a ordem dos relays). O serviço possessio-stack
+# passa a ficar ativo aqui, senão o "systemctl stop possessio-stack" do backup e do reinício não para nada. O
+# start.sh sem argumentos é idempotente: confere as imagens de novo e deixa os contêineres que já estão de pé.
+if command -v systemctl >/dev/null 2>&1 && [ -f /etc/systemd/system/possessio-stack.service ]; then
+  systemctl start possessio-stack >>"$UI_LOG" 2>&1 && ui_ok "serviço possessio-stack ativo (systemctl stop/start param e sobem a pilha)" \
+    || ui_err "serviço possessio-stack não ficou ativo: sudo systemctl start possessio-stack e veja journalctl -u possessio-stack"
+fi
 mark started
 
 # ------------------------------------------------------------------ 9. resumo

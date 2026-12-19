@@ -193,6 +193,491 @@
       ]
     },
     {
+      "id": "enforce-dpop-es384-ok",
+      "kind": "gate",
+      "description": "Chave P-384 e proof ES384, token ligado ao jkt dela: passa (S-0064, BK-CA01)",
+      "config": {
+        "gate": {
+          "issuer": "https://gate.internal.example.com",
+          "assertionLifetimeSeconds": 30
+        },
+        "token": {
+          "issuer": "https://idp.example.com/realms/apps",
+          "audience": "api",
+          "jwks": {
+            "keys": [
+              {
+                "kty": "EC",
+                "crv": "P-256",
+                "x": "8kqFcUbWzXKWxoAmWVe3F056lS-bAIYvmD-K_NFgzIs",
+                "y": "NSpNL9do2xrFc6zP_cZb7jT4ZxvYHRsrTnsVdyePmrs",
+                "kid": "idp-1",
+                "use": "sig",
+                "alg": "ES256"
+              }
+            ]
+          }
+        },
+        "dpop": {
+          "maxAgeSeconds": 300,
+          "skewSeconds": 60
+        },
+        "callers": [
+          {
+            "id": "edge-envoy",
+            "edge": true
+          },
+          {
+            "id": "internal-gw",
+            "edge": false
+          }
+        ],
+        "edge": {
+          "xfccBy": null,
+          "certificateHeader": null
+        },
+        "defaultOrigin": "https://api.example.com",
+        "routes": [
+          {
+            "id": "accounts",
+            "match": "/v1/accounts/**",
+            "origin": "https://api.example.com",
+            "backend": "accounts-api",
+            "require": "dpop"
+          }
+        ]
+      },
+      "fixture": {
+        "now": 1800000000,
+        "assertionKey": {
+          "kty": "EC",
+          "crv": "P-256",
+          "x": "uVfssYE0AM68avxtqcdEurMVeKJ11jqY9bnB6EmLb3o",
+          "y": "mk8GQ_tHOukaeOjqF7AO7IYBUzinRQS6xbjQnhbFn_M",
+          "d": "bwXN3tbhLS878SEU9rOBYn3Sn-n98XkyDJONbvkdS2A",
+          "kid": "gate-1"
+        },
+        "devices": [],
+        "down": []
+      },
+      "steps": [
+        {
+          "request": {
+            "caller": "edge-envoy",
+            "method": "GET",
+            "path": "/v1/accounts",
+            "authority": "api.example.com",
+            "headers": {
+              "authorization": [
+                "DPoP eyJhbGciOiJFUzI1NiIsInR5cCI6ImF0K2p3dCIsImtpZCI6ImlkcC0xIn0.eyJpc3MiOiJodHRwczovL2lkcC5leGFtcGxlLmNvbS9yZWFsbXMvYXBwcyIsImF1ZCI6ImFwaSIsInN1YiI6InVzZXItMSIsImlhdCI6MTc5OTk5OTk5MCwiZXhwIjoxODAwMDAwMzAwLCJhY3IiOiIxIiwiYW1yIjpbInB3ZCJdLCJjbmYiOnsiamt0IjoidFNJZ0p2NW51OUFLQ1VRQUNDdGVJZmM5M2FrbzdmeFp2ZTcwcFZZYnZ5WSJ9fQ.ly2kHu4ZA9wIdCmkJLXQKUhbnhvQNHe4Xthik24_m3709xWb9aWoLJAQnTjD7G6vDvHLPDi97kvOc8sOKM4pRQ"
+              ],
+              "dpop": [
+                "eyJ0eXAiOiJkcG9wK2p3dCIsImFsZyI6IkVTMzg0IiwiandrIjp7Imt0eSI6IkVDIiwiY3J2IjoiUC0zODQiLCJ4IjoiaXhKcmc5RWxoajhjVm91RzAtUkF6LXhtcXFGbVRTOWZpdEN2cno5ME9rdDMwSlQwa1V3WDJXbjZBckNqbWFiWiIsInkiOiJZZlpVOVBuWFNWMHc4TVRaaGpETENBY2x4M0ptQ0lIWGhVVExGTE1obEp2V05FeVl5TzZJVEpNR0FGVHZkcmtwIn19.eyJqdGkiOiJnYXRlLXMwMDY0LTAwMDEiLCJodG0iOiJHRVQiLCJodHUiOiJodHRwczovL2FwaS5leGFtcGxlLmNvbS92MS9hY2NvdW50cyIsImlhdCI6MTgwMDAwMDAwMCwiYXRoIjoiWHR6NEVjUmVvUmZOV2RBeVZSaDliUUdlYmNHMnF0M2xCb0cyRjE3MW9xayJ9.lryIhBQAPW9_DM-BnevFUBGdXrf0dfgqNGcXpAK5ywbXKslYr08qs-WZByElcdVBEkZcBzj5Kk7xKAERSAYC-URcWz3ytDlx-1g2zCDunqzQUqTSOJH7_k5nLEicp-m1"
+              ]
+            }
+          },
+          "expect": {
+            "decision": "allow",
+            "status": 200,
+            "mode": "enforce",
+            "context": {
+              "checks": "passed",
+              "iss": "https://gate.internal.example.com",
+              "aud": "accounts-api",
+              "sub": "user-1",
+              "jkt": "tSIgJv5nu9AKCUQACCteIfc93ako7fxZve70pVYbvyY",
+              "mode": "enforce",
+              "htm": "GET",
+              "htu": "https://api.example.com/v1/accounts",
+              "acr": "1",
+              "amr": [
+                "pwd"
+              ]
+            },
+            "route": "accounts"
+          }
+        }
+      ]
+    },
+    {
+      "id": "dpop-es384-alg-with-p256-key",
+      "kind": "gate",
+      "description": "alg ES384 com chave P-256: proof.JWK, a curva vem do alg (ST-900)",
+      "config": {
+        "gate": {
+          "issuer": "https://gate.internal.example.com",
+          "assertionLifetimeSeconds": 30
+        },
+        "token": {
+          "issuer": "https://idp.example.com/realms/apps",
+          "audience": "api",
+          "jwks": {
+            "keys": [
+              {
+                "kty": "EC",
+                "crv": "P-256",
+                "x": "8kqFcUbWzXKWxoAmWVe3F056lS-bAIYvmD-K_NFgzIs",
+                "y": "NSpNL9do2xrFc6zP_cZb7jT4ZxvYHRsrTnsVdyePmrs",
+                "kid": "idp-1",
+                "use": "sig",
+                "alg": "ES256"
+              }
+            ]
+          }
+        },
+        "dpop": {
+          "maxAgeSeconds": 300,
+          "skewSeconds": 60
+        },
+        "callers": [
+          {
+            "id": "edge-envoy",
+            "edge": true
+          },
+          {
+            "id": "internal-gw",
+            "edge": false
+          }
+        ],
+        "edge": {
+          "xfccBy": null,
+          "certificateHeader": null
+        },
+        "defaultOrigin": "https://api.example.com",
+        "routes": [
+          {
+            "id": "accounts",
+            "match": "/v1/accounts/**",
+            "origin": "https://api.example.com",
+            "backend": "accounts-api",
+            "require": "dpop"
+          }
+        ]
+      },
+      "fixture": {
+        "now": 1800000000,
+        "assertionKey": {
+          "kty": "EC",
+          "crv": "P-256",
+          "x": "uVfssYE0AM68avxtqcdEurMVeKJ11jqY9bnB6EmLb3o",
+          "y": "mk8GQ_tHOukaeOjqF7AO7IYBUzinRQS6xbjQnhbFn_M",
+          "d": "bwXN3tbhLS878SEU9rOBYn3Sn-n98XkyDJONbvkdS2A",
+          "kid": "gate-1"
+        },
+        "devices": [],
+        "down": []
+      },
+      "steps": [
+        {
+          "request": {
+            "caller": "edge-envoy",
+            "method": "GET",
+            "path": "/v1/accounts",
+            "authority": "api.example.com",
+            "headers": {
+              "authorization": [
+                "DPoP eyJhbGciOiJFUzI1NiIsInR5cCI6ImF0K2p3dCIsImtpZCI6ImlkcC0xIn0.eyJpc3MiOiJodHRwczovL2lkcC5leGFtcGxlLmNvbS9yZWFsbXMvYXBwcyIsImF1ZCI6ImFwaSIsInN1YiI6InVzZXItMSIsImlhdCI6MTc5OTk5OTk5MCwiZXhwIjoxODAwMDAwMzAwLCJhY3IiOiIxIiwiYW1yIjpbInB3ZCJdLCJjbmYiOnsiamt0IjoiRzlvbDhlOW10SzNoa3hUUlh4ODV0eng1amFnM0dkdVBieUJrN0k4ZzYyYyJ9fQ.55HJwSo29-rRpVwqTK9RUIHZ3eP-OwuqWdeKY4cuIZF0bT0OQ5gtY0Xgc_OlKOr_JyydWRACXji6CwTTfglkhg"
+              ],
+              "dpop": [
+                "eyJ0eXAiOiJkcG9wK2p3dCIsImFsZyI6IkVTMzg0IiwiandrIjp7Imt0eSI6IkVDIiwiY3J2IjoiUC0yNTYiLCJ4IjoiU2JGaGl5WDJ2WU9NSVhvcjlKeUp0WXRYVWJaTHZWQXl6OU00SmpDRmZMWSIsInkiOiJGOFZsVzJ5VkNiTUJhSXBuc2o4UjRaX0llTjF0aW9kdWppOVJQbmk5d0JzIn19.eyJqdGkiOiJnYXRlLXMwMDY0LTAwMDIiLCJodG0iOiJHRVQiLCJodHUiOiJodHRwczovL2FwaS5leGFtcGxlLmNvbS92MS9hY2NvdW50cyIsImlhdCI6MTgwMDAwMDAwMCwiYXRoIjoiVW04R2FRSER6Ym5xX0xlQVVyWmN4eDhiLWdFTXBPQURIUFFNZTNWWi16NCJ9.ywAVN-8BIWyKuTV1oIPRbsVSn4-AouKGDWJJk8IXcp5M7zo00VIagQ0xojPfjXf3iv5xGw2TZ9AgezDRrAzkhQ"
+              ]
+            }
+          },
+          "expect": {
+            "decision": "deny",
+            "status": 401,
+            "reason": "proof.JWK",
+            "mode": "enforce"
+          }
+        }
+      ]
+    },
+    {
+      "id": "dpop-es256-alg-with-p384-key",
+      "kind": "gate",
+      "description": "alg ES256 com chave P-384: proof.JWK (ST-900)",
+      "config": {
+        "gate": {
+          "issuer": "https://gate.internal.example.com",
+          "assertionLifetimeSeconds": 30
+        },
+        "token": {
+          "issuer": "https://idp.example.com/realms/apps",
+          "audience": "api",
+          "jwks": {
+            "keys": [
+              {
+                "kty": "EC",
+                "crv": "P-256",
+                "x": "8kqFcUbWzXKWxoAmWVe3F056lS-bAIYvmD-K_NFgzIs",
+                "y": "NSpNL9do2xrFc6zP_cZb7jT4ZxvYHRsrTnsVdyePmrs",
+                "kid": "idp-1",
+                "use": "sig",
+                "alg": "ES256"
+              }
+            ]
+          }
+        },
+        "dpop": {
+          "maxAgeSeconds": 300,
+          "skewSeconds": 60
+        },
+        "callers": [
+          {
+            "id": "edge-envoy",
+            "edge": true
+          },
+          {
+            "id": "internal-gw",
+            "edge": false
+          }
+        ],
+        "edge": {
+          "xfccBy": null,
+          "certificateHeader": null
+        },
+        "defaultOrigin": "https://api.example.com",
+        "routes": [
+          {
+            "id": "accounts",
+            "match": "/v1/accounts/**",
+            "origin": "https://api.example.com",
+            "backend": "accounts-api",
+            "require": "dpop"
+          }
+        ]
+      },
+      "fixture": {
+        "now": 1800000000,
+        "assertionKey": {
+          "kty": "EC",
+          "crv": "P-256",
+          "x": "uVfssYE0AM68avxtqcdEurMVeKJ11jqY9bnB6EmLb3o",
+          "y": "mk8GQ_tHOukaeOjqF7AO7IYBUzinRQS6xbjQnhbFn_M",
+          "d": "bwXN3tbhLS878SEU9rOBYn3Sn-n98XkyDJONbvkdS2A",
+          "kid": "gate-1"
+        },
+        "devices": [],
+        "down": []
+      },
+      "steps": [
+        {
+          "request": {
+            "caller": "edge-envoy",
+            "method": "GET",
+            "path": "/v1/accounts",
+            "authority": "api.example.com",
+            "headers": {
+              "authorization": [
+                "DPoP eyJhbGciOiJFUzI1NiIsInR5cCI6ImF0K2p3dCIsImtpZCI6ImlkcC0xIn0.eyJpc3MiOiJodHRwczovL2lkcC5leGFtcGxlLmNvbS9yZWFsbXMvYXBwcyIsImF1ZCI6ImFwaSIsInN1YiI6InVzZXItMSIsImlhdCI6MTc5OTk5OTk5MCwiZXhwIjoxODAwMDAwMzAwLCJhY3IiOiIxIiwiYW1yIjpbInB3ZCJdLCJjbmYiOnsiamt0IjoidFNJZ0p2NW51OUFLQ1VRQUNDdGVJZmM5M2FrbzdmeFp2ZTcwcFZZYnZ5WSJ9fQ.ly2kHu4ZA9wIdCmkJLXQKUhbnhvQNHe4Xthik24_m3709xWb9aWoLJAQnTjD7G6vDvHLPDi97kvOc8sOKM4pRQ"
+              ],
+              "dpop": [
+                "eyJ0eXAiOiJkcG9wK2p3dCIsImFsZyI6IkVTMjU2IiwiandrIjp7Imt0eSI6IkVDIiwiY3J2IjoiUC0zODQiLCJ4IjoiaXhKcmc5RWxoajhjVm91RzAtUkF6LXhtcXFGbVRTOWZpdEN2cno5ME9rdDMwSlQwa1V3WDJXbjZBckNqbWFiWiIsInkiOiJZZlpVOVBuWFNWMHc4TVRaaGpETENBY2x4M0ptQ0lIWGhVVExGTE1obEp2V05FeVl5TzZJVEpNR0FGVHZkcmtwIn19.eyJqdGkiOiJnYXRlLXMwMDY0LTAwMDMiLCJodG0iOiJHRVQiLCJodHUiOiJodHRwczovL2FwaS5leGFtcGxlLmNvbS92MS9hY2NvdW50cyIsImlhdCI6MTgwMDAwMDAwMCwiYXRoIjoiWHR6NEVjUmVvUmZOV2RBeVZSaDliUUdlYmNHMnF0M2xCb0cyRjE3MW9xayJ9.7SkRe98TAEUZLfI1u77kMaKzRL2XQRsdyCNldKF3qNZkxBg9YJrabVpqGVcriITR9fkXdt7ygVMQZKCTVl5k4cTSlr8g9YMjtfzYXhwf8Ey-dH1UJ3jK0oc58lWSxDeQ"
+              ]
+            }
+          },
+          "expect": {
+            "decision": "deny",
+            "status": 401,
+            "reason": "proof.JWK",
+            "mode": "enforce"
+          }
+        }
+      ]
+    },
+    {
+      "id": "dpop-p256-proof-for-p384-token",
+      "kind": "gate",
+      "description": "Token ligado à chave P-384 com proof de chave P-256: JKT_MISMATCH, sem rebaixamento (ST-904)",
+      "config": {
+        "gate": {
+          "issuer": "https://gate.internal.example.com",
+          "assertionLifetimeSeconds": 30
+        },
+        "token": {
+          "issuer": "https://idp.example.com/realms/apps",
+          "audience": "api",
+          "jwks": {
+            "keys": [
+              {
+                "kty": "EC",
+                "crv": "P-256",
+                "x": "8kqFcUbWzXKWxoAmWVe3F056lS-bAIYvmD-K_NFgzIs",
+                "y": "NSpNL9do2xrFc6zP_cZb7jT4ZxvYHRsrTnsVdyePmrs",
+                "kid": "idp-1",
+                "use": "sig",
+                "alg": "ES256"
+              }
+            ]
+          }
+        },
+        "dpop": {
+          "maxAgeSeconds": 300,
+          "skewSeconds": 60
+        },
+        "callers": [
+          {
+            "id": "edge-envoy",
+            "edge": true
+          },
+          {
+            "id": "internal-gw",
+            "edge": false
+          }
+        ],
+        "edge": {
+          "xfccBy": null,
+          "certificateHeader": null
+        },
+        "defaultOrigin": "https://api.example.com",
+        "routes": [
+          {
+            "id": "accounts",
+            "match": "/v1/accounts/**",
+            "origin": "https://api.example.com",
+            "backend": "accounts-api",
+            "require": "dpop"
+          }
+        ]
+      },
+      "fixture": {
+        "now": 1800000000,
+        "assertionKey": {
+          "kty": "EC",
+          "crv": "P-256",
+          "x": "uVfssYE0AM68avxtqcdEurMVeKJ11jqY9bnB6EmLb3o",
+          "y": "mk8GQ_tHOukaeOjqF7AO7IYBUzinRQS6xbjQnhbFn_M",
+          "d": "bwXN3tbhLS878SEU9rOBYn3Sn-n98XkyDJONbvkdS2A",
+          "kid": "gate-1"
+        },
+        "devices": [],
+        "down": []
+      },
+      "steps": [
+        {
+          "request": {
+            "caller": "edge-envoy",
+            "method": "GET",
+            "path": "/v1/accounts",
+            "authority": "api.example.com",
+            "headers": {
+              "authorization": [
+                "DPoP eyJhbGciOiJFUzI1NiIsInR5cCI6ImF0K2p3dCIsImtpZCI6ImlkcC0xIn0.eyJpc3MiOiJodHRwczovL2lkcC5leGFtcGxlLmNvbS9yZWFsbXMvYXBwcyIsImF1ZCI6ImFwaSIsInN1YiI6InVzZXItMSIsImlhdCI6MTc5OTk5OTk5MCwiZXhwIjoxODAwMDAwMzAwLCJhY3IiOiIxIiwiYW1yIjpbInB3ZCJdLCJjbmYiOnsiamt0IjoidFNJZ0p2NW51OUFLQ1VRQUNDdGVJZmM5M2FrbzdmeFp2ZTcwcFZZYnZ5WSJ9fQ.ly2kHu4ZA9wIdCmkJLXQKUhbnhvQNHe4Xthik24_m3709xWb9aWoLJAQnTjD7G6vDvHLPDi97kvOc8sOKM4pRQ"
+              ],
+              "dpop": [
+                "eyJ0eXAiOiJkcG9wK2p3dCIsImFsZyI6IkVTMjU2IiwiandrIjp7Imt0eSI6IkVDIiwiY3J2IjoiUC0yNTYiLCJ4IjoiU2JGaGl5WDJ2WU9NSVhvcjlKeUp0WXRYVWJaTHZWQXl6OU00SmpDRmZMWSIsInkiOiJGOFZsVzJ5VkNiTUJhSXBuc2o4UjRaX0llTjF0aW9kdWppOVJQbmk5d0JzIn19.eyJqdGkiOiJnYXRlLXMwMDY0LTAwMDQiLCJodG0iOiJHRVQiLCJodHUiOiJodHRwczovL2FwaS5leGFtcGxlLmNvbS92MS9hY2NvdW50cyIsImlhdCI6MTgwMDAwMDAwMCwiYXRoIjoiWHR6NEVjUmVvUmZOV2RBeVZSaDliUUdlYmNHMnF0M2xCb0cyRjE3MW9xayJ9.5inRIv_J3u_W3Jtv6M8btCOy20BKtH0gnV2pNxYbCmgYOz0tdshoUBNz2nR0I-fv7-11wd9i9GNhHDWmlwNaYg"
+              ]
+            }
+          },
+          "expect": {
+            "decision": "deny",
+            "status": 401,
+            "reason": "binding.JKT_MISMATCH",
+            "mode": "enforce"
+          }
+        }
+      ]
+    },
+    {
+      "id": "dpop-algs-es384-only",
+      "kind": "gate",
+      "description": "dpop.algs só com ES384: proof ES256 é proof.ALG e o desafio anuncia só ES384 (ST-901, BK-CA03)",
+      "config": {
+        "gate": {
+          "issuer": "https://gate.internal.example.com",
+          "assertionLifetimeSeconds": 30
+        },
+        "token": {
+          "issuer": "https://idp.example.com/realms/apps",
+          "audience": "api",
+          "jwks": {
+            "keys": [
+              {
+                "kty": "EC",
+                "crv": "P-256",
+                "x": "8kqFcUbWzXKWxoAmWVe3F056lS-bAIYvmD-K_NFgzIs",
+                "y": "NSpNL9do2xrFc6zP_cZb7jT4ZxvYHRsrTnsVdyePmrs",
+                "kid": "idp-1",
+                "use": "sig",
+                "alg": "ES256"
+              }
+            ]
+          }
+        },
+        "dpop": {
+          "maxAgeSeconds": 300,
+          "skewSeconds": 60,
+          "algs": [
+            "ES384"
+          ]
+        },
+        "callers": [
+          {
+            "id": "edge-envoy",
+            "edge": true
+          },
+          {
+            "id": "internal-gw",
+            "edge": false
+          }
+        ],
+        "edge": {
+          "xfccBy": null,
+          "certificateHeader": null
+        },
+        "defaultOrigin": "https://api.example.com",
+        "routes": [
+          {
+            "id": "accounts",
+            "match": "/v1/accounts/**",
+            "origin": "https://api.example.com",
+            "backend": "accounts-api",
+            "require": "dpop"
+          }
+        ]
+      },
+      "fixture": {
+        "now": 1800000000,
+        "assertionKey": {
+          "kty": "EC",
+          "crv": "P-256",
+          "x": "uVfssYE0AM68avxtqcdEurMVeKJ11jqY9bnB6EmLb3o",
+          "y": "mk8GQ_tHOukaeOjqF7AO7IYBUzinRQS6xbjQnhbFn_M",
+          "d": "bwXN3tbhLS878SEU9rOBYn3Sn-n98XkyDJONbvkdS2A",
+          "kid": "gate-1"
+        },
+        "devices": [],
+        "down": []
+      },
+      "steps": [
+        {
+          "request": {
+            "caller": "edge-envoy",
+            "method": "GET",
+            "path": "/v1/accounts",
+            "authority": "api.example.com",
+            "headers": {
+              "authorization": [
+                "DPoP eyJhbGciOiJFUzI1NiIsInR5cCI6ImF0K2p3dCIsImtpZCI6ImlkcC0xIn0.eyJpc3MiOiJodHRwczovL2lkcC5leGFtcGxlLmNvbS9yZWFsbXMvYXBwcyIsImF1ZCI6ImFwaSIsInN1YiI6InVzZXItMSIsImlhdCI6MTc5OTk5OTk5MCwiZXhwIjoxODAwMDAwMzAwLCJhY3IiOiIxIiwiYW1yIjpbInB3ZCJdLCJjbmYiOnsiamt0IjoiRzlvbDhlOW10SzNoa3hUUlh4ODV0eng1amFnM0dkdVBieUJrN0k4ZzYyYyJ9fQ.55HJwSo29-rRpVwqTK9RUIHZ3eP-OwuqWdeKY4cuIZF0bT0OQ5gtY0Xgc_OlKOr_JyydWRACXji6CwTTfglkhg"
+              ],
+              "dpop": [
+                "eyJ0eXAiOiJkcG9wK2p3dCIsImFsZyI6IkVTMjU2IiwiandrIjp7Imt0eSI6IkVDIiwiY3J2IjoiUC0yNTYiLCJ4IjoiU2JGaGl5WDJ2WU9NSVhvcjlKeUp0WXRYVWJaTHZWQXl6OU00SmpDRmZMWSIsInkiOiJGOFZsVzJ5VkNiTUJhSXBuc2o4UjRaX0llTjF0aW9kdWppOVJQbmk5d0JzIn19.eyJqdGkiOiJnYXRlLXMwMDY0LTAwMDUiLCJodG0iOiJHRVQiLCJodHUiOiJodHRwczovL2FwaS5leGFtcGxlLmNvbS92MS9hY2NvdW50cyIsImlhdCI6MTgwMDAwMDAwMCwiYXRoIjoiVW04R2FRSER6Ym5xX0xlQVVyWmN4eDhiLWdFTXBPQURIUFFNZTNWWi16NCJ9.BVAwOshfB5RwX8seRY3XC2oSSzQCW_TCrxkskxWjss4W5WFaQnqQIqczS_WpVL6UYnI534GxMG7iO_c8T0Mjuw"
+              ]
+            }
+          },
+          "expect": {
+            "decision": "deny",
+            "status": 401,
+            "reason": "proof.ALG",
+            "mode": "enforce",
+            "responseHeaders": {
+              "www-authenticate": "DPoP error=\"invalid_dpop_proof\", algs=\"ES384\""
+            }
+          }
+        }
+      ]
+    },
+    {
       "id": "enforce-unbound-token-with-proof",
       "kind": "gate",
       "description": "Rota dpop: token sem cnf não está vinculado a chave nenhuma, mesmo com proof",
@@ -6885,7 +7370,7 @@
             "reason": "proof.ATH",
             "mode": "enforce",
             "responseHeaders": {
-              "www-authenticate": "DPoP error=\"invalid_dpop_proof\", algs=\"ES256\""
+              "www-authenticate": "DPoP error=\"invalid_dpop_proof\", algs=\"ES384 ES256\""
             }
           }
         }

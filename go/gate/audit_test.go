@@ -154,3 +154,24 @@ func TestVerifyChainRefusesOverlappingHashSuffix(t *testing.T) {
 		t.Fatalf("linha malformada deveria quebrar na 1, veio %d", n)
 	}
 }
+
+// S-0064 (BK-CA04): a linha de decisão diz o alg do proof, para medir quando a frota deixou o ES256. Sem proof, o
+// campo não aparece e as linhas antigas não mudam.
+func TestDecisionLogCarriesProofAlg(t *testing.T) {
+	var buf bytes.Buffer
+	l := NewJSONDecisionLog(&buf, 16, "genesis")
+	at := time.Unix(1_800_000_000, 0)
+	l.Record(DecisionRecord{At: at, RID: "r1", Route: "pix", Mode: "enforce", Decision: "allow", Status: 200, JKT: "k", ProofAlg: "ES384"})
+	l.Record(DecisionRecord{At: at, RID: "r2", Route: "pix", Mode: "enforce", Decision: "deny", Status: 401, Reason: "proof.MISSING"})
+	l.Close()
+	ls := lines(&buf)
+	if !strings.Contains(ls[0], `"jkt":"k","dpop_alg":"ES384"`) {
+		t.Fatalf("linha sem dpop_alg: %s", ls[0])
+	}
+	if strings.Contains(ls[1], "dpop_alg") {
+		t.Fatalf("linha sem proof com dpop_alg: %s", ls[1])
+	}
+	if n := VerifyChain("genesis", ls); n != 0 {
+		t.Fatalf("cadeia quebrada na linha %d", n)
+	}
+}

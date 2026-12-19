@@ -64,7 +64,7 @@
 10. 在时间窗口内，该 `jkt` 下的 `jti` 未出现过（`JTI`）。
 
 - **BK-S1** 防降级：`cnf.jkt` 要求使用 DPoP 方案并提供同一密钥的证明；`cnf.x5t#S256` 要求同一证书。在上线的每个阶段都适用。
-- **BK-S2** 响应：401 `WWW-Authenticate: DPoP error="invalid_dpop_proof"|"use_dpop_nonce"|"invalid_token", algs="ES256"`；令牌端点返回 400 `{"error":"…"}`。
+- **BK-S2** 响应：401 `WWW-Authenticate: DPoP error="invalid_dpop_proof"|"use_dpop_nonce"|"invalid_token", algs="ES384 ES256"`；令牌端点返回 400 `{"error":"…"}`。
 - **BK-S3** 期望的 `htu` 是公开 URL，根据配置或受信任边缘设置的请求头重建。
 - **BK-S4** 日志记录 `jkt` 和原因；绝不记录证明或令牌。
 - **BK-S5** 服务器端设备绑定（推荐模式）：在强制 DPoP 的前提下，证明的 `jkt` 必须已登记到同一 `sub` 的某台有效设备；出示的证书必须是已登记的证书。令牌中的 `cnf.x5t#S256` 是可选的额外一层，存在时仍受 BK-S1 约束。

@@ -64,7 +64,7 @@ Validates a DPoP proof in the order of [`spec/README.md` §6](../../spec/README.
 | `reason()` | `MISSING`, `MULTIPLE`, `MALFORMED`, `TYP`, `ALG`, `JWK`, `SIGNATURE`, `HTM`, `HTU`, `IAT`, `NONCE`, `JTI`, `ATH`, `JKT_MISMATCH`. Use in rejection metrics |
 | `errorCode()` | `use_dpop_nonce` for `NONCE`, `invalid_token` for `MISSING`, `invalid_dpop_proof` otherwise |
 | `useDPoPNonce()` | `true` for `NONCE`: send a fresh `DPoP-Nonce` |
-| `wwwAuthenticate()` | `DPoP error="…", algs="ES256"`, for 401 responses |
+| `wwwAuthenticate()` | `DPoP error="…", algs="ES384 ES256"`, for 401 responses |
 | `tokenEndpointBody()` | `{"error":"…"}`, for 400 responses at the token endpoint |
 
 ## `TokenBinding`

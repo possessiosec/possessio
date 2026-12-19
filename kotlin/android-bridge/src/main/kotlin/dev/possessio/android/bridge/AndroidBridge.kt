@@ -23,6 +23,7 @@ import androidx.credentials.exceptions.GetCredentialCancellationException
 import androidx.credentials.exceptions.GetCredentialException
 import dev.possessio.ClientIdentity
 import dev.possessio.DPoPSigner
+import dev.possessio.EcCurve
 import dev.possessio.android.AndroidKeyStoreKeys
 import dev.possessio.android.KeyLostException
 import dev.possessio.bridge.Attestation
@@ -49,9 +50,13 @@ import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicReference
 
-/** Chave DPoP da sessão no Keystore (StrongBox quando pedido e disponível, senão TEE). */
-public class AndroidSessionKeys(private val alias: String, private val preferStrongBox: Boolean = false) : SessionKeys {
-    override fun create(): DPoPSigner = AndroidKeyStoreKeys.createDPoPKey(alias, preferStrongBox)
+/** Chave DPoP da sessão no Keystore: P-384 no TEE por padrão (S-0064); P-256 por escolha, no StrongBox se pedido. */
+public class AndroidSessionKeys(
+    private val alias: String,
+    private val preferStrongBox: Boolean = false,
+    private val curve: EcCurve = EcCurve.P384,
+) : SessionKeys {
+    override fun create(): DPoPSigner = AndroidKeyStoreKeys.createDPoPKey(alias, preferStrongBox, curve)
 
     override fun load(): DPoPSigner? = try {
         AndroidKeyStoreKeys.loadDPoPKey(alias)

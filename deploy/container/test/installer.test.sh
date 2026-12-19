@@ -311,6 +311,11 @@ grep -q -- '-C DOCKER-USER -i br-0123456789ab ! -o br-0123456789ab -m conntrack 
 if [ "$(id -u)" != 0 ]; then H_OUT=$(sh "$C/apps.sh" relay-lock on "$T/relay.env" 2>&1); H_RC=$?; h_expect "relay-lock on exige root" 1 "rode como root"; fi
 grep -q 'POSSESSIO_APP_%s_RELAY=observe' "$C/wizard.sh" && grep -q 'compose.relay.yaml' "$C/wizard.sh" && grep -q 'start.sh" --gate-jwks' "$C/wizard.sh" \
   && h_pass "o assistente instala com relay em observação" || h_failed "assistente sem relay"
+# O assistente sobe a pilha com o start.sh (barra de progresso, relays depois do JWKS); no fim o serviço
+# possessio-stack tem de ficar ativo, senão o systemctl stop do backup não para nada (homologação v0.1.17).
+a=$(grep -n '^mark started' "$C/wizard.sh" | cut -d: -f1); b=$(grep -n 'systemctl start possessio-stack' "$C/wizard.sh" | head -1 | cut -d: -f1)
+[ -n "$a" ] && [ -n "$b" ] && [ "$b" -lt "$a" ] && h_pass "o assistente deixa o serviço possessio-stack ativo antes de marcar a etapa" \
+  || h_failed "o assistente sobe a pilha por fora do serviço possessio-stack"
 
 echo "== desvio de arquivos sensíveis (.git, .env, dump, backup) para a jaula (apps.sh, S-0066, BK-TRAP13, ST-985)"
 { grep -q 'possessio_trap' "$T/envoy.yaml" || grep -q 'id_ed25519' "$T/envoy.yaml"; } && h_failed "base com desvio de arquivos sem pedir" || h_pass "sem POSSESSIO_EDGE_SECRET_FILES: nada de desvio na borda"

@@ -3,7 +3,7 @@
 [English](README.md) · **Português (Brasil)** · [Español](README.es.md) · [简体中文](README.zh-Hans.md)
 
 Modelos em Lean 4 das regras de `spec/README.md` e provas de que elas têm as propriedades de
-segurança que a biblioteca promete. **446 teoremas**, nenhum `sorry`, só os axiomas padrão do
+segurança que a biblioteca promete. **466 teoremas**, nenhum `sorry`, só os axiomas padrão do
 Lean (`propext`, `Classical.choice`, `Quot.sound`), conferidos por `bun formal/check.ts`.
 
 ```bash
@@ -96,7 +96,7 @@ cd formal && lake build && lake exe vectors   # ou, da raiz: bun formal/check.ts
 | | `base_block_kept`, `adding_package_never_unblocks`, `block_has_reason`, `monitor_package_inert`, `monitor_never_blocks_beyond_base`, `expired_package_inert`, `invalid_package_inert` | O patch virtual do WAF só aperta: nenhum pacote libera o que a base bloqueia, e todo bloqueio novo vem de uma regra `deny` de um pacote válido, em `enforce` e no prazo; `monitor`, pacote vencido ou inválido não mudam nada (BK-EX51, BK-EX53, BK-EX54) |
 | | `rollback_refused`, `non_deny_rule_rejects_package`, `bad_signature_refused`, `expired_at_load_refused`, `admitted_validity_at_most_14_days` | O pacote é recusado inteiro com série igual ou menor que a última, com qualquer regra que não seja `deny`, com assinatura inválida ou já vencido; o admitido vale no máximo 14 dias (BK-EX50, BK-EX52, BK-EX55) |
 
-Os demais teoremas são lemas auxiliares. O `Audit.lean` lista os 446 a partir do ambiente do próprio Lean, e o `check.ts` falha se essa contagem for diferente da de declarações `theorem` nos fontes ou se algum fonte declarar `axiom`, `opaque`, `unsafe`, `native_decide` ou `implemented_by`.
+Os demais teoremas são lemas auxiliares. O `Audit.lean` lista os 466 a partir do ambiente do próprio Lean, e o `check.ts` falha se essa contagem for diferente da de declarações `theorem` nos fontes ou se algum fonte declarar `axiom`, `opaque`, `unsafe`, `native_decide` ou `implemented_by`.
 
 Alguns teoremas valem pela forma de uma definição e ficam como registro de uma regra, não como evidência: `client_cannot_choose_mode` (a função de decisão não tem entrada do cliente para ler), `clear_removes_rule`, `anti_downgrade_floor`. Os teoremas `old_*` e `configValid_alone_unbounded` são contraexemplos guardados de propósito: cada um registra um jeito de uma regra antiga deixar algo passar.
 

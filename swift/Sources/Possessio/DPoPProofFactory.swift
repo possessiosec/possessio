@@ -15,7 +15,7 @@ public struct DPoPProofFactory: Sendable {
         self.makeJTI = jti
     }
 
-    struct Header: Encodable { let typ = "dpop+jwt"; let alg = "ES256"; let jwk: ECPublicJWK }
+    struct Header: Encodable { let typ = "dpop+jwt"; let alg: String; let jwk: ECPublicJWK }
     struct Claims: Encodable {
         let jti: String
         let htm: String
@@ -33,7 +33,8 @@ public struct DPoPProofFactory: Sendable {
         if let accessToken, !accessToken.utf8.allSatisfy({ $0 < 0x80 }) { throw PossessioError.encoding("access token fora do ASCII") }
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
-        let header = try encoder.encode(Header(jwk: key.publicJWK))
+        let jwk = key.publicJWK
+        let header = try encoder.encode(Header(alg: jwk.alg, jwk: jwk))
         let claims = try encoder.encode(Claims(
             jti: makeJTI(),
             htm: method.uppercased(),
@@ -43,7 +44,7 @@ public struct DPoPProofFactory: Sendable {
             nonce: nonce))
         let signingInput = "\(Base64URL.encode(header)).\(Base64URL.encode(claims))"
         let signature = try key.sign(Data(signingInput.utf8))
-        guard signature.count == 64 else { throw PossessioError.invalidSignature("ES256 precisa de 64 bytes") }
+        guard signature.count == jwk.signatureSize else { throw PossessioError.invalidSignature("\(jwk.alg) precisa de \(jwk.signatureSize) bytes") }
         return "\(signingInput).\(Base64URL.encode(signature))"
     }
 }

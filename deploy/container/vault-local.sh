@@ -27,11 +27,11 @@ up() {
   [ -f "$CA/ca.key" ] || { echo "vault-local: sem CA interna em $CA" >&2; exit 1; }
   install -d -m 0700 -o 100 -g 1000 "$D" "$D/data"
   if [ ! -f "$D/vault.crt" ]; then
-    openssl ecparam -name prime256v1 -genkey -noout -out "$D/vault.ec"
+    openssl ecparam -name secp384r1 -genkey -noout -out "$D/vault.ec"
     openssl pkcs8 -topk8 -nocrypt -in "$D/vault.ec" -out "$D/vault.key"
     openssl req -new -key "$D/vault.key" -subj /CN=vault.example.com -out "$D/vault.csr"
     printf 'subjectAltName=DNS:vault.example.com,IP:127.0.0.1\nextendedKeyUsage=serverAuth\n' >"$D/ext.cnf"
-    openssl x509 -req -in "$D/vault.csr" -CA "$CA/ca.crt" -CAkey "$CA/ca.key" -CAcreateserial -days 365 -sha256 \
+    openssl x509 -req -in "$D/vault.csr" -CA "$CA/ca.crt" -CAkey "$CA/ca.key" -CAcreateserial -days 365 -sha384 \
       -extfile "$D/ext.cnf" -out "$D/vault.crt" 2>/dev/null
     printf 'storage "file" { path = "/vault/data" }\nlistener "tcp" {\n  address = "0.0.0.0:8200"\n  tls_cert_file = "/vault/tls/vault.crt"\n  tls_key_file = "/vault/tls/vault.key"\n}\ndisable_mlock = true\napi_addr = "https://vault.example.com:8200"\n' >"$D/vault.hcl"
     cp "$CA/ca.crt" "$D/ca.crt"

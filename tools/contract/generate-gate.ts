@@ -25,12 +25,20 @@ const OTHER_DEVICE: Jwk = vectors.keys.leadingZeroX;
 const IDP: Jwk = { kty: "EC", crv: "P-256", x: "8kqFcUbWzXKWxoAmWVe3F056lS-bAIYvmD-K_NFgzIs", y: "NSpNL9do2xrFc6zP_cZb7jT4ZxvYHRsrTnsVdyePmrs", d: "AcYCuSRgRd1TdOZpicp1zejsxhYYgLnFWDB6rZ29nrY" };
 const GATE: Jwk = { kty: "EC", crv: "P-256", x: "uVfssYE0AM68avxtqcdEurMVeKJ11jqY9bnB6EmLb3o", y: "mk8GQ_tHOukaeOjqF7AO7IYBUzinRQS6xbjQnhbFn_M", d: "bwXN3tbhLS878SEU9rOBYn3Sn-n98XkyDJONbvkdS2A" };
 const GATE_OTHER: Jwk = { kty: "EC", crv: "P-256", x: "UnaGmFewRRVVwpBAf2VbuU7rgoAeS9E8xzlGCnT0XBI", y: "1sFkdqGPdUr-iaBn-sJLcWiHWKNaFi6rYG5o1aRpb6s", d: "dj2VlDto6VN9q5snHn5K2ESHt5_S90CBj-dhfvsd0kk" };
+// Aparelho com chave P-384 (S-0064): proof ES384.
+const DEVICE_384: Jwk = {"kty":"EC","crv":"P-384","x":"ixJrg9Elhj8cVouG0-RAz-xmqqFmTS9fitCvrz90Okt30JT0kUwX2Wn6ArCjmabZ","y":"YfZU9PnXSV0w8MTZhjDLCAclx3JmCIHXhUTLFLMhlJvWNEyYyO6ITJMGAFTvdrkp","d":"W53MBXlihgs2k-XZUSkRchtK5RuMfB5HReNhDZYx32aM23MXsHz9yjDyVvID2TV9"};
 const pub = (k: Jwk) => ({ kty: k.kty, crv: k.crv, x: k.x, y: k.y });
-const jkt = async (k: Jwk) => b64u(await sha256(`{"crv":"P-256","kty":"EC","x":"${k.x}","y":"${k.y}"}`));
+const jkt = async (k: Jwk) => b64u(await sha256(`{"crv":"${k.crv}","kty":"EC","x":"${k.x}","y":"${k.y}"}`));
 
-// ECDSA P-256 determinístico (k do RFC 6979, HMAC-SHA-256): duas execuções do gerador dão o mesmo arquivo. O
-// ponto k·G sai do ECDH do node:crypto (chave pública de k), então não há aritmética de curva escrita aqui.
+// ECDSA determinístico (k do RFC 6979, HMAC-SHA-256 em P-256 e HMAC-SHA-384 em P-384): duas execuções do gerador
+// dão o mesmo arquivo. O ponto k·G sai do ECDH do node:crypto (chave pública de k), então não há aritmética de
+// curva escrita aqui.
 const P256_N = 0xffffffff00000000ffffffffffffffffbce6faada7179e84f3b9cac2fc632551n;
+const P384_N = 0xffffffffffffffffffffffffffffffffffffffffffffffffc7634d81f4372ddf581a0db248b0a77aecec196accc52973n;
+const CURVES: Record<string, { n: bigint; size: number; hash: string; ecdh: string }> = {
+  "P-256": { n: P256_N, size: 32, hash: "sha256", ecdh: "prime256v1" },
+  "P-384": { n: P384_N, size: 48, hash: "sha384", ecdh: "secp384r1" },
+};
 const bigOf = (b: Uint8Array) => BigInt("0x" + (Buffer.from(b).toString("hex") || "0"));
 const bytesOf = (v: bigint, len: number) => Buffer.from(v.toString(16).padStart(len * 2, "0"), "hex");
 const modPow = (b: bigint, e: bigint, m: bigint) => {
@@ -39,31 +47,35 @@ const modPow = (b: bigint, e: bigint, m: bigint) => {
   return r;
 };
 const modInv = (a: bigint, m: bigint) => modPow(((a % m) + m) % m, m - 2n, m); // m primo
-const bits2int = (h: Uint8Array) => { const v = bigOf(h); return h.length * 8 > 256 ? v >> BigInt(h.length * 8 - 256) : v; };
-function ecdsaP256(d: bigint, digest: Uint8Array): { r: bigint; s: bigint } {
-  const hmac = (key: Buffer, ...parts: Uint8Array[]) => { const m = createHmac("sha256", key); for (const p of parts) m.update(p); return m.digest(); };
-  const x = bytesOf(d, 32), h = bytesOf(bits2int(digest) % P256_N, 32);
-  let V = Buffer.alloc(32, 1), K = Buffer.alloc(32, 0);
+function ecdsaDet(crv: string, d: bigint, digest: Uint8Array): { r: bigint; s: bigint } {
+  const { n: N, size, hash, ecdh: curveName } = CURVES[crv];
+  const bits2int = (h: Uint8Array) => { const v = bigOf(h); return h.length * 8 > size * 8 ? v >> BigInt(h.length * 8 - size * 8) : v; };
+  const hmac = (key: Buffer, ...parts: Uint8Array[]) => { const m = createHmac(hash, key); for (const p of parts) m.update(p); return m.digest(); };
+  const x = bytesOf(d, size), h = bytesOf(bits2int(digest) % N, size);
+  const hlen = hash === "sha384" ? 48 : 32;
+  let V = Buffer.alloc(hlen, 1), K = Buffer.alloc(hlen, 0);
   K = hmac(K, V, Buffer.of(0), x, h); V = hmac(K, V);
   K = hmac(K, V, Buffer.of(1), x, h); V = hmac(K, V);
   const z = bits2int(digest);
   for (;;) {
     V = hmac(K, V);
     const k = bigOf(V);
-    if (k >= 1n && k < P256_N) {
-      const ecdh = createECDH("prime256v1");
-      ecdh.setPrivateKey(bytesOf(k, 32));
-      const r = bigOf(ecdh.getPublicKey().subarray(1, 33)) % P256_N;
-      const s = (modInv(k, P256_N) * (z + r * d)) % P256_N;
+    if (k >= 1n && k < N) {
+      const ecdh = createECDH(curveName);
+      ecdh.setPrivateKey(bytesOf(k, size));
+      const r = bigOf(ecdh.getPublicKey().subarray(1, 1 + size)) % N;
+      const s = (modInv(k, N) * (z + r * d)) % N;
       if (r !== 0n && s !== 0n) return { r, s };
     }
     K = hmac(K, V, Buffer.of(0)); V = hmac(K, V);
   }
 }
+const ecdsaP256 = (d: bigint, digest: Uint8Array) => ecdsaDet("P-256", d, digest);
 const jwkD = (k: Jwk) => bigOf(Buffer.from(k.d, "base64url"));
 async function sign(k: Jwk, data: string) {
-  const { r, s } = ecdsaP256(jwkD(k), createHash("sha256").update(data).digest());
-  return b64u(Buffer.concat([bytesOf(r, 32), bytesOf(s, 32)]));
+  const { size, hash } = CURVES[k.crv];
+  const { r, s } = ecdsaDet(k.crv, jwkD(k), createHash(hash).update(data).digest());
+  return b64u(Buffer.concat([bytesOf(r, size), bytesOf(s, size)]));
 }
 async function jws(k: Jwk, header: Record<string, unknown>, payload: Record<string, unknown>) {
   const h = b64u(enc.encode(JSON.stringify(header)));
@@ -93,11 +105,12 @@ async function token(claims: Record<string, unknown> = {}, drop: string[] = []) 
   return jws(IDP, { alg: "ES256", typ: "at+jwt", kid: "idp-1" }, c);
 }
 // Proof DPoP do aparelho.
-async function proof(o: { key?: Jwk; htm?: string; htu?: string; tok?: string; payload?: Record<string, unknown> } = {}) {
+async function proof(o: { key?: Jwk; alg?: string; htm?: string; htu?: string; tok?: string; payload?: Record<string, unknown> } = {}) {
   const key = o.key ?? DEVICE;
-  const p: Record<string, unknown> = { jti: nextJti(), htm: o.htm ?? "GET", htu: o.htu ?? `${ORIGIN}/v1/accounts`, iat: NOW };
+  const alg = o.alg ?? (key.crv === "P-384" ? "ES384" : "ES256");
+  const p: Record<string, unknown> = { jti: o.payload?.jti ?? nextJti(), htm: o.htm ?? "GET", htu: o.htu ?? `${ORIGIN}/v1/accounts`, iat: NOW };
   if (o.tok) p.ath = b64u(await sha256(o.tok));
-  return jws(key, { typ: "dpop+jwt", alg: "ES256", jwk: pub(key) }, { ...p, ...(o.payload ?? {}) });
+  return jws(key, { typ: "dpop+jwt", alg, jwk: pub(key) }, { ...p, ...(o.payload ?? {}) });
 }
 
 const JWKS = { keys: [{ ...pub(IDP), kid: "idp-1", use: "sig", alg: "ES256" }] };
@@ -138,6 +151,8 @@ const deny = (status: number, reason: string, mode = "enforce", extra: Record<st
 // Material compartilhado pelos casos.
 const BOUND = await token({ cnf: { jkt: DJKT } });
 const PLAIN = await token();
+const DJKT_384 = await jkt(DEVICE_384);
+const BOUND_384 = await token({ cnf: { jkt: DJKT_384 } });
 const XFCC_OK = `Hash=${CERT_HEX};Cert="${CERT_PEM_URL}";URI=${vectors.certificate.sanUri}`;
 const XFCC_BAD_HASH = `Hash=${"00".repeat(32)};Cert="${CERT_PEM_URL}"`;
 
@@ -409,6 +424,20 @@ const gate: unknown[] = [
   ["enforce-dpop-ok", "Token com cnf.jkt e proof da mesma chave: passa com Possessio-Context (BK-X10)",
     gateConfig(), fixture(), [[req({ headers: dpopHeaders(BOUND, await proof({ tok: BOUND })) }),
       allow("enforce", { iss: GATE_ISS, aud: "accounts-api", sub: "user-1", jkt: DJKT, mode: "enforce", htm: "GET", htu: `${ORIGIN}/v1/accounts`, acr: "1", amr: ["pwd"] }, { route: "accounts" })]]],
+  // S-0064: ES384 é o algoritmo preferido; ES256 segue aceito na transição; a curva é a que o alg fixa.
+  ["enforce-dpop-es384-ok", "Chave P-384 e proof ES384, token ligado ao jkt dela: passa (S-0064, BK-CA01)",
+    gateConfig(), fixture(), [[req({ headers: dpopHeaders(BOUND_384, await proof({ key: DEVICE_384, tok: BOUND_384, payload: { jti: "gate-s0064-0001" } })) }),
+      allow("enforce", { iss: GATE_ISS, aud: "accounts-api", sub: "user-1", jkt: DJKT_384, mode: "enforce", htm: "GET", htu: `${ORIGIN}/v1/accounts`, acr: "1", amr: ["pwd"] }, { route: "accounts" })]]],
+  ["dpop-es384-alg-with-p256-key", "alg ES384 com chave P-256: proof.JWK, a curva vem do alg (ST-900)",
+    gateConfig(), fixture(), [[req({ headers: dpopHeaders(BOUND, await proof({ alg: "ES384", tok: BOUND, payload: { jti: "gate-s0064-0002" } })) }), deny(401, "proof.JWK")]]],
+  ["dpop-es256-alg-with-p384-key", "alg ES256 com chave P-384: proof.JWK (ST-900)",
+    gateConfig(), fixture(), [[req({ headers: dpopHeaders(BOUND_384, await proof({ key: DEVICE_384, alg: "ES256", tok: BOUND_384, payload: { jti: "gate-s0064-0003" } })) }), deny(401, "proof.JWK")]]],
+  ["dpop-p256-proof-for-p384-token", "Token ligado à chave P-384 com proof de chave P-256: JKT_MISMATCH, sem rebaixamento (ST-904)",
+    gateConfig(), fixture(), [[req({ headers: dpopHeaders(BOUND_384, await proof({ tok: BOUND_384, payload: { jti: "gate-s0064-0004" } })) }), deny(401, "binding.JKT_MISMATCH")]]],
+  ["dpop-algs-es384-only", "dpop.algs só com ES384: proof ES256 é proof.ALG e o desafio anuncia só ES384 (ST-901, BK-CA03)",
+    gateConfig([route()], { dpop: { maxAgeSeconds: 300, skewSeconds: 60, algs: ["ES384"] } }), fixture(),
+    [[req({ headers: dpopHeaders(BOUND, await proof({ tok: BOUND, payload: { jti: "gate-s0064-0005" } })) }),
+      deny(401, "proof.ALG", "enforce", { responseHeaders: { "www-authenticate": 'DPoP error="invalid_dpop_proof", algs="ES384"' } })]]],
   ["enforce-unbound-token-with-proof", "Rota dpop: token sem cnf não está vinculado a chave nenhuma, mesmo com proof",
     gateConfig(), fixture(), [[req({ headers: dpopHeaders(PLAIN, await proof({ tok: PLAIN })) }), deny(401, "binding.UNBOUND_TOKEN")]]],
   ["unmatched-path-default-route", "Caminho sem rota usa a rota padrão em enforce com dpop",
@@ -575,7 +604,7 @@ const gate: unknown[] = [
     gateConfig(), fixture(), [[req({ method: "POST", headers: dpopHeaders(BOUND, await proof({ tok: BOUND })) }), deny(401, "proof.HTM")]]],
   ["www-authenticate-on-proof-error", "Recusa de proof devolve WWW-Authenticate do BK-S2",
     gateConfig(), fixture(), [[req({ headers: dpopHeaders(BOUND, await proof({ tok: "outro" })) }),
-      deny(401, "proof.ATH", "enforce", { responseHeaders: { "www-authenticate": 'DPoP error="invalid_dpop_proof", algs="ES256"' } })]]],
+      deny(401, "proof.ATH", "enforce", { responseHeaders: { "www-authenticate": 'DPoP error="invalid_dpop_proof", algs="ES384 ES256"' } })]]],
   ["plain-headers-exception", "Backend com exceção de cabeçalhos simples recebe X-Possessio-* derivados da asserção (BK-X14)",
     gateConfig([route()], { plainHeaders: [{ backend: "accounts-api", trust: "hop-mtls", probeShowsNoVerify: true, operatorConfirmed: true, owner: "team-accounts", setAt: iso(NOW - DAY), expiresAt: iso(NOW + 60 * DAY) }] }),
     fixture(), [[req({ headers: dpopHeaders(BOUND, await proof({ tok: BOUND })) }), allow("enforce", { sub: "user-1" }, { set: { "x-possessio-user": "user-1", "x-possessio-mode": "enforce", "x-possessio-checks": "passed" } })]]],

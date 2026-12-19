@@ -52,7 +52,7 @@ Requisitos:
 3. **Usar o `htu` público** (`BK-S3`). Proxies reescrevem host, porta e caminho. Reconstrua a URL que o cliente usou a partir da configuração (a URL base pública da rota) ou de cabeçalhos de encaminhamento que só a sua borda pode definir. Nunca confie num `Host` vindo do cliente para isso.
 4. **Compartilhar o cache de replay** entre todos os nós que atendem a mesma audiência. A operação `firstSeen` precisa ser atômica. Decida e documente o comportamento quando ele estiver fora do ar; prefira recusar.
 5. **Compartilhar as chaves de nonce** entre os nós se usar `StatelessNonceService`, e trocá-las com sobreposição (`BK-S6`): o nonce carrega o id da chave, então publique `[nova, antiga]`, espere duas janelas e só então retire a antiga.
-6. **Responder com os erros certos** (`BK-S2`): `401` + `WWW-Authenticate: DPoP error="invalid_dpop_proof"|"use_dpop_nonce"|"invalid_token", algs="ES256"`. Acrescente `DPoP-Nonce` ao pedir um nonce.
+6. **Responder com os erros certos** (`BK-S2`): `401` + `WWW-Authenticate: DPoP error="invalid_dpop_proof"|"use_dpop_nonce"|"invalid_token", algs="ES384 ES256"`. Acrescente `DPoP-Nonce` ao pedir um nonce.
 7. **Registrar logs com segurança** (`BK-S4`): motivo da recusa e `jkt`, nunca o proof, o token ou o certificado.
 8. **Não redirecionar** endpoints protegidos por DPoP. Os clientes não seguem redirects com DPoP ligado.
 9. **Sincronizar relógios** (NTP) em todos os nós que validam. As janelas de `iat` são de segundos.
@@ -74,7 +74,7 @@ Uma CA dedicada, que emite um certificado por chave de aparelho. Não use uma CA
 | Emissão | Só pelo serviço de matrícula, nunca por chamada direta dos aparelhos |
 | Auditoria | Registre toda emissão, renovação e revogação com aparelho, usuário e resultado da atestação |
 
-A biblioteca gera um CSR com subject vazio (ou só CN), SPKI P-256, atributos vazios e `ecdsa-with-SHA256` (`BK-M4`). A CA precisa aceitar esse perfil e definir todas as extensões por conta própria.
+A biblioteca gera um CSR com subject vazio (ou só CN), SPKI P-256, atributos vazios e `ecdsa-with-SHA256` (`BK-M4`), ou SPKI P-384 com `ecdsa-with-SHA384` (`BK-CA07`). A CA precisa aceitar esse perfil e definir todas as extensões por conta própria.
 
 ## 4. Serviço de matrícula
 
@@ -88,7 +88,7 @@ Um endpoint autenticado que transforma um CSR em certificado depois de provar qu
    - **iOS**: uma asserção do App Attest sobre o hash do CSR e o desafio.
    - **Android**: a cadeia da Key Attestation obtida por `attestationChain(alias)` e um token do Play Integrity.
 4. O servidor verifica:
-   - a autoassinatura do CSR e que a chave é P-256;
+   - a autoassinatura do CSR e que a chave é P-256 com SHA-256 ou P-384 com SHA-384, nunca misturados;
    - a atestação: app e aparelho genuínos, desafio correto e (no Android) chave atestada igual à do CSR, com o nível de segurança esperado;
    - limites de taxa por usuário e por aparelho.
 5. O servidor registra o aparelho (thumbprint do certificado, `jkt` DPoP se fizer sentido, usuário, resultado da atestação, nível de proteção da chave) e devolve a cadeia do certificado sem a raiz.

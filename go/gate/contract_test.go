@@ -491,7 +491,7 @@ func TestContextContract(t *testing.T) {
 // A recusa por access token (ausente, vencido, de outra audiência, sem vínculo) leva o desafio de RFC 9449 §7.1
 // byte a byte; o contrato só fixa o de proof, então este confere o de token sobre os mesmos casos.
 func TestTokenRefusalWWWAuthenticate(t *testing.T) {
-	const want = `DPoP error="invalid_token", algs="ES256"`
+	const want = `DPoP error="invalid_token", algs="ES384 ES256"`
 	ids := map[string]bool{"token-missing": true, "token-expired-with-proof": true, "token-wrong-audience": true, "enforce-unbound-token-with-proof": true}
 	seen := 0
 	for _, c := range contractCases(t, "gate") {

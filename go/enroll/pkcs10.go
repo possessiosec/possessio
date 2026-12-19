@@ -7,6 +7,7 @@ import (
 	"bytes"
 	"crypto/ecdsa"
 	"crypto/sha256"
+	"crypto/sha512"
 	"crypto/x509"
 	"encoding/base64"
 	"encoding/hex"
@@ -26,7 +27,9 @@ const MaxCSRLength = 4096
 
 var (
 	p256Algorithm = mustHex("301306072A8648CE3D020106082A8648CE3D030107")
+	p384Algorithm = mustHex("301006072A8648CE3D020106052B81040022")
 	ecdsaSHA256   = mustHex("300A06082A8648CE3D040302")
+	ecdsaSHA384   = mustHex("300A06082A8648CE3D040303")
 	version0      = mustHex("020100")
 	oidCN         = mustHex("0603550403")
 )
@@ -39,7 +42,8 @@ func mustHex(s string) []byte {
 	return b
 }
 
-// Pkcs10Request é o CSR no formato que os SDKs geram (BK-M4): versão 0, chave P-256, ecdsa-with-SHA256,
+// Pkcs10Request é o CSR no formato que os SDKs geram (BK-M4): versão 0, chave P-256 com ecdsa-with-SHA256 ou P-384
+// com ecdsa-with-SHA384 (S-0064; o hash acompanha a curva, nunca a mistura),
 // atributos vazios, assinatura válida pela própria chave. O subject precisa ser vazio ou ter um só CN (é o
 // que o step-ca aceita); o CN só serve para conferir o device_id e nunca é copiado (BK-A12, BK-A34).
 type Pkcs10Request struct {
@@ -69,8 +73,16 @@ func ParsePkcs10(b []byte) (*Pkcs10Request, error) {
 		return nil, bad
 	}
 	info, alg, sig := parts[0], parts[1], parts[2]
-	if info.Tag != der.Sequence || !bytes.Equal(alg.Encoded, ecdsaSHA256) || sig.Tag != der.BitString {
+	if info.Tag != der.Sequence || sig.Tag != der.BitString {
 		return nil, bad
+	}
+	p384 := bytes.Equal(alg.Encoded, ecdsaSHA384)
+	if !p384 && !bytes.Equal(alg.Encoded, ecdsaSHA256) {
+		return nil, bad
+	}
+	keyAlg, pointLen := p256Algorithm, 66
+	if p384 {
+		keyAlg, pointLen = p384Algorithm, 98
 	}
 	fields, err := info.Children()
 	if err != nil || len(fields) != 4 || !bytes.Equal(fields[0].Encoded, version0) {
@@ -89,10 +101,10 @@ func ParsePkcs10(b []byte) (*Pkcs10Request, error) {
 		return nil, bad
 	}
 	sp, err := spki.Children()
-	if err != nil || len(sp) != 2 || !bytes.Equal(sp[0].Encoded, p256Algorithm) || sp[1].Tag != der.BitString {
+	if err != nil || len(sp) != 2 || !bytes.Equal(sp[0].Encoded, keyAlg) || sp[1].Tag != der.BitString {
 		return nil, bad
 	}
-	if point := sp[1].Content; len(point) != 66 || point[0] != 0 || point[1] != 0x04 { // sem bits sobrando, não comprimido
+	if point := sp[1].Content; len(point) != pointLen || point[0] != 0 || point[1] != 0x04 { // sem bits sobrando, não comprimido
 		return nil, bad
 	}
 	if attrs := fields[3]; attrs.Tag != 0xA0 || len(attrs.Encoded) != 2 { // [0] vazio
@@ -110,8 +122,15 @@ func ParsePkcs10(b []byte) (*Pkcs10Request, error) {
 	if !ok {
 		return nil, bad
 	}
-	h := sha256.Sum256(info.Encoded)
-	if !ecdsa.VerifyASN1(key, h[:], bits[1:]) {
+	var h []byte
+	if p384 {
+		d := sha512.Sum384(info.Encoded)
+		h = d[:]
+	} else {
+		d := sha256.Sum256(info.Encoded)
+		h = d[:]
+	}
+	if !ecdsa.VerifyASN1(key, h, bits[1:]) {
 		return nil, bad
 	}
 	s := sha256.Sum256(spki.Encoded)

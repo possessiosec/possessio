@@ -84,6 +84,8 @@ type Model struct {
 	Learned int              `json:"learned"` // requests learned
 	Sources int              `json:"sources"` // distinct sources among them
 	Sites   map[string]*Site `json:"sites"`
+	// Provenance is set by the corroborated learner (BK-PM20..PM26); a model of the plain learner has none.
+	Provenance *Provenance `json:"provenance,omitempty"`
 }
 
 // keyIDLabel is the message keyed to name a key: the id says which key made the hashes, never the key.
@@ -311,6 +313,25 @@ func Parse(raw []byte) (*Model, error) {
 	var c counts
 	m.Learned = c.num("learned", obj["learned"])
 	m.Sources = c.num("sources", obj["sources"])
+	if v, ok := obj["provenance"]; ok {
+		po, ok := v.(map[string]any)
+		if !ok {
+			return nil, errBad("provenance")
+		}
+		p := &Provenance{Corroboration: c.num("corroboration", po["corroboration"])}
+		if _, has := po["retracted"]; has {
+			p.Retracted = c.num("retracted", po["retracted"])
+		}
+		p.AppVersion, _ = po["app_version"].(string)
+		if p.Source, _ = po["source"].(string); p.Source != "" && p.Source != "address" && p.Source != "device" {
+			return nil, errBad("provenance")
+		}
+		p.RetractionID, _ = po["retraction_id"].(string)
+		if p.Corroboration < 1 || (p.AppVersion != "" && !ValidAppVersion(p.AppVersion)) || !validKeyID(p.RetractionID) || (p.Retracted > 0) != (p.RetractionID != "") {
+			return nil, errBad("provenance")
+		}
+		m.Provenance = p
+	}
 	sites, ok := obj["sites"].(map[string]any)
 	if !ok {
 		return nil, errBad("sites")

@@ -70,13 +70,13 @@ In `possessio-core`: `Spki.sha256Pin(cert)`, `Spki.isValidPin(pin)`, `TlsErrors`
 
 ### `AndroidKeyStoreKeys`
 
-EC P-256 keys in the Android Keystore: StrongBox when available, TEE otherwise. Non-exportable, no per-use user authentication, never in backups.
+EC keys in the Android Keystore. The DPoP key is P-384 in the TEE by default (ES384, S-0064); `curve = EcCurve.P256` uses StrongBox when available and logs a security warning. The mTLS key stays P-256, StrongBox when available, TEE otherwise. Non-exportable, no per-use user authentication, never in backups.
 
 | Member | Description |
 |---|---|
-| `createDPoPKey(alias: String, preferStrongBox: Boolean = true): DPoPSigner` | Deletes the previous entry and creates a new key |
+| `createDPoPKey(alias: String, preferStrongBox: Boolean = true, curve: EcCurve = EcCurve.P384): DPoPSigner` | Deletes the previous entry and creates a new key |
 | `loadDPoPKey(alias: String): DPoPSigner?` | `null` if absent; throws `KeyLostException` if the entry exists but cannot be used |
-| `createMtlsKey(alias: String, attestationChallenge: ByteArray?, preferStrongBox: Boolean = true): KeyPair` | Key with `DIGEST_NONE` and `DIGEST_SHA256`, and the enrollment challenge in Key Attestation (API 24+) |
+| `createMtlsKey(alias: String, attestationChallenge: ByteArray?, preferStrongBox: Boolean = true, curve: EcCurve = EcCurve.P256): KeyPair` | Key with `DIGEST_NONE` and `DIGEST_SHA256`, and the enrollment challenge in Key Attestation (API 24+) |
 | `attestationChain(alias: String): List<ByteArray>` | Key Attestation chain (DER) to send at enrollment |
 | `mtlsIdentity(alias: String, issuedChain: List<X509Certificate>): ClientIdentity?` | Keystore key plus the chain issued by your CA |
 | `protectionOf(key: PrivateKey): KeyProtection` | Where the key actually is |

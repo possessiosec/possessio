@@ -54,7 +54,7 @@ Requisitos:
 3. **Usar el `htu` público** (`BK-S3`). Los proxies reescriben host, puerto y ruta. Reconstruya la URL que usó el cliente a partir de la configuración (la URL base pública de la ruta) o de encabezados de reenvío que solo su borde puede definir. Nunca confíe en un `Host` enviado por el cliente para esto.
 4. **Compartir la caché de replay** entre todos los nodos que atienden la misma audiencia. La operación `firstSeen` debe ser atómica. Decida y documente el comportamiento cuando no esté disponible; prefiera rechazar.
 5. **Compartir las claves de nonce** entre los nodos si usa `StatelessNonceService`, y rotarlas con solapamiento (`BK-S6`): el nonce lleva el id de la clave, así que despliegue `[nueva, antigua]`, espere dos ventanas y luego retire la antigua.
-6. **Responder con los errores correctos** (`BK-S2`): `401` + `WWW-Authenticate: DPoP error="invalid_dpop_proof"|"use_dpop_nonce"|"invalid_token", algs="ES256"`. Agregue `DPoP-Nonce` al pedir un nonce.
+6. **Responder con los errores correctos** (`BK-S2`): `401` + `WWW-Authenticate: DPoP error="invalid_dpop_proof"|"use_dpop_nonce"|"invalid_token", algs="ES384 ES256"`. Agregue `DPoP-Nonce` al pedir un nonce.
 7. **Registrar con seguridad** (`BK-S4`): motivo del rechazo y `jkt`, nunca la prueba, el token ni el certificado.
 8. **No redirigir** endpoints protegidos con DPoP. Los clientes no siguen redirecciones con DPoP activo.
 9. **Sincronizar los relojes** (NTP) en todos los nodos que validan. Las ventanas de `iat` son de segundos.
@@ -76,7 +76,7 @@ Una CA dedicada que emite un certificado por clave de dispositivo. No use una CA
 | Emisión | Solo a través del servicio de enrolamiento, nunca por llamadas directas de los dispositivos |
 | Auditoría | Registre cada emisión, renovación y revocación con dispositivo, usuario y resultado de la atestación |
 
-La biblioteca genera un CSR con subject vacío (o solo CN), SPKI P-256, atributos vacíos y `ecdsa-with-SHA256` (`BK-M4`). La CA debe aceptar ese perfil y definir todas las extensiones por su cuenta.
+La biblioteca genera un CSR con subject vacío (o solo CN), SPKI P-256, atributos vacíos y `ecdsa-with-SHA256` (`BK-M4`), o SPKI P-384 con `ecdsa-with-SHA384` (`BK-CA07`). La CA debe aceptar ese perfil y definir todas las extensiones por su cuenta.
 
 ## 4. Servicio de enrolamiento
 
@@ -90,7 +90,7 @@ Un endpoint autenticado que convierte un CSR en un certificado después de demos
    - **iOS**: una aserción de App Attest sobre el hash del CSR y el desafío.
    - **Android**: la cadena de la Key Attestation de `attestationChain(alias)` y un token de Play Integrity.
 4. El servidor verifica:
-   - la autofirma del CSR y que la clave sea P-256;
+   - la autofirma del CSR y que la clave sea P-256 con SHA-256 o P-384 con SHA-384, nunca mezclados;
    - la atestación: app y dispositivo genuinos, desafío correcto y (Android) clave atestada igual a la del CSR, con el nivel de seguridad esperado;
    - límites de frecuencia por usuario y por dispositivo.
 5. El servidor registra el dispositivo (thumbprint del certificado, `jkt` DPoP si corresponde, usuario, resultado de la atestación, nivel de protección de la clave) y devuelve la cadena del certificado sin la raíz.

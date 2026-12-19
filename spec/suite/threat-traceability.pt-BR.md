@@ -6,12 +6,12 @@
 
 A tabela é uma busca por identificadores. **Atacada pela bateria**: um caso da bateria cita a ameaça. **Citada por testes**: algum teste cita a ameaça. **Testes das regras dela**: algum teste cita ao menos uma das regras que a mitigam. **Só no modelo formal**: só o Lean a cita. **Sem teste automatizado**: nada a cita; é lacuna de cobertura, não falha conhecida. Um teste que cita uma ameaça mostra que alguém escreveu um teste com ela em mente, não que o teste basta. Parte das ameaças foi escrita depois do caso de bateria que as cita.
 
-**762 ameaças** definidas em tabela, 365 delas com nota de risco antes da mitigação.
+**777 ameaças** definidas em tabela, 377 delas com nota de risco antes da mitigação.
 
 | | atacada pela bateria | citada por testes | testes das regras dela | só no modelo formal | sem teste automatizado |
 |---|---|---|---|---|---|
-| Todas | 69 | 303 | 236 | 4 | 150 |
-| Com nota de risco | 61 | 123 | 138 | 4 | 39 |
+| Todas | 69 | 317 | 236 | 4 | 151 |
+| Com nota de risco | 61 | 134 | 138 | 4 | 40 |
 
 | ST | Ameaça | Risco | Regras | Bateria | Testes que citam | Regras com teste | Lean | Estado |
 |---|---|---|---|---|---|---|---|---|
@@ -670,6 +670,18 @@ A tabela é uma busca por identificadores. **Atacada pela bateria**: um caso da 
 | ST-897 | Um VEX diz "não afetado" para uma vulnerabilidade que alcança o gate, ou um VEX forjado circula | Low | 1 | — | 1 | 1/1 | — | citada por testes |
 | ST-898 | Um atacante posta SETs forjados em `/v1/ssf/push` para desativar contas (negação de serviço) | Low | 2 | — | 1 | 2/2 | — | citada por testes |
 | ST-899 | O transmissor pausa ou derruba o stream e o gate deixa de saber das revogações sem ninguém notar | Low | 3 | — | 1 | 3/3 | — | citada por testes |
+| ST-900 | Uma quebra de P-256 deixa o atacante forjar provas DPoP para a chave pública de um aparelho | Medium | 2 | — | 2 | 2/2 | ✓ | citada por testes |
+| ST-901 | Confusão de algoritmo: prova diz ES256 com chave P-384, ou ES384 com chave P-256, para cair numa checagem mais fraca | Medium | 1 | — | 2 | 1/1 | ✓ | citada por testes |
+| ST-902 | Rebaixamento entre curvas: token preso a chave P-384 apresentado com prova P-256 | Medium | 1 | — | 1 | 1/1 | ✓ | citada por testes |
+| ST-903 | `dpop.algs` mal configurado (vazio, erro de digitação, nome desconhecido) aceita nada ou algo inesperado em silêncio | Low | 1 | — | 1 | 1/1 | ✓ | citada por testes |
+| ST-904 | Tirar ES256 cedo demais tranca aparelhos cujo hardware só faz P-256 (todo iPhone com chave no Secure Enclave) | Medium | 2 | — | 3 | 2/2 | ✓ | citada por testes |
+| ST-905 | Provas ML-DSA grandes esgotam memória ou limite de cabeçalho | Low | 1 | — | 1 | 1/1 | ✓ | citada por testes |
+| ST-906 | O Chrome deixa de confiar numa CA P-256 da cadeia a partir do corte e o canal do navegador quebra | Critical | 1 | — | 2 | 1/1 | ✓ | citada por testes |
+| ST-907 | CSR mistura curva e hash para passar por verificação mais fraca | Medium | 1 | — | 1 | 1/1 | ✓ | citada por testes |
+| ST-908 | Cabeçalho do bundle declara outro algoritmo que o do tipo da chave | High | 1 | — | 1 | 1/1 | ✓ | citada por testes |
+| ST-909 | Assinatura clássica aceita depois de o piso passar à composta | High | 1 | — | 1 | 1/1 | ✓ | citada por testes |
+| ST-910 | Assinatura composta feita para outro artefato reaproveitada num bundle | Low | 1 | — | 1 | 1/1 | ✓ | citada por testes |
+| ST-911 | A asserção de contexto e as chaves do KMS seguem ES256 até a continuação | Low | 0 | — | — | 0/0 | — | sem teste automatizado |
 | ST-920 | O endurecimento quebra o legado: um script deixa de ler o cookie CSRF, o retorno do pagamento perde a sessão | Low | 4 | — | 1 | 4/4 | ✓ | citada por testes |
 | ST-921 | O cookie de sessão é lido por script injetado, mandado de outro site ou por HTTP puro | Low | 2 | — | 1 | 2/2 | ✓ | citada por testes |
 | ST-922 | A reescrita corrompe o cookie (valor mudado, atributo duplicado) e desloga o cliente | Low | 2 | — | — | 2/2 | ✓ | testes das regras dela |
@@ -777,3 +789,6 @@ A tabela é uma busca por identificadores. **Atacada pela bateria**: um caso da 
 | ST-1095 | Pedidos sem credencial montados para encarecer a busca de tokens do gate (base64 aninhado, "+" em sequências longas) ocupam todos os processadores,… | High | 2 | — | 1 | 2/2 | — | citada por testes |
 | ST-1096 | Um campo `_method` ou `access_token` depois de muitos outros no corpo não é visto pelo gate, e o backend executa outro método ou lê o token | Low | 1 | — | 1 | 1/1 | — | citada por testes |
 | ST-1097 | O custo da inspeção do WAF cresce com o tamanho do corpo | Medium | 2 | — | — | 1/2 | — | testes das regras dela |
+| ST-1100 | A aplicação é atualizada e o modelo aprendido na versão anterior continua recusando, ou continua aceitando o que a versão nova não deveria receber | — | 1 | — | 2 | 1/1 | — | citada por testes |
+| ST-1101 | O atacante controla `k` fontes e ensina o que quiser | — | 3 | — | 2 | 3/3 | ✓ | citada por testes |
+| ST-1102 | Uma lista de retirada que cita fontes honestas estreita o modelo até usuários reais serem recusados | — | 2 | — | 1 | 2/2 | ✓ | citada por testes |

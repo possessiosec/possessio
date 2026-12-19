@@ -55,64 +55,95 @@ public object Base64Url {
 internal fun sha256(data: ByteArray): ByteArray = MessageDigest.getInstance("SHA-256").digest(data)
 
 /** Inteiro sem sinal em exatamente 32 bytes. `BigInteger.toByteArray()` devolve 31 ou 33 com frequência. */
-internal fun BigInteger.to32(): ByteArray {
+internal fun BigInteger.to32(): ByteArray = toFixed(32)
+
+/** Inteiro sem sinal em exatamente size bytes (32 na P-256, 48 na P-384). */
+internal fun BigInteger.toFixed(size: Int): ByteArray {
     require(signum() >= 0) { "valor negativo" }
     val b = toByteArray()
     return when {
-        b.size == 32 -> b
-        b.size == 33 && b[0] == 0.toByte() -> b.copyOfRange(1, 33)
-        b.size < 32 -> ByteArray(32 - b.size) + b
-        else -> throw IllegalArgumentException("valor maior que 32 bytes")
+        b.size == size -> b
+        b.size == size + 1 && b[0] == 0.toByte() -> b.copyOfRange(1, size + 1)
+        b.size < size -> ByteArray(size - b.size) + b
+        else -> throw IllegalArgumentException("valor maior que $size bytes")
     }
 }
 
-/** Chave pública EC P-256 em JWK, só com kty, crv, x e y (32 bytes cada). */
-public class EcPublicJwk(x: ByteArray, y: ByteArray) {
-    init {
-        require(x.size == 32 && y.size == 32) { "coordenadas P-256 precisam de 32 bytes" }
+/**
+ * Curva da chave (S-0064). A curva fixa o alg, o hash e o tamanho das coordenadas (BK-CA02): P-256 só assina
+ * ES256 e P-384 só ES384. StrongBox e Secure Enclave só fazem P-256.
+ */
+public enum class EcCurve(public val crv: String, public val alg: String, public val size: Int, public val jcaSignature: String, public val jcaName: String) {
+    P256("P-256", "ES256", 32, "SHA256withECDSA", "secp256r1"),
+    P384("P-384", "ES384", 48, "SHA384withECDSA", "secp384r1");
+
+    public companion object {
+        /** Aviso para quem escolhe P-256 de propósito (S-0064): o padrão é P-384. */
+        public const val P256_WARNING: String =
+            "possessio: chave DPoP em P-256 (ES256) por escolha. O padrão é P-384 (ES384); use P-256 só com gate que ainda não aceita ES384 ou para ficar no StrongBox."
+
+        public fun of(key: ECPublicKey): EcCurve = when (key.params.curve.field.fieldSize) {
+            256 -> P256
+            384 -> P384
+            else -> throw IllegalArgumentException("a chave não é P-256 nem P-384")
+        }
     }
+}
+
+/** Chave pública EC em JWK, só com kty, crv, x e y: 32 bytes cada na P-256, 48 na P-384. */
+public class EcPublicJwk(x: ByteArray, y: ByteArray, public val curve: EcCurve = EcCurve.P256) {
+    init {
+        require(x.size == curve.size && y.size == curve.size) { "coordenadas ${curve.crv} precisam de ${curve.size} bytes" }
+    }
+
+    /** O alg que a curva fixa: ES256 ou ES384. */
+    public val alg: String get() = curve.alg
 
     public val x: String = Base64Url.encode(x)
     public val y: String = Base64Url.encode(y)
 
     /** JSON canônico da RFC 7638; também é o `jwk` enviado no header do proof. */
-    public fun canonicalJson(): String = """{"crv":"P-256","kty":"EC","x":"$x","y":"$y"}"""
+    public fun canonicalJson(): String = """{"crv":"${curve.crv}","kty":"EC","x":"$x","y":"$y"}"""
 
     /** JWK Thumbprint SHA-256 (RFC 7638), o `jkt`. */
     public fun thumbprint(): String = Base64Url.encode(sha256(canonicalJson().toByteArray(Charsets.US_ASCII)))
 
-    override fun equals(other: Any?): Boolean = other is EcPublicJwk && other.x == x && other.y == y
+    override fun equals(other: Any?): Boolean = other is EcPublicJwk && other.curve == curve && other.x == x && other.y == y
     override fun hashCode(): Int = 31 * x.hashCode() + y.hashCode()
     override fun toString(): String = "EcPublicJwk(jkt=${thumbprint()})"
 
     public companion object {
         public fun from(key: ECPublicKey): EcPublicJwk {
-            require(key.params.curve.field.fieldSize == 256) { "a chave não é P-256" }
-            return EcPublicJwk(key.w.affineX.to32(), key.w.affineY.to32())
+            val c = EcCurve.of(key)
+            return EcPublicJwk(key.w.affineX.toFixed(c.size), key.w.affineY.toFixed(c.size), c)
         }
     }
 }
 
-/** Conversão entre ECDSA DER (JCA, Android Keystore) e JOSE R || S (64 bytes). */
+/** Conversão entre ECDSA DER (JCA, Android Keystore) e JOSE R || S (64 bytes no ES256, 96 no ES384). */
 public object EcdsaSignatures {
-    public fun derToJose(der: ByteArray): ByteArray {
+    /** @param size bytes de cada inteiro: 32 (ES256, o padrão) ou 48 (ES384). */
+    @JvmOverloads
+    public fun derToJose(der: ByteArray, size: Int = 32): ByteArray {
+        require(size == 32 || size == 48) { "tamanho de inteiro fora de 32 e 48" }
         val outer = DerReader(der)
         val seq = DerReader(outer.read(0x30))
         require(outer.atEnd) { "bytes após a SEQUENCE" }
-        val r = fixed32(seq.read(0x02))
-        val s = fixed32(seq.read(0x02))
+        val r = fixed(seq.read(0x02), size)
+        val s = fixed(seq.read(0x02), size)
         require(seq.atEnd) { "SEQUENCE com membros extras" }
         return r + s
     }
 
     public fun joseToDer(raw: ByteArray): ByteArray {
-        require(raw.size == 64) { "ES256 tem 64 bytes" }
-        return Der.tlv(0x30, Der.unsignedInteger(raw.copyOfRange(0, 32)) + Der.unsignedInteger(raw.copyOfRange(32, 64)))
+        require(raw.size == 64 || raw.size == 96) { "ES256 tem 64 bytes e ES384 tem 96" }
+        val h = raw.size / 2
+        return Der.tlv(0x30, Der.unsignedInteger(raw.copyOfRange(0, h)) + Der.unsignedInteger(raw.copyOfRange(h, raw.size)))
     }
 
-    private fun fixed32(v: ByteArray): ByteArray {
+    private fun fixed(v: ByteArray, size: Int): ByteArray {
         require(v.isNotEmpty() && v[0].toInt() and 0x80 == 0) { "INTEGER vazio ou negativo" }
-        return BigInteger(1, v).to32()
+        return BigInteger(1, v).toFixed(size)
     }
 }
 

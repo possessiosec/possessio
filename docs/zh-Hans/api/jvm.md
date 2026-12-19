@@ -66,7 +66,7 @@
 | `reason()` | `MISSING`、`MULTIPLE`、`MALFORMED`、`TYP`、`ALG`、`JWK`、`SIGNATURE`、`HTM`、`HTU`、`IAT`、`NONCE`、`JTI`、`ATH`、`JKT_MISMATCH`。用于拒绝指标 |
 | `errorCode()` | `NONCE` 对应 `use_dpop_nonce`，`MISSING` 对应 `invalid_token`，其余为 `invalid_dpop_proof` |
 | `useDPoPNonce()` | `NONCE` 时为 `true`：发送新的 `DPoP-Nonce` |
-| `wwwAuthenticate()` | `DPoP error="…", algs="ES256"`，用于 401 响应 |
+| `wwwAuthenticate()` | `DPoP error="…", algs="ES384 ES256"`，用于 401 响应 |
 | `tokenEndpointBody()` | `{"error":"…"}`，用于令牌端点的 400 响应 |
 
 ## `TokenBinding`

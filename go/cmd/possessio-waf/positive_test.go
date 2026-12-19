@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"possessiosec.com/possessio/go/waf"
 	"possessiosec.com/possessio/go/waf/positive"
 )
 
@@ -131,10 +132,10 @@ func TestDecidePositiveOtherKey(t *testing.T) {
 		w.AddAccess(fmt.Sprintf("r%d", i), fmt.Sprintf("10.0.%d.%d", i%100, i%7), true)
 	}
 	pol := positive.DefaultPolicy()
-	if d, err := decidePositive(pol, st, raw, keyA, w, now); err != nil || d.Action != positive.ActionPromote {
+	if d, err := decidePositive(pol, st, raw, keyA, "", w, now); err != nil || d.Action != positive.ActionPromote {
 		t.Fatalf("same key: %+v %v", d, err)
 	}
-	d, err := decidePositive(pol, st, raw, keyB, w, now)
+	d, err := decidePositive(pol, st, raw, keyB, "", w, now)
 	if err != nil || d.Action != positive.ActionStay || d.Reason != positive.WhyKeyMismatch || !d.Alarm {
 		t.Errorf("other key: %+v %v", d, err)
 	}
@@ -148,10 +149,10 @@ func TestDecidePositiveOtherKey(t *testing.T) {
 		t.Fatal(err)
 	}
 	st.Model = positive.Fingerprint(old)
-	if d, err := decidePositive(pol, st, old, keyA, w, now); err != nil || d.Action != positive.ActionStay || d.Reason != positive.WhyKeyMismatch {
+	if d, err := decidePositive(pol, st, old, keyA, "", w, now); err != nil || d.Action != positive.ActionStay || d.Reason != positive.WhyKeyMismatch {
 		t.Errorf("no key id: %+v %v", d, err)
 	}
-	if _, err := decidePositive(pol, st, []byte(`{"format":"x"}`), keyA, w, now); err == nil {
+	if _, err := decidePositive(pol, st, []byte(`{"format":"x"}`), keyA, "", w, now); err == nil {
 		t.Error("bad model accepted")
 	}
 }
@@ -167,4 +168,51 @@ func learnedModel(t *testing.T, key []byte) []byte {
 		t.Fatal(err)
 	}
 	return raw
+}
+
+// PMT-21: with -source device the source is the certificate the edge verified, and a request without one has no
+// source (BK-PM27, ST-1101).
+func TestLearnSource(t *testing.T) {
+	fp := strings.Repeat("ab", 32)
+	a := waf.Access{Source: "203.0.113.7", PeerCert: fp}
+	if learnSource(a, "address") != "203.0.113.7" || learnSource(a, "device") != fp || learnSource(waf.Access{Source: "203.0.113.7"}, "device") != "" {
+		t.Errorf("source of a request: %q %q", learnSource(a, "address"), learnSource(a, "device"))
+	}
+}
+
+// PMT-20: a model learned on another version of the application, or on none, goes back to observe whatever the
+// window says, with an alarm when it was enforcing; on the version it was learned on, the same window promotes
+// (BK-PM26, ST-1100).
+func TestDecidePositiveAppVersion(t *testing.T) {
+	key := []byte("0123456789abcdef0123456789abcdef")
+	v1, v2 := strings.Repeat("1a", 32), strings.Repeat("2b", 32)
+	m, err := positive.Parse(learnedModel(t, key))
+	if err != nil {
+		t.Fatal(err)
+	}
+	m.Provenance = &positive.Provenance{Corroboration: 1, AppVersion: v1}
+	raw, err := m.Marshal()
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Date(2026, 12, 18, 0, 0, 0, 0, time.UTC)
+	st := positive.State{Mode: positive.ModeObserve, Model: positive.Fingerprint(raw), ObserveSince: now.Add(-96 * time.Hour)}
+	w := positive.NewWindow()
+	for i := range 20000 {
+		w.AddAccess(fmt.Sprintf("r%d", i), fmt.Sprintf("10.0.%d.%d", i%100, i%7), true)
+	}
+	pol := positive.DefaultPolicy()
+	if d, err := decidePositive(pol, st, raw, key, v1, w, now); err != nil || d.Action != positive.ActionPromote {
+		t.Fatalf("same version: %+v %v", d, err)
+	}
+	if d, err := decidePositive(pol, st, raw, key, v2, w, now); err != nil || d.Action != positive.ActionRestart || d.Reason != positive.WhyAppChanged || d.Alarm {
+		t.Errorf("other version, observing: %+v %v", d, err)
+	}
+	st.Mode = positive.ModeEnforce
+	if d, err := decidePositive(pol, st, raw, key, v2, w, now); err != nil || d.Action != positive.ActionRestart || d.Reason != positive.WhyAppChanged || !d.Alarm {
+		t.Errorf("other version, enforcing: %+v %v", d, err)
+	}
+	if d, err := decidePositive(pol, st, learnedModel(t, key), key, v2, w, now); err != nil || d.Reason != positive.WhyAppChanged {
+		t.Errorf("a model that names no version must not enforce when the version in place is known: %+v %v", d, err)
+	}
 }

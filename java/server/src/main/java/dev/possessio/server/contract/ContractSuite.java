@@ -67,8 +67,10 @@ public final class ContractSuite {
     Map<String, Object> cfg = map(c.get("config"));
     HashSet<String> nonces = new HashSet<>();
     for (Object n : list(cfg.get("nonces"))) nonces.add((String) n);
+    List<String> algs = new ArrayList<>();
+    if (cfg.get("algs") != null) for (Object a : list(cfg.get("algs"))) algs.add((String) a);
     ValidatorSession session = adapter.newValidator(new ValidatorConfig(num(cfg, "now"), num(cfg, "maxAge"),
-        num(cfg, "skew"), Boolean.TRUE.equals(cfg.get("requireNonce")), nonces));
+        num(cfg, "skew"), Boolean.TRUE.equals(cfg.get("requireNonce")), nonces, algs));
     List<Object> steps = list(c.get("steps"));
     for (int i = 0; i < steps.size(); i++) {
       Map<String, Object> step = map(steps.get(i));

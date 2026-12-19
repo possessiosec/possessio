@@ -21,7 +21,7 @@ class ContractSuiteTest {
   void possessioPassesItsOwnContract() throws Exception {
     ContractSuite.Report report = ContractSuite.run(cases(), new PossessioAdapter());
     assertEquals(List.of(), report.failures());
-    assertEquals(62, report.cases()); // 4 casos de OWS e controle em volta do proof
+    assertEquals(72, report.cases()); // 4 casos de OWS e controle em volta do proof; 10 de ES384 e da lista de algs (S-0064)
   }
 
   /** Teste do teste: um validador que aceita tudo precisa reprovar. */

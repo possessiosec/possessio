@@ -14,7 +14,8 @@ import java.util.Map;
 import java.util.Objects;
 
 /**
- * Validador de proofs DPoP (RFC 9449 §4.3), na ordem da especificação. Só ES256.
+ * Validador de proofs DPoP (RFC 9449 §4.3), na ordem da especificação. Aceita ES384 e ES256 por padrão (S-0064);
+ * a curva e o tamanho da assinatura vêm do alg, e a chave do proof precisa ser dessa curva.
  * Sem dependências além do JDK 17; seguro para uso concorrente.
  *
  * <pre>{@code
@@ -35,8 +36,13 @@ public final class DPoPProofValidator {
   private final ReplayCache replay;
   private final NonceVerifier nonces;
   private final boolean requireNonce;
+  private final java.util.List<String> algs;
+
+  /** Algoritmos padrão, em ordem de preferência; anunciados em {@code WWW-Authenticate}. */
+  public static final java.util.List<String> DEFAULT_ALGS = java.util.List.of("ES384", "ES256");
 
   private DPoPProofValidator(Builder b) {
+    this.algs = b.algs;
     this.clock = b.clock;
     this.maxAge = b.maxAge;
     this.clockSkew = b.clockSkew;
@@ -47,6 +53,9 @@ public final class DPoPProofValidator {
   }
 
   public static Builder builder() { return new Builder(); }
+
+  /** Algoritmos aceitos, em ordem de preferência. */
+  public java.util.List<String> algs() { return algs; }
 
   /** {@code ath} = base64url(SHA-256(access token em ASCII)). */
   public static String ath(String accessToken) {
@@ -90,16 +99,17 @@ public final class DPoPProofValidator {
 
     // 2. typ e alg
     if (!"dpop+jwt".equals(header.get("typ"))) throw fail(DPoPValidationException.Reason.TYP);
-    if (!"ES256".equals(header.get("alg"))) throw fail(DPoPValidationException.Reason.ALG);
+    if (!(header.get("alg") instanceof String alg) || !algs.contains(alg)) throw fail(DPoPValidationException.Reason.ALG);
 
-    // 3. jwk público P-256 e assinatura
+    // 3. jwk público da curva que o alg fixa, e assinatura
     ECPublicKey key;
     try {
-      key = Jwk.p256PublicKey(header.get("jwk"));
+      key = Jwk.ecPublicKeyFor(alg, header.get("jwk"));
     } catch (IllegalArgumentException e) {
       throw fail(DPoPValidationException.Reason.JWK);
     }
-    if (signature.length != 64 || !verify(key, parts[0] + "." + parts[1], signature)) {
+    int size = "ES384".equals(alg) ? 96 : 64;
+    if (signature.length != size || !verify(alg, key, parts[0] + "." + parts[1], signature)) {
       throw fail(DPoPValidationException.Reason.SIGNATURE);
     }
 
@@ -153,7 +163,7 @@ public final class DPoPProofValidator {
     return replay.firstSeen(p.jkt(), p.jti(), maxAge.plus(clockSkew).plusSeconds(1));
   }
 
-  private static DPoPValidationException fail(DPoPValidationException.Reason r) { return new DPoPValidationException(r); }
+  private DPoPValidationException fail(DPoPValidationException.Reason r) { return new DPoPValidationException(r, algs); }
 
   private static byte[] decode(String s) {
     for (int i = 0; i < s.length(); i++) {
@@ -164,9 +174,9 @@ public final class DPoPProofValidator {
     return Base64.getUrlDecoder().decode(s);
   }
 
-  private static boolean verify(ECPublicKey key, String input, byte[] sig) {
+  private static boolean verify(String alg, ECPublicKey key, String input, byte[] sig) {
     try {
-      Signature s = Signature.getInstance("SHA256withECDSAinP1363Format");
+      Signature s = Signature.getInstance("ES384".equals(alg) ? "SHA384withECDSAinP1363Format" : "SHA256withECDSAinP1363Format");
       s.initVerify(key);
       s.update(input.getBytes(StandardCharsets.US_ASCII));
       return s.verify(sig);
@@ -190,8 +200,23 @@ public final class DPoPProofValidator {
     private ReplayCache replay;
     private NonceVerifier nonces;
     private boolean requireNonce;
+    private java.util.List<String> algs = DEFAULT_ALGS;
 
     private Builder() {}
+
+    /**
+     * Algoritmos aceitos, em ordem de preferência: ES384 e ES256 (S-0064). Feche o ES256 quando a frota permitir;
+     * lista vazia, repetida ou com outro nome é recusada.
+     */
+    public Builder algs(java.util.List<String> list) {
+      java.util.List<String> copy = java.util.List.copyOf(list);
+      if (copy.isEmpty() || new java.util.HashSet<>(copy).size() != copy.size()
+          || !copy.stream().allMatch(a -> "ES256".equals(a) || "ES384".equals(a))) {
+        throw new IllegalArgumentException("algs só aceita ES384 e ES256, sem repetição");
+      }
+      this.algs = copy;
+      return this;
+    }
 
     public Builder clock(Clock clock) { this.clock = Objects.requireNonNull(clock); return this; }
 

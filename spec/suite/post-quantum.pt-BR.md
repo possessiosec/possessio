@@ -45,7 +45,7 @@ Situação: **híbrido** (feito nesta mudança), **prefere** (híbrido oferecido
 | Trilha própria da console | `go/console` | Ed25519 | híbrido, migração automática da chave, catraca na tela |
 | TLS da borda (aparelhos → proxy de referência) | `deploy/envoy`, `deploy/hardening/mtls` | `X25519`, `P-256` | pendente: pôr `X25519MLKEM768` primeiro quando a versão fixada do proxy for validada com ele; manter os clássicos para celulares antigos (BK-PQ05) |
 | TLS sensor ↔ coletor e assinaturas do sensor (envelopes, comandos de cerca e cura, canal de atualização) | `go/sensor` | Ed25519, TLS 1.2+ | pendente: o módulo do sensor compila com toolchains antigas (S-0015 §4) sem ML-DSA nem ML-KEM; precisa de ML-DSA embutido e da BK-PQ08 |
-| Pacotes e delegações do plano de controle (JWS ES256) | `go/cpsync` | ECDSA P-256 | pendente: quem assina fica fora do módulo Go; JWS composto quando os dois lados migrarem |
+| Pacotes e delegações do plano de controle (JWS ES256) | `go/cpsync` | ECDSA P-256 | verificador pronto: o piso aceita a composta por `signatureAlgs` (S-0064, BK-CA08); pendente: quem assina em `java/cli` |
 | Pacotes de política do guard, tokens de licença, asserção `possessio-context`, patches virtuais | `go/guard`, `go/license`, `go/server`, `go/waf/vpatch` | ECDSA / Ed25519 | pendente, mesmo padrão (chave composta, `ctx` próprio, catraca) |
 | PKI das chaves dos aparelhos, step-ca, CRL | `go/pki`, `deploy` | ECDSA | limite: o certificado do aparelho tem de ser aceito pelo celular e pela borda; certificado ML-DSA ainda não é aceito pelas pilhas TLS móveis. Rever com os certificados da RFC 10073. |
 | Chaves em KMS/HSM (`go/keys`) | AWS KMS, Vault, KMS em software | ECDSA / HMAC | limite/pendente: assinatura composta precisa de ML-DSA no KMS; HMAC-SHA-256 já resiste a quântico com chave de 256 bits |
@@ -55,7 +55,7 @@ Situação: **híbrido** (feito nesta mudança), **prefere** (híbrido oferecido
 
 | Padrão | Por que fica clássico | O que a suíte faz |
 |---|---|---|
-| Provas DPoP do app (RFC 9449, JOSE) | Os algoritmos JOSE registrados que o hardware seguro dos celulares usa são ES256 e parentes; Secure Enclave e Android Keystore não assinam com ML-DSA. | DPoP continua ES256 com a chave no hardware; o canal por baixo é TLS híbrido onde o celular suporta. Rever quando houver algoritmos JOSE ML-DSA e suporte no hardware. |
+| Provas DPoP do app (RFC 9449, JOSE) | Os algoritmos JOSE registrados que o hardware seguro dos celulares usa são ES256 e parentes; Secure Enclave e Android Keystore não assinam com ML-DSA. | DPoP continua ES256 com a chave no hardware (ES384 aceito e ML-DSA-65 atrás de configuração desde a S-0064, ver [crypto-agility.pt-BR.md](crypto-agility.pt-BR.md)); o canal por baixo é TLS híbrido onde o celular suporta. Rever quando houver algoritmos JOSE ML-DSA e suporte no hardware. |
 | WebAuthn / passkeys | Autenticadores assinam com COSE ES256, EdDSA ou RS256; nenhum algoritmo COSE pós-quântico está em autenticadores. | Sem mudança. A sessão e a auditoria do próprio gate em volta da cerimônia são híbridas. |
 | App Attest, Key Attestation | Apple e Google assinam as cadeias de atestação com chaves clássicas. | Sem mudança; conferidas como antes. |
 | DBSC | O navegador gera a chave da sessão (ES256 / RS256). | Sem mudança. |

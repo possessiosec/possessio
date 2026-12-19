@@ -78,7 +78,7 @@ DeviceRecord device = DeviceBinding.check(registry.findByJkt(proof == null ? nul
 } catch (DPoPValidationException e) {
     if (e.useDPoPNonce()) response.setHeader("DPoP-Nonce", nonces.current());
     response.setStatus(401);
-    response.setHeader("WWW-Authenticate", e.wwwAuthenticate());   // DPoP error="…", algs="ES256"
+    response.setHeader("WWW-Authenticate", e.wwwAuthenticate());   // DPoP error="…", algs="ES384 ES256"
     log.info("dpop_reject reason={}", e.reason());                  // 绝不记录证明或令牌
 } catch (TokenBindingException e) {
     response.setStatus(401);

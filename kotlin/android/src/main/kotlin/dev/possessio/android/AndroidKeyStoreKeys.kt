@@ -3,6 +3,7 @@
 package dev.possessio.android
 
 import android.os.Build
+import android.util.Log
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyInfo
 import android.security.keystore.KeyPermanentlyInvalidatedException
@@ -10,6 +11,7 @@ import android.security.keystore.KeyProperties
 import android.security.keystore.StrongBoxUnavailableException
 import dev.possessio.ClientIdentity
 import dev.possessio.DPoPSigner
+import dev.possessio.EcCurve
 import dev.possessio.JcaDPoPSigner
 import dev.possessio.KeyProtection
 import java.security.KeyFactory
@@ -29,8 +31,11 @@ import java.security.spec.ECGenParameterSpec
 public class KeyLostException(message: String, cause: Throwable? = null) : Exception(message, cause)
 
 /**
- * Chaves EC P-256 no Android Keystore: StrongBox quando o aparelho tiver, TEE nos demais.
+ * Chaves EC no Android Keystore: StrongBox quando o aparelho tiver, TEE nos demais.
  * Não exportáveis, sem biometria por uso, fora de qualquer backup.
+ *
+ * Curva da chave DPoP (S-0064): P-384 no TEE é o padrão e a prova sai ES384. StrongBox só faz P-256: quem quiser
+ * o StrongBox pede P-256, e a escolha gera um aviso no log ([EcCurve.P256_WARNING]).
  */
 public object AndroidKeyStoreKeys {
     private const val PROVIDER = "AndroidKeyStore"
@@ -38,12 +43,15 @@ public object AndroidKeyStoreKeys {
 
     /**
      * Cria a chave DPoP da sessão, apagando a anterior com o mesmo alias. Chame no início do login.
-     * @param preferStrongBox StrongBox é mais forte e mais lento (dezenas a centenas de ms por assinatura).
-     *   Meça em aparelhos de entrada; para o DPoP, que assina toda requisição, TEE pode ser a escolha.
+     * @param preferStrongBox só vale com P-256 (StrongBox não faz P-384). StrongBox é mais lento (dezenas a centenas
+     *   de ms por assinatura); para o DPoP, que assina toda requisição, o TEE costuma ser a escolha.
+     * @param curve P-384 (ES384, o padrão, no TEE) ou P-256 (ES256, com aviso no log).
      */
-    public fun createDPoPKey(alias: String, preferStrongBox: Boolean = true): DPoPSigner {
+    @JvmOverloads
+    public fun createDPoPKey(alias: String, preferStrongBox: Boolean = true, curve: EcCurve = EcCurve.P384): DPoPSigner {
+        if (curve == EcCurve.P256) Log.w("Possessio", EcCurve.P256_WARNING)
         delete(alias)
-        val kp = generate(alias, preferStrongBox) { spec -> spec.setDigests(KeyProperties.DIGEST_SHA256) }
+        val kp = generate(alias, preferStrongBox, curve) { spec -> spec.setDigests(digestOf(curve)) }
         return JcaDPoPSigner(kp, protectionOf(kp.private))
     }
 
@@ -55,10 +63,11 @@ public object AndroidKeyStoreKeys {
      * DIGEST_NONE é exigido pela pilha TLS (Conscrypt assina o hash já calculado); alguns StrongBox
      * não aceitam esse modo no handshake: teste em aparelho e use `preferStrongBox = false` se falhar.
      */
-    public fun createMtlsKey(alias: String, attestationChallenge: ByteArray?, preferStrongBox: Boolean = true): KeyPair {
+    @JvmOverloads
+    public fun createMtlsKey(alias: String, attestationChallenge: ByteArray?, preferStrongBox: Boolean = true, curve: EcCurve = EcCurve.P256): KeyPair {
         delete(alias)
-        return generate(alias, preferStrongBox) { spec ->
-            spec.setDigests(KeyProperties.DIGEST_NONE, KeyProperties.DIGEST_SHA256)
+        return generate(alias, preferStrongBox, curve) { spec ->
+            spec.setDigests(KeyProperties.DIGEST_NONE, digestOf(curve))
             if (attestationChallenge != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) spec.setAttestationChallenge(attestationChallenge)
         }
     }
@@ -109,17 +118,20 @@ public object AndroidKeyStoreKeys {
         throw KeyLostException("Keystore recusou a chave $alias", e)
     }
 
-    private fun generate(alias: String, preferStrongBox: Boolean, configure: (KeyGenParameterSpec.Builder) -> Unit): KeyPair {
+    private fun digestOf(curve: EcCurve): String = if (curve == EcCurve.P384) KeyProperties.DIGEST_SHA384 else KeyProperties.DIGEST_SHA256
+
+    private fun generate(alias: String, preferStrongBox: Boolean, curve: EcCurve, configure: (KeyGenParameterSpec.Builder) -> Unit): KeyPair {
         fun attempt(strongBox: Boolean): KeyPair {
             val spec = KeyGenParameterSpec.Builder(alias, KeyProperties.PURPOSE_SIGN)
-                .setAlgorithmParameterSpec(ECGenParameterSpec("secp256r1"))
+                .setAlgorithmParameterSpec(ECGenParameterSpec(curve.jcaName))
                 .setUserAuthenticationRequired(false)
                 .also(configure)
                 .apply { if (strongBox && Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) setIsStrongBoxBacked(true) }
                 .build()
             return KeyPairGenerator.getInstance(KeyProperties.KEY_ALGORITHM_EC, PROVIDER).apply { initialize(spec) }.generateKeyPair()
         }
-        if (preferStrongBox && Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+        // StrongBox só faz P-256 (KeyMint): P-384 vai direto ao TEE.
+        if (preferStrongBox && curve == EcCurve.P256 && Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
             try {
                 return attempt(strongBox = true)
             } catch (_: StrongBoxUnavailableException) {

@@ -66,22 +66,32 @@ public object CertificateThumbprint {
     }
 }
 
-/** CSR PKCS#10 (RFC 2986) para chave P-256, sem BouncyCastle. Subject vazio ou só CN. */
+/**
+ * CSR PKCS#10 (RFC 2986) para chave P-256 ou P-384, sem BouncyCastle. Subject vazio ou só CN. O hash segue a
+ * curva (perfil BK-M4 e BK-CA07): P-256 com ecdsa-with-SHA256, P-384 com ecdsa-with-SHA384.
+ */
 public object Pkcs10 {
     private val ID_EC_PUBLIC_KEY = byteArrayOf(0x06, 0x07, 0x2A, 0x86.toByte(), 0x48, 0xCE.toByte(), 0x3D, 0x02, 0x01)
     private val PRIME256V1 = byteArrayOf(0x06, 0x08, 0x2A, 0x86.toByte(), 0x48, 0xCE.toByte(), 0x3D, 0x03, 0x01, 0x07)
     private val ECDSA_SHA256 = byteArrayOf(0x06, 0x08, 0x2A, 0x86.toByte(), 0x48, 0xCE.toByte(), 0x3D, 0x04, 0x03, 0x02)
+    private val SECP384R1 = byteArrayOf(0x06, 0x05, 0x2B, 0x81.toByte(), 0x04, 0x00, 0x22)
+    private val ECDSA_SHA384 = byteArrayOf(0x06, 0x08, 0x2A, 0x86.toByte(), 0x48, 0xCE.toByte(), 0x3D, 0x04, 0x03, 0x03)
     private val CN = byteArrayOf(0x06, 0x03, 0x55, 0x04, 0x03)
 
-    /** @param sign recebe o CertificationRequestInfo e devolve a assinatura ECDSA em DER (`SHA256withECDSA`). */
+    /**
+     * @param sign recebe o CertificationRequestInfo e devolve a assinatura ECDSA em DER: `SHA256withECDSA` na
+     *   P-256 e `SHA384withECDSA` na P-384 ([EcCurve.jcaSignature]).
+     */
     public fun build(publicKey: java.security.interfaces.ECPublicKey, commonName: String? = null, sign: (ByteArray) -> ByteArray): ByteArray {
-        val point = byteArrayOf(0x04) + publicKey.w.affineX.to32() + publicKey.w.affineY.to32()
+        val curve = EcCurve.of(publicKey)
+        val (curveOid, sigOid) = if (curve == EcCurve.P384) SECP384R1 to ECDSA_SHA384 else PRIME256V1 to ECDSA_SHA256
+        val point = byteArrayOf(0x04) + publicKey.w.affineX.toFixed(curve.size) + publicKey.w.affineY.toFixed(curve.size)
         val subject = commonName?.let { Der.tlv(0x31, Der.tlv(0x30, CN + Der.tlv(0x0C, it.toByteArray(Charsets.UTF_8)))) } ?: byteArrayOf()
-        val spki = Der.tlv(0x30, Der.tlv(0x30, ID_EC_PUBLIC_KEY + PRIME256V1) + Der.tlv(0x03, byteArrayOf(0) + point))
+        val spki = Der.tlv(0x30, Der.tlv(0x30, ID_EC_PUBLIC_KEY + curveOid) + Der.tlv(0x03, byteArrayOf(0) + point))
         val info = Der.tlv(0x30, Der.tlv(0x02, byteArrayOf(0)) + Der.tlv(0x30, subject) + spki + byteArrayOf(0xA0.toByte(), 0))
         val signature = sign(info)
-        EcdsaSignatures.derToJose(signature) // garante DER válido
-        return Der.tlv(0x30, info + Der.tlv(0x30, ECDSA_SHA256) + Der.tlv(0x03, byteArrayOf(0) + signature))
+        EcdsaSignatures.derToJose(signature, curve.size) // garante DER válido
+        return Der.tlv(0x30, info + Der.tlv(0x30, sigOid) + Der.tlv(0x03, byteArrayOf(0) + signature))
     }
 
     /** Separa CertificationRequestInfo e assinatura DER. */

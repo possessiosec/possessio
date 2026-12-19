@@ -254,6 +254,16 @@ STUBENV="$DOCKER STUB_NTP=no" run "$BD" check; h_expect "relógio não sincroniz
 STUBENV="$DOCKER STUB_PORT_BUSY=1" run "$BD" check; h_expect "porta 8443 ocupada bloqueia e diz o programa" 1 "porta 8443 já em uso por nginx"
 STUBENV="$DOCKER STUB_PORT_BUSY=1 STUB_PORT_BUSY_PORT=9443" run "$BD" check; h_expect "porta 9443 (sensores) ocupada bloqueia" 1 "porta 9443 já em uso"
 STUBENV="$DOCKER STUB_PORT_BUSY=1 STUB_STACK_UP=1" run "$BD" check; h_expect "com a pilha rodando, a porta é dela" 0 "com a pilha do Possessio"
+# Pilha de pé por fora do systemd (o assistente sobe com o start.sh): a porta é do dockerd, mas publicada por um
+# contêiner da pilha; não é bloqueio. Outro contêiner na porta continua bloqueando (homologação v0.1.17).
+STUBENV="$DOCKER STUB_PORT_BUSY=1 STUB_PORT_OWNER=dockerd STUB_STACK_PUBLISH=8443" run "$BD" check
+h_expect "porta publicada por contêiner da pilha é dela" 0 "com a pilha do Possessio"
+STUBENV="$DOCKER STUB_PORT_BUSY=1 STUB_PORT_OWNER=dockerd" run "$BD" check
+h_expect "porta publicada por outro contêiner bloqueia" 1 "porta 8443 já em uso por dockerd"
+STUBENV="$DOCKER STUB_PORT_BUSY=1 STUB_PORT_OWNER=docker-proxy STUB_STACK_PUBLISH=9443 STUB_PORT_BUSY_PORT=9443" run "$BD" check
+h_expect "porta do docker-proxy publicada pela pilha é dela" 0 "porta 9443 com a pilha do Possessio"
+STUBENV="$DOCKER STUB_PORT_BUSY=1 STUB_PORT_OWNER=nginx STUB_STACK_PUBLISH=8443" run "$BD" check
+h_expect "outro programa (não Docker) na porta bloqueia mesmo com a pilha publicando nela" 1 "porta 8443 já em uso por nginx"
 STUBENV=$DOCKER run "$(bin uname docker timedatectl ss apparmor_parser)" check; h_expect "sem cosign recusado" 1 "--install-cosign"
 
 echo "== capacidade (S-0047, BK-OP01, BK-OP02)"
@@ -610,6 +620,15 @@ a=$(ln 'docker-install.sh" ensure' "$C/install.sh"); b=$(ln 'base-install.sh" en
 a=$(ln 'docker-install.sh" ensure' "$C/wizard.sh"); b=$(ln 'base-install.sh" ensure' "$C/wizard.sh"); c=$(ln 'host-prepare.sh" harden' "$C/wizard.sh"); d=$(ln 'fail2ban-install.sh" ensure' "$C/wizard.sh")
 [ -n "$a" ] && [ "$a" -lt "$b" ] && [ "$b" -lt "$c" ] && [ "$c" -lt "$d" ] && h_pass "assistente: Docker, base, harden, fail2ban" || h_failed "ordem do assistente ($a $b $c $d)"
 unset -f ln
+
+# S-0064 (BK-CA06, ST-906): o certificado público respondido passa por check-cert-curves.sh com --borda-publica (só a
+# cadeia que os navegadores veem cai no corte do Chrome) e a recusa para o wizard; o autoassinado de teste é P-384.
+# (o wizard tem dois blocos com esse if: o das perguntas e o que instala; vale o que instala o certificado)
+tls=$(awk '/^if \[ "\$POSSESSIO_TLS" = files \]; then$/{on=1; b=""} on{b=b $0 "\n"} on&&/^fi$/{on=0; if (b ~ /install -m 0644 "\$POSSESSIO_TLS_CERT"/) {printf "%s", b; exit}}' "$C/wizard.sh")
+printf '%s\n' "$tls" | grep -q 'check-cert-curves.sh" --borda-publica "$POSSESSIO_TLS_CERT" 2>&1) || die' \
+  && h_pass "certificado público conferido com --borda-publica, recusa para o wizard" || h_failed "certificado público sem --borda-publica ou sem die"
+printf '%s\n' "$tls" | grep -q 'ec_paramgen_curve:P-384' && ! printf '%s\n' "$tls" | grep -q 'ec_paramgen_curve:P-256' \
+  && h_pass "autoassinado de teste em P-384" || h_failed "autoassinado de teste fora de P-384"
 
 rm -rf "$H_TMP"
 printf '%s: %d/%d\n' "$(basename "$0")" $((H_COUNT - H_FAILS)) "$H_COUNT"

@@ -203,8 +203,10 @@ func (s *Server) authenticate(w http.ResponseWriter, r *http.Request) (call, boo
 		write(w, 401, "invalid_token", reason)
 		return call{}, false
 	}
-	const wwwAccess = `DPoP error="invalid_token", algs="ES256"`
-	const wwwProof = `DPoP error="invalid_dpop_proof", algs="ES256"`
+	// algs: os algoritmos que o validador da matrícula aceita (S-0064).
+	algs := server.AlgsHeader(s.Proofs.Algs())
+	wwwAccess := `DPoP error="invalid_token", algs="` + algs + `"`
+	wwwProof := `DPoP error="invalid_dpop_proof", algs="` + algs + `"`
 	hs := r.Header.Values("Authorization")
 	if len(hs) != 1 {
 		return deny("token.MISSING", wwwAccess)
@@ -265,7 +267,7 @@ func (s *Server) authenticate(w http.ResponseWriter, r *http.Request) (call, boo
 		return deny(reason, wwwAccess)
 	}
 	if !hasScope(claims["scope"], s.Config.Scopes) {
-		w.Header().Set("www-authenticate", `DPoP error="insufficient_scope", algs="ES256"`)
+		w.Header().Set("www-authenticate", `DPoP error="insufficient_scope", algs="`+server.AlgsHeader(s.Proofs.Algs())+`"`)
 		write(w, 403, "insufficient_scope", "token.SCOPE")
 		return call{}, false
 	}

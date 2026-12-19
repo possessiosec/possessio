@@ -106,6 +106,24 @@ func TestProofVector(t *testing.T) {
 	}
 }
 
+// S-0064: o proof ES384 do vetor (chave P-384) passa com o mesmo validador padrão e dá o jkt do vetor.
+func TestProofVectorES384(t *testing.T) {
+	v := loadVectors(t)["p384"].(map[string]any)
+	p := v["proof"].(map[string]any)
+	now := time.Unix(p["iat"].(int64), 0)
+	cfg := ValidatorConfig{Clock: func() time.Time { return now }, Nonces: setOf{p["nonce"].(string): true}, RequireNonce: true}
+	tok := p["accessToken"].(string)
+	got, err := NewValidator(cfg).Validate(DPoPRequest{DPoP: []string{p["jwt"].(string)}, Method: p["method"].(string),
+		HTU: p["url"].(string), AccessToken: &tok})
+	if err != nil || got.JKT != v["jkt"] || got.Alg != AlgES384 {
+		t.Fatalf("proof ES384 do vetor: %v %v", got, err)
+	}
+	k := v["key"].(map[string]any)
+	if _, err := P384PublicKey(map[string]any{"kty": k["kty"], "crv": k["crv"], "x": k["x"], "y": k["y"]}); err != nil {
+		t.Fatal(err)
+	}
+}
+
 type setOf map[string]bool
 
 func (s setOf) IsValid(n string) bool { return s[n] }

@@ -72,13 +72,13 @@
 
 ### `AndroidKeyStoreKeys`
 
-Android Keystore 中的 EC P-256 密钥：有 StrongBox 时使用它，否则使用 TEE。不可导出，每次使用不要求用户认证，从不进入备份。
+Android Keystore 中的 EC 密钥。DPoP 密钥默认是 TEE 中的 P-384（ES384，S-0064）；`curve = EcCurve.P256` 在有 StrongBox 时使用它，并在日志中记录安全警告。mTLS 密钥仍为 P-256：有 StrongBox 时使用它，否则使用 TEE。不可导出，每次使用不要求用户认证，从不进入备份。
 
 | 成员 | 说明 |
 |---|---|
-| `createDPoPKey(alias: String, preferStrongBox: Boolean = true): DPoPSigner` | 删除旧条目并创建新密钥 |
+| `createDPoPKey(alias: String, preferStrongBox: Boolean = true, curve: EcCurve = EcCurve.P384): DPoPSigner` | 删除旧条目并创建新密钥 |
 | `loadDPoPKey(alias: String): DPoPSigner?` | 不存在时为 `null`；条目存在但不可用时抛出 `KeyLostException` |
-| `createMtlsKey(alias: String, attestationChallenge: ByteArray?, preferStrongBox: Boolean = true): KeyPair` | 带 `DIGEST_NONE` 和 `DIGEST_SHA256` 的密钥，并在 Key Attestation 中包含注册挑战值（API 24+） |
+| `createMtlsKey(alias: String, attestationChallenge: ByteArray?, preferStrongBox: Boolean = true, curve: EcCurve = EcCurve.P256): KeyPair` | 带 `DIGEST_NONE` 和 `DIGEST_SHA256` 的密钥，并在 Key Attestation 中包含注册挑战值（API 24+） |
 | `attestationChain(alias: String): List<ByteArray>` | 注册时发送的 Key Attestation 证书链（DER） |
 | `mtlsIdentity(alias: String, issuedChain: List<X509Certificate>): ClientIdentity?` | Keystore 密钥加上你的 CA 签发的证书链 |
 | `protectionOf(key: PrivateKey): KeyProtection` | 密钥实际所在的位置 |

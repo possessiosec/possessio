@@ -731,7 +731,7 @@ func init() {
 				}
 				return "rsa1024=" + got[0] + " p224=" + got[1], ok && len(r.ca.Issued()) == 0
 			}},
-		Case{ID: "BAT-ENR-08", Module: "enroll", Attack: "matricular com algoritmo fora do BK-M4: Ed25519, P-384, P-256 com ecdsa-with-SHA384", Threat: "BK-M4",
+		Case{ID: "BAT-ENR-08", Module: "enroll", Attack: "matricular com algoritmo fora do BK-M4: Ed25519, P-384 com ecdsa-with-SHA256, P-256 com ecdsa-with-SHA384 (S-0064: P-384 só com SHA-384)", Threat: "BK-M4, BK-CA07",
 			Expected: "BAD_CSR nos três",
 			Run: func(t *testing.T) (string, bool) {
 				r := enrNewRig(t)
@@ -742,7 +742,7 @@ func init() {
 				for _, tc := range []struct {
 					k   crypto.Signer
 					alg x509.SignatureAlgorithm
-				}{{edk, x509.PureEd25519}, {p384, x509.ECDSAWithSHA384}, {p256, x509.ECDSAWithSHA384}} {
+				}{{edk, x509.PureEd25519}, {p384, x509.ECDSAWithSHA256}, {p256, x509.ECDSAWithSHA384}} {
 					b, err := x509.CreateCertificateRequest(rand.Reader, &x509.CertificateRequest{SignatureAlgorithm: tc.alg}, tc.k)
 					if err != nil {
 						return "controle: " + err.Error(), false

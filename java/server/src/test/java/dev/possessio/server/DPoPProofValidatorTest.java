@@ -264,7 +264,7 @@ class DPoPProofValidatorTest {
         () -> v.validate(get(sign(header(), payload(claims())))));
     assertEquals(DPoPValidationException.Reason.NONCE, missing.reason());
     assertTrue(missing.useDPoPNonce());
-    assertEquals("DPoP error=\"use_dpop_nonce\", algs=\"ES256\"", missing.wwwAuthenticate());
+    assertEquals("DPoP error=\"use_dpop_nonce\", algs=\"ES384 ES256\"", missing.wwwAuthenticate());
     Map<String, Object> wrong = claims();
     wrong.put("nonce", "stale");
     assertEquals(DPoPValidationException.Reason.NONCE, reasonOf(v, get(sign(header(), payload(wrong)))));

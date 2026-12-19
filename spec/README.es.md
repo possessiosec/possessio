@@ -64,7 +64,7 @@ En orden, con el motivo de rechazo entre paréntesis:
 10. `jti` no visto antes para este `jkt` dentro de la ventana (`JTI`).
 
 - **BK-S1** Anti-downgrade: `cnf.jkt` exige el esquema DPoP y una prueba de la misma clave; `cnf.x5t#S256` exige el mismo certificado. Vale en todas las fases del despliegue.
-- **BK-S2** Respuestas: 401 `WWW-Authenticate: DPoP error="invalid_dpop_proof"|"use_dpop_nonce"|"invalid_token", algs="ES256"`; 400 `{"error":"…"}` en el token endpoint.
+- **BK-S2** Respuestas: 401 `WWW-Authenticate: DPoP error="invalid_dpop_proof"|"use_dpop_nonce"|"invalid_token", algs="ES384 ES256"`; 400 `{"error":"…"}` en el token endpoint.
 - **BK-S3** El `htu` esperado es la URL pública, reconstruida por configuración o con los encabezados del borde de confianza.
 - **BK-S4** Los logs llevan el `jkt` y el motivo; nunca la prueba ni el token.
 - **BK-S5** Vinculación al dispositivo en el servidor (patrón recomendado): con DPoP obligatorio, el `jkt` de la prueba debe estar registrado para un dispositivo activo del mismo `sub`; un certificado presentado debe ser el registrado. `cnf.x5t#S256` en el token es una capa extra opcional y, cuando está presente, sigue bajo BK-S1.

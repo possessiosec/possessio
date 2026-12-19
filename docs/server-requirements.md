@@ -52,7 +52,7 @@ Requirements:
 3. **Use the public `htu`** (`BK-S3`). Proxies rewrite host, port and path. Reconstruct the URL the client used from configuration (the route's public base URL) or from forwarding headers that only your edge can set. Never trust a client-supplied `Host` for this.
 4. **Share the replay cache** across all nodes that serve the same audience. The `firstSeen` operation must be atomic. Decide and document behavior when it is unavailable; prefer failing closed.
 5. **Share the nonce keys** across nodes if you use `StatelessNonceService`, and rotate them with overlap (`BK-S6`): the nonce carries the key id, so deploy `[new, old]`, wait two windows, then retire the old key.
-6. **Answer with the right errors** (`BK-S2`): `401` + `WWW-Authenticate: DPoP error="invalid_dpop_proof"|"use_dpop_nonce"|"invalid_token", algs="ES256"`. Add `DPoP-Nonce` when asking for a nonce.
+6. **Answer with the right errors** (`BK-S2`): `401` + `WWW-Authenticate: DPoP error="invalid_dpop_proof"|"use_dpop_nonce"|"invalid_token", algs="ES384 ES256"`. Add `DPoP-Nonce` when asking for a nonce.
 7. **Log safely** (`BK-S4`): rejection reason and `jkt`, never the proof, the token or the certificate.
 8. **Do not redirect** DPoP-protected endpoints. Clients do not follow redirects when DPoP is on.
 9. **Synchronize clocks** (NTP) on every validating node. `iat` windows are seconds wide.
@@ -74,7 +74,7 @@ A dedicated CA that issues one certificate per device key. Do not use a publicly
 | Issuance | Only through the enrollment service, never by direct API calls from devices |
 | Audit | Log every issuance, renewal and revocation with device, user and attestation result |
 
-The library produces a CSR with an empty subject (or only CN), a P-256 SPKI, empty attributes and `ecdsa-with-SHA256` (`BK-M4`). The CA must accept that profile and set every extension itself.
+The library produces a CSR with an empty subject (or only CN), a P-256 SPKI, empty attributes and `ecdsa-with-SHA256` (`BK-M4`), or a P-384 SPKI with `ecdsa-with-SHA384` (`BK-CA07`). The CA must accept that profile and set every extension itself.
 
 ## 4. Enrollment service
 
@@ -88,7 +88,7 @@ An authenticated endpoint that turns a CSR into a certificate after proving that
    - **iOS**: an App Attest assertion over the CSR hash and challenge.
    - **Android**: the Key Attestation chain from `attestationChain(alias)` and a Play Integrity token.
 4. The server verifies:
-   - the CSR self-signature and that the key is P-256;
+   - the CSR self-signature and that the key is P-256 with SHA-256 or P-384 with SHA-384, never mixed;
    - the attestation: genuine app and device, challenge matches, and (Android) the attested key equals the CSR key, with the expected security level;
    - rate limits per user and per device.
 5. The server records the device (certificate thumbprint, DPoP `jkt` if relevant, user, attestation result, key protection level) and returns the certificate chain without the root.

@@ -443,6 +443,13 @@ detect_ports() {
     l=$(ss -Hltnp 2>/dev/null | awk -v p="$p" '$4 ~ ("[:.]" p "$") { print; exit }')
     [ -n "$l" ] || continue
     who=$(printf '%s' "$l" | sed -n 's/.*users:(("\([^"]*\)".*/\1/p')
+    # O assistente sobe a pilha com o start.sh: a porta é do dockerd (ou docker-proxy) e publicada por um contêiner
+    # da pilha, com ou sem o serviço possessio-stack ativo. Só isso conta como "da pilha"; outro contêiner bloqueia.
+    case "$who" in dockerd|docker-proxy)
+      if [ -n "$(docker ps -q --filter label=possessio.component --filter publish="$p" 2>/dev/null)" ]; then
+        add ok port "porta $p com a pilha do Possessio"; continue
+      fi ;;
+    esac
     busy=1
     add block port "porta $p já em uso${who:+ por $who}: a pilha precisa dela livre (8443 borda, 9443 sensores); pare ou mova esse programa e rode de novo"
   done

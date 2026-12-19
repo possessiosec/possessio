@@ -13,11 +13,13 @@ export {
   originOf,
   publicJwk,
   thumbprint,
+  CURVES,
+  type Curve,
   type EcPublicJwk,
   type ProofInput,
   type SessionKey,
 } from "./dpop.ts";
-export { IndexedDBKeyStorage, MemoryKeyStorage, WebSession, type KeyStorage, type SessionInfo } from "./session.ts";
+export { IndexedDBKeyStorage, MemoryKeyStorage, P256_WARNING, WebSession, type KeyStorage, type SessionInfo } from "./session.ts";
 export { classifyChallenge, parseImfFixdate, PossessioWebClient, type PossessioRequestInit, type WebClientOptions } from "./client.ts";
 export { passkeyAuthenticate, passkeyRegister } from "./passkey.ts";
 export {

@@ -132,6 +132,9 @@ na recarga mantém o último válido e dispara alarme.
   BK-FP03), além de `acr` e operações `stepUp` opcionais. `mtls` aceita token preso ao certificado do cliente
   (RFC 8705) sem DPoP; `dpop-or-mtls` aceita qualquer um dos dois vínculos e nunca token ao portador. Caminho que não
   casa com nenhuma rota recebe `require: dpop` em `enforce` (BK-X1).
+- `dpop.algs`: algoritmos aceitos na prova, padrão `["ES384", "ES256"]`; também `ML-DSA-65` (BK-CA01..CA05,
+  [crypto-agility.pt-BR.md](../../spec/suite/crypto-agility.pt-BR.md)). A lista sai em `WWW-Authenticate` e cada
+  decisão grava `dpop_alg`. Lista vazia, nome repetido ou desconhecido recusa a partida (`DPOP_ALGS`).
 - `token.algs`: algoritmos de access token aceitos, entre `RS256`, `PS256`, `ES256` e `EdDSA`; padrão
   `["RS256", "ES256"]` (BK-FP02).
 - `conformance`: `{ "profile": "fapi2-sp" | "ofb-fapi-br", "paths": ["/open-banking/**"] }` liga nesses caminhos o perfil

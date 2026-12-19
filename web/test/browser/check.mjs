@@ -56,8 +56,9 @@ try {
     const [h, p, sig] = seen.dpop.split(".");
     const header = JSON.parse(new TextDecoder().decode(P.base64url.decode(h)));
     const claims = JSON.parse(new TextDecoder().decode(P.base64url.decode(p)));
-    const pub = await crypto.subtle.importKey("jwk", header.jwk, { name: "ECDSA", namedCurve: "P-256" }, false, ["verify"]);
-    const ok = await crypto.subtle.verify({ name: "ECDSA", hash: "SHA-256" }, pub, P.base64url.decode(sig), new TextEncoder().encode(h + "." + p));
+    const curve = header.jwk.crv, hash = curve === "P-384" ? "SHA-384" : "SHA-256";
+    const pub = await crypto.subtle.importKey("jwk", header.jwk, { name: "ECDSA", namedCurve: curve }, false, ["verify"]);
+    const ok = header.alg === (curve === "P-384" ? "ES384" : "ES256") && await crypto.subtle.verify({ name: "ECDSA", hash }, pub, P.base64url.decode(sig), new TextEncoder().encode(h + "." + p));
     return { jkt: key?.jkt, ok, htu: claims.htu, htm: claims.htm, auth: seen.authorization, jktHeader: await P.thumbprint(header.jwk) };
   }, origin);
   if (second.jkt !== first.jkt) fail("key not kept across reload");

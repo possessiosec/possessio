@@ -109,3 +109,52 @@ possessio-waf positive-evaluate -state positive-state.json -model positive-model
 ```
 
 The control plane applies the decision: promote writes `"mode":"enforce"` keeping `model` and `observe_since`; restart writes `"mode":"observe"`, the fingerprint of the model in force and `observe_since` now.
+
+## 8. Corroborated learning, retraction and the application version
+
+Decision: [S-0071](adr/S-0071-corroborated-learning.md). Code: `go/waf/positive/corroborate.go`. Model: `formal/PossessioFormal/Suite/Corroborate.lean`. This section answers the open item of ST-760 and ST-763.
+
+The learner of §3 takes the union of every shape: one allowed request from one source adds a name, a class or a larger bound, for good, and nothing records who taught it. Here each source teaches a model of its own and the model in force is built from them.
+
+| ID | Requirement |
+|---|---|
+| BK-PM20 | `positive-learn -item-sources k`: a site, a route, a header, a media type, an encoding, a parameter name, a type or a character class is in force only when at least `k` distinct sources showed it. A bound (longest value, fields, parts, part headers, list size) is the `k`-th largest among the sources. `k = 1` is the union of §3 and is the default; `k` cannot exceed the minimum of sources of BK-PM5. |
+| BK-PM21 | Fewer than `k` sources acting together put nothing in force that no other source showed, and raise no bound above the largest value another source showed. |
+| BK-PM22 | A value of an enumeration counts only when `k` sources showed it. A name becomes open-valued only when `k` sources each showed a value that is not corroborated. Fewer than `k` sources neither add a value to an enumeration nor turn it into free values. |
+| BK-PM23 | `positive-learn -retract file` leaves out the sources listed, one per line. The result is the model learned without them, and the volume rules of BK-PM5 apply to what is left: a retraction that leaves too little refuses the model. |
+| BK-PM24 | Retraction never widens the model: everything in force after it was in force before, and no bound is larger. |
+| BK-PM25 | The model file records its provenance: `corroboration` (k), `app_version`, `retracted` (how many sources were left out) and `retraction_id` (first 64 bits of the SHA-256 of the sorted list). It records no source. The format string does not change: a model without `provenance` is a model of §3. A retraction changes the fingerprint, so the model observes again before it refuses (BK-PM8). |
+| BK-PM26 | `-app-version` is the SHA-256 of the release manifest of the application (the one the sensor verifies). `positive-learn` writes it in the model; `positive-evaluate`, given the version in place, sends a model that names another version, or none, back to `observe` at every evaluation (`app_changed`, exit 11), with an alarm when it was enforcing. It enforces again only with a model learned on the version in place. |
+| BK-PM27 | `positive-learn -source device` takes as the source the SHA-256 fingerprint of the client certificate the edge verified (`peer_cert` in the access log) instead of the downstream address; a request without a certificate does not teach. The model records which kind of source it was learned with. With it, `k` sources cost `k` enrolled devices. |
+| BK-PM28 | `possessio-waf positive-app-version -root dir [-skip a,b]` prints the version of the application by its files: the SHA-256 of the sorted list of path and content hash of every regular file under the root (a symbolic link is recorded, not followed). Modes, owners and times do not count; the directories in `-skip` (uploads, caches, logs) are left out. Any other way of naming a release works, as long as it is 64 hex digits. |
+
+| ID | Scenario | Expected | Rules |
+|---|---|---|---|
+| CT-01 | The same shapes with `k = 1` and with the plain learner | The same model | BK-PM20 |
+| CT-02 | A name two sources showed, a class one source showed, bounds 10 to 14 and one of 900, with `k = 3` | Neither is in force; the bound is the third largest | BK-PM20 |
+| CT-03 | 300 seeded rounds: honest sources and `k − 1` sources that teach other routes, names, classes and bounds up to 5000 | The model is within the union of the honest sources | BK-PM21 |
+| CT-04 | Three sources corroborate a wider field; one is retracted; then three | The wider field leaves; the model equals the one learned without the source and is within the earlier one; too few sources left refuses | BK-PM23, BK-PM24 |
+| CT-05 | One source sends 30 new values to an enumeration of three | Still an enumeration of three | BK-PM22 |
+| CT-06 | Model file with provenance; malformed provenance | Round trip; refused | BK-PM25 |
+| PMT-20 | A ready window, with the version the model names, another one, and a model that names none | Promotes; `app_changed` with restart, alarm only from `enforce`; `app_changed` | BK-PM26 |
+| PMT-21 | The source of a request with and without a client certificate, in both kinds | The address; the fingerprint; none | BK-PM27 |
+| CT-07 | A tree; the same with other modes, times and a file in a skipped directory; one byte changed, a file added, removed, renamed, two files swapped | The same version; a different one for each change | BK-PM28 |
+
+**Measurement** (`go run ./waf/positive/labpoison -lab <capture>`, on the capture of the fourth measurement of §5). The capture has no sources, so each of the 3640 learning requests is given one of 60 synthetic sources by a seeded draw, and each attacker source teaches all 54 attacks once, as if the gate and the rules had let them through. Content refusals, of 54 attacks:
+
+| Item sources `k` | No attacker | 1 attacker source | 2 | 3 | 5 | After retracting them |
+|---|---|---|---|---|---|---|
+| 1 (union) | 43 | 8 | 8 | 8 | 8 | 43 |
+| 2 | 43 | 43 | 8 | 8 | 8 | 43 |
+| 3 | 43 | 43 | 43 | 8 | 8 | 43 |
+| 5 | 43 | 43 | 43 | 43 | 8 | 43 |
+
+False refusals over the 3640 validation requests: 0 for `k` up to 3 with five seeds and with 20, 60 and 200 sources; with `k = 5`, 1 or 2 in three of the seven runs. Limits: the sources are assigned, not observed; the attacker is given the worst case (every attack is learned); the attacks and the traffic are the ones of §5, with the limits stated there. The measurement shows the arithmetic of the rule on real request shapes, not how many sources an attacker can obtain.
+
+**Measurement of the version rule.** On the 457 files (2.5 MB) of the application of one lab image, pinned by digest, the version takes about 0.6 s to compute, process start included. In 200 seeded single-file changes (67 with one bit flipped, 67 with a file added, 66 with a file removed) the version changed 200 times and `positive-evaluate` answered `app_changed` with an alarm 200 times, from `enforce`; undoing each change gave the first version back 200 times, and a file written in the skipped upload directory did not change it. The result follows from the hash; what the run shows is that the commands agree end to end on a real tree. It says nothing about changes outside the files: configuration in a database, another interpreter version.
+
+| ID | Threat | Treatment | Rules | Level |
+|---|---|---|---|---|
+| ST-1100 | The application is updated and the model learned on the earlier version keeps refusing, or keeps accepting what the new version should not receive | The model names the version it was learned on; with another version in place it only observes, with an alarm. Residual: the operator has to pass `-app-version`; without it the rule is off | BK-PM26 | Medium |
+| ST-1101 | The attacker controls `k` sources, and teaches what they want | With `-source device` a source is a client certificate the edge verified, so `k` sources cost `k` enrolled devices, and a device found teaching attacks is retracted and can be revoked. Residual: the default source is the downstream address, cheap to multiply, and routes without a client certificate cannot use the device; the minimum of BK-PM5 and the observation of BK-PM9 still apply | BK-PM20, BK-PM21, BK-PM27 | High |
+| ST-1102 | A retraction list that names honest sources narrows the model until real users are refused | The model after a retraction has another fingerprint and observes for the whole window before it refuses; the volume rules refuse a model with too little left; the file records how many sources were left out and the digest of the list | BK-PM23, BK-PM25 | Low |

@@ -116,10 +116,13 @@ public struct KeychainIdentityStore: Sendable {
         return x963
     }
 
-    /// Assina o CertificationRequestInfo do CSR (DER, como pede o PKCS#10).
+    /// Assina o CertificationRequestInfo do CSR (DER, como pede o PKCS#10). O hash segue a curva da chave:
+    /// SHA-256 na P-256 e SHA-384 na P-384 (BK-CA07).
     public static func signCSR(_ tbs: Data, with key: SecKey) throws -> Data {
         var error: Unmanaged<CFError>?
-        guard let sig = SecKeyCreateSignature(key, .ecdsaSignatureMessageX962SHA256, tbs as CFData, &error) as Data? else {
+        let bits = (SecKeyCopyAttributes(key) as? [CFString: Any])?[kSecAttrKeySizeInBits] as? Int
+        let algorithm: SecKeyAlgorithm = bits == 384 ? .ecdsaSignatureMessageX962SHA384 : .ecdsaSignatureMessageX962SHA256
+        guard let sig = SecKeyCreateSignature(key, algorithm, tbs as CFData, &error) as Data? else {
             throw PossessioError.invalidSignature("SecKeyCreateSignature falhou")
         }
         return sig

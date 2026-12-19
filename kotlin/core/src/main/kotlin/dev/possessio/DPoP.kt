@@ -51,12 +51,12 @@ public object DPoP {
 /** Onde a chave privada vive. Registre em telemetria. */
 public enum class KeyProtection { STRONGBOX, TRUSTED_ENVIRONMENT, SECURE_ENCLAVE, SOFTWARE }
 
-/** Assina proofs DPoP com ES256. */
+/** Assina proofs DPoP com ES256 (chave P-256) ou ES384 (chave P-384); o alg segue a curva de publicJwk. */
 public interface DPoPSigner {
     public val publicJwk: EcPublicJwk
     public val protection: KeyProtection
 
-    /** ECDSA P-256 + SHA-256 sobre `message`; devolve R || S (64 bytes). */
+    /** ECDSA sobre `message` com o hash da curva; devolve R || S (64 bytes na P-256, 96 na P-384). */
     public fun sign(message: ByteArray): ByteArray
 }
 
@@ -65,12 +65,13 @@ public class JcaDPoPSigner(private val keyPair: KeyPair, override val protection
     override val publicJwk: EcPublicJwk = EcPublicJwk.from(keyPair.public as ECPublicKey)
 
     override fun sign(message: ByteArray): ByteArray {
-        val der = Signature.getInstance("SHA256withECDSA").run {
+        val curve = publicJwk.curve
+        val der = Signature.getInstance(curve.jcaSignature).run {
             initSign(keyPair.private)
             update(message)
             sign()
         }
-        return EcdsaSignatures.derToJose(der)
+        return EcdsaSignatures.derToJose(der, curve.size)
     }
 }
 
@@ -191,7 +192,7 @@ public class DPoPProofFactory(
     public val clock: ServerClock = ServerClock(),
     private val jti: () -> String = { UUID.randomUUID().toString() },
 ) {
-    private val header: String = """{"alg":"ES256","jwk":${signer.publicJwk.canonicalJson()},"typ":"dpop+jwt"}"""
+    private val header: String = """{"alg":"${signer.publicJwk.alg}","jwk":${signer.publicJwk.canonicalJson()},"typ":"dpop+jwt"}"""
 
     /**
      * @param htu a URL da requisição; é normalizada por [DPoP.htu].
@@ -208,7 +209,7 @@ public class DPoPProofFactory(
         claims.append('}')
         val input = Base64Url.encode(header.toByteArray(Charsets.UTF_8)) + "." + Base64Url.encode(claims.toString().toByteArray(Charsets.UTF_8))
         val sig = signer.sign(input.toByteArray(Charsets.US_ASCII))
-        check(sig.size == 64) { "ES256 precisa de 64 bytes" }
+        check(sig.size == 2 * signer.publicJwk.curve.size) { "${signer.publicJwk.alg} precisa de ${2 * signer.publicJwk.curve.size} bytes" }
         return input + "." + Base64Url.encode(sig)
     }
 

@@ -13,9 +13,9 @@ NGINX_IMAGE=${NGINX_IMAGE:-nginx:1.27-alpine}
 T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
 mkdir -p "$T/pki" "$T/secrets" "$T/ca"
 ( cd "$T"
-  openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -keyout ca/ca.key -out pki/device-ca-bundle.crt -subj "/CN=LAB edge validate" -days 1 2>/dev/null
+  openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-384 -nodes -keyout ca/ca.key -out pki/device-ca-bundle.crt -subj "/CN=LAB edge validate" -days 1 2>/dev/null
   for f in infra-root hop-ca; do cp pki/device-ca-bundle.crt pki/$f.crt; done
-  openssl req -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -keyout secrets/edge-server-key -out ca/s.csr -subj "/CN=LAB edge" 2>/dev/null
+  openssl req -newkey ec -pkeyopt ec_paramgen_curve:P-384 -nodes -keyout secrets/edge-server-key -out ca/s.csr -subj "/CN=LAB edge" 2>/dev/null
   openssl x509 -req -in ca/s.csr -CA pki/device-ca-bundle.crt -CAkey ca/ca.key -CAcreateserial -out pki/edge-server.crt -days 1 2>/dev/null
   cp pki/edge-server.crt pki/edge-hop.crt; cp secrets/edge-server-key secrets/edge-hop-key
   printf '[ca]\ndefault_ca=d\n[d]\ndatabase=ca/index.txt\ncrlnumber=ca/crlnumber\ndefault_md=sha256\ndefault_crl_days=1\n' > ca/ca.cnf

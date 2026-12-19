@@ -72,13 +72,13 @@ En `possessio-core`: `Spki.sha256Pin(cert)`, `Spki.isValidPin(pin)`, `TlsErrors`
 
 ### `AndroidKeyStoreKeys`
 
-Claves EC P-256 en el Android Keystore: StrongBox cuando existe, TEE en los demás casos. No exportables, sin autenticación del usuario por uso, nunca en copias de seguridad.
+Claves EC en el Android Keystore. La clave DPoP es P-384 en el TEE por defecto (ES384, S-0064); `curve = EcCurve.P256` usa StrongBox cuando existe y registra un aviso de seguridad. La clave mTLS sigue P-256, StrongBox cuando existe, TEE en los demás casos. No exportables, sin autenticación del usuario por uso, nunca en copias de seguridad.
 
 | Miembro | Descripción |
 |---|---|
-| `createDPoPKey(alias: String, preferStrongBox: Boolean = true): DPoPSigner` | Borra la entrada anterior y crea una clave nueva |
+| `createDPoPKey(alias: String, preferStrongBox: Boolean = true, curve: EcCurve = EcCurve.P384): DPoPSigner` | Borra la entrada anterior y crea una clave nueva |
 | `loadDPoPKey(alias: String): DPoPSigner?` | `null` si no existe; lanza `KeyLostException` si la entrada existe pero no se puede usar |
-| `createMtlsKey(alias: String, attestationChallenge: ByteArray?, preferStrongBox: Boolean = true): KeyPair` | Clave con `DIGEST_NONE` y `DIGEST_SHA256`, y el desafío del enrolamiento en la Key Attestation (API 24+) |
+| `createMtlsKey(alias: String, attestationChallenge: ByteArray?, preferStrongBox: Boolean = true, curve: EcCurve = EcCurve.P256): KeyPair` | Clave con `DIGEST_NONE` y `DIGEST_SHA256`, y el desafío del enrolamiento en la Key Attestation (API 24+) |
 | `attestationChain(alias: String): List<ByteArray>` | Cadena de la Key Attestation (DER) que se envía en el enrolamiento |
 | `mtlsIdentity(alias: String, issuedChain: List<X509Certificate>): ClientIdentity?` | Clave del Keystore más la cadena emitida por su CA |
 | `protectionOf(key: PrivateKey): KeyProtection` | Dónde está realmente la clave |

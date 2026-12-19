@@ -30,6 +30,7 @@ public class PossessioAdapter implements Adapter {
         .replayCache(new InMemoryReplayCache(clock))
         .requireNonce(c.requireNonce());
     if (!c.nonces().isEmpty() || c.requireNonce()) b.nonceVerifier(c.nonces()::contains);
+    if (!c.algs().isEmpty()) b.algs(c.algs());
     DPoPProofValidator v = b.build();
     return r -> {
       try {

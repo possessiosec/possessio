@@ -284,7 +284,7 @@ var checks = map[string]func(t *testing.T){
 			server.ProofHTU: `DPoP error="invalid_dpop_proof"`,
 		} {
 			got := (&server.ProofError{Reason: r}).WWWAuthenticate()
-			if !strings.HasPrefix(got, want) || !strings.Contains(got, `algs="ES256"`) {
+			if !strings.HasPrefix(got, want) || !strings.Contains(got, `algs="ES384 ES256"`) {
 				t.Fatalf("%s: %s", r, got)
 			}
 		}

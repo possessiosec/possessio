@@ -1,18 +1,20 @@
 // Copyright 2026 Under Protection
 // SPDX-License-Identifier: Apache-2.0
 // Chave da sessão no navegador (BK-B20, BK-B25) e helpers de passkey (BK-B27).
-import { describe, expect, test } from "bun:test";
+import { describe, expect, spyOn, test } from "bun:test";
 import {
   base64url,
+  createProof,
   MemoryKeyStorage,
   passkeyAuthenticate,
   passkeyRegister,
+  P256_WARNING,
   PossessioError,
   WebSession,
 } from "../src/index.ts";
 
 describe("BK-B20 non-extractable key", () => {
-  test("startSession makes a P-256 key that JavaScript cannot export", async () => {
+  test("startSession makes a key that JavaScript cannot export", async () => {
     const s = new WebSession({ storage: new MemoryKeyStorage() });
     const info = await s.startSession();
     expect(info.protection).toBe("browser");
@@ -21,6 +23,43 @@ describe("BK-B20 non-extractable key", () => {
     expect(key!.privateKey.extractable).toBe(false);
     await expect(crypto.subtle.exportKey("jwk", key!.privateKey)).rejects.toThrow();
     await expect(crypto.subtle.exportKey("pkcs8", key!.privateKey)).rejects.toThrow();
+  });
+
+  test("S-0064: P-384 (ES384) by default; P-256 only by choice, with a warning", async () => {
+    const warn = spyOn(console, "warn").mockImplementation(() => {});
+    const w = new WebSession({ storage: new MemoryKeyStorage(), curve: "P-256" });
+    await w.startSession();
+    expect((await w.current())!.jwk.crv).toBe("P-256");
+    expect(warn).toHaveBeenCalledWith(P256_WARNING);
+    warn.mockClear();
+    const s = new WebSession({ storage: new MemoryKeyStorage() });
+    expect(warn).not.toHaveBeenCalled();
+    warn.mockRestore();
+    await s.startSession();
+    const key = (await s.current())!;
+    expect(key.jwk.crv).toBe("P-384");
+    expect(key.privateKey.extractable).toBe(false);
+    const h = JSON.parse(new TextDecoder().decode(base64url.decode((await createProof(key, { method: "GET", url: "https://api.example.com/x" })).split(".")[0]!)));
+    expect(h.alg).toBe("ES384");
+    expect(() => new WebSession({ storage: new MemoryKeyStorage(), curve: "P-521" as never })).toThrow(PossessioError);
+  });
+
+  test("S-0064 (ST-904): a P-256 session started before the switch keeps signing ES256; the next login moves to P-384", async () => {
+    const storage = new MemoryKeyStorage();
+    const warn = spyOn(console, "warn").mockImplementation(() => {});
+    await new WebSession({ storage, curve: "P-256" }).startSession();
+    warn.mockRestore();
+    // the app updates to the default (P-384): the stored session is not dropped, and the proof follows the key
+    const upgraded = new WebSession({ storage });
+    const old = (await upgraded.current())!;
+    expect(old.jwk.crv).toBe("P-256");
+    const alg = async (k: typeof old) =>
+      JSON.parse(new TextDecoder().decode(base64url.decode((await createProof(k, { method: "GET", url: "https://api.example.com/x" })).split(".")[0]!))).alg;
+    expect(await alg(old)).toBe("ES256");
+    await upgraded.startSession();
+    const fresh = (await upgraded.current())!;
+    expect(fresh.jwk.crv).toBe("P-384");
+    expect(await alg(fresh)).toBe("ES384");
   });
 
   test("the key survives a reload through the storage", async () => {

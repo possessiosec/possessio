@@ -3,7 +3,20 @@
 import { base64url, jsonString, sha256 } from "./encoding.ts";
 import { PossessioError } from "./errors.ts";
 
-export type EcPublicJwk = { kty: "EC"; crv: "P-256"; x: string; y: string };
+/** Curves of the DPoP key (S-0064). P-384 is the default; P-256 stays for gates that still list only ES256. */
+export type Curve = "P-256" | "P-384";
+export type EcPublicJwk = { kty: "EC"; crv: Curve; x: string; y: string };
+
+/** The curve fixes alg, hash and coordinate size (BK-CA02): a P-384 key only signs ES384. */
+export const CURVES: Record<Curve, { alg: "ES256" | "ES384"; hash: "SHA-256" | "SHA-384"; size: number }> = {
+  "P-256": { alg: "ES256", hash: "SHA-256", size: 32 },
+  "P-384": { alg: "ES384", hash: "SHA-384", size: 48 },
+};
+
+function curveOf(crv: unknown): Curve {
+  if (crv !== "P-256" && crv !== "P-384") throw new PossessioError("unsupported", "not a P-256 or P-384 key");
+  return crv;
+}
 type AnyJwk = { kty: string; [k: string]: unknown };
 
 /** RFC 7638 members per key type, in lexicographic order. */
@@ -21,11 +34,13 @@ export async function thumbprint(jwk: AnyJwk): Promise<string> {
   return base64url.encode(await sha256(json));
 }
 
-/** BK-J1, BK-J2: only kty, crv, x, y; coordinates of exactly 32 bytes. */
+/** BK-J1, BK-J2: only kty, crv, x, y; coordinates of exactly 32 bytes (P-256) or 48 (P-384). */
 export function publicJwk(j: JsonWebKey): EcPublicJwk {
-  if (j.kty !== "EC" || j.crv !== "P-256" || !j.x || !j.y) throw new PossessioError("unsupported", "not a P-256 key");
-  if (base64url.decode(j.x).length !== 32 || base64url.decode(j.y).length !== 32) throw new PossessioError("unsupported", "bad coordinates");
-  return { kty: "EC", crv: "P-256", x: j.x, y: j.y };
+  if (j.kty !== "EC" || !j.x || !j.y) throw new PossessioError("unsupported", "not an EC key");
+  const crv = curveOf(j.crv);
+  const size = CURVES[crv].size;
+  if (base64url.decode(j.x).length !== size || base64url.decode(j.y).length !== size) throw new PossessioError("unsupported", "bad coordinates");
+  return { kty: "EC", crv, x: j.x, y: j.y };
 }
 
 /** BK-P4: base64url(SHA-256(token in ASCII)); a byte outside ASCII is refused. */
@@ -124,9 +139,10 @@ export type ProofInput = {
 
 const enc = new TextEncoder();
 
-/** BK-P1..P3. WebCrypto ECDSA already returns R ‖ S (64 bytes), the JOSE form. */
+/** BK-P1..P3. WebCrypto ECDSA already returns R ‖ S (64 bytes for ES256, 96 for ES384), the JOSE form. */
 export async function createProof(key: SessionKey, input: ProofInput): Promise<string> {
-  const header = `{"alg":"ES256","jwk":{"crv":"P-256","kty":"EC","x":${jsonString(key.jwk.x)},"y":${jsonString(key.jwk.y)}},"typ":"dpop+jwt"}`;
+  const c = CURVES[curveOf(key.jwk.crv)];
+  const header = `{"alg":"${c.alg}","jwk":{"crv":"${key.jwk.crv}","kty":"EC","x":${jsonString(key.jwk.x)},"y":${jsonString(key.jwk.y)}},"typ":"dpop+jwt"}`;
   let claims = "{";
   if (input.accessToken !== undefined) claims += `"ath":${jsonString(await ath(input.accessToken))},`;
   claims += `"htm":${jsonString(input.method.toUpperCase())}`;
@@ -136,8 +152,8 @@ export async function createProof(key: SessionKey, input: ProofInput): Promise<s
   if (input.nonce !== undefined) claims += `,"nonce":${jsonString(input.nonce)}`;
   claims += "}";
   const signingInput = `${base64url.encode(enc.encode(header))}.${base64url.encode(enc.encode(claims))}`;
-  const sig = new Uint8Array(await crypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, key.privateKey, enc.encode(signingInput)));
-  if (sig.length !== 64) throw new PossessioError("unsupported", "ES256 needs 64 bytes");
+  const sig = new Uint8Array(await crypto.subtle.sign({ name: "ECDSA", hash: c.hash }, key.privateKey, enc.encode(signingInput)));
+  if (sig.length !== 2 * c.size) throw new PossessioError("unsupported", `${c.alg} needs ${2 * c.size} bytes`);
   return `${signingInput}.${base64url.encode(sig)}`;
 }
 
@@ -149,7 +165,7 @@ export async function sessionKeyFrom(pair: CryptoKeyPair): Promise<SessionKey> {
 
 /** Test vectors only: imports a known private JWK as non-extractable. Never use with a real key. */
 export async function importSessionKeyForTests(jwk: JsonWebKey): Promise<SessionKey> {
-  const algorithm = { name: "ECDSA", namedCurve: "P-256" };
+  const algorithm = { name: "ECDSA", namedCurve: curveOf(jwk.crv) };
   const privateKey = await crypto.subtle.importKey("jwk", { ...jwk, ext: false, key_ops: ["sign"] }, algorithm, false, ["sign"]);
   const { d: _d, ...pub } = jwk;
   const publicKey = await crypto.subtle.importKey("jwk", { ...pub, key_ops: ["verify"] }, algorithm, true, ["verify"]);
