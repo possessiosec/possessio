@@ -12,6 +12,17 @@
       "approved_by": "maintainer",
       "approved_at": "2026-11-29",
       "expires": "2027-02-27"
+    },
+    {
+      "id": "101db41cab87b225ef85222d",
+      "rule": "go/weak-sensitive-data-hashing",
+      "file": "go/deceive/zone/secrets.go",
+      "line": 704,
+      "reason": "Formato de objeto do git no .git falso da jaula (BK-TRAP14), não é uso criptográfico: o id do objeto é SHA-1 por definição do git e as ferramentas de dump o recalculam; os blobs carregam só credenciais-isca. Mesma exceção do gosec (tools/ci/baseline.json, G505/G401 neste arquivo).",
+      "tool": "codeql",
+      "approved_by": "maintainer",
+      "approved_at": "2026-12-12",
+      "expires": "2027-03-12"
     }
   ]
 }

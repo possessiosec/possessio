@@ -188,7 +188,13 @@ func (s *Schema) check(v any, path string) error {
 
 // Helpers de leitura de valores já conferidos pelo esquema.
 func gs(o map[string]any, k string) string { s, _ := o[k].(string); return s }
-func gi(o map[string]any, k string) int    { n, _ := o[k].(int64); return int(n) }
+func gi(o map[string]any, k string) int {
+	n, _ := o[k].(int64)
+	if n < math.MinInt32 || n > math.MaxInt32 { // cabe em int em qualquer plataforma
+		return 0
+	}
+	return int(n)
+}
 func ga(o map[string]any, k string) []map[string]any {
 	a, _ := o[k].([]any)
 	out := make([]map[string]any, 0, len(a))

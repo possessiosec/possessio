@@ -4,6 +4,14 @@ Formato [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/), versionamen
 
 ## [Unreleased]
 
+### Corrigido (conselheira LLM, achados do CodeQL)
+
+- Status e código HTTP lidos dos logs só valem de 0 a 999, e os inteiros do esquema da resposta só dentro do intervalo de int32: nada estoura `int` em plataforma de 32 bits (go/incorrect-integer-conversion em `advisor/routes.go` e `advisor/schema.go`). Fora do intervalo, a linha do log de rotas é ignorada e o código fica 0.
+
+### Corrigido (fence nos níveis legados)
+
+- `possessio-fence` volta a compilar nos níveis legados (Linux com Go 1.23, Windows com Go 1.20), que não têm `os.Root`: o pacote da release v0.1.15 parava nessa etapa. Com Go 1.25 ou mais novo o diretório de estado segue aberto por `os.Root`; nos legados, só nomes simples dentro dele e nenhum link.
+
 ### Alterado (ordem de força do `require` provada em Lean, S-0063)
 
 - Plano de controle: trocar `dbsc-or-dpop` por `mtls` ou `dpop-or-mtls` numa rota passa a contar como afrouxamento e pede a segunda assinatura; esses valores aceitam token preso ao certificado sem DPoP nem sessão. Um valor de `require` que o esquema não conhece deixa de ser tratado como ao menos tão forte que `dbsc-or-dpop`.

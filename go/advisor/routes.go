@@ -80,6 +80,26 @@ func lines(r io.Reader, f func(string)) error {
 	return sc.Err()
 }
 
+// httpCode devolve o código HTTP (0 a 999) de um número lido do log; fora disso, ou não numérico, 0 e false. O limite
+// vem antes da conversão para int, no tipo de origem: nada estoura int em plataforma de 32 bits.
+func httpCode(v any) (int, bool) {
+	switch x := v.(type) {
+	case int64:
+		if x >= 0 && x <= 999 {
+			return int(x), true
+		}
+	case float64:
+		if x >= 0 && x <= 999 { // dentro do intervalo, int64 é exato; o int sai pelo caso de cima
+			return httpCode(int64(x))
+		}
+	case string:
+		if f, err := strconv.ParseFloat(x, 64); err == nil && f >= 0 && f <= 999 {
+			return httpCode(int64(f))
+		}
+	}
+	return 0, false
+}
+
 func numField(v any) (float64, bool) {
 	switch x := v.(type) {
 	case int64:
@@ -105,10 +125,11 @@ func ReadGateRoutes(r io.Reader) (map[string]routeObs, error) {
 		htm, _ := m["htm"].(string)
 		route, _ := m["route"].(string)
 		st, _ := m["status"].(int64)
-		if rid == "" || htm == "" || route == "" {
+		status, ok := httpCode(st)
+		if rid == "" || htm == "" || route == "" || !ok {
 			return
 		}
-		out[rid] = routeObs{method: htm, route: route, status: int(st)}
+		out[rid] = routeObs{method: htm, route: route, status: status}
 	})
 	return out, err
 }
@@ -126,9 +147,7 @@ func ReadAccess(r io.Reader) (map[string]accessObs, error) {
 			return
 		}
 		a := accessObs{}
-		if c, ok := numField(m["code"]); ok {
-			a.code = int(c)
-		}
+		a.code, _ = httpCode(m["code"])
 		a.flags, _ = m["flags"].(string)
 		a.duration, a.hasDur = numField(m["duration"])
 		a.bytesO, a.hasBytes = numField(m["bytes_out"])

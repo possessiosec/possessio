@@ -123,19 +123,7 @@ type daemon struct {
 	lastBeat  time.Time
 	errors    int64
 	healthCli *http.Client
-	root      *os.Root // diretório de estado, aberto uma vez: nenhum nome sai dele
-}
-
-// openInDir abre um arquivo passado pelo operador pela pasta que o contém (os.Root): o nome final não pode ser
-// um link que leve para fora dessa pasta.
-func openInDir(path string) (*os.File, error) {
-	p := filepath.Clean(path)
-	root, err := os.OpenRoot(filepath.Dir(p))
-	if err != nil {
-		return nil, err
-	}
-	defer func() { _ = root.Close() }() // o arquivo aberto continua válido
-	return root.Open(filepath.Base(p))
+	root      *stateRoot // diretório de estado, aberto uma vez: nenhum nome sai dele
 }
 
 // readInDir lê até 1 MiB de um arquivo passado pelo operador, aberto por openInDir.
@@ -316,7 +304,7 @@ func newDaemonFromFile(path string, runner fence.Runner) (*daemon, error) {
 	if err := os.MkdirAll(c.StateDir, 0o700); err != nil {
 		return nil, err
 	}
-	root, err := os.OpenRoot(c.StateDir)
+	root, err := openStateRoot(c.StateDir)
 	if err != nil {
 		return nil, err
 	}
@@ -538,7 +526,7 @@ func runClear(cfgPath string, runner fence.Runner, stdout, stderr io.Writer) (co
 }
 
 // readJSON lê name dentro de root (o diretório de estado).
-func readJSON(root *os.Root, name string, v interface{}) error {
+func readJSON(root *stateRoot, name string, v interface{}) error {
 	b, err := root.ReadFile(name)
 	if err != nil {
 		return err
@@ -547,7 +535,7 @@ func readJSON(root *os.Root, name string, v interface{}) error {
 }
 
 // writeJSON grava name dentro de root por arquivo temporário e rename, sem sair do diretório de estado.
-func writeJSON(root *os.Root, name string, v interface{}) error {
+func writeJSON(root *stateRoot, name string, v interface{}) error {
 	b, err := json.Marshal(v)
 	if err != nil {
 		return err
