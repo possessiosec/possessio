@@ -24,7 +24,8 @@
   function nextURL() {
     var n = root.getAttribute("data-next") || "/";
     if (n.charAt(0) !== "/" || n.charAt(1) === "/" || n.charAt(1) === "\\" || n.indexOf("/.possessio/") === 0) return "/";
-    return n;
+    // encodeURI tira metacaractere de HTML cru vindo do atributo; o %xx que já vinha volta como era
+    return encodeURI(n).replace(/%25([0-9A-Fa-f]{2})/g, "%$1");
   }
 
   function go(url) { window.location.assign(url); }

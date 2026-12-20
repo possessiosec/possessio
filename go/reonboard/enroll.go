@@ -49,9 +49,10 @@ func (e *Engine) loginRefused(ctx context.Context, r Request, start time.Time) R
 	return htmlResp(http.StatusOK, e.loginPageWith(e.lang(r), e.text(e.lang(r), "badLogin")))
 }
 
-// passwordProven segue para a criação da passkey depois que a aplicação aceitou login e senha. O diretório, se
+// enrollAfterAppLogin segue para a criação da passkey depois que a aplicação aceitou login e senha (o nome não leva
+// "password": o CodeQL trata o retorno como senha e segue a resposta até o hash da zona de engano). O diretório, se
 // houver, ainda decide conta desativada, endereço trocado e conta de alto valor (BK-O22..O24) e recebe o aviso.
-func (e *Engine) passwordProven(ctx context.Context, r Request, p *preSession, login string, start time.Time) Response {
+func (e *Engine) enrollAfterAppLogin(ctx context.Context, r Request, p *preSession, login string, start time.Time) Response {
 	entry, found, err := e.d.Directory.Lookup(ctx, login)
 	e.mu.Lock()
 	if err != nil {

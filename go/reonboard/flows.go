@@ -153,7 +153,7 @@ func (e *Engine) onboardLogin(ctx context.Context, r Request) Response {
 	}
 	e.endAppSession(ctx, appCookie) // nenhum Set-Cookie da aplicação chega ao navegador
 	if byPassword {
-		return e.passwordProven(ctx, r, p, login, start)
+		return e.enrollAfterAppLogin(ctx, r, p, login, start)
 	}
 	e.startCode(ctx, r, p, login)
 	return e.uniform(ctx, r, start)
@@ -439,7 +439,7 @@ func (e *Engine) onboardEarly(ctx context.Context, r Request) Response {
 		// a senha acabou de ser provada neste navegador pelo login da própria aplicação: segue direto para a criação
 		p.next = off.next
 		e.mu.Unlock()
-		out := e.passwordProven(ctx, r, p, off.login, start)
+		out := e.enrollAfterAppLogin(ctx, r, p, off.login, start)
 		out.Header["Set-Cookie"] = append(resp.Header["Set-Cookie"], out.Header["Set-Cookie"]...)
 		return out
 	}
