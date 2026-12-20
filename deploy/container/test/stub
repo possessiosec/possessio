@@ -62,7 +62,10 @@ case "$n" in
   fail2ban-client) # STUB_F2B_DOWN=1 servidor parado; STUB_F2B_JAILS jails ativas (vírgulas, padrão sshd)
     case "${1:-}" in
       ping) [ -z "${STUB_F2B_DOWN:-}" ] || exit 255 ;;
-      status) [ -z "${STUB_F2B_DOWN:-}" ] || exit 255; [ -z "${2:-}" ] && exit 0
+      status) [ -z "${STUB_F2B_DOWN:-}" ] || exit 255
+              if [ -z "${2:-}" ]; then # mesmo formato do fail2ban 1.0
+                printf 'Status\n|- Number of jail:\t1\n`- Jail list:\t%s\n' "$(printf '%s' "${STUB_F2B_JAILS-sshd}" | sed 's/,/, /g')"; exit 0
+              fi
               printf ',%s,' "${STUB_F2B_JAILS-sshd}" | grep -q ",$2," || exit 255 ;;
     esac ;;
   fail2ban-server) ;;

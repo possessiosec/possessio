@@ -5,6 +5,7 @@ package main
 
 import (
 	"errors"
+	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -39,4 +40,16 @@ func seedPosture(root string, attack bool) (bool, error) {
 		posture = l7.Paranoia
 	}
 	return true, l7.WriteRuntime(root, posture, l7.Reference(l7.Paranoia))
+}
+
+// postureHint diz ao operador o que fazer quando a postura inicial não pôde ser publicada por falta de permissão: o
+// gate troca o grupo de cada entrada da camada para o grupo da raiz (possessio-l7, 1729 por padrão), e o kernel só
+// deixa trocar para um grupo de que o processo é membro. Sem o grupo no contêiner (group_add), a camada não nasce e a
+// borda desafia todo pedido (429). Vazio para os outros erros.
+func postureHint(err error, uid, gid int, groups []int) string {
+	if !errors.Is(err, fs.ErrPermission) {
+		return ""
+	}
+	return fmt.Sprintf("; o gate roda como uid %d gid %d grupos %v e precisa ser membro do grupo dono da raiz da camada"+
+		" (possessio-l7, 1729 por padrão): ponha group_add: [\"1729\"] no serviço gate do compose e suba de novo", uid, gid, groups)
 }

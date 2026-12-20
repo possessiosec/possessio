@@ -27,6 +27,17 @@ h_called "sobe sem build nem pull implícito" "up -d --no-build --pull never"
 : >"$STUB_LOG"
 h_run env -u HOME -u POSSESSIO_CI_TOOLS bash "$S"; h_expect "boot sem HOME: verifica e sobe" 0
 h_called "boot sem HOME chega ao up" "up -d --no-build --pull never"
+# Vault local (simulador de operador): o gate partia antes do Vault estar na rede kms e morria em "no such host".
+# A rede é criada com up --no-start, o Vault entra nela e só então vem o up -d; sem o Vault local, nada muda.
+grep -q -- "--no-start" "$STUB_LOG" && h_failed "sem Vault local não há up --no-start" || h_pass "sem Vault local não há up --no-start"
+lns=$(grep -n -e 'up --no-start --no-build --pull never' -e '"$vlocal" connect' -e 'up -d --no-build --pull never "$@"' "$S" | cut -d: -f1 | tr '\n' ' ')
+set -- $lns
+if [ $# -eq 4 ] && [ "$1" -lt "$2" ] && [ "$2" -lt "$3" ] && [ "$3" -lt "$4" ] \
+  && sed -n "${1}p;${2}p;${4}p" "$S" | grep -c 'connect' | grep -qx 2 && sed -n "${3}p" "$S" | grep -q 'up -d'; then
+  h_pass "Vault local: up --no-start, connect, up -d, connect de garantia"
+else
+  h_failed "ordem do Vault local em start.sh" "$(grep -n -e 'no-start' -e 'vlocal" connect' -e 'up -d --no-build' "$S")"
+fi
 
 # S-0040 BK-CD25: host.env do install.sh decide Compose e LSM; só chaves conhecidas; o ambiente prevalece.
 HE="$H_TMP/host.env"

@@ -80,6 +80,10 @@ services:
     <<: *hardening
     image: ${POSSESSIO_GATE_IMAGE:?referência registry/possessio/gate@sha256:... assinada}
     user: "65532:65532"
+    # Escritor da camada de runtime do L7 (BK-L7-22): troca o grupo de cada entrada para possessio-l7 (1729), o que o
+    # kernel só permite a membro do grupo. Sem isso o lchown voltava EPERM, a postura inicial não nascia e a borda
+    # respondia 429 a todo cliente logo depois da instalação (ensaio do simulador de operador, v0.1.18).
+    group_add: ["1729"]
     labels: { possessio.component: gate }
     # Uma perna na edge (ext_authz do Envoy), outra na core (dados) e a saída para o KMS.
     networks: [edge, core, kms]

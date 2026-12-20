@@ -118,6 +118,17 @@ ui_choose() { # ui_choose <var> <pergunta> <padrão> <opção:descrição>...
   ui_ask "$var" "escolha" "$def" "$opts"
 }
 
+# ui_check_choice <var> <opção>...: avisa quando o arquivo de respostas traz um valor fora das opções (vazio passa).
+# O ui_choose aceita o valor do arquivo como está, e um valor errado só aparecia mais adiante, ou nunca.
+ui_check_choice() {
+  var=$1; shift
+  eval "cur=\${$var:-}"
+  [ -n "$cur" ] || return 0
+  for o in "$@"; do [ "$cur" = "$o" ] && return 0; done
+  ui_warn "$var=$cur não é uma das opções ($*); confira o arquivo de respostas (docs/self-install.md, seção Answers file)"
+  return 1
+}
+
 ui_summary_row() { # ui_summary_row <camada> <estado ok|warn|off> <detalhe>
   case "$2" in ok) m="$CG●$C0" ;; warn) m="$CY●$C0" ;; *) m="$CD○$C0" ;; esac
   ui_log "camada $1: $2 $3"

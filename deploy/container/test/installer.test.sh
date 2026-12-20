@@ -133,6 +133,39 @@ grep -q "\"risk_sha256\": \"$sha\"" "$f" && grep -q '"accepted_by": "ana"' "$f" 
   && h_pass "aceite com texto, quem, quando e onde" || h_failed "conteúdo do aceite" "$(cat "$f")"
 grep -q "aceite de risco do KMS virtual: por ana" "$T/risk.log" && h_pass "aceite no registro da instalação" || h_failed "registro do aceite"
 rk; h_expect "retomada: aceite do mesmo texto já gravado vale" 0 "já registrado"
+# Simulador de operador: sem terminal, o aceite só era conferido na etapa 5, minutos depois de a instalação mexer no
+# host. risk_precheck confere logo depois de ler as respostas; aceite já gravado (retomada) vale.
+rp() { H_OUT=$(env -i PATH="$PATH" "$@" sh -c ". '$C/lib/ui.sh'; UI_LOG='$T/risk.log'; ui_init; UI_INTERACTIVE=0; RISK_TEXT_FILE='$C/software-kms-risk.txt'
+  . '$C/lib/software-risk.sh'; risk_precheck vault-local '$T/risk-pre/software-risk.json'" </dev/null 2>&1); H_RC=$?; }
+rp; h_expect "pré-conferência sem aceite: recusa com as duas chaves" 1 "POSSESSIO_ACCEPT_SOFTWARE_KEY=DE_ACORDO e POSSESSIO_RISK_BY"
+rp POSSESSIO_ACCEPT_SOFTWARE_KEY=sim POSSESSIO_RISK_BY=ana; h_expect "pré-conferência: aceite precisa ser DE_ACORDO literal" 1 "DE_ACORDO"
+rp POSSESSIO_ACCEPT_SOFTWARE_KEY=DE_ACORDO; h_expect "pré-conferência: sem quem aceita, recusa" 1 "POSSESSIO_RISK_BY"
+rp POSSESSIO_ACCEPT_SOFTWARE_KEY=DE_ACORDO POSSESSIO_RISK_BY=ana; h_expect "pré-conferência com aceite: segue" 0
+[ ! -e "$T/risk-pre/software-risk.json" ] && h_pass "pré-conferência não grava nada" || h_failed "pré-conferência gravou o aceite"
+mkdir -p "$T/risk-pre" && cp "$T/risk/software-risk.json" "$T/risk-pre/"
+rp; h_expect "pré-conferência: aceite do mesmo texto já gravado vale (retomada)" 0
+cc() { H_OUT=$(env -i PATH="$PATH" "$@" sh -c ". '$C/lib/ui.sh'; UI_LOG='$T/risk.log'; ui_init; UI_INTERACTIVE=0
+  ui_check_choice POSSESSIO_TLS files selfsigned" </dev/null 2>&1); H_RC=$?; }
+cc POSSESSIO_TLS=self-signed; h_expect "valor fora das opções no arquivo: avisa" 1 "POSSESSIO_TLS=self-signed não é uma das opções"
+cc POSSESSIO_TLS=selfsigned; h_expect "valor das opções: sem aviso" 0
+cc; h_expect "sem valor no arquivo: sem aviso (vale o padrão)" 0
+# No assistente, a conferência vem logo depois das respostas e antes da etapa 1 (nada mudou no host ainda).
+awk '/^load_answers "\$STATE_DIR\/answers.env"/{a=NR} /risk_precheck vault-local/{p=NR} /ui_step 1 /{s=NR} END{exit !(a && p && s && a<p && p<s)}' "$C/wizard.sh" \
+  && h_pass "assistente confere o aceite sem terminal antes da etapa 1" || h_failed "pré-conferência do aceite fora do lugar no assistente"
+for k in TLS KMS IDP EDGE_CLIENT_IP; do
+  grep -q "ui_check_choice POSSESSIO_$k " "$C/wizard.sh" && h_pass "assistente confere as opções de POSSESSIO_$k" || h_failed "assistente sem conferir POSSESSIO_$k"
+done
+# Toda chave aceita no arquivo de respostas (ANS_KEYS) está na tabela do guia, em cada idioma: a persona do
+# simulador só descobriu as chaves e o DE_ACORDO lendo o wizard.sh e o erro da etapa 5.
+inner=$(sed -n "s/^ANS_KEYS='POSSESSIO_(\(.*\))'$/\1/p" "$C/wizard.sh")
+appk=$(printf '%s' "$inner" | sed -n 's/.*APP_\[1-9\]_(\([^)]*\)).*/\1/p')
+keys=$( { printf '%s' "$inner" | sed 's/APP_\[1-9\]_([^)]*)//' | tr '|' '\n' | sed '/^$/d; s/^/POSSESSIO_/'; echo
+  printf '%s' "$appk" | tr '|' '\n' | sed '/^$/d; s/^/POSSESSIO_APP_<n>_/'; } | sed '/^$/d')
+nk=$(printf '%s\n' "$keys" | grep -c .)
+for d in docs/self-install.md docs/pt-BR/self-install.md docs/es/self-install.md docs/zh-Hans/self-install.md; do
+  lack=$(printf '%s\n' "$keys" | while read -r k; do grep -qF "\`$k\`" "$H_ROOT/$d" || printf ' %s' "$k"; done)
+  [ "$nk" -ge 20 ] && [ -z "$lack" ] && h_pass "$d documenta as $nk chaves do arquivo de respostas" || h_failed "$d sem chaves do arquivo de respostas:$lack ($nk lidas)"
+done
 grep -q "grep -v '^POSSESSIO_ACCEPT_SOFTWARE_KEY='" "$C/wizard.sh" && h_pass "aceite fora do arquivo de respostas reaproveitável" || h_failed "aceite salvo nas respostas"
 echo "== aplicações protegidas (apps.sh)"
 cat >"$T/apps.env" <<'APPS'
@@ -430,6 +463,19 @@ if [ "$(id -u)" != 0 ]; then
     H_OUT=$(POSSESSIO_CFBAN=$(command -v true) sh "$C/ban.sh" $c </dev/null 2>&1); H_RC=$?; h_expect "$c exige root" 1 "rode como root"
   done
 fi
+# Simulador de operador: restart_jails perguntava o status de jails desligadas e o fail2ban registrava
+# UnknownJailException a cada apply. Agora lê a lista de ativas uma vez e só toca nas que estão nela.
+mkdir -p "$T/f2b" && ln -sf "$C/test/stub" "$T/f2b/fail2ban-client"
+eval "$(awk '/^active_jails\(\) \{/,/^\}/' "$C/ban.sh")"; eval "$(awk '/^restart_jails\(\) \{/,/^\}/' "$C/ban.sh")"
+: >"$T/f2b.log"
+(PATH="$T/f2b:$PATH" STUB_LOG="$T/f2b.log" STUB_F2B_JAILS="sshd,possessio-edge,recidive" restart_jails possessio-edge possessio-modsecurity possessio-trap)
+if grep -qx 'fail2ban-client reload --restart possessio-edge' "$T/f2b.log" && ! grep -Eq 'possessio-(modsecurity|trap)' "$T/f2b.log" \
+  && [ "$(grep -cx 'fail2ban-client status' "$T/f2b.log")" = 1 ]; then
+  h_pass "restart_jails lê as ativas uma vez e não pergunta por jail desligada"
+else
+  h_failed "restart_jails pergunta ou reinicia jail desligada" "$(cat "$T/f2b.log")"
+fi
+grep -q 'fail2ban-client status "$j"' "$C/ban.sh" && h_failed "ban.sh ainda pergunta o status jail a jail" || h_pass "ban.sh sem status jail a jail"
 grep -q 'reload --restart' "$C/ban.sh" && h_pass "reinicia cada jail (reload simples não soma ação nova no fail2ban 1.0.2)" || h_failed "ban.sh sem reload --restart"
 grep -q 'get "$j" actions' "$C/ban.sh" && grep -q '\.prev' "$C/ban.sh" && h_pass "apply guarda .prev e confere as ações de cada jail" || h_failed "apply sem .prev ou sem conferir ações"
 grep -q '^TEST_IP=192.0.2.10$' "$C/ban.sh" && grep -q 'recidive' "$C/ban.sh" && h_pass "test usa o endereço de documentação e desbloqueia do recidive" || h_failed "ban.sh test fora do combinado"
@@ -453,17 +499,38 @@ echo "== achados do ensaio numa VM amd64 limpa"
 # (a etapa 1 recusava o host) e software-kms-risk.txt (o aceite do KMS virtual não tinha texto).
 if git -C "$H_ROOT" rev-parse --verify HEAD >/dev/null 2>&1; then
   printf 'POSSESSIO_VERSION=0.0.0-test\n' >"$T/release.env"
-  if (cd "$H_ROOT" && bash deploy/container/bundle.sh --release-env "$T/release.env" --out "$T/dist" >/dev/null 2>&1); then
+  # O pacote sai de um commit (git archive). stash create faz um commit solto com o índice e a árvore de trabalho, sem
+  # tocar na pilha do stash nem em ref nenhuma, para o teste ver a mudança antes do commit; sem mudança, HEAD.
+  bc=$(git -C "$H_ROOT" stash create 2>/dev/null); bc=${bc:-HEAD}
+  if (cd "$H_ROOT" && bash deploy/container/bundle.sh --release-env "$T/release.env" --commit "$bc" --out "$T/dist" >/dev/null 2>&1); then
     tar -tzf "$T/dist/possessio-stack-0.0.0-test.tar.gz" | sed 's|^possessio-stack-0.0.0-test/||' >"$T/bundle.list"
+    tar -tvzf "$T/dist/possessio-stack-0.0.0-test.tar.gz" >"$T/bundle.long"
     miss=""
     for f in $(cd "$C" && grep -ohE '\$(HARD|HERE)/[A-Za-z0-9_./-]+' install.sh wizard.sh apps.sh host-prepare.sh enroll.sh update.sh 2>/dev/null | sort -u); do
       case "$f" in */) continue ;; esac
       p=${f#\$HARD/}; [ "$p" = "$f" ] && p="deploy/container/${f#\$HERE/}" || p="deploy/hardening/$p"
       case "$p" in *'$'*|deploy/container/../..*) continue ;; esac
-      git -C "$H_ROOT" cat-file -e "HEAD:$p" 2>/dev/null || continue  # gerado na instalação, não versionado
+      git -C "$H_ROOT" cat-file -e "$bc:$p" 2>/dev/null || continue  # gerado na instalação, não versionado
       grep -qx "$p" "$T/bundle.list" || grep -q "^$p/" "$T/bundle.list" || miss="$miss $p"
     done
     [ -z "$miss" ] && h_pass "pacote traz todo arquivo que o instalador lê" || h_failed "arquivos lidos pelo instalador fora do pacote:$miss"
+    # Simulador de operador: as unidades do install.sh rodavam /opt/possessio/current/deploy/container/waf-promote.sh e
+    # support-spool.sh, e a console e o guia mandam rodar advisor.sh, que não estavam no pacote; apps.sh estava no
+    # pacote sem o bit de execução. Todo caminho /opt/possessio/current/deploy/... citado nos scripts e na console
+    # está no pacote, e todo .sh entre eles é executável no tar.
+    miss="" noexec="" n=0
+    for p in $(cd "$H_ROOT" && grep -ohE '/opt/possessio/current/deploy/[A-Za-z0-9_./-]+' deploy/container/*.sh \
+        deploy/hardening/compose/start.sh go/console/*.go go/console/static/*.js 2>/dev/null | sed 's/[.]*$//' | sort -u); do
+      p=${p#/opt/possessio/current/}; p=${p%/}; n=$((n + 1))
+      grep -qx "$p" "$T/bundle.list" || grep -q "^$p/" "$T/bundle.list" || { miss="$miss $p"; continue; }
+      case "$p" in
+        *.sh) awk -v f="possessio-stack-0.0.0-test/$p" '$NF == f && substr($1, 4, 1) == "x" { ok = 1 } END { exit !ok }' "$T/bundle.long" \
+          || noexec="$noexec $p" ;;
+      esac
+    done
+    [ "$n" -ge 5 ] || h_failed "nenhum caminho /opt/possessio/current/deploy/... achado (teste sem alvo)"
+    [ -z "$miss" ] && h_pass "pacote traz todo /opt/possessio/current/deploy/... citado ($n)" || h_failed "citados e fora do pacote:$miss"
+    [ -z "$noexec" ] && h_pass "todo script citado é executável no pacote" || h_failed "citados sem bit de execução no pacote:$noexec"
   else
     h_failed "bundle.sh gera o pacote de teste"
   fi
@@ -505,6 +572,11 @@ CP="$H_ROOT/deploy/hardening/compose/compose.production.yaml"
 svcf() { awk -v s="  $2:" '$0 == s { on = 1; next } on && /^  [a-z][a-z0-9-]*:$/ { exit } on && /^[a-z]/ { exit } on' "$1"; }
 svc() { svcf "$CP" "$1"; }
 con=$(svc console); wf=$(svc waf)
+# Camada de runtime do L7 (BK-L7-22): o gate escreve e troca o grupo para 1729, então precisa do grupo como o Envoy,
+# que lê. Sem o group_add no gate, a postura inicial não nascia e a borda respondia 429 a todos (simulador de operador).
+for s in gate envoy; do
+  svc "$s" | grep -qF 'group_add: ["1729"]' && h_pass "$s com group_add 1729 (camada de runtime do L7)" || h_failed "$s sem group_add 1729: a camada de runtime do L7 não é escrita ou lida"
+done
 printf '%s\n' "$con" | grep -q '"-waf-log", "/var/log/possessio-waf/waf.log"' && h_pass "console recebe -waf-log" || h_failed "console sem -waf-log"
 printf '%s\n' "$con" | grep -q 'waf-log:/var/log/possessio-waf:ro$' && h_pass "console monta o log do WAF só leitura" || h_failed "console sem o log do WAF montado (ro)"
 printf '%s\n' "$wf" | grep -q 'logging: { driver: journald, options: { tag: possessio-waf } }' \

@@ -81,9 +81,17 @@ WantedBy=timers.target
 UNIT
 }
 
-restart_jails() { # reload simples não soma ação nova a uma jail ativa (fail2ban 1.0.2): reinicia cada uma
+# Jails ativas, uma por linha, lidas uma vez da linha "Jail list:" do fail2ban-client status. Perguntar o status de
+# uma jail desligada (possessio-modsecurity, possessio-trap sem a isca) deixava "UnknownJailException" no log do
+# fail2ban a cada apply (simulador de operador).
+active_jails() {
+  fail2ban-client status 2>/dev/null | sed -n 's/^.*Jail list:[[:space:]]*//p' | tr ',' '\n' | tr -d ' \t'
+}
+
+restart_jails() { # reload simples não soma ação nova a uma jail ativa (fail2ban 1.0.2): reinicia cada uma ativa
+  on=$(active_jails)
   for j in "$@"; do
-    fail2ban-client status "$j" >/dev/null 2>&1 || continue
+    printf '%s\n' "$on" | grep -qx -- "$j" || continue
     fail2ban-client reload --restart "$j" >/dev/null || echo "ban: aviso: reload --restart $j falhou" >&2
   done
 }
@@ -100,9 +108,10 @@ apply() {
   echo "== o que muda em $CONF/ban.env"
   if [ -f "$CONF/ban.env" ]; then diff -u "$CONF/ban.env" "$file" || true; else echo "(primeiro arquivo)"; fi
   # Jail que já existia e vai ganhar a ação: precisa estar ativa agora (nome errado não vira bloqueio que ninguém dispara).
+  on=$(active_jails)
   for j in $("$HELPER" jails "$file"); do
     case "$j" in possessio-edge|possessio-modsecurity|possessio-trap) continue ;; esac
-    fail2ban-client status "$j" >/dev/null 2>&1 || die "a jail $j não existe ou não está ativa neste fail2ban; nada mudou" 2
+    printf '%s\n' "$on" | grep -qx -- "$j" || die "a jail $j não existe ou não está ativa neste fail2ban; nada mudou" 2
   done
   if cf_on "$file"; then
     [ -f "$TOKEN" ] || die "Cloudflare ligada e sem token: grave com sudo $HERE/ban.sh token"
@@ -190,7 +199,7 @@ selftest() {
   fail2ban-client set "$j" unbanip "$TEST_IP" >/dev/null || die "unbanip falhou"
   sleep 6; c=$(count "$j"); echo "depois: $c regra(s)"
   # O recidive conta o ban de teste e baniria o endereço por dias.
-  fail2ban-client status recidive >/dev/null 2>&1 && fail2ban-client set recidive unbanip "$TEST_IP" >/dev/null 2>&1
+  if active_jails | grep -qx recidive; then fail2ban-client set recidive unbanip "$TEST_IP" >/dev/null 2>&1; fi
   [ "$a" = 0 ] && [ "$b" = 1 ] && [ "$c" = 0 ] || die "esperado 0 -> 1 -> 0"
   echo "ban: teste 0 -> 1 -> 0 ok na jail $j"
 }

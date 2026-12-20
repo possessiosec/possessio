@@ -51,6 +51,10 @@ PATHS=(deploy/hardening/compose deploy/hardening/mtls deploy/hardening/seccomp d
 # ou o compose no pacote") e sem o texto do risco o KMS virtual não pode ser aceito (achado na VM).
 # test/installer.test.sh confere que todo arquivo do pacote que os scripts leem está no pacote.
 PATHS+=(deploy/hardening/capacity.conf deploy/container/software-kms-risk.txt)
+# Chamados pelo caminho /opt/possessio/current/deploy/...: as unidades do install.sh (waf-promote.sh run e
+# support-spool.sh run, que falhavam a cada disparo) e o que a console e o guia mandam o admin rodar (advisor.sh).
+# Achado do simulador de operador; test/installer.test.sh confere todo caminho desses contra o pacote.
+PATHS+=(deploy/container/waf-promote.sh deploy/container/support-spool.sh deploy/container/advisor.sh)
 
 name="possessio-stack-$version"
 tmp=$(mktemp -d "${TMPDIR:-/tmp}/possessio-bundle.XXXXXX")

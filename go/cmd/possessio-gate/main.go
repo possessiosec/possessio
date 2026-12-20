@@ -416,7 +416,9 @@ func main() {
 	// pega todo pedido. Com sync, a postura vem do primeiro bundle e, até lá, a dúvida segue apertando.
 	if sync == nil {
 		if wrote, err := seedPosture(cfg.Challenge.PostureRoot, cfg.Challenge.StaticAttack); err != nil {
-			log.Printf("possessio-gate: aviso: postura inicial não publicada em %s (segue como sob ataque): %v", cfg.Challenge.PostureRoot, err)
+			groups, _ := os.Getgroups()
+			log.Printf("possessio-gate: aviso: postura inicial não publicada em %s (segue como sob ataque, a borda desafia todo pedido): %v%s",
+				cfg.Challenge.PostureRoot, err, postureHint(err, os.Getuid(), os.Getgid(), groups))
 		} else if wrote {
 			log.Printf("possessio-gate: postura inicial da configuração publicada em %s", cfg.Challenge.PostureRoot)
 		}

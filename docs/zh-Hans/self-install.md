@@ -82,6 +82,67 @@ sudo sh possessio-install.sh --version <版本> --release-url https://<release> 
 
 **企业没有 Vault：** 向导提供本地 Vault（`vault-local.sh`）。它适用于小型环境：解封密钥保存在虚拟机磁盘上，因此虚拟机上的 root 用户可以拿到网关的断言密钥。更大的生产环境请使用企业的 Vault 或 KMS。
 
+### 应答文件（无人值守安装）
+
+没有终端，或使用 `--answers 文件`（在 `--` 之后传给向导：`sudo sh possessio-install.sh ... -- --answers answers.env`）时，向导不会提问：每个问题取文件中的值，缺少该键时取默认值。文件只作为数据读取，绝不执行：每行一个 `KEY=value`，不加引号，不加 `export`；空行和以 `#` 开头的行会被忽略，未知的键会被忽略并给出警告。环境中已设置的变量优先于文件。第 5 步之后，向导把实际使用的应答保存到 `/var/lib/possessio-install/answers.env`（不含风险确认），可在另一台机器上复用。
+
+在改动主机之前，向导会检查文件：`POSSESSIO_TLS`、`POSSESSIO_KMS`、`POSSESSIO_IDP` 或 `POSSESSIO_EDGE_CLIENT_IP` 的值不在选项内时给出警告；使用本地 Vault（默认 `POSSESSIO_KMS=local`）时，如果缺少 `POSSESSIO_ACCEPT_SOFTWARE_KEY=DE_ACORDO` 或 `POSSESSIO_RISK_BY`（且本机没有记录过同一份确认），安装立即停止，退出码 2。
+
+| 键 | 可接受的值 | 默认值 |
+|---|---|---|
+| `POSSESSIO_SSH_PORT` | `sshd` 将监听的端口；防火墙会关闭其他所有端口 | `sshd` 当前监听的端口（`sshd -T`），否则 22 |
+| `POSSESSIO_AUTO_REBOOT` | `yes` 允许向导在更新需要时自行重启（等同于 `--reboot`） | 空：以退出码 3 停止并等待你 |
+| `POSSESSIO_APPS` | 经过此边缘的应用数量，`1` 到 `9` | `1` |
+| `POSSESSIO_APP_<n>_NAME` | 短名称，`[a-z][a-z0-9-]{0,30}` | `app<n>` |
+| `POSSESSIO_APP_<n>_HOST` | 客户端使用的公共 DNS 名称 | `app<n>.example.com` |
+| `POSSESSIO_APP_<n>_UPSTREAM` | 内部目标，`http[s]://host[:port]` | `http://10.0.0.10:80` |
+| `POSSESSIO_APP_<n>_PREFIX` | 网关保护的路径，以 `/` 开头 | `/` |
+| `POSSESSIO_EDGE_CLIENT_IP` | `direct`（客户端直连此边缘）、`cloudflare`（只有 Cloudflare 的地址段连接；客户端地址取自 `X-Forwarded-For`）、`proxies`（其他代理或负载均衡器） | `direct` |
+| `POSSESSIO_EDGE_PROXY_CIDRS` | 使用 `proxies` 时：代理的 IPv4 地址段，逗号分隔 | 空 |
+| `POSSESSIO_EDGE_PROXY_HOPS` | 使用 `proxies` 时：从右数 `X-Forwarded-For` 的跳数，`1` 到 `3` | `1` |
+| `POSSESSIO_TLS` | `files`（你的 PEM 证书链和私钥）或 `selfsigned`（仅测试，客户端会告警） | `selfsigned` |
+| `POSSESSIO_TLS_CERT`、`POSSESSIO_TLS_KEY` | 使用 `files` 时：PEM 证书链和私钥的绝对路径 | `/root/edge.crt`、`/root/edge.key` |
+| `POSSESSIO_MODE_OWNER` | 监控期负责人的电子邮件 | `seguranca@example.com` |
+| `POSSESSIO_MODE_DAYS` | 需要做出决定之前处于监控模式的天数，`1` 到 `30` | `14` |
+| `POSSESSIO_KMS` | `cloud`（云 KMS 或 HSM，推荐）、`local`（本地 Vault：虚拟 KMS，密钥以软件形式保存在本机）、`vault`（企业 Vault；需手动配置，向导会停止并说明怎么做） | `local` |
+| `POSSESSIO_KMS_REF` | 使用 `cloud` 时：密钥引用，`awskms:...`、`gcpkms:...`、`azurekv:...` 或 `ocikms:...` | 无（必填） |
+| `POSSESSIO_ACCEPT_SOFTWARE_KEY` | 使用 `local` 且没有终端时：必须正好是 `DE_ACORDO`（风险确认；不会保存到可复用的应答中） | 无（必填） |
+| `POSSESSIO_RISK_BY` | 使用 `local` 且没有终端时：接受风险的人，`[A-Za-z0-9._@+-]{1,128}`；写入审计记录 | 无（必填） |
+| `POSSESSIO_IDP` | `none`（由网关校验 passkey）或 `keycloak`（大约多 2 GiB） | `none` |
+| `POSSESSIO_DECEIVE_LANGS` | `auto`，或 `en pt es zh fr ru id de ja tr vi it pl` 的逗号分隔列表 | `auto` |
+| `POSSESSIO_SIGNER_ISSUER`、`POSSESSIO_SIGNER_IDENTITY` | 签名镜像的 CI 的 OIDC 颁发者和身份正则；入口命令已经传入 | 来自入口命令 |
+| `POSSESSIO_TRUST_POLICY` | 自定义镜像信任策略的路径 | 安装包中的 `trust-policy.txt` |
+| `POSSESSIO_ACCEPT_NO_LSM` | 任意非空值表示接受 Docker 未应用 AppArmor 或 SELinux 的主机（记录在 `host.env` 中） | 空：拒绝 |
+| `POSSESSIO_COLLECTOR_URL` | 旧服务器看到的采集器地址，`https://...` | 本机 IP 的 9443 端口 |
+
+完整示例，自签名证书加本地 Vault：
+
+```bash
+# answers.env
+POSSESSIO_SSH_PORT=22
+POSSESSIO_AUTO_REBOOT=yes
+POSSESSIO_APPS=1
+POSSESSIO_APP_1_NAME=portal
+POSSESSIO_APP_1_HOST=portal.example.com
+POSSESSIO_APP_1_UPSTREAM=http://10.0.0.10:80
+POSSESSIO_APP_1_PREFIX=/
+POSSESSIO_EDGE_CLIENT_IP=direct
+POSSESSIO_TLS=selfsigned
+POSSESSIO_MODE_OWNER=security@example.com
+POSSESSIO_MODE_DAYS=14
+POSSESSIO_KMS=local
+POSSESSIO_ACCEPT_SOFTWARE_KEY=DE_ACORDO
+POSSESSIO_RISK_BY=jane.admin
+POSSESSIO_IDP=none
+POSSESSIO_DECEIVE_LANGS=auto
+```
+
+```bash
+sudo sh possessio-install.sh --version <version> --release-url https://<release> \
+     --identity '<CI identity published on the release page>' \
+     --issuer https://token.actions.githubusercontent.com -- --answers answers.env
+```
+
 ## 4. 观察与拦截
 
 一切从**观察模式**开始，始终拒绝的内容除外（格式错误的请求、流量限制、IIS/ASP.NET 平台的拒绝规则）。

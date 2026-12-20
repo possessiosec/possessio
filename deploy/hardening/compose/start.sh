@@ -114,7 +114,7 @@ trap 'rm -f "$refs"' EXIT
 "$hardening/verify.sh" --policy "${POSSESSIO_TRUST_POLICY:-$hardening/trust-policy.txt}" $(cat "$refs") \
   || { echo "start: recusado, imagem sem assinatura ou atestação válida" >&2; exit 1; }
 "${dc[@]}" "${files[@]}" pull || exit 1
-# Vault local do instalador (S-0040, BK-CD66): de pé e desselado antes do gate, ligado à rede kms depois.
+# Vault local do instalador (S-0040, BK-CD66): de pé e desselado antes do gate, ligado à rede kms antes do up -d.
 vlocal="$bundle/deploy/container/vault-local.sh"
 if [ "${POSSESSIO_LOCAL_VAULT:-}" = 1 ]; then "$vlocal" up || { echo "start: Vault local não subiu" >&2; exit 1; }; fi
 # ACL do Redis gravada antes do dono da sessão da aplicação (S-0070): a linha do possessio-gate exatamente como o
@@ -130,6 +130,13 @@ if [ -f "$acl" ] && grep -q "$acl_old" "$acl"; then
   new=$(sed "$acl_new" "$acl") && printf '%s\n' "$new" >"$acl" || { echo "start: recusado, não deu para atualizar a ACL do Redis em $acl" >&2; exit 1; }
   echo "start: ACL do Redis atualizada para o dono da sessão da aplicação (S-0070)" >&2
   acl_migrated=1
+fi
+# Vault local: a rede kms do projeto precisa existir, com o Vault nela (alias vault.example.com), antes do gate
+# partir. Com o connect só depois do up -d, a primeira partida do gate morria em "no such host" (simulador de
+# operador). up --no-start cria redes e contêineres sem subir nada; o connect do fim fica como garantia (idempotente).
+if [ "${POSSESSIO_LOCAL_VAULT:-}" = 1 ]; then
+  "${dc[@]}" "${files[@]}" up --no-start --no-build --pull never "$@" || exit 1
+  "$vlocal" connect || { echo "start: Vault local fora da rede kms" >&2; exit 1; }
 fi
 "${dc[@]}" "${files[@]}" up -d --no-build --pull never "$@" || exit 1
 if [ -n "$acl_migrated" ]; then

@@ -82,6 +82,67 @@ Nunca ejecute `curl ... | sh`: nada verificaría el propio script.
 
 **Sin Vault en la empresa:** el asistente ofrece un Vault local (`vault-local.sh`). Es para entornos pequeños: la clave de apertura vive en el disco de la VM, así que quien es root en la VM tiene la clave de aserción del gate. Para producción más grande, use el Vault o el KMS de la empresa.
 
+### Archivo de respuestas (instalación sin preguntas)
+
+Sin terminal, o con `--answers ARCH` (pasado al asistente después de `--`: `sudo sh possessio-install.sh ... -- --answers answers.env`), el asistente no pregunta nada: cada pregunta toma el valor del archivo o, si falta la clave, su valor por defecto. El archivo se lee como datos, nunca se ejecuta: un `CLAVE=valor` por línea, sin comillas, sin `export`; las líneas vacías y las que empiezan por `#` se ignoran, y las claves desconocidas se ignoran con un aviso. Una variable ya definida en el entorno tiene prioridad sobre el archivo. Después del paso 5 el asistente guarda las respuestas usadas en `/var/lib/possessio-install/answers.env` (sin la aceptación del riesgo), listas para otra máquina.
+
+Antes de cambiar nada en el host, el asistente revisa el archivo: un valor fuera de las opciones de `POSSESSIO_TLS`, `POSSESSIO_KMS`, `POSSESSIO_IDP` o `POSSESSIO_EDGE_CLIENT_IP` muestra un aviso, y con el Vault local (el valor por defecto `POSSESSIO_KMS=local`) la instalación se detiene de inmediato, con salida 2, si faltan `POSSESSIO_ACCEPT_SOFTWARE_KEY=DE_ACORDO` o `POSSESSIO_RISK_BY` (o la misma aceptación ya registrada en esta máquina).
+
+| Clave | Valores aceptados | Por defecto |
+|---|---|---|
+| `POSSESSIO_SSH_PORT` | puerto en el que escuchará `sshd`; el firewall cierra todos los demás | el puerto en el que `sshd` escucha ahora (`sshd -T`), si no 22 |
+| `POSSESSIO_AUTO_REBOOT` | `yes` deja que el asistente reinicie solo cuando la actualización lo pide (igual que `--reboot`) | vacío: se detiene con salida 3 y le espera |
+| `POSSESSIO_APPS` | número de aplicaciones detrás de este borde, `1` a `9` | `1` |
+| `POSSESSIO_APP_<n>_NAME` | nombre corto, `[a-z][a-z0-9-]{0,30}` | `app<n>` |
+| `POSSESSIO_APP_<n>_HOST` | nombre DNS público que usan los clientes | `app<n>.example.com` |
+| `POSSESSIO_APP_<n>_UPSTREAM` | destino interno, `http[s]://host[:puerto]` | `http://10.0.0.10:80` |
+| `POSSESSIO_APP_<n>_PREFIX` | ruta que protege el gate, empezando por `/` | `/` |
+| `POSSESSIO_EDGE_CLIENT_IP` | `direct` (los clientes conectan a este borde), `cloudflare` (solo conectan los rangos de Cloudflare; el cliente viene de `X-Forwarded-For`), `proxies` (otro proxy o balanceador) | `direct` |
+| `POSSESSIO_EDGE_PROXY_CIDRS` | con `proxies`: rangos IPv4 del proxy, separados por comas | vacío |
+| `POSSESSIO_EDGE_PROXY_HOPS` | con `proxies`: saltos de `X-Forwarded-For` contados desde la derecha, `1` a `3` | `1` |
+| `POSSESSIO_TLS` | `files` (su cadena y clave PEM) o `selfsigned` (solo pruebas, los clientes verán un aviso) | `selfsigned` |
+| `POSSESSIO_TLS_CERT`, `POSSESSIO_TLS_KEY` | con `files`: rutas absolutas de la cadena y la clave PEM | `/root/edge.crt`, `/root/edge.key` |
+| `POSSESSIO_MODE_OWNER` | correo del responsable del periodo en monitor | `seguranca@example.com` |
+| `POSSESSIO_MODE_DAYS` | días en monitor antes de exigir una decisión, `1` a `30` | `14` |
+| `POSSESSIO_KMS` | `cloud` (KMS o HSM en la nube, recomendado), `local` (Vault local: KMS virtual, clave en software en esta máquina), `vault` (Vault de la empresa; se configura a mano, el asistente se detiene y dice qué hacer) | `local` |
+| `POSSESSIO_KMS_REF` | con `cloud`: referencia de la clave, `awskms:...`, `gcpkms:...`, `azurekv:...` u `ocikms:...` | ninguno (obligatorio) |
+| `POSSESSIO_ACCEPT_SOFTWARE_KEY` | con `local` y sin terminal: exactamente `DE_ACORDO` (la aceptación del riesgo; no se guarda en las respuestas reutilizables) | ninguno (obligatorio) |
+| `POSSESSIO_RISK_BY` | con `local` y sin terminal: quién acepta el riesgo, `[A-Za-z0-9._@+-]{1,128}`; va al registro de auditoría | ninguno (obligatorio) |
+| `POSSESSIO_IDP` | `none` (passkey verificada por el gate) o `keycloak` (unos 2 GiB más) | `none` |
+| `POSSESSIO_DECEIVE_LANGS` | `auto` o una lista separada por comas de `en pt es zh fr ru id de ja tr vi it pl` | `auto` |
+| `POSSESSIO_SIGNER_ISSUER`, `POSSESSIO_SIGNER_IDENTITY` | emisor OIDC y regex de la identidad del CI que firma las imágenes; el comando de entrada ya los pasa | los del comando de entrada |
+| `POSSESSIO_TRUST_POLICY` | ruta de una política propia de confianza en las imágenes | el `trust-policy.txt` del paquete |
+| `POSSESSIO_ACCEPT_NO_LSM` | cualquier valor no vacío acepta un host sin AppArmor ni SELinux aplicado por Docker (queda en `host.env`) | vacío: se rechaza |
+| `POSSESSIO_COLLECTOR_URL` | dirección del colector vista desde los servidores heredados, `https://...` | la IP de esta máquina en el puerto 9443 |
+
+Ejemplo completo, certificado autofirmado y Vault local:
+
+```bash
+# answers.env
+POSSESSIO_SSH_PORT=22
+POSSESSIO_AUTO_REBOOT=yes
+POSSESSIO_APPS=1
+POSSESSIO_APP_1_NAME=portal
+POSSESSIO_APP_1_HOST=portal.example.com
+POSSESSIO_APP_1_UPSTREAM=http://10.0.0.10:80
+POSSESSIO_APP_1_PREFIX=/
+POSSESSIO_EDGE_CLIENT_IP=direct
+POSSESSIO_TLS=selfsigned
+POSSESSIO_MODE_OWNER=security@example.com
+POSSESSIO_MODE_DAYS=14
+POSSESSIO_KMS=local
+POSSESSIO_ACCEPT_SOFTWARE_KEY=DE_ACORDO
+POSSESSIO_RISK_BY=jane.admin
+POSSESSIO_IDP=none
+POSSESSIO_DECEIVE_LANGS=auto
+```
+
+```bash
+sudo sh possessio-install.sh --version <version> --release-url https://<release> \
+     --identity '<CI identity published on the release page>' \
+     --issuer https://token.actions.githubusercontent.com -- --answers answers.env
+```
+
 ## 4. Observación y bloqueo
 
 Todo empieza en **observación**, excepto lo que siempre se rechaza (solicitudes malformadas, límites de tráfico, rechazos de la plataforma IIS/ASP.NET).

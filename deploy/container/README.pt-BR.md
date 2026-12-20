@@ -38,6 +38,9 @@ sudo sh possessio-install.sh --version <v> --release-url https://<release> \
 # automação:     ... -- --answers respostas.env      (o assistente salva um em /var/lib/possessio-install)
 ```
 
+Cada chave do arquivo de respostas, os valores aceitos, os padrões e um exemplo completo estão em
+[Arquivo de respostas](../../docs/pt-BR/self-install.md#arquivo-de-respostas-instalação-sem-perguntas).
+
 Com terminal é interativo, com barras de progresso por etapa; sem terminal (pipe, CI) imprime linhas simples. Os
 sistemas aceitos são uma lista fechada (spec BK-CD11); fora dela, recusa sem opção de forçar. Só Docker
 Engine: o Podman com Compose não aplica os perfis seccomp da borda (BK-CD67).

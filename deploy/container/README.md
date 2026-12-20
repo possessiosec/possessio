@@ -39,6 +39,9 @@ sudo sh possessio-install.sh --version <v> --release-url https://<release> \
 # automation:        ... -- --answers answers.env        (the wizard saves one in /var/lib/possessio-install)
 ```
 
+Every key of the answers file, its accepted values and defaults, and a complete example are in
+[Answers file (unattended install)](../../docs/self-install.md#answers-file-unattended-install).
+
 With a terminal it is interactive, with progress bars per step; without one (pipes, CI) it prints plain lines.
 Accepted systems are a closed list (spec BK-CD11); anything else is refused without an option to force it. Docker
 Engine only: Podman with Compose cannot apply the edge seccomp profiles (BK-CD67).

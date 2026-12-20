@@ -4,6 +4,8 @@
 package main
 
 import (
+	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -67,5 +69,20 @@ func TestSeedPostureKeepsExistingLayer(t *testing.T) {
 func TestSeedPostureWithoutRootDoesNothing(t *testing.T) {
 	if wrote, err := seedPosture("", false); err != nil || wrote {
 		t.Fatalf("seedPosture sem raiz = %v, %v; quer false, nil", wrote, err)
+	}
+}
+
+// Ensaio do simulador de operador (v0.1.18): sem group_add 1729, o lchown da camada voltava EPERM e o aviso não dizia o
+// que fazer. A dica nomeia o uid, os grupos e a correção; para outros erros não diz nada.
+func TestPostureHintNamesGroupFix(t *testing.T) {
+	err := fmt.Errorf("lchownat v-1/envoy: %w", fs.ErrPermission)
+	h := postureHint(err, 65532, 65532, []int{65532})
+	for _, want := range []string{"uid 65532", "1729", "group_add"} {
+		if !strings.Contains(h, want) {
+			t.Fatalf("dica %q sem %q", h, want)
+		}
+	}
+	if h := postureHint(fs.ErrNotExist, 65532, 65532, nil); h != "" {
+		t.Fatalf("dica para erro que não é de permissão: %q", h)
 	}
 }

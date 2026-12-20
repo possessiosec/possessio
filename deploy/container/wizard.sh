@@ -62,6 +62,18 @@ load_answers() {
 [ -n "$answers" ] && { [ -r "$answers" ] || die "arquivo de respostas $answers não encontrado" 2; load_answers "$answers"; }
 load_answers "$STATE_DIR/answers.env"
 [ "${POSSESSIO_AUTO_REBOOT:-}" = yes ] && allow_reboot=1
+# Sem terminal, as respostas são conferidas agora, antes de qualquer mudança no host: valor fora das opções avisa, e o
+# KMS virtual (o padrão) sem o aceite do risco para aqui, em vez de parar na etapa 5 minutos depois (simulador de
+# operador). As chaves e os valores estão em docs/self-install.md, seção Answers file.
+if [ "$UI_INTERACTIVE" != 1 ]; then
+  ui_check_choice POSSESSIO_TLS files selfsigned
+  ui_check_choice POSSESSIO_KMS cloud local vault
+  ui_check_choice POSSESSIO_IDP none keycloak
+  ui_check_choice POSSESSIO_EDGE_CLIENT_IP direct cloudflare proxies
+  if [ "${POSSESSIO_KMS:-local}" = local ]; then
+    risk_precheck vault-local /etc/possessio/risk/software-risk.json || die "nada foi mudado neste host" 2
+  fi
+fi
 
 ui_banner "instalação da máquina da proteção · $(sed -n 's/^POSSESSIO_VERSION=//p' "$BUNDLE/release.env" 2>/dev/null | head -1)"
 ui_info "registro desta instalação: $UI_LOG"

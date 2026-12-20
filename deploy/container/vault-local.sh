@@ -8,7 +8,7 @@
 # Em produção use o Vault ou o KMS da empresa (deploy/hardening/secrets).
 #
 #   vault-local.sh up        sobe (ou reaproveita), inicia, dessela, garante Transit, política e token do gate
-#   vault-local.sh connect   liga o Vault à rede kms do compose (depois do `up` da pilha)
+#   vault-local.sh connect   liga o Vault à rede kms do compose (depois do `up --no-start`, antes do gate subir)
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 LOCK="$here/../hardening/images.lock"

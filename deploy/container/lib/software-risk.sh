@@ -44,10 +44,27 @@ risk_write() {
   ui_log "aceite de risco do KMS virtual: por $by em $at, backend $backend, usos $purposes, texto sha256 $sha, arquivo $out"
 }
 
+# risk_recorded <backend> <arquivo>: 0 quando o aceite do mesmo texto e do mesmo backend já está gravado.
+risk_recorded() {
+  [ -f "$2" ] && grep -q "\"risk_sha256\": \"$(risk_sha "$RISK_TEXT_FILE")\"" "$2" && grep -q "\"backend\": \"$1\"" "$2"
+}
+
+RISK_NOTTY_MSG="KMS virtual sem terminal: exige POSSESSIO_ACCEPT_SOFTWARE_KEY=DE_ACORDO e POSSESSIO_RISK_BY=<quem> no arquivo de respostas"
+
+# risk_precheck <backend> <arquivo>: sem terminal, confere o aceite logo no começo, antes de mexer no host. A persona
+# do simulador de operador só soube do DE_ACORDO pelo erro da etapa 5, minutos depois de a instalação começar.
+# 0 = segue (com terminal pergunta na hora; aceite no arquivo de respostas ou já gravado); 1 = falta o aceite.
+risk_precheck() {
+  ui_can_ask && return 0
+  risk_recorded "$1" "$2" && return 0
+  [ "${POSSESSIO_ACCEPT_SOFTWARE_KEY:-}" = DE_ACORDO ] && [ -n "${POSSESSIO_RISK_BY:-}" ] && return 0
+  ui_err "$RISK_NOTTY_MSG (docs/self-install.md, seção Answers file)"; return 1
+}
+
 # risk_ask <backend> <usos> <arquivo>: 0 = aceito e gravado; 1 = recusado.
 risk_ask() {
   # Retomada (depois de reiniciar) ou nova rodada: aceite do mesmo texto já gravado vale; texto novo pede de novo.
-  if [ -f "$3" ] && grep -q "\"risk_sha256\": \"$(risk_sha "$RISK_TEXT_FILE")\"" "$3" && grep -q "\"backend\": \"$1\"" "$3"; then
+  if risk_recorded "$1" "$3"; then
     ui_warn "KMS virtual: aceite do risco já registrado em $3 ($(sed -n 's/.*"accepted_by": "\(.*\)".*/\1/p' "$3"))"
     return 0
   fi
@@ -61,7 +78,7 @@ risk_ask() {
     by=$POSSESSIO_RISK_BY
   else
     [ "${POSSESSIO_ACCEPT_SOFTWARE_KEY:-}" = DE_ACORDO ] && [ -n "${POSSESSIO_RISK_BY:-}" ] || {
-      ui_err "KMS virtual sem terminal: exige POSSESSIO_ACCEPT_SOFTWARE_KEY=DE_ACORDO e POSSESSIO_RISK_BY=<quem> no arquivo de respostas"; return 1; }
+      ui_err "$RISK_NOTTY_MSG"; return 1; }
   fi
   risk_write "$3" "$by" "$1" "$2" || return 1
   ui_warn "KMS virtual aceito por $by e registrado em $3 (a console mostra o aviso fixo e grava na trilha)"
