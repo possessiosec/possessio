@@ -6,12 +6,12 @@
 
 The table is a search for identifiers. **Attacked by the battery**: a battery case cites the threat. **Cited by tests**: some test cites the threat. **Tests of its rules**: some test cites at least one of the rules that mitigate it. **Formal model only**: only the Lean development cites it. **No automated test**: nothing cites it; a coverage gap, not a known flaw. A test that cites a threat shows that someone wrote a test with it in mind, not that the test is sufficient. Some threats were written after the battery case that cites them.
 
-**777 threats** defined in a table, 377 of them rated for risk before mitigation.
+**779 threats** defined in a table, 379 of them rated for risk before mitigation.
 
 | | attacked by the battery | cited by tests | tests of its rules | formal model only | no automated test |
 |---|---|---|---|---|---|
-| All | 69 | 317 | 236 | 4 | 151 |
-| Rated | 61 | 134 | 138 | 4 | 40 |
+| All | 69 | 319 | 236 | 4 | 151 |
+| Rated | 61 | 136 | 138 | 4 | 40 |
 
 | ST | Threat | Risk | Rules | Battery | Tests citing it | Rules with tests | Lean | Status |
 |---|---|---|---|---|---|---|---|---|
@@ -134,9 +134,9 @@ The table is a search for identifiers. **Attacked by the battery**: a battery ca
 | ST-117 | A body patch in `enforce` is bypassed by making the body unreadable (truncated by the edge, wrong encoding, depth) or by failing an earlier check i… | High | 2 | BAT-ADP-09, BAT-GATE-01, BAT-GATE-02 (+6) | 3 | 2/2 | ✓ | attacked by the battery |
 | ST-118 | The attacker who already has the password (and often the mailbox) enrolls a passkey before the victim and launders the account | Critical | 7 | — | — | 7/7 | — | tests of its rules |
 | ST-119 | The onboarding route becomes an oracle of valid credentials for stuffing | High | 3 | — | — | 3/3 | — | tests of its rules |
-| ST-120 | A real-time phishing proxy relays the victim's password and code to the real onboarding and enrolls the attacker's passkey | Critical | 4 | — | — | 3/4 | ✓ | tests of its rules |
+| ST-120 | A real-time phishing proxy relays the victim's password and code to the real onboarding and enrolls the attacker's passkey | Critical | 4 | — | — | 4/4 | ✓ | tests of its rules |
 | ST-121 | The mail relay or its credentials are compromised: codes read, or phishing sent from the legitimate domain | Medium | 3 | — | — | 2/3 | — | tests of its rules |
-| ST-122 | The victim's mailbox uses the same leaked password, so the attacker receives the code | High | 4 | — | — | 3/4 | — | tests of its rules |
+| ST-122 | The victim's mailbox uses the same leaked password, so the attacker receives the code | High | 4 | — | — | 4/4 | — | tests of its rules |
 | ST-123 | Attacker floods a victim with codes or provokes re-challenges and suspensions in a loop | Medium | 2 | — | — | 2/2 | — | tests of its rules |
 | ST-124 | Browsers without DBSC are refused in `paranoia`, cutting part of the user base | High | 3 | — | — | 2/3 | — | tests of its rules |
 | ST-125 | The correlation store leaks who uses which account and from where | Medium | 4 | — | — | 2/4 | — | tests of its rules |
@@ -792,3 +792,5 @@ The table is a search for identifiers. **Attacked by the battery**: a battery ca
 | ST-1100 | The application is updated and the model learned on the earlier version keeps refusing, or keeps accepting what the new version should not receive | — | 1 | — | 2 | 1/1 | — | cited by tests |
 | ST-1101 | The attacker controls `k` sources, and teaches what they want | — | 3 | — | 2 | 3/3 | ✓ | cited by tests |
 | ST-1102 | A retraction list that names honest sources narrows the model until real users are refused | — | 2 | — | 1 | 2/2 | ✓ | cited by tests |
+| ST-1110 | With `enroll: password`, an attacker holding the stolen password adds their own passkey to an account that already has one, and signs in with it | Low | 2 | — | 1 | 2/2 | — | cited by tests |
+| ST-1111 | With `enroll: password`, an attacker holding the stolen password enrolls first on an account that has no passkey yet | High | 2 | — | 2 | 2/2 | — | cited by tests |

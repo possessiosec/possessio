@@ -8,7 +8,6 @@ import (
 	"crypto/rand"
 	"encoding/base64"
 	"errors"
-	"html"
 	"io"
 	"net/http"
 	"strings"
@@ -133,6 +132,21 @@ type Config struct {
 	Policy          Policy
 	NoEarly         bool // sem oferta de passkey em normal (BK-O20)
 	Country         func(source string) string
+	// PasswordField é o nome do campo de senha no login da aplicação ("" = password): a página do Possessio pede
+	// login e senha com os nomes que a aplicação espera e leva o formulário a ela sem mudar nada.
+	PasswordField string
+	// LoginPoints são outros pontos de login da aplicação (API, outro formulário), além do LoginPath: em cada um o
+	// login é cruzado com a passkey como no principal.
+	LoginPoints []LoginPoint
+	// UnknownLogin decide o pedido com senha num caminho não declarado: "" (auto: só registra em normal, cruza ou
+	// recusa em paranoia e com o aparelho preso), monitor (só registra), enforce (cruza ou recusa sempre) ou off.
+	UnknownLogin string
+	// Brand é a marca das páginas (cor e logo da aplicação).
+	Brand Brand
+	// Enroll decide o que basta para criar a passkey: email (padrão: login e senha da aplicação + código enviado ao
+	// e-mail do diretório) ou password (login e senha da aplicação bastam; a passkey é a segunda camada sobre o
+	// login legado). Em paranoia vale sempre email: a postura parte de senhas roubadas.
+	Enroll string
 }
 
 // Deps são os adaptadores.
@@ -186,12 +200,16 @@ type Engine struct {
 	metrics  map[string]int
 	delivery []string
 	diverted map[string]*diversion // dbsc:… e pk:… → desvio para o engano (BK-O64)
+	// pontos de autenticação vistos (declarados e achados), para o administrador e a console
+	authPoints   map[string]*AuthPoint
+	authOverflow int
 }
 
 type preSession struct {
 	id, dbsc   string
 	created    time.Time
 	stage      string // "", code_sent, code_ok
+	next       string // endereço de volta depois da criação (oferta antecipada)
 	acct       string
 	login      string // canônico, só em memória enquanto o onboarding dura
 	entry      DirEntry
@@ -199,6 +217,7 @@ type preSession struct {
 	challenge  []byte
 	userHandle []byte
 	quarantine bool
+	byPassword bool // login provado só pela senha da aplicação (Enroll=password, BK-O95)
 	// verificação depois de uma asserção que pediu código (BK-O14, S1, S7, BK-O61)
 	verifyCred string
 	verifyAcct string
@@ -243,11 +262,34 @@ var ErrConfig = errors.New("reonboard: configuração inválida")
 func New(cfg Config, d Deps) (*Engine, error) {
 	if cfg.AppName == "" || cfg.OfficialAddress == "" || cfg.LoginPath == "" || cfg.SessionCookie == "" ||
 		cfg.LoginField.Name == "" || len(cfg.PseudonymKey) < 32 || len(cfg.CodeKey) < 32 ||
-		d.Upstream == nil || d.Directory == nil || d.Relay == nil || d.Store == nil || d.Clock == nil || d.Sink == nil {
+		d.Upstream == nil || d.Store == nil || d.Clock == nil || d.Sink == nil || (cfg.Enroll != EnrollEmail && cfg.Enroll != EnrollPassword && cfg.Enroll != "") {
 		return nil, ErrConfig
+	}
+	if d.Directory == nil || d.Relay == nil {
+		// só no cadastro por senha o diretório e o relay podem faltar: sem eles não há código nem aviso por e-mail
+		if cfg.Enroll != EnrollPassword {
+			return nil, ErrConfig
+		}
+		if d.Directory == nil {
+			d.Directory = noDirectory{}
+		}
+		if d.Relay == nil {
+			d.Relay = noRelay{}
+		}
 	}
 	if strings.Contains(cfg.OfficialAddress, "://") || !cleanPath(cfg.LoginPath) || (cfg.LogoutPath != "" && !cleanPath(cfg.LogoutPath)) {
 		return nil, ErrConfig
+	}
+	if !cfg.LoginField.validFormat() || !cfg.Brand.valid() || !validUnknownLogin(cfg.UnknownLogin) ||
+		(cfg.PasswordField != "" && !fieldName(cfg.PasswordField)) || !fieldName(cfg.LoginField.Name) {
+		return nil, ErrConfig
+	}
+	seen := map[string]bool{cfg.LoginPath: true}
+	for _, lp := range cfg.LoginPoints {
+		if !cleanPath(lp.Path) || seen[lp.Path] || !fieldName(lp.Field.Name) || !lp.Field.validFormat() || lp.Path == cfg.LogoutPath {
+			return nil, ErrConfig
+		}
+		seen[lp.Path] = true
 	}
 	ps, err := NewPathSet(cfg.PublicPaths)
 	if err != nil {
@@ -276,7 +318,7 @@ func New(cfg Config, d Deps) (*Engine, error) {
 		posture: PostureState{Posture: Normal}, policy: cfg.Policy, pre: map[string]*preSession{}, pk: map[string]*pkSession{},
 		links: map[string]*appLink{}, bound: map[string]bool{}, accts: map[string]*acctState{}, offers: map[string]time.Time{},
 		early: map[string]*earlyOffer{}, recovery: map[string]*recoveryCode{}, metrics: map[string]int{},
-		diverted: map[string]*diversion{}}, nil
+		diverted: map[string]*diversion{}, authPoints: map[string]*AuthPoint{}}, nil
 }
 
 // SetPosture aplica a postura de um bundle verificado (BK-O10, BK-O11).
@@ -511,8 +553,7 @@ func (e *Engine) unsupported(r Request) Response {
 	}
 	l := e.lang(r)
 	fill := strings.NewReplacer("{app}", e.cfg.AppName, "{address}", e.cfg.OfficialAddress)
-	return htmlResp(http.StatusForbidden, page(l, fill.Replace(catalog[l].unsupported),
-		"<p>"+html.EscapeString(fill.Replace(catalog[l].unsupportedHow))+"</p>"))
+	return htmlResp(http.StatusForbidden, e.page(l, view{title: fill.Replace(catalog[l].unsupported), lead: fill.Replace(catalog[l].unsupportedHow)}))
 }
 
 // needPasskey manda à página da passkey ou responde 401 insufficient_user_authentication (BK-O41, RFC 9470).
@@ -525,6 +566,7 @@ func (e *Engine) needPasskey(r Request) Response {
 	h := http.Header{}
 	h.Set("Location", PasskeyPrefix)
 	h.Set("Cache-Control", "no-store")
+	rememberNext(r, h)
 	return Response{Status: http.StatusSeeOther, Header: h}
 }
 
@@ -535,6 +577,9 @@ func (e *Engine) Handle(ctx context.Context, r Request) Response {
 	}
 	if r.Header == nil {
 		r.Header = http.Header{}
+	}
+	if isAsset(r.Path) {
+		return e.asset(r) // folha de estilo, tema, script e logo das páginas: estáticos, sem estado
 	}
 	ownPasskey := r.Path == PasskeyPrefix || strings.HasPrefix(r.Path, PasskeyPrefix+"/")
 	if !r.Device && !ownPasskey {
@@ -562,6 +607,17 @@ func (e *Engine) Handle(ctx context.Context, r Request) Response {
 	if public {
 		return e.forward(ctx, r)
 	}
+	// ponto de autenticação não declarado: registrado já aqui, mesmo quando a regra do DBSC recusa antes
+	cand, isLogin := detectLogin(r)
+	isLogin = isLogin && e.cfg.UnknownLogin != UnknownOff && !(r.Method == http.MethodPost && r.Path == e.cfg.LoginPath) &&
+		!(e.cfg.LogoutPath != "" && r.Path == e.cfg.LogoutPath)
+	if _, declared := e.loginPoint(r.Method, r.Path); isLogin && !declared {
+		e.mu.Lock()
+		e.noteAuthPointLocked(r.Method, r.Path, cand.format, cand.login, false)
+		e.mu.Unlock()
+	} else {
+		isLogin = false
+	}
 	// BK-O70, BK-O74, BK-O57: em paranoia, ou com o aparelho preso a uma conta, todo caminho protegido exige DBSC,
 	// menos o aparelho nativo. A página vai ao fluxo da passkey, que tenta o registro do DBSC antes de qualquer
 	// formulário; a API recebe 403.
@@ -574,7 +630,15 @@ func (e *Engine) Handle(ctx context.Context, r Request) Response {
 		return e.needPasskey(r)
 	}
 	if r.Path == e.cfg.LoginPath && r.Method == http.MethodPost {
-		return e.legacyLogin(ctx, r)
+		e.noteAuthPoint(r, e.cfg.LoginField, true)
+		return e.legacyLogin(ctx, r, e.cfg.LoginField)
+	}
+	if f, ok := e.loginPoint(r.Method, r.Path); ok {
+		e.noteAuthPoint(r, f, true)
+		return e.legacyLogin(ctx, r, f)
+	}
+	if isLogin {
+		return e.unknownLogin(ctx, r, cand)
 	}
 	if e.cfg.LogoutPath != "" && r.Path == e.cfg.LogoutPath {
 		return e.legacyLogout(ctx, r)
@@ -587,9 +651,12 @@ func (e *Engine) Handle(ctx context.Context, r Request) Response {
 func (e *Engine) Answers(method, path string) bool {
 	switch {
 	case path == OnboardPrefix || strings.HasPrefix(path, OnboardPrefix+"/"),
-		path == PasskeyPrefix || strings.HasPrefix(path, PasskeyPrefix+"/"):
+		path == PasskeyPrefix || strings.HasPrefix(path, PasskeyPrefix+"/"), isAsset(path):
 		return true
 	case path == e.cfg.LoginPath && method == http.MethodPost:
+		return true
+	}
+	if _, ok := e.loginPoint(method, path); ok {
 		return true
 	}
 	return e.cfg.LogoutPath != "" && path == e.cfg.LogoutPath

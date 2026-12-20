@@ -4,7 +4,6 @@
 package reonboard
 
 import (
-	"html"
 	"strings"
 	"time"
 )
@@ -137,10 +136,4 @@ func renderDeviceNotice(lang, app, report, country string, at time.Time) (string
 	t := catalog[lang]
 	kv := map[string]string{"app": app, "report": report, "country": country, "time": at.UTC().Format("2006-01-02 15:04 UTC")}
 	return fill(t.deviceSubject, kv), fill(t.deviceBody, kv)
-}
-
-// page monta uma página mínima; os textos vêm do catálogo e o resto é escapado.
-func page(lang, title, body string) []byte {
-	return []byte(`<!doctype html><html lang="` + html.EscapeString(lang) + `"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>` +
-		html.EscapeString(title) + `</title></head><body><main><p>` + html.EscapeString(title) + `</p>` + body + `</main></body></html>`)
 }

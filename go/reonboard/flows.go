@@ -6,7 +6,6 @@ package reonboard
 import (
 	"context"
 	"encoding/base64"
-	"html"
 	"net/http"
 	"net/url"
 	"strings"
@@ -62,7 +61,7 @@ func (e *Engine) onboard(ctx context.Context, r Request) Response {
 		e.mu.Lock()
 		defer e.mu.Unlock()
 		l := e.lang(r)
-		resp := htmlResp(http.StatusOK, page(l, catalog[l].checking, `<a href="`+OnboardPrefix+`/start">→</a>`))
+		resp := htmlResp(http.StatusOK, e.checkingPage(l, OnboardPrefix+"/start"))
 		e.newPre(r, &resp)
 		resp.RegisterDBSC = true
 		e.count("onboard_started")
@@ -74,8 +73,7 @@ func (e *Engine) onboard(ctx context.Context, r Request) Response {
 			return e.unsupported(r)
 		}
 		l := e.lang(r)
-		f := html.EscapeString(e.cfg.LoginField.Name)
-		resp := htmlResp(http.StatusOK, page(l, catalog[l].form, `<form method="post" action="`+OnboardPrefix+`/login"><input name="`+f+`" autocomplete="username"><input name="password" type="password" autocomplete="current-password"><button>OK</button></form>`))
+		resp := htmlResp(http.StatusOK, e.loginPage(l))
 		if e.preOf(r) == nil {
 			e.newPre(r, &resp)
 		}
@@ -84,11 +82,12 @@ func (e *Engine) onboard(ctx context.Context, r Request) Response {
 		return e.onboardLogin(ctx, r)
 	case r.Path == OnboardPrefix+"/code" && r.Method == http.MethodPost:
 		return e.onboardCode(r)
+	case r.Path == OnboardPrefix+"/options" && r.Method == http.MethodPost:
+		return e.onboardOptions(r)
 	case r.Path == OnboardPrefix+"/register" && r.Method == http.MethodPost:
 		return e.onboardRegister(ctx, r)
 	case r.Path == OnboardPrefix+"/offer" && r.Method == http.MethodGet:
-		l := e.lang(r)
-		return htmlResp(http.StatusOK, page(l, catalog[l].offer, `<form method="post" action="`+OnboardPrefix+`/early"><button>OK</button></form>`))
+		return htmlResp(http.StatusOK, e.offerPage(r))
 	case r.Path == OnboardPrefix+"/early" && r.Method == http.MethodPost:
 		return e.onboardEarly(ctx, r)
 	case r.Path == OnboardPrefix+"/recover" && r.Method == http.MethodPost:
@@ -108,8 +107,7 @@ func (e *Engine) uniform(ctx context.Context, r Request, start time.Time) Respon
 		e.mu.Unlock()
 		e.d.Sink.Alarm("uniform_floor_exceeded")
 	}
-	l := e.lang(r)
-	return htmlResp(http.StatusOK, page(l, catalog[l].uniform, `<form method="post" action="`+OnboardPrefix+`/code"><input name="code" inputmode="numeric" autocomplete="one-time-code"><button>OK</button></form>`))
+	return htmlResp(http.StatusOK, e.codePage(r))
 }
 
 func (e *Engine) onboardLogin(ctx context.Context, r Request) Response {
@@ -126,26 +124,37 @@ func (e *Engine) onboardLogin(ctx context.Context, r Request) Response {
 	if p != nil && !okLimits {
 		e.signal(S2, "", "", r.Source)
 	}
+	byPassword := e.enrollByPassword()
 	e.mu.Unlock()
-	if p == nil || !okLimits {
+	fail := func() Response {
+		if byPassword {
+			return e.loginRefused(ctx, r, start)
+		}
 		return e.uniform(ctx, r, start)
 	}
-	login, err := e.cfg.LoginField.Extract(r.Header.Get("Content-Type"), r.Body, r.RawQuery)
+	if p == nil || !okLimits {
+		return fail()
+	}
+	ctype, body := e.appLoginBody(r)
+	login, err := e.cfg.LoginField.Extract(ctype, body, r.RawQuery)
 	if err != nil {
-		return e.uniform(ctx, r, start)
+		return fail()
 	}
 	// O gate encaminha as credenciais como o login da aplicação, sem cookie do navegador (BK-O21).
 	fh := http.Header{}
-	fh.Set("Content-Type", r.Header.Get("Content-Type"))
-	up, err := e.d.Upstream.Do(ctx, Request{Method: http.MethodPost, Path: e.cfg.LoginPath, Header: fh, Body: r.Body, Source: r.Source})
+	fh.Set("Content-Type", ctype)
+	up, err := e.d.Upstream.Do(ctx, Request{Method: http.MethodPost, Path: e.cfg.LoginPath, Header: fh, Body: body, Source: r.Source})
 	if err != nil {
-		return e.uniform(ctx, r, start)
+		return fail()
 	}
 	appCookie, ok := e.sessionCookieSet(up)
 	if !ok {
-		return e.uniform(ctx, r, start)
+		return fail()
 	}
 	e.endAppSession(ctx, appCookie) // nenhum Set-Cookie da aplicação chega ao navegador
+	if byPassword {
+		return e.passwordProven(ctx, r, p, login, start)
+	}
 	e.startCode(ctx, r, p, login)
 	return e.uniform(ctx, r, start)
 }
@@ -340,15 +349,9 @@ func (e *Engine) onboardRegister(ctx context.Context, r Request) Response {
 	if _, exists, _ := e.d.Store.Credential(h); exists {
 		return jsonResp(http.StatusBadRequest, `{"error":"registration_invalid"}`)
 	}
-	existing, err := e.d.Store.CredentialsOf(p.acct)
+	live, err := e.liveCredentials(p.acct)
 	if err != nil {
 		return jsonResp(http.StatusServiceUnavailable, `{"error":"registry_unavailable"}`)
-	}
-	live := 0
-	for _, x := range existing {
-		if x.Status == CredActive || x.Status == CredQuarantined || x.Status == CredSuspended {
-			live++
-		}
 	}
 	status, reason := CredActive, ""
 	limitOK := e.limits.Take("newpk:"+p.acct, now, limitNewPasskeys)
@@ -357,6 +360,9 @@ func (e *Engine) onboardRegister(ctx context.Context, r Request) Response {
 		epochRef = e.posture.EpochStart
 	}
 	switch {
+	case p.byPassword && live > 0:
+		// BK-O95: outra passkey nasceu na conta entre o login por senha e o registro; a senha sozinha não basta
+		status, reason = CredHeld, "password_existing"
 	case !limitOK:
 		status, reason = CredHeld, "limit"
 		e.signal(S2, p.acct, h, r.Source)
@@ -429,6 +435,14 @@ func (e *Engine) onboardEarly(ctx context.Context, r Request) Response {
 	delete(e.early, HashID("app", []byte(app)))
 	resp := Response{Header: http.Header{}}
 	p := e.newPre(r, &resp)
+	if e.enrollByPassword() {
+		// a senha acabou de ser provada neste navegador pelo login da própria aplicação: segue direto para a criação
+		p.next = off.next
+		e.mu.Unlock()
+		out := e.passwordProven(ctx, r, p, off.login, start)
+		out.Header["Set-Cookie"] = append(resp.Header["Set-Cookie"], out.Header["Set-Cookie"]...)
+		return out
+	}
 	e.mu.Unlock()
 	e.startCode(ctx, r, p, off.login)
 	u := e.uniform(ctx, r, start)
@@ -445,7 +459,7 @@ func (e *Engine) passkey(ctx context.Context, r Request) Response {
 	// sem DBSC é a página de navegador não suportado (BK-O71, BK-O72).
 	if r.Path == PasskeyPrefix && r.Method == http.MethodGet && r.DBSC == "" {
 		l := e.lang(r)
-		resp := htmlResp(http.StatusOK, page(l, catalog[l].checking, `<a href="`+PasskeyPrefix+`/start">→</a>`))
+		resp := htmlResp(http.StatusOK, e.checkingPage(l, PasskeyPrefix+"/start"))
 		if e.preOf(r) == nil {
 			e.newPre(r, &resp)
 		}
@@ -457,8 +471,7 @@ func (e *Engine) passkey(ctx context.Context, r Request) Response {
 	}
 	switch {
 	case (r.Path == PasskeyPrefix || r.Path == PasskeyPrefix+"/start") && r.Method == http.MethodGet:
-		l := e.lang(r)
-		resp := htmlResp(http.StatusOK, page(l, catalog[l].signIn, `<script src="/.possessio/passkey.js"></script>`))
+		resp := htmlResp(http.StatusOK, e.signInPage(r))
 		if e.preOf(r) == nil {
 			e.newPre(r, &resp)
 		}
@@ -781,7 +794,7 @@ func (e *Engine) ReportSessionDevice(sig Signal, h http.Header, dbsc, source str
 	e.markDivert(sig, s.acct, keys...)
 }
 
-func (e *Engine) legacyLogin(ctx context.Context, r Request) Response {
+func (e *Engine) legacyLogin(ctx context.Context, r Request, field LoginField) Response {
 	e.mu.Lock()
 	paranoid := e.posture.Paranoid()
 	s, swapped := e.session(r)
@@ -793,7 +806,7 @@ func (e *Engine) legacyLogin(ctx context.Context, r Request) Response {
 		if paranoid {
 			return e.needPasskey(r) // BK-O41
 		}
-		return e.legacyLoginBare(ctx, r)
+		return e.legacyLoginBare(ctx, r, field)
 	}
 	if e.locked() && deviceKey(s) == "" {
 		// a regra do aparelho ligou depois desta sessão abrir sem DBSC: volta à passkey, que agora exige DBSC
@@ -801,7 +814,7 @@ func (e *Engine) legacyLogin(ctx context.Context, r Request) Response {
 		e.mu.Unlock()
 		return e.needPasskey(r)
 	}
-	login, err := e.cfg.LoginField.Extract(r.Header.Get("Content-Type"), r.Body, r.RawQuery)
+	login, err := field.Extract(r.Header.Get("Content-Type"), r.Body, r.RawQuery)
 	if err != nil {
 		e.mu.Unlock()
 		return jsonResp(http.StatusBadRequest, `{"error":"ambiguous_login"}`)
@@ -849,6 +862,9 @@ func (e *Engine) legacyLogin(ctx context.Context, r Request) Response {
 				e.sendCode(ctx, r, "link:"+sid, dbsc, entry.Email, nil)
 			}
 			e.mu.Unlock()
+			if navigation(r) {
+				return htmlResp(http.StatusForbidden, e.linkPage(r))
+			}
 			return jsonResp(http.StatusForbidden, `{"error":"link_pending"}`)
 		}
 	}
@@ -918,8 +934,8 @@ func (e *Engine) suspend(s *pkSession, target, source string) {
 }
 
 // legacyLoginBare: login em normal sem sessão de passkey; no sucesso oferece a passkey (BK-O20).
-func (e *Engine) legacyLoginBare(ctx context.Context, r Request) Response {
-	login, lerr := e.cfg.LoginField.Extract(r.Header.Get("Content-Type"), r.Body, r.RawQuery)
+func (e *Engine) legacyLoginBare(ctx context.Context, r Request, field LoginField) Response {
+	login, lerr := field.Extract(r.Header.Get("Content-Type"), r.Body, r.RawQuery)
 	resp := e.forwardNow(ctx, r)
 	if lerr != nil || e.cfg.NoEarly {
 		return resp

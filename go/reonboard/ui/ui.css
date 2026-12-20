@@ -1,0 +1,55 @@
+/* Copyright 2026 Under Protection. SPDX-License-Identifier: AGPL-3.0-only */
+/* Pages of the passkey flow served by the gate in front of a legacy application.
+   Possessio palette (Azul #212146, Uva #9D4B97). No external fonts or images (CSP default-src 'self').
+   The accent comes from /.possessio/ui/theme.css (operator's choice); light and dark follow the system. */
+:root{
+  --bg:#f6f5fa; --surface:#fff; --ink:#1b1b38; --muted:#5b5b78; --line:#d6d4e3;
+  --azul:#212146; --uva:#9d4b97; --accent:var(--pk-accent,#9d4b97); --accent-ink:#fff;
+  --ok:#1f7a45; --ok-soft:#e1f3e8; --warn:#9a5b00; --warn-soft:#fbefd9; --bad:#b3261e; --bad-soft:#fbe4e2;
+  --logo-b:#212146; --logo-p:#9d4b97;
+  --f-display:"Montserrat","Segoe UI",system-ui,sans-serif; --f-body:"Source Sans 3","Segoe UI",system-ui,sans-serif;
+  color-scheme:light;
+}
+@media (prefers-color-scheme: dark){:root{
+  --bg:#121228; --surface:#1b1b38; --ink:#ecebf7; --muted:#aaa8c8; --line:#36365f;
+  --azul:#cfcdf5; --ok:#72d49c; --ok-soft:#163324; --warn:#f0b65a; --warn-soft:#3a2a10; --bad:#ff8a80; --bad-soft:#3d1a1a;
+  --logo-b:#fff; --logo-p:#e0c7e6; color-scheme:dark;}}
+*{box-sizing:border-box}
+html,body{margin:0;min-height:100%;background:var(--bg);color:var(--ink);font:400 16px/1.5 var(--f-body)}
+body{display:flex;align-items:center;justify-content:center;min-height:100vh;padding:24px 16px}
+.pk-card{width:100%;max-width:420px;background:var(--surface);border:1px solid var(--line);border-radius:14px;
+  padding:28px 28px 20px;box-shadow:0 8px 30px rgba(33,33,70,.08)}
+.pk-brand{display:flex;align-items:center;gap:10px;margin:0 0 22px}
+.pk-brand svg,.pk-brand img{width:34px;height:34px;flex:none}
+.pk-brand img{object-fit:contain}
+.pk-app{font:700 17px/1.2 var(--f-display);color:var(--azul);letter-spacing:-.01em;overflow-wrap:anywhere}
+.pk-b{fill:var(--logo-b)} .pk-p{fill:var(--logo-p)}
+h1{font:700 21px/1.25 var(--f-display);color:var(--azul);margin:0 0 10px;letter-spacing:-.01em}
+p{margin:0 0 12px}
+.pk-lead{color:var(--muted)}
+form,.pk-step{display:flex;flex-direction:column;gap:12px;margin:16px 0 4px}
+label{display:flex;flex-direction:column;gap:4px;font-weight:600;font-size:14px}
+input{font:inherit;padding:11px 12px;border:1px solid var(--line);border-radius:9px;background:var(--bg);color:var(--ink)}
+input:focus{outline:2px solid var(--accent);outline-offset:1px;border-color:var(--accent)}
+input[inputmode=numeric]{letter-spacing:.3em;font-size:20px;text-align:center}
+button,.pk-button{font:600 16px/1 var(--f-display);padding:13px 16px;border:0;border-radius:9px;cursor:pointer;
+  background:var(--accent);color:var(--accent-ink);text-align:center;text-decoration:none;display:block}
+button:hover,.pk-button:hover{filter:brightness(1.08)}
+button:focus-visible,.pk-button:focus-visible,a:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+button[disabled]{opacity:.6;cursor:progress}
+.pk-alt{display:block;margin:14px 0 0;text-align:center;color:var(--accent);font-weight:600;text-decoration:none}
+.pk-alt:hover{text-decoration:underline}
+.pk-msg{min-height:1.5em;margin:12px 0 0;font-size:15px}
+.pk-msg:empty{display:none}
+.pk-msg[data-kind=ok]{color:var(--ok);background:var(--ok-soft);padding:10px 12px;border-radius:9px}
+.pk-msg[data-kind=warn]{color:var(--warn);background:var(--warn-soft);padding:10px 12px;border-radius:9px}
+.pk-msg[data-kind=bad]{color:var(--bad);background:var(--bad-soft);padding:10px 12px;border-radius:9px}
+.pk-spin{width:28px;height:28px;margin:8px auto 4px;border:3px solid var(--line);border-top-color:var(--accent);
+  border-radius:50%;animation:pk-spin 1s linear infinite}
+@keyframes pk-spin{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion: reduce){.pk-spin{animation:none}}
+.pk-noscript{color:var(--warn)}
+.pk-hidden{display:none}
+.pk-foot{display:flex;align-items:center;gap:6px;justify-content:center;margin:24px 0 0;padding-top:14px;
+  border-top:1px solid var(--line);color:var(--muted);font-size:12.5px}
+.pk-foot svg{width:14px;height:14px}

@@ -10,6 +10,13 @@ Formato [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/), versionamen
 - O assistente deixa o serviço `possessio-stack` ativo depois de subir a pilha. Antes ele ficava parado, e o `systemctl stop possessio-stack` do backup não parava nada (o PostgreSQL era copiado com a pilha de pé).
 - O `install.sh check` reconhece as portas 8443 e 9443 publicadas por contêiner da própria pilha e não as acusa mais como bloqueio numa máquina já instalada.
 
+### Adicionado (páginas da passkey e cadastro por senha)
+
+- O gate serve as páginas da passkey com a marca da aplicação, em quatro idiomas, em `/.possessio/ui/` e `/.possessio/passkey.js`, com CSP sem script inline. O `possessio-gate` monta o re-onboarding pelo `POSSESSIO_REONBOARD_CONFIG`.
+- Pontos de login além do principal (API, outro formulário) são declarados e cruzados com a passkey; os não declarados são registrados e, em `paranoia` ou com o aparelho preso, recusados.
+- Cadastro por login e senha da aplicação (`enroll: password`), sem código por e-mail, só para a primeira passkey da conta: conta que já tem passkey volta ao código por e-mail ou é recusada, e diretório ou registro fora do ar recusa (BK-O95, ST-1110, ST-1111). Em `paranoia` vale sempre o código por e-mail. O modo fica desligado por padrão (`email`) e, ligado, o gate registra o aviso de risco Alto na partida e na trilha (`enroll_password_on`).
+- Diretório por API HTTPS (TLS verificado, sem redirecionamento, resposta limitada e JSON estrito) e registro das passkeys em arquivo.
+
 ### Adicionado (P-384 e agilidade criptográfica, S-0064, branch `feat/p384-agilidade`)
 
 - Testes que faltavam da S-0064: `check-cert-curves.sh` com CA RSA abaixo e acima de 3072 bits, CA P-521 e CA de chave desconhecida (recusada); o wizard confere o certificado público com `--borda-publica` e gera o autoassinado de teste em P-384; no navegador, sessão P-256 aberta antes da troca segue assinando ES256 e o próximo login passa a P-384 (ST-904); ST-906, ST-907, ST-909 e ST-910 citados pelos testes que os provam.

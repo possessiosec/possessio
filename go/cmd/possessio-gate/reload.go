@@ -44,7 +44,8 @@ type reloader struct {
 	audit    eventLog
 	clock    func() time.Time
 	prod     bool
-	deviceCA bool // CA de aparelhos carregada na partida
+	deviceCA bool            // CA de aparelhos carregada na partida
+	modules  map[string]bool // módulos montados na partida (browser-sig, reonboard): rotas que os exigem continuam válidas
 	mu       sync.Mutex
 	lastText string
 }
@@ -68,7 +69,7 @@ func (r *reloader) reloadNow() bool {
 		return false
 	}
 	now := r.clock()
-	next, err := gate.ParseConfig(text, now, nil)
+	next, err := gate.ParseConfig(text, now, r.modules)
 	if err == nil && r.prod && !r.deviceCA && next.HasMutualTLSRoute() {
 		err = &gate.ConfigError{Code: "config.DEVICE_CA_MISSING", Msg: "rota dpop+device+mtls exige POSSESSIO_GATE_DEVICE_CA_FILE (BK-EX12)"}
 	}

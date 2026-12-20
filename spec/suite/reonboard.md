@@ -256,6 +256,7 @@ The correlation is personal data under the LGPD: it links a person's credential 
 | BK-O92 | Help-desk recovery: after out-of-band verification an operator issues a single-use recovery code (valid 30 minutes) for one account; it needs two operators in `paranoia`, sends a notice to every address on file and puts the new passkey in quarantine (BK-W14). |
 | BK-O93 | Metrics per application and route: onboarding funnel (started, code sent, code verified, passkey created, held), unsupported-browser count, re-challenges per signal, reviews pending and their age, relay delivery rate. |
 | BK-O94 | Every posture change, review decision, recovery code and policy change is in the hash-chained audit with its signers. |
+| BK-O95 | With `enroll: password` the application login and password create the first passkey of an account only: an account with a live passkey goes back to the e-mail code (BK-O27) or is refused when there is no directory and relay; a directory or registry error refuses; `paranoia` always uses the e-mail code. |
 
 ## 7. Integration with the other components
 
@@ -390,12 +391,14 @@ Mapping of the anti-bot challenge (S-0032, S-0033) to the signals of §6:
 
 Tests: `go/gate/browser_test.go` (route kind, order, native device, no fallback, extension and challenge before the flow, identity headers), `go/reonboard/host_test.go`, and `go/reonboard/gatehost/gatehost_test.go`, which runs requests through `envoy.Request`, `core.Adapter`, `gate.Check`, the host and the real engine, with the legacy application on an HTTP test server: onboarding page with the DBSC offer, DBSC registration and refresh feeding the engine, `paranoia` without DBSC (API `403 unsupported_browser`, page `303` to the passkey), forward without the Possessio cookies, legacy login answered by the gate with both application cookies, login without the body refused, logout ending DBSC, native device in `paranoia`, local posture, the S5 mapping. The adapter tests cover the cookies and content type in Envoy gRPC, `http_service`, `/v1/check` and nginx.
 
+Pages and login points (`go/reonboard/ui.go`, `ui/ui.css`, `ui/ui.js`, `authpoints.go`, `enroll.go`): the gate serves its own pages for creating and using the passkey in front of the legacy application, with the Possessio brand, the application name, the operator's accent color or the application's logo (PNG, JPEG or WebP), in the four languages, and nothing inline (style sheet, theme and script under `/.possessio/ui/`). The script drives the WebAuthn ceremony against the JSON endpoints that already exist. `Enroll: "password"` lets the login and password the application accepts be enough to create the passkey, without the e-mail code (back to the code in `paranoia`). `LoginPoints` declares other login endpoints, crossed with the passkey like the main one; a POST, PUT or PATCH with a password field on a path not declared is found and recorded (`AuthPoints`, audit `auth_point_found`), and in `paranoia`, with the device locked or with `UnknownLogin: "enforce"`, it is crossed with the passkey when the account can be read, and refused (`403 login_unverifiable`) when it cannot, unless the application session is already bound to this passkey session. `cmd/possessio-gate` builds the engine and the host from `POSSESSIO_REONBOARD_CONFIG` (HTTP directory adapter, SMTP relay, store in a file for one replica). Tests: `ui_test.go`, `authpoints_test.go`, `enroll_test.go`, `adapters_test.go`, `gatehost/pages_test.go`, `cmd/possessio-gate/reonboard_test.go`.
+
 Not done yet, in order:
 
 1. A shared store for passkey sessions, cookie links, onboarding state and the browser DBSC sessions (Redis, as the replay cache), and the PostgreSQL read side for credentials and edges. Until then, one gate replica or sticky sessions by `__Host-pk` (ST-261).
 2. `possessio init` writing the posture and the device policy in the wizard, and the CLI stand-in `possessio reonboard posture|relay|policy|review`. The bundle members exist (BK-O18).
-3. `cmd/possessio-gate` building the engine and the host from configuration (application, relay, keys from the KMS); it waits for item 5, since there is no directory adapter to give it.
+3. Keys of the engine from the KMS (today in files, like the challenge secret).
 4. `doctor`: SPF, DKIM and DMARC of the `From` domain (BK-O33) and readiness (BK-O17).
-5. Directory adapters (database view, LDAP, HTTP) and HTTP API relay adapters.
-6. Serving the passkey script (`/.possessio/passkey.js`, from `web/`) from the gate: today the path is not one the engine answers, so it goes to the application in `normal` and is sent back to the passkey in `paranoia`.
+5. Directory adapters for a database view and LDAP, and HTTP API relay adapters (the HTTP directory adapter exists).
+6. Console screen listing the login points found (`Engine.AuthPoints`) so the operator declares them, and a test of the pages in real browsers (Chrome, Safari, Firefox; passkey and DBSC) in the lab.
 7. The Lean statement of monotonicity (`paranoia` never more permissive than `normal`), with the next update of the proofs. The device-policy statements are in `formal/PossessioFormal/Suite/Reonboard.lean`.

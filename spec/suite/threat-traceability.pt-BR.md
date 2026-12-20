@@ -6,12 +6,12 @@
 
 A tabela é uma busca por identificadores. **Atacada pela bateria**: um caso da bateria cita a ameaça. **Citada por testes**: algum teste cita a ameaça. **Testes das regras dela**: algum teste cita ao menos uma das regras que a mitigam. **Só no modelo formal**: só o Lean a cita. **Sem teste automatizado**: nada a cita; é lacuna de cobertura, não falha conhecida. Um teste que cita uma ameaça mostra que alguém escreveu um teste com ela em mente, não que o teste basta. Parte das ameaças foi escrita depois do caso de bateria que as cita.
 
-**777 ameaças** definidas em tabela, 377 delas com nota de risco antes da mitigação.
+**779 ameaças** definidas em tabela, 379 delas com nota de risco antes da mitigação.
 
 | | atacada pela bateria | citada por testes | testes das regras dela | só no modelo formal | sem teste automatizado |
 |---|---|---|---|---|---|
-| Todas | 69 | 317 | 236 | 4 | 151 |
-| Com nota de risco | 61 | 134 | 138 | 4 | 40 |
+| Todas | 69 | 319 | 236 | 4 | 151 |
+| Com nota de risco | 61 | 136 | 138 | 4 | 40 |
 
 | ST | Ameaça | Risco | Regras | Bateria | Testes que citam | Regras com teste | Lean | Estado |
 |---|---|---|---|---|---|---|---|---|
@@ -134,9 +134,9 @@ A tabela é uma busca por identificadores. **Atacada pela bateria**: um caso da 
 | ST-117 | Um patch de corpo em `enforce` é contornado deixando o corpo ilegível (cortado pela borda, codificação errada, profundidade) ou falhando uma checag… | High | 2 | BAT-ADP-09, BAT-GATE-01, BAT-GATE-02 (+6) | 3 | 2/2 | ✓ | atacada pela bateria |
 | ST-118 | O atacante que já tem a senha (e muitas vezes o e-mail) matricula uma passkey antes da vítima e "lava" a conta | Critical | 7 | — | — | 7/7 | — | testes das regras dela |
 | ST-119 | A rota de onboarding vira oráculo de credenciais válidas para credential stuffing | High | 3 | — | — | 3/3 | — | testes das regras dela |
-| ST-120 | Um proxy de phishing em tempo real repassa a senha e o código da vítima ao onboarding real e matricula a passkey do atacante | Critical | 4 | — | — | 3/4 | ✓ | testes das regras dela |
+| ST-120 | Um proxy de phishing em tempo real repassa a senha e o código da vítima ao onboarding real e matricula a passkey do atacante | Critical | 4 | — | — | 4/4 | ✓ | testes das regras dela |
 | ST-121 | O relay de e-mail ou suas credenciais são comprometidos: códigos lidos, ou phishing enviado do domínio legítimo | Medium | 3 | — | — | 2/3 | — | testes das regras dela |
-| ST-122 | A caixa de e-mail da vítima usa a mesma senha vazada, então o atacante recebe o código | High | 4 | — | — | 3/4 | — | testes das regras dela |
+| ST-122 | A caixa de e-mail da vítima usa a mesma senha vazada, então o atacante recebe o código | High | 4 | — | — | 4/4 | — | testes das regras dela |
 | ST-123 | O atacante inunda a vítima de códigos ou provoca novos desafios e suspensões em ciclo | Medium | 2 | — | — | 2/2 | — | testes das regras dela |
 | ST-124 | Navegadores sem DBSC são recusados em `paranoia` e parte dos usuários fica de fora | High | 3 | — | — | 2/3 | — | testes das regras dela |
 | ST-125 | A base de correlação vaza quem usa qual conta e de onde | Medium | 4 | — | — | 2/4 | — | testes das regras dela |
@@ -792,3 +792,5 @@ A tabela é uma busca por identificadores. **Atacada pela bateria**: um caso da 
 | ST-1100 | A aplicação é atualizada e o modelo aprendido na versão anterior continua recusando, ou continua aceitando o que a versão nova não deveria receber | — | 1 | — | 2 | 1/1 | — | citada por testes |
 | ST-1101 | O atacante controla `k` fontes e ensina o que quiser | — | 3 | — | 2 | 3/3 | ✓ | citada por testes |
 | ST-1102 | Uma lista de retirada que cita fontes honestas estreita o modelo até usuários reais serem recusados | — | 2 | — | 1 | 2/2 | ✓ | citada por testes |
+| ST-1110 | Com `enroll: password`, quem tem a senha roubada acrescenta a própria passkey a uma conta que já tem uma e entra com ela | Low | 2 | — | 1 | 2/2 | — | citada por testes |
+| ST-1111 | Com `enroll: password`, quem tem a senha roubada se cadastra primeiro numa conta que ainda não tem passkey | High | 2 | — | 2 | 2/2 | — | citada por testes |

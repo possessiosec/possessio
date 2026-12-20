@@ -217,9 +217,12 @@ func main() {
 	if err != nil {
 		fatal("configuração", err)
 	}
-	var modules map[string]bool
+	modules := map[string]bool{}
 	if v, _ := lookup("POSSESSIO_BSIG_CONFIG"); v != "" {
-		modules = map[string]bool{"browser-sig": true}
+		modules["browser-sig"] = true
+	}
+	if reonboardEnabled(lookup) {
+		modules["reonboard"] = true // rotas "require": "reonboard" (S-0018)
 	}
 	cfg, err := gate.ParseConfig(string(raw), time.Now(), modules)
 	if err != nil {
@@ -387,6 +390,16 @@ func main() {
 		go ag.run(context.Background(), time.Minute)
 		log.Printf("possessio-gate: agentes assinados em %s (S-0058)", cfg.Agents.Mode)
 	}
+	// re-onboarding com passkey (S-0018): só com POSSESSIO_REONBOARD_CONFIG; as páginas do Possessio na frente da aplicação
+	ro, err := reonboardSetup(lookup, p.lab, clock, audit)
+	if err != nil {
+		fatal("re-onboarding", err)
+	}
+	if ro != nil {
+		opts.Browser = ro.host
+		go ro.run(context.Background())
+		log.Printf("possessio-gate: re-onboarding com passkey ligado (S-0018): páginas em /.possessio/onboard e /.possessio/passkey")
+	}
 	g := gate.NewWith(cfg, clock, replay, registry, key, opts)
 	gateRef.Store(g)
 	go lic.Run(context.Background(), time.Hour)
@@ -423,7 +436,7 @@ func main() {
 	// recarga do arquivo em execução (BK-X6): a cada POSSESSIO_GATE_RELOAD_SECONDS (máximo e padrão 60) e no SIGHUP.
 	// Com o sync ligado a política vem dos bundles, que já trocam as rotas sem reiniciar; o arquivo só vale na partida.
 	if sync == nil {
-		rl := &reloader{path: cfgPath, gate: g, audit: audit, clock: time.Now, prod: !p.lab, deviceCA: certs != nil, lastText: string(raw)}
+		rl := &reloader{path: cfgPath, gate: g, audit: audit, clock: time.Now, prod: !p.lab, deviceCA: certs != nil, lastText: string(raw), modules: modules}
 		go rl.run(context.Background(), reloadEvery(lookup))
 	} else {
 		log.Printf("possessio-gate: recarga do arquivo desligada; com o sync ligado a política vem dos bundles")
