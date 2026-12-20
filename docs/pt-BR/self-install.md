@@ -172,8 +172,11 @@ Antes de uma atualização à mão, antes de rodar o assistente de novo e de tem
 ```bash
 sudo systemctl stop possessio-stack.service possessio-waf-log.service
 sudo test -d /srv/possessio/vault && sudo docker stop possessio-vault   # só com o Vault local
-sudo sh -c 'umask 077; exec tar -czf possessio-backup-$(date -u +%Y%m%d).tar.gz \
-     /etc/possessio /srv/possessio /var/lib/possessio /var/lib/possessio-install'
+sudo sh -c 'umask 077; set --
+  for d in /etc/possessio /srv/possessio /var/lib/possessio /var/lib/possessio-install; do
+    [ -e "$d" ] && set -- "$@" "$d"
+  done
+  exec tar -czf possessio-backup-$(date -u +%Y%m%d).tar.gz "$@"'
 sudo test -d /srv/possessio/vault && sudo /opt/possessio/current/deploy/container/vault-local.sh up   # só com o Vault local: sobe e dessela
 sudo systemctl start possessio-stack.service possessio-waf-log.service
 sudo test -d /srv/possessio/vault && sudo /opt/possessio/current/deploy/container/vault-local.sh connect   # só com o Vault local
@@ -183,7 +186,10 @@ sudo test -d /srv/possessio/vault && sudo /opt/possessio/current/deploy/containe
 |---|---|
 | `/etc/possessio` | configuração (`host.env`, `apps.env`, WAF, gate), PKI interna e CA, segredos |
 | `/srv/possessio` | dados: PostgreSQL, log de decisões do gate (trilha de auditoria), coletor, console, log do WAF; com o Vault local, os dados dele e a chave de abertura |
-| `/var/lib/possessio`, `/var/lib/possessio-install` | estado de atualização e operação, respostas salvas do assistente |
+| `/var/lib/possessio` | estado de atualização e operação; só existe quando instalado com atualização automática (`--auto-update`) |
+| `/var/lib/possessio-install` | respostas salvas do assistente e estado da instalação |
+
+O comando copia só as pastas que existem na máquina.
 
 O arquivo leva os segredos e, com o Vault local, a chave que abre a chave de asserção do gate: guarde-o cifrado e fora da VM. Para restaurar numa VM nova da mesma versão, instale a mesma release, pare a pilha, extraia o arquivo em `/` e suba a pilha. Restaurar entre versões ainda não foi testado.
 

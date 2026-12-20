@@ -173,8 +173,11 @@ Before an update by hand, before rerunning the wizard, and on a schedule, copy t
 ```bash
 sudo systemctl stop possessio-stack.service possessio-waf-log.service
 sudo test -d /srv/possessio/vault && sudo docker stop possessio-vault   # only with the local Vault
-sudo sh -c 'umask 077; exec tar -czf possessio-backup-$(date -u +%Y%m%d).tar.gz \
-     /etc/possessio /srv/possessio /var/lib/possessio /var/lib/possessio-install'
+sudo sh -c 'umask 077; set --
+  for d in /etc/possessio /srv/possessio /var/lib/possessio /var/lib/possessio-install; do
+    [ -e "$d" ] && set -- "$@" "$d"
+  done
+  exec tar -czf possessio-backup-$(date -u +%Y%m%d).tar.gz "$@"'
 sudo test -d /srv/possessio/vault && sudo /opt/possessio/current/deploy/container/vault-local.sh up   # only with the local Vault: starts and unseals it
 sudo systemctl start possessio-stack.service possessio-waf-log.service
 sudo test -d /srv/possessio/vault && sudo /opt/possessio/current/deploy/container/vault-local.sh connect   # only with the local Vault
@@ -184,7 +187,10 @@ sudo test -d /srv/possessio/vault && sudo /opt/possessio/current/deploy/containe
 |---|---|
 | `/etc/possessio` | configuration (`host.env`, `apps.env`, WAF, gate), internal PKI and CA, secrets |
 | `/srv/possessio` | data: PostgreSQL, the gate's decision log (audit trail), collector, console, WAF log; with the local Vault, its data and unseal key |
-| `/var/lib/possessio`, `/var/lib/possessio-install` | update and operations state, the wizard's saved answers |
+| `/var/lib/possessio` | update and operations state; exists only when installed with automatic updates (`--auto-update`) |
+| `/var/lib/possessio-install` | the wizard's saved answers and install state |
+
+The command copies only the paths that exist on the machine.
 
 The file holds the secrets and, with the local Vault, the key that unseals the gate's assertion key: keep it encrypted and outside the VM. To restore on a new VM of the same version, install the same release, stop the stack, extract the file at `/` and start the stack. A restore across versions has not been tested yet.
 

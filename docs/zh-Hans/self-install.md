@@ -172,8 +172,11 @@ sudo sh possessio-install.sh --version <version> --release-url https://<release>
 ```bash
 sudo systemctl stop possessio-stack.service possessio-waf-log.service
 sudo test -d /srv/possessio/vault && sudo docker stop possessio-vault   # 仅限本地 Vault
-sudo sh -c 'umask 077; exec tar -czf possessio-backup-$(date -u +%Y%m%d).tar.gz \
-     /etc/possessio /srv/possessio /var/lib/possessio /var/lib/possessio-install'
+sudo sh -c 'umask 077; set --
+  for d in /etc/possessio /srv/possessio /var/lib/possessio /var/lib/possessio-install; do
+    [ -e "$d" ] && set -- "$@" "$d"
+  done
+  exec tar -czf possessio-backup-$(date -u +%Y%m%d).tar.gz "$@"'
 sudo test -d /srv/possessio/vault && sudo /opt/possessio/current/deploy/container/vault-local.sh up   # 仅限本地 Vault：启动并解封
 sudo systemctl start possessio-stack.service possessio-waf-log.service
 sudo test -d /srv/possessio/vault && sudo /opt/possessio/current/deploy/container/vault-local.sh connect   # 仅限本地 Vault
@@ -183,7 +186,10 @@ sudo test -d /srv/possessio/vault && sudo /opt/possessio/current/deploy/containe
 |---|---|
 | `/etc/possessio` | 配置（`host.env`、`apps.env`、WAF、网关）、内部 PKI 和 CA、密钥 |
 | `/srv/possessio` | 数据：PostgreSQL、网关决策日志（审计轨迹）、收集器、控制台、WAF 日志；使用本地 Vault 时还包括其数据和解封密钥 |
-| `/var/lib/possessio`、`/var/lib/possessio-install` | 更新和运维状态、向导保存的回答 |
+| `/var/lib/possessio` | 更新和运维状态；仅在以自动更新（`--auto-update`）安装时存在 |
+| `/var/lib/possessio-install` | 向导保存的回答和安装状态 |
+
+该命令只复制机器上存在的路径。
 
 该归档包含密钥，使用本地 Vault 时还包含能解开网关断言密钥的密钥：请加密保存，并存放在虚拟机之外。要在同一版本的新虚拟机上恢复，安装相同的发布版本，停止服务，把归档解压到 `/`，再启动服务。跨版本恢复尚未测试。
 

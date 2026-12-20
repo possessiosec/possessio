@@ -172,8 +172,11 @@ Antes de una actualización a mano, antes de volver a ejecutar el asistente y de
 ```bash
 sudo systemctl stop possessio-stack.service possessio-waf-log.service
 sudo test -d /srv/possessio/vault && sudo docker stop possessio-vault   # solo con el Vault local
-sudo sh -c 'umask 077; exec tar -czf possessio-backup-$(date -u +%Y%m%d).tar.gz \
-     /etc/possessio /srv/possessio /var/lib/possessio /var/lib/possessio-install'
+sudo sh -c 'umask 077; set --
+  for d in /etc/possessio /srv/possessio /var/lib/possessio /var/lib/possessio-install; do
+    [ -e "$d" ] && set -- "$@" "$d"
+  done
+  exec tar -czf possessio-backup-$(date -u +%Y%m%d).tar.gz "$@"'
 sudo test -d /srv/possessio/vault && sudo /opt/possessio/current/deploy/container/vault-local.sh up   # solo con el Vault local: lo arranca y lo abre
 sudo systemctl start possessio-stack.service possessio-waf-log.service
 sudo test -d /srv/possessio/vault && sudo /opt/possessio/current/deploy/container/vault-local.sh connect   # solo con el Vault local
@@ -183,7 +186,10 @@ sudo test -d /srv/possessio/vault && sudo /opt/possessio/current/deploy/containe
 |---|---|
 | `/etc/possessio` | configuración (`host.env`, `apps.env`, WAF, gate), PKI interna y CA, secretos |
 | `/srv/possessio` | datos: PostgreSQL, log de decisiones del gate (pista de auditoría), colector, consola, log del WAF; con el Vault local, sus datos y la clave de apertura |
-| `/var/lib/possessio`, `/var/lib/possessio-install` | estado de actualización y operación, respuestas guardadas del asistente |
+| `/var/lib/possessio` | estado de actualización y operación; solo existe cuando se instala con actualización automática (`--auto-update`) |
+| `/var/lib/possessio-install` | respuestas guardadas del asistente y estado de la instalación |
+
+El comando copia solo las rutas que existen en la máquina.
 
 El archivo lleva los secretos y, con el Vault local, la clave que abre la clave de aserción del gate: guárdelo cifrado y fuera de la VM. Para restaurar en una VM nueva de la misma versión, instale la misma release, detenga la pila, extraiga el archivo en `/` y arranque la pila. Restaurar entre versiones todavía no se ha probado.
 
