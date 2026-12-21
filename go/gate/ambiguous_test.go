@@ -68,8 +68,11 @@ func TestBoundTokenInUnreadableAuthorizationIsStillBound(t *testing.T) {
 }
 
 // BK-X3: na rota com aparelho, o cadastro é consultado também quando o token não pôde ser verificado. O sub
-// não verificado só serve para recusar: usuário com aparelho ativo não passa em monitor com o token dele sem
-// assinatura conferida (JWKS fora do ar, assinatura trocada) nem escondido num Authorization repetido.
+// não verificado só serve para recusar: usuário com aparelho ativo não passa em monitor com o token dele quando a
+// assinatura não pôde ser conferida (JWKS fora do ar) nem escondido num Authorization repetido. Assinatura que não
+// confere, de vez, é outra coisa: o sub é texto de quem mandou e não vai ao cadastro, senão o monitor responderia
+// diferente para quem tem e quem não tem aparelho (oráculo); o pedido tem a resposta de qualquer token forjado
+// (monitor_oracle_test.go).
 func TestRegisteredUserWithUnverifiedTokenIsStillBound(t *testing.T) {
 	registered := func(t *testing.T, mutate func(c, r map[string]any)) Decision {
 		c, r := caseByID(t, "monitor-user-with-device-other-key")
@@ -90,8 +93,8 @@ func TestRegisteredUserWithUnverifiedTokenIsStillBound(t *testing.T) {
 			last = "B"
 		}
 		r["headers"].(map[string]any)["authorization"] = []any{a[:len(a)-1] + last}
-	}); d.Forward {
-		t.Errorf("assinatura trocada: %s %s", d.Kind, d.Reason)
+	}); !d.Forward || d.Kind != "monitor-allow" {
+		t.Errorf("assinatura trocada: %s %s; o sub de um token forjado não vai ao cadastro, e o monitor deixa passar como para quem não tem aparelho", d.Kind, d.Reason)
 	}
 	if d := registered(t, func(c, r map[string]any) {
 		a := header(r, "authorization")

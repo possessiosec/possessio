@@ -80,10 +80,10 @@ l7_up() {
       { n += sub(/address: authz, port_value: 9191/, "address: 127.0.0.1, port_value: 9191"); print }
       END { if (n != 3) exit 1 }' "$BUILD/envoy.yaml" > "$BUILD/envoy.yaml.tmp" && mv "$BUILD/envoy.yaml.tmp" "$BUILD/envoy.yaml"
   fi
-  # L7_NO_WAF=1: the proxy calls the gate without the WAF in front of it, and holds bodies up to the 64 KiB the gate
-  # reads (the template's connection buffer stops at 32 KiB), the worst case for the gate.
+  # L7_NO_WAF=1: the proxy calls the gate without the WAF in front of it (the template's connection buffer already
+  # holds the 64 KiB the gate reads), the worst case for the gate.
   if [ -n "${L7_NO_WAF:-}" ]; then
-    awk '/^ {4}per_connection_buffer_limit_bytes: 32768$/ && !b { sub(/32768/, "65536"); b = 1 } { print } /^ {10}- name: envoy\.filters\.http\.ext_proc$/ { print "            disabled: true"; n++ } END { if (n != 1) exit 1 }' \
+    awk '{ print } /^ {10}- name: envoy\.filters\.http\.ext_proc$/ { print "            disabled: true"; n++ } END { if (n != 1) exit 1 }' \
       "$BUILD/envoy.yaml" > "$BUILD/envoy.yaml.tmp" && mv "$BUILD/envoy.yaml.tmp" "$BUILD/envoy.yaml"
   fi
   # the proxy limits alone: the three filters that are not limits before the gate are present and disabled

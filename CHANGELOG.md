@@ -4,6 +4,12 @@ Formato [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/), versionamen
 
 ## [Unreleased]
 
+### Corrigido (limites do piloto, branch `fix/limites-piloto`)
+
+- Upload binário de até 64 KiB (65 536 bytes, inclusive) passa na borda e no gate em todos os modos; acima disso é 413 em todas as camadas. A busca de tokens do gate aplica as decodificações de texto a cada trecho de bytes de texto, então um binário de 64 KiB custa uns 10 passos por byte em vez de estourar o orçamento (`TOO_LARGE_TO_INSPECT`), e um token escondido no meio do binário continua achado (ST-1095).
+- O adaptador inspeciona o corpo de exatamente 64 KiB quando o `content-length` confere; o Envoy (produção, mTLS, laboratórios) segura o corpo inteiro de 64 KiB em HTTP/1.1 (`per_connection_buffer_limit_bytes` do ouvinte em 65 536; o teto antigo de 32 KiB vinha do mínimo entre o limite do pedido e o da conexão). Efeito colateral: corpos de texto maiores chegam ao WAF e custam mais a ele (ST-1097, segue aberta).
+- Em `monitor` e `off`, o sujeito de um token cuja assinatura foi recusada de vez não vai mais ao cadastro de aparelhos, no `Authorization` ou fora dele, e a resposta é a mesma com ou sem aparelho em todos os modos. No máximo 64 tokens distintos fora do `Authorization` têm a assinatura conferida por pedido; mais que isso é `request.TOO_MANY_TOKENS` (ST-1120; Lean: `forged_subject_not_consulted`, `forged_subject_device_irrelevant`).
+
 ### Corrigido (teste prático da v0.1.17 numa VM nova)
 
 - Um executável novo ou alterado na pasta web (`web_executable_change`) passa a ser alarme no coletor: a console conta o servidor como "com alarme" em vez de mostrar só um evento.

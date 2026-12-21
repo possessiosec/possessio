@@ -52,7 +52,7 @@ Aceita em 2026-12-09. Um backend pode ler um access token de um campo de formul�
 O que o operador precisa manter verdadeiro:
 
 - `InspectLimit` é uma constante, não é lida da configuração da borda. A borda precisa entregar pelo menos 64 KiB (`with_request_body.max_request_bytes: 65536` no modelo do Envoy). Com um valor menor, um corpo entre esse valor e 64 KiB chega cortado, e o gate só fica sabendo pelo aviso de corpo parcial da borda.
-- O modelo do Envoy também recusa `content-length` acima de 64 KiB antes do gate, para todo cliente, e todo corpo acima do buffer de conexão, de 32 KiB, quando o WAF ou o gate precisa segurá-lo (BK-L7-13). Uma aplicação que recebe corpos maiores precisa desse teto mais alto na rota dela, e aí vale a parte 3.
+- O modelo do Envoy também recusa `content-length` acima de 64 KiB antes do gate, para todo cliente, e, também com 413, todo corpo acima de 64 KiB que chega sem `content-length` ou em HTTP/2, no buffer de conexão do mesmo tamanho (BK-L7-13). Uma aplicação que recebe corpos maiores precisa desse teto mais alto na rota dela, e aí vale a parte 3.
 - O `auth_request` do nginx e o Kong com `send_body` desligado nunca entregam o corpo. O gate só sabe que há corpo pelo `content-length` ou pelo `transfer-encoding`: com um deles, a parte 3 vale para todo pedido com corpo; sem nenhum (pedido HTTP/2 sem `content-length`), o gate entende que não há corpo e a parte 3 não se aplica. Nesses gateways um token dentro do corpo não é detectado, e não se deve contar com a rota relaxada para barrar isso.
 - Corpo comprimido que não abre inteiro dentro do limite do gate conta como não visto.
 

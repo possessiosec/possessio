@@ -6,12 +6,12 @@
 
 The table is a search for identifiers. **Attacked by the battery**: a battery case cites the threat. **Cited by tests**: some test cites the threat. **Tests of its rules**: some test cites at least one of the rules that mitigate it. **Formal model only**: only the Lean development cites it. **No automated test**: nothing cites it; a coverage gap, not a known flaw. A test that cites a threat shows that someone wrote a test with it in mind, not that the test is sufficient. Some threats were written after the battery case that cites them.
 
-**779 threats** defined in a table, 379 of them rated for risk before mitigation.
+**780 threats** defined in a table, 380 of them rated for risk before mitigation.
 
 | | attacked by the battery | cited by tests | tests of its rules | formal model only | no automated test |
 |---|---|---|---|---|---|
-| All | 69 | 319 | 236 | 4 | 151 |
-| Rated | 61 | 136 | 138 | 4 | 40 |
+| All | 69 | 320 | 236 | 4 | 151 |
+| Rated | 61 | 137 | 138 | 4 | 40 |
 
 | ST | Threat | Risk | Rules | Battery | Tests citing it | Rules with tests | Lean | Status |
 |---|---|---|---|---|---|---|---|---|
@@ -786,7 +786,7 @@ The table is a search for identifiers. **Attacked by the battery**: a battery ca
 | ST-1092 | The cookie is respelled so that the backend reads the same session and the gate another one, or sent in the path or query | High | 2 | — | 1 | 0/2 | ✓ | cited by tests |
 | ST-1093 | Redis is taken down so that sessions lose their owners | Medium | 1 | — | 1 | 0/1 | ✓ | cited by tests |
 | ST-1094 | The thief uses the cookie before its owner does and becomes the owner | High | 1 | — | 1 | 1/1 | ✓ | cited by tests |
-| ST-1095 | Unauthenticated requests built to make the gate's token search expensive (nested base64, "+" in long runs) take every processor, and legitimate req… | High | 2 | — | 1 | 2/2 | — | cited by tests |
+| ST-1095 | Unauthenticated requests built to make the gate's token search expensive (nested base64, "+" in long runs) take every processor, and legitimate req… | High | 2 | — | 2 | 2/2 | — | cited by tests |
 | ST-1096 | A `_method` or `access_token` field placed after many others in the body is not seen by the gate, and the backend runs another method or reads the … | Low | 1 | — | 1 | 1/1 | — | cited by tests |
 | ST-1097 | The cost of the WAF's inspection grows with the size of the body | Medium | 2 | — | — | 1/2 | — | tests of its rules |
 | ST-1100 | The application is updated and the model learned on the earlier version keeps refusing, or keeps accepting what the new version should not receive | — | 1 | — | 2 | 1/1 | — | cited by tests |
@@ -794,3 +794,4 @@ The table is a search for identifiers. **Attacked by the battery**: a battery ca
 | ST-1102 | A retraction list that names honest sources narrows the model until real users are refused | — | 2 | — | 1 | 2/2 | ✓ | cited by tests |
 | ST-1110 | With `enroll: password`, an attacker holding the stolen password adds their own passkey to an account that already has one, and signs in with it | Low | 2 | — | 1 | 2/2 | — | cited by tests |
 | ST-1111 | With `enroll: password`, an attacker holding the stolen password enrolls first on an account that has no passkey yet | High | 2 | — | 2 | 2/2 | — | cited by tests |
+| ST-1120 | In `monitor` or `off`, the subject of a token whose signature does not verify reached the device registry, and the response could depend on it | Medium | 1 | — | 1 | 1/1 | ✓ | cited by tests |

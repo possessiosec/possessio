@@ -100,6 +100,12 @@ structure Obs where
   /-- a chave lida da prova sem verificar: "unknown", "none", "registered" ou "unregistered" -/
   uProofKey : String
   straySubs : List String
+  /-- os de `straySubs` cujo token não foi recusado pela assinatura (forjado, alg, chave que o JWKS no ar não tem) -/
+  strayOk : List String
+  /-- quantos tokens distintos há fora do `Authorization` -/
+  strayTokens : Nat
+  /-- a assinatura do token do `Authorization` foi recusada de vez -/
+  unverifiedSigRejected : Bool
   withDevice : List String
   dbsc : ModuleObs
   stepUpMod : ModuleObs
@@ -131,6 +137,9 @@ def St.down (s : St) (r : String) : St := if s.unavailable == "" then { s with u
 def St.clean (s : St) : Bool := s.failure == "" && s.unavailable == ""
 
 def maxSubjects : Nat := 8
+
+/-- Teto de tokens distintos fora do `Authorization` cuja assinatura o gate confere (`maxStrayTokens`). -/
+def maxStrayTokens : Nat := 8 * maxSubjects
 
 def wantsDpop (o : Obs) : Bool :=
   o.require != .dbsc && !(o.require == .dbscOrDpop && o.proofHeader == .absent)
@@ -231,10 +240,18 @@ def subjectsRaw (o : Obs) (device : Bool) : List String :=
   let stray := o.straySubs.filter (fun x => !device || (sub o).isNone || sub o != some x)
   observed ++ text ++ stray
 
+/-- O usuário vai ao cadastro: vem do token verificado, do token do `Authorization` cuja assinatura não foi
+recusada, ou de um token de fora cuja assinatura não foi recusada. O sub de um token forjado é texto de quem mandou:
+consultá-lo faria do modo relaxado um oráculo de quem tem aparelho. -/
+def asked (o : Obs) (x : String) : Bool :=
+  verifiedSubject o x || ((sub o).isSome && sub o == some x) ||
+  (!claims o && hasToken o && !o.unverifiedSigRejected && o.unverifiedSub != "" && o.unverifiedSub == x) ||
+  o.strayOk.contains x
+
 /-- A consulta de um usuário ao cadastro (o corpo do laço do passo 5). `proofDev`: a chave da prova é de um
 aparelho achado no cadastro. -/
 def subjectStep (o : Obs) (device proofDev : Bool) (s : St) (x : String) : St :=
-  if (device && sub o == some x) || (s.bound && verifiedSubject o x) then s
+  if (device && sub o == some x) || (s.bound && verifiedSubject o x) || !asked o x then s
   else if !o.registryUp then { s.down "unavailable.REGISTRY" with boundUnknown := true }
   else if o.withDevice.contains x then
     let s := { s with bound := true }
@@ -278,7 +295,7 @@ def step5 (o : Obs) (s : St) : Option St :=
     let s := if deviceRoute o && claims o && (sub o).isNone then s.fail "device.NO_SUBJECT" else s
     let (s, device, proofDev) := keyStep o s
     let subjects := sortDedup (subjectsRaw o device)
-    if subjects.length > maxSubjects then none
+    if subjects.length > maxSubjects || o.strayTokens > maxStrayTokens then none
     else some (subjects.foldl (subjectStep o device proofDev) s)
   else some s
 

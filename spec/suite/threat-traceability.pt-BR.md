@@ -6,12 +6,12 @@
 
 A tabela é uma busca por identificadores. **Atacada pela bateria**: um caso da bateria cita a ameaça. **Citada por testes**: algum teste cita a ameaça. **Testes das regras dela**: algum teste cita ao menos uma das regras que a mitigam. **Só no modelo formal**: só o Lean a cita. **Sem teste automatizado**: nada a cita; é lacuna de cobertura, não falha conhecida. Um teste que cita uma ameaça mostra que alguém escreveu um teste com ela em mente, não que o teste basta. Parte das ameaças foi escrita depois do caso de bateria que as cita.
 
-**779 ameaças** definidas em tabela, 379 delas com nota de risco antes da mitigação.
+**780 ameaças** definidas em tabela, 380 delas com nota de risco antes da mitigação.
 
 | | atacada pela bateria | citada por testes | testes das regras dela | só no modelo formal | sem teste automatizado |
 |---|---|---|---|---|---|
-| Todas | 69 | 319 | 236 | 4 | 151 |
-| Com nota de risco | 61 | 136 | 138 | 4 | 40 |
+| Todas | 69 | 320 | 236 | 4 | 151 |
+| Com nota de risco | 61 | 137 | 138 | 4 | 40 |
 
 | ST | Ameaça | Risco | Regras | Bateria | Testes que citam | Regras com teste | Lean | Estado |
 |---|---|---|---|---|---|---|---|---|
@@ -786,7 +786,7 @@ A tabela é uma busca por identificadores. **Atacada pela bateria**: um caso da 
 | ST-1092 | O cookie é escrito de outro jeito, para o backend ler a mesma sessão e o gate outra, ou vai no caminho ou na query | High | 2 | — | 1 | 0/2 | ✓ | citada por testes |
 | ST-1093 | Derrubam o Redis para as sessões perderem o dono | Medium | 1 | — | 1 | 0/1 | ✓ | citada por testes |
 | ST-1094 | O ladrão usa o cookie antes do dono e vira o dono | High | 1 | — | 1 | 1/1 | ✓ | citada por testes |
-| ST-1095 | Pedidos sem credencial montados para encarecer a busca de tokens do gate (base64 aninhado, "+" em sequências longas) ocupam todos os processadores,… | High | 2 | — | 1 | 2/2 | — | citada por testes |
+| ST-1095 | Pedidos sem credencial montados para encarecer a busca de tokens do gate (base64 aninhado, "+" em sequências longas) ocupam todos os processadores,… | High | 2 | — | 2 | 2/2 | — | citada por testes |
 | ST-1096 | Um campo `_method` ou `access_token` depois de muitos outros no corpo não é visto pelo gate, e o backend executa outro método ou lê o token | Low | 1 | — | 1 | 1/1 | — | citada por testes |
 | ST-1097 | O custo da inspeção do WAF cresce com o tamanho do corpo | Medium | 2 | — | — | 1/2 | — | testes das regras dela |
 | ST-1100 | A aplicação é atualizada e o modelo aprendido na versão anterior continua recusando, ou continua aceitando o que a versão nova não deveria receber | — | 1 | — | 2 | 1/1 | — | citada por testes |
@@ -794,3 +794,4 @@ A tabela é uma busca por identificadores. **Atacada pela bateria**: um caso da 
 | ST-1102 | Uma lista de retirada que cita fontes honestas estreita o modelo até usuários reais serem recusados | — | 2 | — | 1 | 2/2 | ✓ | citada por testes |
 | ST-1110 | Com `enroll: password`, quem tem a senha roubada acrescenta a própria passkey a uma conta que já tem uma e entra com ela | Low | 2 | — | 1 | 2/2 | — | citada por testes |
 | ST-1111 | Com `enroll: password`, quem tem a senha roubada se cadastra primeiro numa conta que ainda não tem passkey | High | 2 | — | 2 | 2/2 | — | citada por testes |
+| ST-1120 | Em `monitor` ou `off`, o sujeito de um token cuja assinatura não confere chegava ao cadastro de aparelhos, e a resposta podia depender disso | Medium | 1 | — | 1 | 1/1 | ✓ | citada por testes |

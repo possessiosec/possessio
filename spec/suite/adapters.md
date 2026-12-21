@@ -52,7 +52,7 @@ Accepted on 2026-12-09. A backend may read an access token from a form field or 
 What the operator has to keep true:
 
 - `InspectLimit` is a constant, not read from the edge's configuration. The edge must hand over at least 64 KiB (`with_request_body.max_request_bytes: 65536` in the Envoy template). With a smaller value, a body between that value and 64 KiB arrives cut, and whether the gate learns it depends on the edge's partial flag alone.
-- The Envoy template also refuses a `content-length` above 64 KiB before the gate, for every client, and any body above its 32 KiB connection buffer when the WAF or the gate has to hold it (BK-L7-13). An application that takes larger bodies needs that cap raised on its route, and then part 3 is what applies.
+- The Envoy template also refuses a `content-length` above 64 KiB before the gate, for every client, and, with 413 too, any body above 64 KiB that arrives without `content-length` or over HTTP/2, at its connection buffer of the same size (BK-L7-13). An application that takes larger bodies needs that cap raised on its route, and then part 3 is what applies.
 - nginx `auth_request` and Kong with `send_body` off never deliver a body. The gate then knows a body exists only from `content-length` or `transfer-encoding`: with one of them, part 3 applies to every request with a body; with neither (an HTTP/2 request without `content-length`), the gate takes the request as having no body and part 3 does not apply. On those gateways a token in a body is not detected at all, and a relaxed route should not be relied on to stop it.
 - A compressed body that does not inflate whole within the gate's limit counts as not seen.
 

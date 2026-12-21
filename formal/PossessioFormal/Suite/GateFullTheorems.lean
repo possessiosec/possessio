@@ -150,4 +150,18 @@ theorem replayed_jti_enforce_never_forwards (o : Obs) (s : St) (hm : o.mode = .e
     have h0 : (s.failure == "") = true := by simp [asksReplay] at ha; simpa using ha.2
     simp [step7, ha, hr, St.fail, h0, St.clean] at hc
 
+/-- O usuário que só vem de token recusado pela assinatura não vai ao cadastro: a consulta dele não muda o estado,
+tenha ele aparelho ou não, com o cadastro no ar ou fora. -/
+theorem forged_subject_not_consulted (o : Obs) (device proofDev : Bool) (s : St) (x : String)
+    (h : asked o x = false) : subjectStep o device proofDev s x = s := by
+  simp [subjectStep, h]
+
+/-- Por isso a resposta não depende de esse usuário ter aparelho: trocar a lista de quem tem aparelho por uma que
+difere só nele não muda a consulta dele. -/
+theorem forged_subject_device_irrelevant (o : Obs) (device proofDev : Bool) (s : St) (x : String) (w : List String)
+    (h : asked o x = false) :
+    subjectStep { o with withDevice := w } device proofDev s x = subjectStep o device proofDev s x := by
+  have h' : asked { o with withDevice := w } x = false := by simpa [asked, verifiedSubject, claims, hasToken, sub] using h
+  rw [forged_subject_not_consulted _ _ _ _ _ h', forged_subject_not_consulted _ _ _ _ _ h]
+
 end PossessioFormal.Suite.Full

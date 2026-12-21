@@ -26,13 +26,19 @@ import (
 // verificação K4: 4 de 40 pedidos de 100 KiB sem content-length chegaram com 65536 bytes e sem o aviso).
 const InspectLimit = 64 << 10
 
-// wholeBody diz se o corpo entregue é o corpo inteiro do pedido: a borda não avisou corte, ele é menor que o limite
-// de inspeção, e o content-length do pedido, quando há um, é o tamanho dele.
+// wholeBody diz se o corpo entregue é o corpo inteiro do pedido: a borda não avisou corte, ele não passa do limite
+// de inspeção, e o content-length do pedido, quando há um, é o tamanho dele. Com exatamente InspectLimit bytes só o
+// content-length igual prova que não houve corte (o corte sem aviso da K4 veio sem content-length); 64 KiB é o corpo
+// documentado e passa inteiro.
 func wholeBody(seen bool, body []byte, headers map[string][]string) bool {
-	if !seen || len(body) == 0 || len(body) >= InspectLimit {
+	if !seen || len(body) == 0 || len(body) > InspectLimit {
 		return false
 	}
-	if cl := headers["content-length"]; len(cl) > 0 {
+	cl := headers["content-length"]
+	if len(body) == InspectLimit && len(cl) == 0 {
+		return false
+	}
+	if len(cl) > 0 {
 		n, err := strconv.ParseInt(strings.TrimSpace(cl[0]), 10, 64)
 		if len(cl) != 1 || err != nil || n != int64(len(body)) {
 			return false

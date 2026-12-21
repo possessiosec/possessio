@@ -204,6 +204,9 @@ def gateFullCase (c : Json) : Except String Json := do
     checkDevice := ← s "checkDevice"
     uProofKey := ← s "uProofKey" "none"
     straySubs := ← l "straySubs"
+    strayOk := ← l "strayOk"
+    strayTokens := ← (match f.getObjVal? "strayTokens" with | .error _ => pure 0 | .ok v => fromJson? v)
+    unverifiedSigRejected := ← b "unverifiedSigRejected"
     withDevice := ← l "withDevice"
     dbsc := ← moduleOf (f.getObjVal? "dbsc")
     stepUpMod := ← moduleOf (f.getObjVal? "stepUpMod")

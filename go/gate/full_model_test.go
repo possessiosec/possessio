@@ -97,7 +97,8 @@ func obsDefaults() map[string]any {
 		"claimsCnf": false, "acrOk": true, "subVerified": nil, "subText": "", "unverifiedSub": "", "certFailure": "",
 		"x5t": false, "bindVP": "", "bindV": "", "bindUP": "", "bindU": "", "registryUp": true,
 		"proofDevFound": false, "proofDevActive": false, "proofDevSubject": "", "checkDevice": "", "uProofKey": "none",
-		"straySubs": []string{}, "withDevice": []string{}, "dbsc": none, "stepUpMod": none, "replay": "fresh",
+		"straySubs": []string{}, "strayOk": []string{}, "strayTokens": 0, "unverifiedSigRejected": false,
+		"withDevice": []string{}, "dbsc": none, "stepUpMod": none, "replay": "fresh",
 	}
 }
 
@@ -469,13 +470,23 @@ func observeFull(g *Gate, reg *fixtureRegistry, replayDown bool, recorded *recor
 		}
 	}
 	subs := append([]string{}, stray.subs...)
+	toks := append([]string{}, stray.toks...)
 	if auth.state != credentialInvalid && len(req.Headers["authorization"]) == 1 &&
 		(auth.state == credentialOther || !strings.EqualFold(auth.value.Scheme, "dpop") && !strings.EqualFold(auth.value.Scheme, "bearer")) {
 		scan := scanDecoded(auth.value.Scheme + " " + auth.value.Token)
 		o["schemeScanFound"] = scan.found
 		subs = append(subs, scan.subs...)
+		toks = append(toks, scan.toks...)
 	}
 	o["straySubs"] = subs
+	// os sujeitos de fora do Authorization cujo token não foi recusado pela assinatura, e quantos tokens distintos
+	strayOk := []string{}
+	for i, s := range subs {
+		if i >= len(toks) || !g.signatureRejected(e, toks[i]) {
+			strayOk = append(strayOk, s)
+		}
+	}
+	o["strayOk"], o["strayTokens"] = strayOk, distinctTokens(toks)
 	if m, ok := g.mods["dbsc"].(ProofInputValidator); ok {
 		if v := m.ValidateInput(req.Headers); !v.OK {
 			o["dbscInputReason"] = v.Reason
@@ -492,6 +503,7 @@ func observeFull(g *Gate, reg *fixtureRegistry, replayDown bool, recorded *recor
 		o["schemeDpop"] = strings.EqualFold(a.Scheme, "dpop")
 		o["unverifiedCnf"], o["cnfAmbiguous"] = unverifiedCnf(a.Token) != nil, cnfAmbiguous(a.Token)
 		o["unverifiedSub"] = unverifiedSub(a.Token)
+		o["unverifiedSigRejected"] = g.signatureRejected(e, a.Token)
 	}
 	o["tokenFailure0"] = tokenFailure
 	// a prova, como o passo 1 a pede

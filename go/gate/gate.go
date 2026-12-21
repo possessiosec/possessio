@@ -261,6 +261,7 @@ type eval struct {
 	unavailable    string
 	bound          bool
 	boundUnknown   bool
+	sigRejected    bool       // a assinatura do token do Authorization não confere, de vez: o sub dele não vai ao cadastro
 	bodyBlock      bool       // corpo não inspecionado em rota de token, em monitor/off: recusa no fim
 	bodyRefuse     bool       // gate.refuseUnseenBody: corpo não visto inteiro recusa até o pedido conforme
 	stray          strayToken // token achado fora do Authorization
@@ -456,7 +457,7 @@ func (g *Gate) decide(e *eval) Decision {
 		if r.found {
 			return g.deny(e, "token.SCHEME", 401, www(e.cfg.wwwInvalidAccess()))
 		}
-		e.stray.subs = append(e.stray.subs, r.subs...)
+		e.stray.subs, e.stray.toks = append(e.stray.subs, r.subs...), append(e.stray.toks, r.toks...)
 	}
 	if e.stray.reason != "" && (e.stray.reason != "token.QUERY" || require != "reonboard") {
 		return g.deny(e, e.stray.reason, 401, www(e.cfg.wwwInvalidAccess()))
@@ -516,6 +517,9 @@ func (g *Gate) decide(e *eval) Decision {
 		if wantsDpop || certPath {
 			e.fail(tokenFailure, 401, e.invalidAccess())
 		}
+		if e.token != nil {
+			e.sigRejected = g.signatureRejected(e, *e.token)
+		}
 	} else {
 		claims, alg, err := g.eng(e).tokens.VerifyAlg(*e.token)
 		if err != nil {
@@ -524,6 +528,7 @@ func (g *Gate) decide(e *eval) Decision {
 				e.down("unavailable.JWKS")
 			} else {
 				e.fail("token."+te.Reason, 401, www(e.cfg.wwwInvalidAccess()))
+				e.sigRejected = signatureReason(te.Reason)
 			}
 		} else {
 			e.claims, e.unverifiedCnf = claims, nil
@@ -711,9 +716,22 @@ func (g *Gate) decide(e *eval) Decision {
 		if len(subjects) > maxSubjects {
 			return g.deny(e, "request.TOO_MANY_TOKENS", 401, www(e.cfg.wwwInvalidAccess()))
 		}
+		// ST-1120: o sub de um token cuja assinatura não confere, de vez (forjado, alg fora da lista, chave que o IdP não tem), é
+		// texto de quem mandou: consultá-lo fazia do modo relaxado um oráculo de quem tem aparelho (401 para quem tem,
+		// passagem para quem não tem). Vale para o token do Authorization e para os de fora dele (outro esquema, cookie,
+		// outro cabeçalho, corpo): o sujeito só vai ao cadastro se vier de um token que não foi recusado assim, e a
+		// resposta é a mesma tenha ele aparelho ou não. Cada token distinto de fora custa uma verificação de assinatura;
+		// mais que maxStrayTokens é recusa, também a mesma para todos.
+		asked, err := g.subjectsToAsk(e, sub, observedSub, verified)
+		if err != nil {
+			return g.deny(e, "request.TOO_MANY_TOKENS", 401, www(e.cfg.wwwInvalidAccess()))
+		}
 		for _, s := range subjects {
 			if e.device != nil && sub != nil && s == *sub || e.bound && verified[s] {
 				continue // aparelho do sujeito verificado já conferido, ou vínculo do token verificado já sabido
+			}
+			if !asked[s] {
+				continue // só veio de token recusado pela assinatura
 			}
 			b, err := g.registry.HasBoundDevice(s)
 			if err != nil {
@@ -1311,6 +1329,80 @@ func unverifiedClaims(jwt string) map[string]any {
 	return claims
 }
 
+// errTooManyStrayTokens: o pedido traz mais tokens distintos fora do Authorization do que o gate confere.
+var errTooManyStrayTokens = errors.New("tokens demais fora do Authorization")
+
+// subjectsToAsk diz que sujeitos vêm de um token que não foi recusado pela assinatura: o verificado, o do Authorization
+// não verificado (JWKS fora, esquema errado com assinatura que confere) e os de fora cujo token confere ou não se sabe.
+func (g *Gate) subjectsToAsk(e *eval, sub, observedSub *string, verified map[string]bool) (map[string]bool, error) {
+	asked := map[string]bool{}
+	for s := range verified {
+		asked[s] = true
+	}
+	if observedSub != nil && (sub != nil || !e.sigRejected) {
+		asked[*observedSub] = true
+	}
+	if distinctTokens(e.stray.toks) > maxStrayTokens {
+		return nil, errTooManyStrayTokens
+	}
+	rejected := map[string]bool{}
+	for i, s := range e.stray.subs {
+		if asked[s] {
+			continue
+		}
+		if i >= len(e.stray.toks) {
+			asked[s] = true
+			continue
+		}
+		tok := e.stray.toks[i]
+		rej, seen := rejected[tok]
+		if !seen {
+			rej = g.signatureRejected(e, tok)
+			rejected[tok] = rej
+		}
+		if !rej {
+			asked[s] = true
+		}
+	}
+	return asked, nil
+}
+
+// distinctTokens: quantos tokens diferentes há na lista.
+func distinctTokens(toks []string) int {
+	seen := make(map[string]struct{}, len(toks))
+	for _, t := range toks {
+		seen[t] = struct{}{}
+	}
+	return len(seen)
+}
+
+// signatureReason: o motivo de recusa do token é da assinatura, de vez: forma, alg fora da lista, chave que o JWKS
+// no ar não tem, assinatura que não confere. Expirado, emissor e audiência vêm depois da assinatura conferida, e o sub
+// desses é do IdP.
+func signatureReason(reason string) bool {
+	switch reason {
+	case "MALFORMED", "ALG", "UNKNOWN_KEY", "SIGNATURE":
+		return true
+	}
+	return false
+}
+
+// signatureRejected confere só a assinatura de um token que o pedido não chegou a verificar (esquema errado, por
+// exemplo): recusada de vez, o sub dele não vai ao cadastro. Chave desconhecida com o JWKS fora do ar é "não sei", e
+// o sub continua indo ao cadastro, que só pode elevar a proteção.
+func (g *Gate) signatureRejected(e *eval, token string) bool {
+	en := g.eng(e)
+	_, _, _, err := server.VerifySignedJWT(token, en.tokens.Keys, en.tokens.Algs)
+	if err == nil {
+		return false
+	}
+	te, ok := err.(*server.TokenError)
+	if !ok || te.Reason == "UNKNOWN_KEY" && !en.jwks.Available() {
+		return false
+	}
+	return signatureReason(te.Reason)
+}
+
 // unverifiedSub é o sub de um token não verificado, só para perguntar ao cadastro (BK-X3).
 func unverifiedSub(jwt string) string {
 	return subText(unverifiedClaims(jwt)["sub"])
@@ -1466,6 +1558,12 @@ func cnfAmbiguous(jwt string) bool {
 
 // maxSubjects é o maior número de sujeitos distintos que um pedido leva ao cadastro.
 const maxSubjects = 8
+
+// maxStrayTokens é o maior número de tokens distintos fora do Authorization cuja assinatura um pedido faz o gate conferir
+// antes de levar o sub ao cadastro. A leitura de um cabeçalho com vários tokens colados acha também pedaços que cruzam
+// a fronteira entre eles (perto de dois por token), e o teto deixa folga para isso; no pior caso são 64 verificações
+// de assinatura por pedido.
+const maxStrayTokens = 8 * maxSubjects
 
 // revocation confere o token contra os sinais do provedor (BK-RV10). Cai com 401 invalid_token, que manda o cliente
 // buscar token novo; o provedor, que emitiu o sinal, decide se emite.

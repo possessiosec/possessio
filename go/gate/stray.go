@@ -32,6 +32,7 @@ import (
 type strayToken struct {
 	reason string   // "" quando nada força recusa por si
 	subs   []string // sujeitos não verificados, só para perguntar ao cadastro
+	toks   []string // o token de onde veio cada um de subs, na mesma posição (a assinatura decide se ele vai ao cadastro)
 	work   int      // bytes que a varredura tirou do saldo do pedido: recebido, decodificado e testado
 	steps  int      // iterações dos laços de varredura e decodificação: cresce linear com o pedido (escala, não teto)
 }
@@ -77,7 +78,7 @@ func strayTokensIn(rawPath string, headers map[string][]string, work *workBudget
 	case sc.found:
 		out.reason = "token.OUTSIDE_AUTHORIZATION"
 	}
-	out.subs = sc.subs
+	out.subs, out.toks = sc.subs, sc.toks
 	out.work = sc.spent()
 	out.steps = sc.steps
 	return out
@@ -159,7 +160,7 @@ func strayBodyIn(body []byte, headers map[string][]string, work *workBudget) (ou
 	case sc.found:
 		out.reason = "token.OUTSIDE_AUTHORIZATION"
 	}
-	out.subs = append(out.subs, sc.subs...)
+	out.subs, out.toks = append(out.subs, sc.subs...), append(out.toks, sc.toks...)
 	out.work += sc.spent()
 	out.steps += sc.steps
 	return out, unknown
@@ -440,7 +441,7 @@ func (s *strayToken) merge(o strayToken) {
 	if o.reason != "" && (s.reason == "" || s.reason == "token.QUERY") {
 		s.reason = o.reason
 	}
-	s.subs = append(s.subs, o.subs...)
+	s.subs, s.toks = append(s.subs, o.subs...), append(s.toks, o.toks...)
 	s.work += o.work
 	s.steps += o.steps
 }
@@ -514,6 +515,7 @@ func lowerHeaders(h map[string][]string) map[string][]string {
 type jwtScan struct {
 	found bool // um JWT com cnf, ou grande demais para ler o cnf
 	subs  []string
+	toks  []string // o token de cada um de subs
 }
 
 // scanner procura tokens em todo texto que um backend pode ler, também depois das decodificações que backends
@@ -531,6 +533,7 @@ type scanner struct {
 	found    bool
 	tooLarge bool
 	subs     []string
+	toks     []string // o token de cada um de subs
 }
 
 // spent é o trabalho que este scanner tirou do saldo do pedido: o recebido e o decodificado e testado.
@@ -635,6 +638,18 @@ func (s *scanner) text(t string, depth int) {
 	if depth >= maxDecodeDepth {
 		return
 	}
+	// As decodificações de texto valem para cada trecho de bytes de texto (textRuns): a forma codificada de um token é
+	// toda ASCII. Num corpo binário cada decodificação mudava uns poucos bytes e gerava uma cópia inteira do corpo, e as
+	// cópias se multiplicavam (16 cópias de 64 KiB num binário aleatório, 230 passos por byte). O texto inteiro continua
+	// varrido nesta camada e no base64 tolerante (loose), que pula o que não é do alfabeto.
+	for _, seg := range textRuns(t) {
+		s.derive(seg, depth)
+	}
+	s.loose(t, depth+1)
+}
+
+// derive aplica a seg as decodificações que backends fazem antes de ler um valor.
+func (s *scanner) derive(t string, depth int) {
 	// UTF-16/32: o texto com os bytes zero tirados (o backend transcodifica)
 	if strings.IndexByte(t, 0) >= 0 {
 		s.text(strings.ReplaceAll(t, "\x00", ""), depth+1)
@@ -660,7 +675,37 @@ func (s *scanner) text(t string, depth int) {
 			s.text(d, depth+1)
 		}
 	}
-	s.loose(t, depth+1)
+}
+
+// minEncodedToken é o menor trecho de texto que, decodificado, ainda pode ser um JWT que importa: o menor com cnf
+// ("e30.eyJjbmYiOjF9.") tem 17 bytes, e nenhuma das decodificações de derive aumenta o texto.
+const minEncodedToken = 16
+
+// textRuns divide t nos trechos de bytes de texto (textByte: ASCII imprimível, espaço em branco e NUL), os que
+// têm ao menos minEncodedToken bytes. Texto sem byte fora disso volta inteiro, qualquer que seja o tamanho: o
+// comportamento de antes para todo corpo de texto. Um byte alto ou de controle no meio de um token codificado
+// (percent, escape JSON, UTF-16, UTF-7) já o quebra para o backend, que não o tira antes de ler o valor. A passada
+// é uma das buscas de byte que o len(t) cobrado no começo de text já conta.
+func textRuns(t string) []string {
+	i := 0
+	for i < len(t) && textByte[t[i]] {
+		i++
+	}
+	if i == len(t) {
+		return []string{t}
+	}
+	var out []string
+	start := 0
+	for ; i <= len(t); i++ {
+		if i < len(t) && textByte[t[i]] {
+			continue
+		}
+		if i-start >= minEncodedToken {
+			out = append(out, t[start:i])
+		}
+		start = i + 1
+	}
+	return out
 }
 
 // minPacked é a menor sequência base64 que vale decodificar: nenhum JWT cabe em menos.
@@ -981,24 +1026,30 @@ func (s *scanner) scanJWTs(text string) {
 				switch sub := claims["sub"].(type) {
 				case string:
 					if sub != "" {
-						s.subs = append(s.subs, sub)
+						s.addSub(sub, cand)
 					}
 				case nil:
 				case bool:
-					s.subs = append(s.subs, strconv.FormatBool(sub))
+					s.addSub(strconv.FormatBool(sub), cand)
 				case map[string]any, []any:
 					// sub objeto ou lista: não dá para saber como o backend o lê; não sei não vale como não
 					s.found = true
 				default:
 					// sub número: o backend pode lê-lo como texto; pergunta ao cadastro assim
 					if t := subText(sub); t != "" {
-						s.subs = append(s.subs, t)
+						s.addSub(t, cand)
 					}
 				}
 			}
 			break
 		}
 	}
+}
+
+// addSub guarda um sujeito achado e o token de onde ele veio.
+func (s *scanner) addSub(sub, tok string) {
+	s.subs = append(s.subs, sub)
+	s.toks = append(s.toks, tok)
 }
 
 // jsonHeader: o trecho é base64 de um objeto JSON (cabeçalho de JWT).
@@ -1017,7 +1068,7 @@ func jsonHeader(seg string) bool {
 func scanDecoded(text string) jwtScan {
 	sc := newScanner(newWorkBudget())
 	sc.text(text, 0)
-	return jwtScan{found: sc.found || sc.tooLarge, subs: sc.subs}
+	return jwtScan{found: sc.found || sc.tooLarge, subs: sc.subs, toks: sc.toks}
 }
 
 // legacyBrowserAuthorization: na rota do navegador legado (reonboard), um Authorization único que o gate não lê

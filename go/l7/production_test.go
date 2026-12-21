@@ -106,7 +106,7 @@ func TestReplaceBlocksFollowsTheMarkerDepth(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(out, "\n        per_connection_buffer_limit_bytes: 32768\n") {
+	if !strings.Contains(out, "\n        per_connection_buffer_limit_bytes: 65536\n") {
 		t.Fatalf("not at the marker depth:\n%s", out)
 	}
 	if again, _ := ReplaceBlocks(out, map[string]string{"listener": blocks["listener"]}); again != out {

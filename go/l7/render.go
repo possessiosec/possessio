@@ -134,8 +134,9 @@ func Render(normal, paranoia Profile) (map[string]string, error) {
 	}
 	b := map[string]string{}
 
-	b["listener"] = indent(4, `# S-0029: small read buffers per connection; a slow or huge client cannot pin memory.
-per_connection_buffer_limit_bytes: 32768`)
+	b["listener"] = indent(4, fmt.Sprintf(`# S-0029: read buffer per connection the size of the body the WAF and the gate hold whole (BodyLimit): Envoy caps
+# a buffered HTTP/1.1 body at this buffer, not at per_request_buffer_limit_bytes. Backend connections stay at 32 KiB.
+per_connection_buffer_limit_bytes: %d`, BodyLimit))
 
 	b["hcm"] = indent(10, fmt.Sprintf(`# S-0029: cheap refusals before any filter: header size and count, slow clients, HTTP/2 abuse.
 # Header size, header count and HTTP/2 streams also satisfy BK-EX22 (S-0028, deploy/hardening/check-edge-tls.sh).

@@ -83,8 +83,9 @@ static_resources:
         "@type": type.googleapis.com/envoy.extensions.filters.listener.tls_inspector.v3.TlsInspector
         enable_ja3_fingerprinting: true
     # possessio-l7:begin listener
-    # S-0029: small read buffers per connection; a slow or huge client cannot pin memory.
-    per_connection_buffer_limit_bytes: 32768
+    # S-0029: read buffer per connection the size of the body the WAF and the gate hold whole (BodyLimit): Envoy caps
+    # a buffered HTTP/1.1 body at this buffer, not at per_request_buffer_limit_bytes. Backend connections stay at 32 KiB.
+    per_connection_buffer_limit_bytes: 65536
     # possessio-l7:end listener
     filter_chains:
     - transport_socket:

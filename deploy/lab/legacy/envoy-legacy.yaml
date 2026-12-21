@@ -11,6 +11,9 @@ static_resources:
   listeners:
   - name: edge
     address: { socket_address: { address: 0.0.0.0, port_value: 8443 } }
+    # O buffer de conexão do modelo de produção (BK-L7-13): o Envoy segura inteiro, para o gate, corpo de até 64 KiB e
+    # responde 413 acima disso também sem content-length. Sem esta linha valia o padrão do Envoy, de 1 MiB.
+    per_connection_buffer_limit_bytes: 65536
     filter_chains:
     - transport_socket:
         name: envoy.transport_sockets.tls

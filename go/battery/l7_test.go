@@ -82,7 +82,7 @@ func init() {
 		{"request_headers_timeout", int((5 * time.Second).Seconds())}, // slowloris
 		{"stream_idle_timeout", 15},
 		{"max_request_headers_kb", 32},
-		{"per_connection_buffer_limit_bytes", 32768},
+		{"per_connection_buffer_limit_bytes", 65536}, // o corpo que o WAF e o gate seguram inteiro (BK-L7-13)
 		{"max_concurrent_streams", 100},
 		{"initial_stream_window_size", 65536},
 		{"initial_connection_window_size", 1048576},
