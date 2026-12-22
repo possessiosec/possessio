@@ -717,7 +717,7 @@ apply_bundle() { # cópia do pacote em /opt/possessio/<versão> e o link current
   case "$ver" in *[!A-Za-z0-9._-]*) echo "install: POSSESSIO_VERSION inválida em release.env" >&2; FAILED=1; return ;; esac
   dst="/opt/possessio/$ver"
   if [ "$(cd "$BUNDLE" && pwd -P)" != "$(cd "$ROOT$dst" 2>/dev/null && pwd -P)" ]; then
-    act "copia o pacote para $dst" sh -c 'rm -rf "$2.tmp" && mkdir -p "$2.tmp" && cd "$1" && for p in deploy/hardening deploy/container tools/ci/versions.env release.env bin remote-support; do [ -e "$p" ] && mkdir -p "$2.tmp/$(dirname "$p")" && cp -R "$p" "$2.tmp/$p"; done; "$3" -R 0:0 "$2.tmp" && chmod -R go-w "$2.tmp" && rm -rf "$2" && mv "$2.tmp" "$2"' _ "$BUNDLE" "$ROOT$dst" "$OWN"
+    act "copia o pacote para $dst" sh -c 'rm -rf "$2.tmp" && mkdir -p "$2.tmp" && cd "$1" && for p in deploy/hardening deploy/container deploy/sql tools/ci/versions.env release.env bin remote-support; do [ -e "$p" ] && mkdir -p "$2.tmp/$(dirname "$p")" && cp -R "$p" "$2.tmp/$p"; done; "$3" -R 0:0 "$2.tmp" && chmod -R go-w "$2.tmp" && rm -rf "$2" && mv "$2.tmp" "$2"' _ "$BUNDLE" "$ROOT$dst" "$OWN"
   fi
   # Digest do pacote conferido pelo comando de entrada (bootstrap.sh): a guarda e o executor das trocas (update.sh)
   # só voltam para uma versão guardada com o digest que a assinatura cobriu.

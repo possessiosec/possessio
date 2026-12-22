@@ -4,6 +4,10 @@ Formato [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/), versionamen
 
 ## [Unreleased]
 
+### Corrigido (instalação parada por falta do SQL, branch `fix/pacote-sql-current`)
+
+- A instalação e a atualização copiavam o pacote para `/opt/possessio/<versão>` sem `deploy/sql`, e o `start.sh` parava com "gate-read-side.sql fora do pacote" (v0.1.26 numa máquina limpa). A cópia leva a pasta, e os testes conferem a cópia, não só o tar.
+
 ### Corrigido (CI, job swift sem runner, branch `fix/ci-swift-runner`)
 
 - O job swift do `ci.yml` e do `release.yml` roda em `macos-15-intel` (Xcode 16, Swift 6.1) com timeout de 45 minutos: no pool macOS arm64 (`macos-26`) o GitHub cancelava o job sem runner por falta de capacidade, e a CI e a liberação não fechavam. O job continua obrigatório no `ci-gate` e antes do build da liberação; `tools/ci/test/swift-job.test.sh` confere isso.

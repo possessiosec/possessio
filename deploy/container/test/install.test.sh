@@ -336,6 +336,17 @@ grep -q 'apparmor_parser .* -C' "$STUB_LOG" && h_failed "não usa complain sem p
 grep -q 'd /run/possessio-secrets 0700' "$R/etc/tmpfiles.d/possessio.conf" && h_pass "segredos recriados no boot (tmpfiles.d)" || h_failed "tmpfiles"
 [ -L "$R/opt/possessio/current" ] && [ -f "$R/opt/possessio/dev/deploy/hardening/compose/compose.production.yaml" ] && h_pass "pacote copiado para /opt/possessio/dev e current" || h_failed "cópia do pacote"
 [ -f "$R/opt/possessio/dev/tools/ci/versions.env" ] && h_pass "versions.env vai junto (verify.sh confere o cosign)" || h_failed "versions.env"
+# A v0.1.26 não subia numa VM limpa: o pacote trazia deploy/sql, mas a cópia para /opt/possessio/<versão> levava só uma
+# lista de pastas sem ela, e o start.sh recusava "gate-read-side.sql fora do pacote". O que o start.sh lê por $bundle e
+# o que os scripts chamam por /opt/possessio/current está na cópia, não só no tar.
+miss="" n=0
+for p in $(cd "$H_ROOT" && { grep -ohE '\$bundle/deploy/[A-Za-z0-9_./-]+' deploy/hardening/compose/start.sh | sed 's|^\$bundle/||'
+    grep -ohE '/opt/possessio/current/deploy/[A-Za-z0-9_./-]+' deploy/container/*.sh deploy/hardening/compose/start.sh | sed 's|^/opt/possessio/current/||'; } \
+    | sed -e 's/[.]*$//' -e 's|/$||' | sort -u); do
+  n=$((n + 1)); [ -e "$R/opt/possessio/dev/$p" ] || miss="$miss $p"
+done
+[ "$n" -ge 10 ] && [ -z "$miss" ] && [ -f "$R/opt/possessio/dev/deploy/sql/gate-read-side.sql" ] \
+  && h_pass "a cópia em /opt/possessio traz o que o start.sh e as unidades leem ($n caminhos, com o SQL)" || h_failed "fora da cópia em /opt/possessio:$miss ($n)"
 grep -qx 'POSSESSIO_IDP=none' "$E" && h_pass "login padrão sem IdP gravado no host.env" || h_failed "POSSESSIO_IDP=none" "$(cat "$E")"
 grep -qx 'POSSESSIO_DECEIVE=on' "$E" && h_pass "engano ativo ligado no host.env quando cabe (BK-OP06)" || h_failed "POSSESSIO_DECEIVE=on" "$(cat "$E")"
 [ ! -e "$R/etc/possessio/pki/keycloak" ] && h_pass "sem diretório do Keycloak no padrão" || h_failed "diretório do Keycloak no padrão"

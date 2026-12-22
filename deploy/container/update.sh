@@ -148,7 +148,7 @@ cmd_fetch() {
   # Mesma cópia que install.sh apply_bundle faz, mais o digest conferido.
   dst="$INST/$v"
   rm -rf "$dst.tmp"; mkdir -p "$dst.tmp" || die "sem $dst.tmp"
-  for p in deploy/hardening deploy/container tools/ci/versions.env release.env bin remote-support; do
+  for p in deploy/hardening deploy/container deploy/sql tools/ci/versions.env release.env bin remote-support; do
     [ -e "$tmp/x/$p" ] && mkdir -p "$dst.tmp/$(dirname "$p")" && cp -R "$tmp/x/$p" "$dst.tmp/$p"
   done
   printf '%s\n' "$digest" >"$dst.tmp/.release-digest"

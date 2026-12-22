@@ -141,6 +141,13 @@ out=$("$U" fetch 2>&1) && echo "$out" | grep -q 'assinatura de 0.9.1 conferida' 
 wait_for 30 is_stable 0.9.1 && ok "guarda trocou, observou e declarou 0.9.1 estável" || bad "estado: $(cat "$UPD/state.json")"
 [ "$(app)" = 0.9.1 ] && ok "a pilha em pé responde 0.9.1" || bad "app responde $(app)"
 [ "$(readlink "$INST/current")" = 0.9.1 ] && ok "link current -> 0.9.1" || bad "current -> $(readlink "$INST/current")"
+# A versão posta pelo update.sh a partir do tar do bundle.sh traz o que o start.sh lê por $bundle (a v0.1.26 perdia
+# deploy/sql na cópia e não subia).
+miss="" n=0
+while read -r p; do
+  n=$((n + 1)); [ -e "$INST/current/$p" ] || miss="$miss $p"
+done < <(grep -ohE "[\$]bundle/deploy/[A-Za-z0-9_./-]+" "$repo/deploy/hardening/compose/start.sh" | sed -e "s|^[\$]bundle/||" -e 's/[.]*$//' | sort -u)
+[ "$n" -ge 3 ] && [ -z "$miss" ] && [ -f "$INST/current/deploy/sql/gate-read-side.sql" ] && ok "0.9.1 em current traz o que o start.sh lê ($n caminhos, com o SQL)" || bad "fora de current:$miss ($n)"
 U="$INST/current/deploy/container/update.sh"
 
 echo "== 2. assinatura de outra chave (v0.9.3)"
