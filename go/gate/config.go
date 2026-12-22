@@ -16,6 +16,7 @@ import (
 	"strings"
 	"time"
 
+	"possessiosec.com/possessio/go/bodylimit"
 	"possessiosec.com/possessio/go/challenge"
 	"possessiosec.com/possessio/go/jsonstrict"
 	"possessiosec.com/possessio/go/server"
@@ -38,7 +39,13 @@ type Route struct {
 	Mode                                                       string
 	ExpiresAt                                                  time.Time // modo fora de enforce vence (BK-X4)
 	BrowserSig                                                 bool      // assinatura do navegador (S-0046)
+	// BodyLimit é o maior corpo da rota, em bytes, inclusive (BK-UL01): o mesmo número que a borda, o relay e o WAF
+	// aplicam à aplicação. Zero é o padrão de 64 KiB (bodylimit.Default).
+	BodyLimit int
 }
+
+// Limit é o maior corpo que a rota aceita: o declarado, ou o padrão de 64 KiB.
+func (r *Route) Limit() int { return bodylimit.OrDefault(r.BodyLimit) }
 
 // RouteKey é a chave de casamento: sem caixa e sem a barra final (ST-115). O htu continua com o caminho como veio.
 func RouteKey(path string) string {
@@ -588,6 +595,14 @@ func route(r *reader, m map[string]any, defaultOrigin string, now time.Time, mod
 	}
 	if rt.Require == "browser-sig" {
 		rt.BrowserSig = true
+	}
+	// BK-UL01: limite de corpo da aplicação, de bodylimit.Min a bodylimit.Max; fora da faixa a carga é recusada.
+	if v, has := m["bodyLimit"]; has && v != nil {
+		n, ok := v.(int64)
+		if !ok || n < bodylimit.Min || n > bodylimit.Max {
+			return nil, cerr("ROUTE_BODY_LIMIT", fmt.Sprintf("bodyLimit fora de %d..%d bytes na rota %s", bodylimit.Min, bodylimit.Max, rt.ID))
+		}
+		rt.BodyLimit = int(n)
 	}
 	for _, s := range r.list(m, "stepUp") {
 		v, _ := s.(string)

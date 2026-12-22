@@ -42,7 +42,7 @@ type fixture struct {
 	rec    *Observation
 }
 
-func newFixture(t *testing.T, mode string) *fixture {
+func newFixture(t *testing.T, mode string, bodyLimit ...int64) *fixture {
 	t.Helper()
 	f := &fixture{t: t, now: time.Unix(1_800_000_000, 0), logs: &bytes.Buffer{}}
 	clock := server.Clock(func() time.Time { return f.now })
@@ -67,7 +67,11 @@ func newFixture(t *testing.T, mode string) *fixture {
 	if err != nil {
 		t.Fatal(err)
 	}
-	f.relay, err = New(Config{
+	var limit int64
+	if len(bodyLimit) > 0 {
+		limit = bodyLimit[0]
+	}
+	f.relay, err = New(Config{BodyLimit: limit,
 		Verifier: &pcontext.Verifier{Keys: server.NewJwksResolver(func() (string, error) { return jwks, nil }, time.Minute, clock),
 			Issuer: issuer, Audience: audience, Clock: clock, Replay: server.NewMemoryReplayCache(clock)},
 		Origin: origin, Upstream: up, Mode: mode, Log: log.New(f.logs, "", 0), Record: f.rec, Clock: f.now0,
@@ -258,18 +262,34 @@ func TestAlternateSpellingsAreCheckedAndStripped(t *testing.T) {
 	}
 }
 
-// RY-T05 (ST-772; BK-RY12, BK-RY20): corpo acima do limite não tem bh e é recusado em block sem ler o corpo inteiro.
+// RY-T05 (ST-772; BK-RY12, BK-RY20): corpo acima do limite não tem bh e é recusado em block sem ler o corpo inteiro,
+// com 413 como nas outras camadas (BK-UL01).
 func TestBodyOverLimit(t *testing.T) {
 	f := newFixture(t, Block)
 	big := strings.Repeat("a", DefaultBodyLimit+1)
 	w := f.do("POST", "/up", big, map[string]string{"Possessio-Context": f.mark("POST", "/up", "", big, nil)})
-	if w.Code != 403 || f.reasons()[0] != "refused:BH" {
+	if w.Code != 413 || f.reasons()[0] != "refused:BH" {
 		t.Fatalf("corpo grande em block: %d %v", w.Code, f.reasons())
 	}
 	o := newFixture(t, Observe)
 	w = o.do("POST", "/up", big, map[string]string{"Possessio-Context": o.mark("POST", "/up", "", big, nil)})
 	if w.Code != 200 || len(o.bodies) != 1 || o.bodies[0] != big || o.reasons()[0] != "would-refuse:BH" {
 		t.Fatalf("corpo grande em observe: %d, %d bytes, %v", w.Code, len(o.bodies), o.reasons())
+	}
+}
+
+// BK-UL01: com o limite da aplicação em 256 KiB (-body-limit, escrito pelo apps.sh), o corpo de exatamente o limite
+// passa com a marca, e limite+1 é 413 em block.
+func TestBodyLimitPerApplication(t *testing.T) {
+	const limit = 256 << 10
+	f := newFixture(t, Block, limit)
+	at := strings.Repeat("a", limit)
+	if w := f.do("POST", "/up", at, map[string]string{"Possessio-Context": f.mark("POST", "/up", "", at, nil)}); w.Code != 200 || len(f.bodies) != 1 || len(f.bodies[0]) != limit {
+		t.Fatalf("256 KiB: %d %v", w.Code, f.reasons())
+	}
+	over := at + "a"
+	if w := f.do("POST", "/up", over, map[string]string{"Possessio-Context": f.mark("POST", "/up", "", over, nil)}); w.Code != 413 || len(f.bodies) != 1 {
+		t.Fatalf("256 KiB+1: %d %v", w.Code, f.reasons())
 	}
 }
 

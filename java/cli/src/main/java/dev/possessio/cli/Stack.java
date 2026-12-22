@@ -36,7 +36,7 @@ final class Stack {
       "gate", "possessio/gate:dev",
       "redis", "redis:7.4",
       "postgres", "postgres:17",
-      "keycloak", "quay.io/keycloak/keycloak:26.4",
+      "keycloak", "quay.io/keycloak/keycloak:26.8.4",
       "step-ca", "smallstep/step-ca:0.28.4",
       "envoy", "envoyproxy/envoy:v1.34.1",
       "sample-api", "mendhak/http-https-echo:37",

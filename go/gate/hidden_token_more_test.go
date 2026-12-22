@@ -57,6 +57,12 @@ type r4fix struct {
 // r4 monta duas rotas no modo pedido: /v1/accounts/** (dpop+device) e /v1/files/** (dpop).
 func r4(t *testing.T, mode string, caching bool) *r4fix {
 	t.Helper()
+	return r4With(t, mode, caching, nil)
+}
+
+// r4With é o r4 com campos a mais por rota (id da rota -> campos) e rotas a mais ("dpop", backend com o mesmo id).
+func r4With(t *testing.T, mode string, caching bool, extra map[string]map[string]any, more ...string) *r4fix {
+	t.Helper()
 	f := &r4fix{now: time.Date(2027, 1, 20, 12, 0, 0, 0, time.UTC)}
 	f.idp, _ = ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	f.dev, _ = ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
@@ -68,13 +74,20 @@ func r4(t *testing.T, mode string, caching bool) *r4fix {
 		if mode != "enforce" {
 			r["mode"], r["owner"], r["setAt"], r["expiresAt"], r["changedBy"] = mode, "team", "2027-01-14T08:00:00Z", "2027-01-28T08:00:00Z", "maintainer@example.com"
 		}
+		for k, v := range extra[id] {
+			r[k] = v
+		}
 		return r
+	}
+	routes := []any{route("accounts", "/v1/accounts/**", "dpop+device"), route("files", "/v1/files/**", "dpop")}
+	for _, id := range more {
+		routes = append(routes, route(id, "/v1/"+id+"/**", "dpop"))
 	}
 	raw, _ := json.Marshal(map[string]any{
 		"gate":          map[string]any{"issuer": "https://gate.example.com"},
 		"token":         map[string]any{"issuer": "https://idp.example.com", "audience": "api", "jwks": map[string]any{"keys": []any{jwk}}},
 		"defaultOrigin": chOrigin,
-		"routes":        []any{route("accounts", "/v1/accounts/**", "dpop+device"), route("files", "/v1/files/**", "dpop")},
+		"routes":        routes,
 	})
 	cfg, err := ParseConfig(string(raw), f.now, nil)
 	if err != nil {

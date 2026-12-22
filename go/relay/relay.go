@@ -138,6 +138,11 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		if h.cfg.Mode == Block {
 			h.event("refused", reason, r, "")
 			w.Header().Set("Connection", "close")
+			if !complete {
+				// BK-UL01: corpo acima do limite da aplicação é 413, o mesmo que a borda, o WAF e o gate respondem.
+				http.Error(w, "possessio-relay: corpo acima do limite", http.StatusRequestEntityTooLarge)
+				return
+			}
 			http.Error(w, "possessio-relay: pedido sem marca válida do gate", http.StatusForbidden)
 			return
 		}

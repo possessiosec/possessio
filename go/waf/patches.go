@@ -52,8 +52,8 @@ func patchDirectives(c Config, mode Mode, rules []string) string {
 	ds := []string{
 		engine,
 		"SecRequestBodyAccess On",
-		"SecRequestBodyLimit " + strconv.Itoa(c.BodyLimit),
-		"SecRequestBodyInMemoryLimit " + strconv.Itoa(c.BodyLimit),
+		"SecRequestBodyLimit " + strconv.Itoa(c.engineLimit()),
+		"SecRequestBodyInMemoryLimit " + strconv.Itoa(c.engineLimit()),
 		"SecRequestBodyLimitAction ProcessPartial",
 		"SecResponseBodyAccess Off",
 		"SecAuditEngine Off",

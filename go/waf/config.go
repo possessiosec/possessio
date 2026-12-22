@@ -10,6 +10,8 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+
+	"possessiosec.com/possessio/go/bodylimit"
 )
 
 // Mode is the WAF engine mode. There is no "off": the filter is either present or removed from the listener.
@@ -35,10 +37,13 @@ var ProofHeaders = []string{
 
 // Config is the WAF configuration for one Envoy listener.
 type Config struct {
-	Mode                 Mode
-	ParanoiaLevel        int      // CRS blocking paranoia level, 1 to 4
-	InboundThreshold     int      // CRS inbound anomaly score threshold, 1 to 20 (CRS default 5)
-	BodyLimit            int      // largest request body inspected, in bytes (inclusive); larger bodies are refused
+	Mode             Mode
+	ParanoiaLevel    int // CRS blocking paranoia level, 1 to 4
+	InboundThreshold int // CRS inbound anomaly score threshold, 1 to 20 (CRS default 5)
+	BodyLimit        int // largest request body inspected, in bytes (inclusive); larger bodies are refused
+	// BodyLimitMax is the largest body the engines hold (BK-UL05): an application whose edge virtual host declares a
+	// larger limit (bodylimit.MetadataKey) is inspected up to its own limit, never above this. Zero is BodyLimit.
+	BodyLimitMax         int
 	ExtraExcludedHeaders []string // more headers that carry proofs; lowercase token characters only
 	// AllowedMethods replaces the CRS list of allowed HTTP methods (rule 911100). Empty keeps the CRS default
 	// (GET HEAD POST OPTIONS), which refuses PUT, PATCH and DELETE: a REST backend needs them declared here, or its
@@ -70,6 +75,9 @@ func (c Config) Validate() error {
 	if c.BodyLimit < 1024 || c.BodyLimit > 16<<20 {
 		return fmt.Errorf("waf: body limit %d outside 1 KiB..16 MiB", c.BodyLimit)
 	}
+	if c.BodyLimitMax != 0 && (c.BodyLimitMax < c.BodyLimit || c.BodyLimitMax > 16<<20) {
+		return fmt.Errorf("waf: largest body limit %d outside %d..16 MiB", c.BodyLimitMax, c.BodyLimit)
+	}
 	seen := map[string]bool{}
 	for _, m := range c.AllowedMethods {
 		ok := false
@@ -98,6 +106,22 @@ func (c Config) Validate() error {
 	return nil
 }
 
+// engineLimit is the largest body an engine holds: BodyLimitMax, or BodyLimit when it is not set.
+func (c Config) engineLimit() int { return max(c.BodyLimit, c.BodyLimitMax) }
+
+// requestLimit is the limit of one request: the one the edge declared for the application, when it is a valid limit
+// the engines can hold, else BodyLimit. A malformed or larger declaration never raises the limit (fails closed).
+func (c Config) requestLimit(declared string) int {
+	if declared == "" {
+		return c.BodyLimit
+	}
+	n, err := bodylimit.Parse(declared)
+	if err != nil || n > c.engineLimit() {
+		return c.BodyLimit
+	}
+	return n
+}
+
 // Directives returns the Coraza directives, in order, for the rule files of coraza-coreruleset/v4. Later lines override earlier ones, so the engine line comes
 // after the recommended configuration (which sets DetectionOnly) and the CRS variables after the CRS setup.
 func (c Config) Directives() ([]string, error) {
@@ -110,7 +134,7 @@ func (c Config) Directives() ([]string, error) {
 	}
 	// Coraza refuses a body that reaches its limit (>=); BodyLimit is the largest body inspected, so Coraza gets one
 	// byte more. Inspect refuses anything above BodyLimit before Coraza sees it; this limit is the backstop.
-	limit := strconv.Itoa(c.BodyLimit + 1)
+	limit := strconv.Itoa(c.engineLimit() + 1)
 	ds := []string{
 		"Include @coraza.conf-recommended",
 		engine,

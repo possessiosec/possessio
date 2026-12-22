@@ -262,7 +262,7 @@ try:
     # BK-I50: gate fora do ar → recusa (nunca escopo completo nem enroll)
     gate_state["down"] = True
     r = code_token(k1)
-    # no grant de código o Keycloak 26.4 converte todo erro de client policy em 400 invalid_grant; o motivo fica na descrição
+    # no grant de código o Keycloak 26.x converte todo erro de client policy em 400 invalid_grant; o motivo fica na descrição
     check("gate indisponível recusa o token do código (BK-I50)", r.status_code == 400 and "access_token" not in r.text
           and r.json().get("error_description") == "device binding unavailable", f"{r.status_code} {r.text[:200]}")
     r = refresh(k1, rt1)

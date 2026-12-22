@@ -13,7 +13,7 @@ postgresql = "42.7.14"
 grpc = "1.81.0"
 envoy-api = "1.0.55"
 # Keycloak só em compileOnly no possessio-keycloak (o servidor fornece em runtime).
-keycloak = "26.4.7"
+keycloak = "26.8.4"
 androidx-credentials = "1.5.0"
 
 [libraries]

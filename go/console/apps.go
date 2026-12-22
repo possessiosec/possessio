@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"possessiosec.com/possessio/go/ban"
+	"possessiosec.com/possessio/go/bodylimit"
 	"possessiosec.com/possessio/go/jsonstrict"
 )
 
@@ -47,6 +48,10 @@ type App struct {
 	// means observe, as in apps.sh. The screen never sets it: the installer or an admin writes it and the console
 	// keeps it, so an edit made on the screen never turns a relay off or out of block.
 	Relay string `json:"relay,omitempty"`
+	// BodyLimit is the largest request body of the application, in bytes, inclusive (BK-UL01): 0 means the default
+	// (bodylimit.Default, 64 KiB), else bodylimit.Min..bodylimit.Max. apps.sh writes the same number to the edge, the
+	// relay, the WAF and the gate.
+	BodyLimit int `json:"body_limit,omitempty"`
 }
 
 // AppsCommand is what the admin runs on the protection server.
@@ -55,7 +60,7 @@ const AppsCommand = "sudo /opt/possessio/current/deploy/container/apps.sh apply 
 const maxApps = 9
 
 var (
-	appKeyRe   = regexp.MustCompile(`^POSSESSIO_(APPS|EDGE_(CLIENT_IP|PROXY_CIDRS|PROXY_HOPS|ORIGIN_PROOF|TRAP_HOST|TRAP_MODE|SECRET_FILES)|CHALLENGE_(PROVIDER|WHEN|SITE_KEY|HOSTNAME|ACTION)|APP_[1-9]_(NAME|HOST|BACKEND_HOST|UPSTREAM|PREFIX|MODE|OWNER|SET_AT|EXPIRES|PLATFORM|RELAY))$`)
+	appKeyRe   = regexp.MustCompile(`^POSSESSIO_(APPS|EDGE_(CLIENT_IP|PROXY_CIDRS|PROXY_HOPS|ORIGIN_PROOF|TRAP_HOST|TRAP_MODE|SECRET_FILES)|CHALLENGE_(PROVIDER|WHEN|SITE_KEY|HOSTNAME|ACTION)|APP_[1-9]_(NAME|HOST|BACKEND_HOST|UPSTREAM|PREFIX|MODE|OWNER|SET_AT|EXPIRES|PLATFORM|RELAY|BODY_LIMIT))$`)
 	appValueRe = regexp.MustCompile(`^[A-Za-z0-9.:/@_+,-]*$`)
 	appNameRe  = regexp.MustCompile(`^[a-z][a-z0-9-]{0,30}$`)
 	appHostRe  = regexp.MustCompile(`^[A-Za-z0-9]([A-Za-z0-9-]{0,62}\.)*[A-Za-z0-9-]{1,63}$`)
@@ -101,6 +106,13 @@ func parseApps(text string) ([]App, error) {
 			Platform: g("PLATFORM"), BackendHost: g("BACKEND_HOST"), Relay: g("RELAY")}
 		if a.Mode == "" {
 			a.Mode = "monitor"
+		}
+		if v := g("BODY_LIMIT"); v != "" {
+			n, err := bodylimit.Parse(v)
+			if err != nil {
+				return nil, bad(a.Name, "body_limit")
+			}
+			a.BodyLimit = n
 		}
 		m := appUpRe.FindStringSubmatch(g("UPSTREAM"))
 		if m == nil {
@@ -292,6 +304,9 @@ func validateApps(apps []App) error {
 		if a.BackendHost != "" && !backendHostOK(a.BackendHost) {
 			return bad(a.Name, "backend_host")
 		}
+		if a.BodyLimit != 0 && bodylimit.Check(a.BodyLimit) != nil {
+			return bad(a.Name, "body_limit")
+		}
 		// Second hop (BK-RY31), as apps.sh: block only with the route in enforce.
 		switch a.Relay {
 		case "", "observe", "off":
@@ -361,6 +376,9 @@ func renderApps(apps []App) string {
 		if a.Relay != "" {
 			fmt.Fprintf(&b, "POSSESSIO_APP_%d_RELAY=%s\n", n, a.Relay)
 		}
+		if a.BodyLimit != 0 && a.BodyLimit != bodylimit.Default {
+			fmt.Fprintf(&b, "POSSESSIO_APP_%d_BODY_LIMIT=%d\n", n, a.BodyLimit)
+		}
 	}
 	return b.String()
 }
@@ -370,10 +388,15 @@ type appInput struct {
 	Name, Host, Scheme, Internal, Prefix, Owner, Platform string
 	Port, Days                                            int
 	HasPlatform                                           bool // platform sent: set or clear; absent: keep
+	// BodyLimit is body_limit in bytes; 0 is the default. HasBodyLimit: sent (set or back to the default); absent: keep.
+	BodyLimit    int
+	HasBodyLimit bool
 }
 
 // parseAppsInput reads the preview body strictly (go/jsonstrict: no duplicate member, no unknown field,
-// exact types): {"apps":[{name, host, scheme, internal, port, prefix[, owner][, days][, platform]}]}.
+// exact types): {"apps":[{name, host, scheme, internal, port, prefix[, owner][, days][, platform][, body_limit]}]}.
+// body_limit is an integer number of bytes, 0 for the default; its range is checked with the rest of the list, so an
+// out-of-range value comes back as "apps: <app> body_limit" with the range on the screen.
 func parseAppsInput(text string) ([]appInput, error) {
 	root, err := jsonstrict.ParseObject(text)
 	if err != nil {
@@ -415,6 +438,13 @@ func appsFromList(raw []any) ([]appInput, error) {
 					return nil, errors.New("apps: " + k)
 				}
 				*num[k] = int(n)
+			case k == "body_limit":
+				// An integer only; up to 8 digits so the range check sees the value, not an overflow.
+				n, ok := v.(int64)
+				if !ok || n < 0 || n > 99_999_999 {
+					return nil, errors.New("apps: " + k)
+				}
+				a.BodyLimit, a.HasBodyLimit = int(n), true
 			default:
 				return nil, errors.New("apps: unknown field " + k)
 			}
@@ -531,9 +561,15 @@ func (s *Server) appsPreview(w http.ResponseWriter, r *http.Request, op string) 
 		return
 	}
 	s.audit("apps_prepared", op, "ok", strconv.Itoa(len(changes))+" change(s)")
+	for _, c := range changes { // BK-UL07: each body limit change is its own line in the audit trail
+		if rest, ok := strings.CutPrefix(c, "change "); ok && strings.Contains(rest, " body_limit: ") {
+			s.audit("apps_body_limit", op, "ok", strings.Replace(rest, " body_limit: ", " ", 1))
+		}
+	}
 	edge, _ := s.currentEdge()    // the edge client setting stays as it is; it changes in the ban screen (S-0052)
 	ch, _ := s.currentChallenge() // and the challenge stays as it is; it changes in the setup assistant (BK-CO32)
-	writeJSON(w, http.StatusOK, map[string]any{"changes": changes, "file": renderApps(next) + edge.lines() + ch.lines(), "command": AppsCommand})
+	writeJSON(w, http.StatusOK, map[string]any{"changes": changes, "file": renderApps(next) + edge.lines() + ch.lines(), "command": AppsCommand,
+		"limits": limitsOf(next)})
 }
 
 var errAppsFile = errors.New("apps_file")
@@ -555,7 +591,7 @@ func (s *Server) planApps(list []appInput) ([]App, []string, error) {
 	for _, x := range list {
 		a := App{Name: x.Name, Host: x.Host, Scheme: x.Scheme, Internal: x.Internal, Port: x.Port, Prefix: x.Prefix}
 		if o, ok := old[x.Name]; ok {
-			a.Mode, a.Owner, a.SetAt, a.Expires, a.Platform, a.BackendHost, a.Relay = o.Mode, o.Owner, o.SetAt, o.Expires, o.Platform, o.BackendHost, o.Relay
+			a.Mode, a.Owner, a.SetAt, a.Expires, a.Platform, a.BackendHost, a.Relay, a.BodyLimit = o.Mode, o.Owner, o.SetAt, o.Expires, o.Platform, o.BackendHost, o.Relay, o.BodyLimit
 		} else {
 			days := x.Days
 			if days == 0 {
@@ -569,6 +605,12 @@ func (s *Server) planApps(list []appInput) ([]App, []string, error) {
 		}
 		if x.HasPlatform {
 			a.Platform = x.Platform
+		}
+		if x.HasBodyLimit {
+			a.BodyLimit = x.BodyLimit
+		}
+		if a.BodyLimit == bodylimit.Default {
+			a.BodyLimit = 0 // the default is not written
 		}
 		next = append(next, a)
 	}
@@ -589,7 +631,8 @@ func (s *Server) planApps(list []appInput) ([]App, []string, error) {
 			changes = append(changes, "add "+a.Name)
 		default:
 			for _, f := range []struct{ k, a, b string }{{"host", o.Host, a.Host}, {"internal", fmt.Sprintf("%s://%s:%d", o.Scheme, o.Internal, o.Port),
-				fmt.Sprintf("%s://%s:%d", a.Scheme, a.Internal, a.Port)}, {"prefix", o.Prefix, a.Prefix}, {"platform", o.Platform, a.Platform}} {
+				fmt.Sprintf("%s://%s:%d", a.Scheme, a.Internal, a.Port)}, {"prefix", o.Prefix, a.Prefix}, {"platform", o.Platform, a.Platform},
+				{"body_limit", strconv.Itoa(bodylimit.OrDefault(o.BodyLimit)), strconv.Itoa(bodylimit.OrDefault(a.BodyLimit))}} {
 				if f.a != f.b {
 					changes = append(changes, "change "+a.Name+" "+f.k+": "+f.a+" -> "+f.b)
 				}
@@ -602,4 +645,49 @@ func (s *Server) planApps(list []appInput) ([]App, []string, error) {
 		}
 	}
 	return next, changes, nil
+}
+
+// AppLimit is what a body limit means for one application, for the screen to show before the admin applies the file
+// (BK-UL07). Warnings are codes the screen turns into plain text: text_over_waf (a text body near the limit overruns
+// the WAF's time and gets 504), binary_over_waf, above_default (the edge holds more per connection for every
+// application: the listener and the HTTP/2 window follow the largest limit).
+type AppLimit struct {
+	Name     string         `json:"name"`
+	Cost     bodylimit.Cost `json:"cost"`
+	Warnings []string       `json:"warnings"`
+}
+
+// Limits is the edge-wide effect of the list: the listener buffer and the HTTP/2 stream window are the largest limit,
+// and the streams per connection fall with it (bodylimit.H2Streams, as apps.sh writes).
+type Limits struct {
+	Apps       []AppLimit `json:"apps"`
+	Largest    int        `json:"largest"`
+	H2Streams  int        `json:"h2_streams"`
+	Min        int        `json:"min"`
+	Max        int        `json:"max"`
+	Default    int        `json:"default"`
+	WAFTextMax int        `json:"waf_text_max"`
+}
+
+func limitsOf(apps []App) Limits {
+	l := Limits{Largest: bodylimit.Default, Min: bodylimit.Min, Max: bodylimit.Max, Default: bodylimit.Default, WAFTextMax: bodylimit.WAFTextBudget}
+	for _, a := range apps {
+		l.Largest = max(l.Largest, bodylimit.OrDefault(a.BodyLimit))
+	}
+	l.H2Streams = bodylimit.H2Streams(l.Largest)
+	for _, a := range apps {
+		c := bodylimit.CostOf(a.BodyLimit)
+		w := []string{}
+		if c.TextOverWAF {
+			w = append(w, "text_over_waf")
+		}
+		if c.BinaryOverWAF {
+			w = append(w, "binary_over_waf")
+		}
+		if c.Limit > bodylimit.Default {
+			w = append(w, "above_default")
+		}
+		l.Apps = append(l.Apps, AppLimit{Name: a.Name, Cost: c, Warnings: w})
+	}
+	return l
 }

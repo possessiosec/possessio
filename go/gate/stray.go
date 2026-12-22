@@ -18,6 +18,8 @@ import (
 	"strings"
 	"time"
 	"unicode/utf16"
+
+	"possessiosec.com/possessio/go/bodylimit"
 )
 
 // O gate decide sobre o que o backend pode ler, não só sobre o que ele próprio interpretou. Em vez de uma lista
@@ -139,6 +141,9 @@ func strayBodyIn(body []byte, headers map[string][]string, work *workBudget) (ou
 	// corpo cru (PHP, Go net/http, Rack): o gate varre os dois. Codificação que o gate não abre, ou que não abre
 	// inteira, é corpo não inspecionado (o cru ainda é varrido).
 	sc := newScanner(work)
+	// BK-UL04: o teto de texto recebido do corpo cresce com o saldo do pedido, uma parte de maxScan por bodylimit.BudgetUnit
+	// começado: o corpo inteiro de uma aplicação com limite acima de maxScan é lido, nunca recusado por tamanho.
+	sc.budget = max(1, work.scale) * maxScan
 	// charset que o gate não lê (EBCDIC, por exemplo): Tomcat e ASP.NET decodificam o formulário com ele; o gate
 	// não sabe o que o backend vai ler
 	if !knownCharset(headers) {
@@ -554,6 +559,9 @@ func newScanner(work *workBudget) *scanner {
 type workBudget struct {
 	left  int // bytes recebidos, decodificados e testados
 	steps int // iterações dos laços: o que custa CPU sem aparecer nos bytes
+	// scale é bodylimit.Budget do corpo (BK-UL04): o pedido começou com scale vezes maxRequestWork e maxRequestSteps.
+	// Zero vale 1, o saldo de sempre.
+	scale int
 
 	slow       chan struct{} // vagas das buscas caras; nil = sem fila
 	held, busy bool
@@ -572,7 +580,7 @@ func slowLane() chan struct{} { return make(chan struct{}, max(1, runtime.GOMAXP
 
 // enter pega a vaga quando a busca fica cara; false: não houve vaga a tempo.
 func (w *workBudget) enter() bool {
-	if w.slow == nil || w.held || maxRequestSteps-w.steps <= slowSteps {
+	if w.slow == nil || w.held || w.totalSteps()-w.steps <= slowSteps {
 		return true
 	}
 	t := time.NewTimer(slowWait)
@@ -594,7 +602,19 @@ func (w *workBudget) leave() {
 	}
 }
 
-func newWorkBudget() *workBudget { return &workBudget{left: maxRequestWork, steps: maxRequestSteps} }
+func newWorkBudget() *workBudget { return newWorkBudgetFor(0) }
+
+// newWorkBudgetFor é o saldo de um pedido com corpo de n bytes (BK-UL04): o saldo de sempre até bodylimit.BudgetUnit, e
+// mais um saldo inteiro por BudgetUnit começado, até bodylimit.Max. Segue os bytes que chegaram, não o limite da rota:
+// o custo por byte recebido nunca passa do que um corpo de 64 KiB pode custar hoje.
+func newWorkBudgetFor(n int) *workBudget {
+	f := bodylimit.Budget(n)
+	return &workBudget{left: f * maxRequestWork, steps: f * maxRequestSteps, scale: f}
+}
+
+// totalWork e totalSteps são os saldos com que o pedido começou.
+func (w *workBudget) totalWork() int  { return max(1, w.scale) * maxRequestWork }
+func (w *workBudget) totalSteps() int { return max(1, w.scale) * maxRequestSteps }
 
 // over tira do saldo do pedido os passos dados desde a última conta e diz se a busca para: um dos dois saldos acabou, ou não há vaga.
 func (s *scanner) over() bool {
@@ -721,8 +741,8 @@ func (s *scanner) loose(t string, depth int) {
 	// valores de 6 bits, com três de enchimento na frente: cada alinhamento completa o primeiro grupo em vez de descartar
 	// o começo, que pode ser a primeira letra do token; 63 põe bytes altos, lidos como espaço
 	// Faixa antes da soma: um texto maior que o saldo do pedido já foi recusado pela conta de text; se chegar aqui, é
-	// recusa também, e o tamanho do buffer fica abaixo de maxRequestWork+3.
-	if len(t) > maxRequestWork {
+	// recusa também, e o tamanho do buffer fica abaixo do saldo do pedido mais 3.
+	if len(t) > s.work.totalWork() {
 		s.tooLarge = true
 		return
 	}

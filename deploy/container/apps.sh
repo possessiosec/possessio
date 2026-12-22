@@ -10,6 +10,9 @@
 # Opcional: POSSESSIO_APP_n_RELAY=observe (padrão) | block | off, o segundo salto (relay.md, BK-RY30): um
 # possessio-relay por aplicação entre a borda e o destino interno, que só repassa pedido com a marca do gate. block
 # exige a aplicação em enforce e a observação registrada pelo próprio relay (possessio-relay check).
+# Opcional: POSSESSIO_APP_n_BODY_LIMIT, o maior corpo da aplicação em bytes, inclusive (BK-UL01): de 1024 a 1048576,
+# padrão 65536. O mesmo número vai à borda (413 pelo content-length e pelo buffer do host virtual, corpo inteiro ao
+# gate), ao WAF (metadado do stream), ao relay e à rota do gate; o ouvinte segura o maior deles.
 # Dele saem a configuração do gate (uma rota por aplicação) e a da borda (um host virtual e um destino por aplicação).
 # O assistente de instalação escreve o primeiro apps.env; a console prepara os seguintes; quem aplica é um admin
 # no servidor da proteção, com este comando. A console nunca escreve aqui.
@@ -64,7 +67,7 @@ die() { echo "apps: $1" >&2; exit "${2:-1}"; }
 usage() { sed -n '14,27p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2; }
 
 # Só chaves conhecidas, nunca executa o arquivo (mesma regra das respostas do assistente, BK-CD67).
-KEYS='POSSESSIO_(APPS|EDGE_(CLIENT_IP|PROXY_CIDRS|PROXY_HOPS|ORIGIN_PROOF|TRAP_HOST|TRAP_MODE|SECRET_FILES)|CHALLENGE_(PROVIDER|WHEN|SITE_KEY|HOSTNAME|ACTION)|APP_[1-9]_(NAME|HOST|BACKEND_HOST|UPSTREAM|PREFIX|MODE|OWNER|SET_AT|EXPIRES|PLATFORM|RELAY))'
+KEYS='POSSESSIO_(APPS|EDGE_(CLIENT_IP|PROXY_CIDRS|PROXY_HOPS|ORIGIN_PROOF|TRAP_HOST|TRAP_MODE|SECRET_FILES)|CHALLENGE_(PROVIDER|WHEN|SITE_KEY|HOSTNAME|ACTION)|APP_[1-9]_(NAME|HOST|BACKEND_HOST|UPSTREAM|PREFIX|MODE|OWNER|SET_AT|EXPIRES|PLATFORM|RELAY|BODY_LIMIT))'
 load() {
   [ -r "$1" ] || die "arquivo $1 não encontrado" 2
   while IFS= read -r l || [ -n "$l" ]; do
@@ -123,6 +126,10 @@ validate() {
       block) [ "$mode" = enforce ] || die "aplicação $name: relay em block exige MODE=enforce" 2 ;;
       *) die "aplicação $name: relay $relay desconhecido (observe, block ou off)" 2 ;;
     esac
+    # Limite de corpo (BK-UL01, BK-UL02): bytes em decimal, sem zero à esquerda, de 1024 a 1048576 (o teto duro).
+    eval "lim=\${POSSESSIO_APP_${n}_BODY_LIMIT:-65536}"
+    ok "$lim" '[1-9][0-9]{3,6}' || die "aplicação $name: limite de corpo $lim inválido (bytes, de 1024 a 1048576)" 2
+    if [ "$lim" -lt 1024 ] || [ "$lim" -gt 1048576 ]; then die "aplicação $name: limite de corpo $lim fora de 1024..1048576 bytes" 2; fi
     n=$((n + 1))
   done
   validate_clientip
@@ -380,7 +387,16 @@ days() { echo $(( ($(epoch "$2") - $(epoch "$1")) / 86400 )); }
 render() {
   gate=$1 envoy=$2 tpl=${3:-$TEMPLATE_DEFAULT} relayc=${4:-}
   [ -r "$tpl" ] || die "modelo da borda $tpl não encontrado"
-  routes="" vhosts="" clusters="" relays="" n=1
+  routes="" vhosts="" clusters="" relays="" n=1 maxlim=65536
+  # BK-UL01: o maior limite entre as aplicações, antes do laço; acima do padrão, toda aplicação ganha o corte no
+  # ext_authz (sem corpo parcial: acima do limite é 413), porque a janela do HTTP/2 passa a ser a do maior limite e o
+  # buffer do host virtual não corta o HTTP/2 (medido no Envoy 1.36).
+  while [ "$n" -le "$POSSESSIO_APPS" ]; do
+    eval "lim=\${POSSESSIO_APP_${n}_BODY_LIMIT:-65536}"
+    [ "$lim" -gt "$maxlim" ] && maxlim=$lim
+    n=$((n + 1))
+  done
+  n=1
   # Recusas baratas da borda (405 de método, 413 de corpo declarado acima do limite do WAF): o mesmo bloco
   # possessio-l7 early-routes do modelo vai na frente das rotas de cada aplicação (ST-745).
   early=$(awk '/# possessio-l7:begin early-routes/ { f = 1 } f { print } /# possessio-l7:end early-routes/ { exit }' "$tpl")
@@ -399,24 +415,48 @@ render() {
     scheme=${up%%://*}; hp=${up#*://}; uh=${hp%%:*}; up_port=${hp##*:}
     [ "$up_port" = "$hp" ] && { [ "$scheme" = https ] && up_port=443 || up_port=80; }
     eval "plat=\${POSSESSIO_APP_${n}_PLATFORM:-}"
+    eval "lim=\${POSSESSIO_APP_${n}_BODY_LIMIT:-65536}"
     m="${pre%/}/**"
     extra=""
-    # Plataforma (BK-WAF47): metadado do stream de ext_proc deste host virtual, que o cliente não alcança.
-    perfil=""
-    [ -n "$plat" ] && perfil="                      typed_per_filter_config:
+    # Plataforma (BK-WAF47) e limite de corpo (BK-UL05): metadados do stream de ext_proc deste host virtual, que o
+    # cliente não alcança. Limite fora do padrão (BK-UL01): o ext_authz manda ao gate o corpo inteiro até ele.
+    meta="" perfil="" vlim="" elim=""
+    [ -n "$plat" ] && meta="{ key: x-possessio-platform, value: $plat }"
+    if [ "$lim" != 65536 ]; then
+      meta="$meta${meta:+, }{ key: x-possessio-body-limit, value: \"$lim\" }"
+      vlim="per_request_buffer_limit_bytes: $lim" elim="start: $((lim + 1)),"
+    fi
+    if [ -n "$meta" ]; then
+      perfil="                      typed_per_filter_config:
                         envoy.filters.http.ext_proc:
                           \"@type\": type.googleapis.com/envoy.extensions.filters.http.ext_proc.v3.ExtProcPerRoute
                           overrides:
-                            grpc_initial_metadata: [ { key: x-possessio-platform, value: $plat } ]
+                            grpc_initial_metadata: [ $meta ]
 "
+    fi
+    if [ "$maxlim" != 65536 ]; then
+      [ -n "$perfil" ] || perfil="                      typed_per_filter_config:
+"
+      perfil="$perfil                        envoy.filters.http.ext_authz:
+                          \"@type\": type.googleapis.com/envoy.extensions.filters.http.ext_authz.v3.ExtAuthzPerRoute
+                          check_settings:
+                            with_request_body: { max_request_bytes: $lim, allow_partial_message: false, pack_as_bytes: true }
+"
+    fi
+    vh7=$vhostl7 early7=$early
+    if [ -n "$vlim" ]; then
+      vh7=$(printf '%s\n' "$vhostl7" | sed "s/per_request_buffer_limit_bytes: 65536/$vlim/")
+      early7=$(printf '%s\n' "$early" | sed "s/start: 65537,/$elim/")
+    fi
     [ "$mode" = enforce ] || extra=",\"mode\":\"$mode\",\"owner\":\"$owner\",\"setAt\":\"$set\",\"expiresAt\":\"$exp\""
+    [ "$lim" = 65536 ] || extra="$extra,\"bodyLimit\":$lim"
     routes="$routes${routes:+,}
     {\"id\":\"$name\",\"match\":\"$m\",\"origin\":\"https://$host\",\"backend\":\"$name\",\"require\":\"dpop\"$extra}"
     vhosts="$vhosts                    - name: $name
                       domains: [\"$host\", \"$host:8443\"]
-$vhostl7
+$vh7
 $perfil                      routes:
-$early
+$early7
 $SECRET_RT                        - match: { prefix: \"/\" }
                           route: { cluster: app_$name, host_rewrite_literal: \"$bh\" }
 "
@@ -426,7 +466,7 @@ $SECRET_RT                        - match: { prefix: \"/\" }
       # A borda fala com o relay da aplicação (HTTP/1.1 na rede interna relay); o relay fala com o destino.
       # $(...) tira a quebra final do serviço: sem a quebra explícita o próximo colaria no "deploy:" deste.
       relays="$relays${relays:+
-}$(relay_service "$name" "$relay" "$up" "$host")"
+}$(relay_service "$name" "$relay" "$up" "$host" "$([ "$lim" = 65536 ] || echo "$lim")")"
       uh=relay-$name up_port=8080 scheme=http
     fi
     [ "$scheme" = https ] && tls="      transport_socket:
@@ -474,7 +514,17 @@ JSON
   fi
   clientip_lines
   origin_lines
-  VH=$vhosts CL=$clusters MATCH=$MATCH HOPS=$HOPS CFIP=$CFIP REQ=$REQ CLIENTCA=$CLIENTCA PEER=$PEER OLOG=$OLOG TLOG=$TLOG awk '
+  # HTTP/2 (BK-UL06): a janela de cada stream é o maior limite (o Envoy corta o corpo do HTTP/2 nela), e o número de
+  # streams por conexão cai para que streams vezes janela fique em até 8 MiB por conexão, com no mínimo 8.
+  streams=100
+  if [ "$maxlim" -gt 65536 ]; then
+    streams=$((8388608 / maxlim)); [ "$streams" -gt 100 ] && streams=100; [ "$streams" -lt 8 ] && streams=8
+  fi
+  VH=$vhosts CL=$clusters MAXLIM=$maxlim STREAMS=$streams MATCH=$MATCH HOPS=$HOPS CFIP=$CFIP REQ=$REQ CLIENTCA=$CLIENTCA PEER=$PEER OLOG=$OLOG TLOG=$TLOG awk '
+    # BK-UL01: o ouvinte segura o maior corpo entre as aplicações; cada host virtual corta no próprio limite.
+    /per_connection_buffer_limit_bytes: 65536$/ { sub(/65536$/, ENVIRON["MAXLIM"]) }
+    /^ *initial_stream_window_size: 65536$/ { sub(/65536$/, ENVIRON["MAXLIM"]) }
+    /^ *max_concurrent_streams: 100$/ { sub(/100$/, ENVIRON["STREAMS"]) }
     /# possessio:clientip-match/ { sub(/filter_chain_match: .*/, "filter_chain_match: " ENVIRON["MATCH"] "  # possessio:clientip-match") }
     # Cloudflare: o cliente vem do CF-Connecting-IP (só as faixas dela conectam); o Envoy não aceita a extensão junto
     # com use_remote_address nem xff_num_trusted_hops.
@@ -501,10 +551,12 @@ JSON
     !skip { print }' "$tpl" >"$envoy"
 }
 
-# relay_service NOME MODO DESTINO HOST: o serviço relay-NOME do compose.relay.yaml (BK-RY30): imagem do gate (mesma
+# relay_service NOME MODO DESTINO HOST [LIMITE]: o serviço relay-NOME do compose.relay.yaml (BK-RY30): imagem do gate (mesma
 # assinatura e digest), entrypoint /possessio-relay, seccomp e AppArmor próprios (BK-RY40), redes relay (só a borda
 # o chama) e legacy (só ele sai para as aplicações), JWKS público do gate e observação persistente.
 relay_service() {
+  # As aspas dentro de ${5:+...} num here-doc somem: o argumento opcional vai montado antes.
+  bl=""; [ -z "${5:-}" ] || bl=", \"-body-limit\", \"$5\""
   cat <<SVC
   relay-$1:
     image: \${POSSESSIO_GATE_IMAGE:?referência registry/possessio/gate@sha256:... assinada}
@@ -515,7 +567,7 @@ relay_service() {
     restart: unless-stopped
     logging: { driver: json-file, options: { max-size: "10m", max-file: "5" } }
     labels: { possessio.component: relay, possessio.app: $1 }
-    entrypoint: ["/possessio-relay", "serve", "-mode", "$2", "-upstream", "$3", "-origin", "https://$4", "-audience", "$1", "-issuer", "https://gate.internal", "-jwks", "/etc/possessio/relay/gate-jwks.json", "-observation", "/var/lib/possessio-relay/$1.json", "-listen", "0.0.0.0:8080", "-health", "0.0.0.0:9006"]
+    entrypoint: ["/possessio-relay", "serve", "-mode", "$2", "-upstream", "$3", "-origin", "https://$4", "-audience", "$1", "-issuer", "https://gate.internal", "-jwks", "/etc/possessio/relay/gate-jwks.json", "-observation", "/var/lib/possessio-relay/$1.json", "-listen", "0.0.0.0:8080", "-health", "0.0.0.0:9006"$bl]
     networks: [relay, legacy]
     volumes:
       - \${POSSESSIO_CONFIG_DIR:-/etc/possessio}/relay/gate-jwks.json:/etc/possessio/relay/gate-jwks.json:ro

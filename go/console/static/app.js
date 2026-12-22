@@ -1994,7 +1994,8 @@
       if (!r.body.configured || r.body.error) { body.appendChild(el('div', { 'class': 'box unavail' }, el('p', { text: r.body.error ? t('apps.unreadable') : t('apps.noconfig') }))); return; }
       var cur = r.body.apps || [];
       var known = {}; cur.forEach(function (a) { known[a.name] = a; });
-      var list = cur.map(function (a) { return { name: a.name, host: a.host, scheme: a.scheme, internal: a.internal, port: a.port, prefix: a.prefix, platform: a.platform || '' }; });
+      var list = cur.map(function (a) { return { name: a.name, host: a.host, scheme: a.scheme, internal: a.internal, port: a.port, prefix: a.prefix, platform: a.platform || '', body_limit: a.body_limit || 65536 }; });
+      function kib(b) { var k = b / 1024; return k === Math.floor(k) ? String(k) : k.toFixed(2); }
       var bundle = r.body.policy_source === 'bundle';
       var tbl = el('div');
       var form = el('div');
@@ -2022,18 +2023,19 @@
           var k = known[a.name];
           return el('tr', null, el('td', null, el('b', { text: a.name })), el('td', null, el('code', { text: 'https://' + a.host })),
             el('td', null, el('code', { text: a.scheme + '://' + a.internal })), el('td', { text: String(a.port) }), el('td', null, el('code', { text: a.prefix })), el('td', { text: a.platform ? t('apps.platform.' + a.platform) : '—' }),
+            el('td', { text: kib(a.body_limit || 65536) + ' KiB' }),
             el('td', null, modeBadge(a.name), k && k.mode !== 'enforce' && k.expires ? el('span', { 'class': 'note', text: ' ' + t('apps.until', { d: when(k.expires), o: k.owner || '' }) }) : null),
             el('td', null, ed, ' ', rm));
         });
         tbl.appendChild(el('div', { 'class': 'tbl' }, el('table', null, el('thead', null, el('tr', null,
-          [t('apps.name'), t('apps.host'), t('apps.internal'), t('apps.port'), t('apps.prefix'), t('apps.platform'), t('apps.mode'), ''].map(function (x) { return el('th', { text: x }); }))),
+          [t('apps.name'), t('apps.host'), t('apps.internal'), t('apps.port'), t('apps.prefix'), t('apps.platform'), t('apps.bodylimit.col'), t('apps.mode'), ''].map(function (x) { return el('th', { text: x }); }))),
           el('tbody', null, rows))));
         tbl.appendChild(el('p', { 'class': 'note', text: t('apps.modenote') }));
       }
       function field(label, input) { return el('label', { 'class': 'fl' }, label, input); }
       function edit(i) {
         clear(form); clear(out);
-        var isNew = i < 0, a = isNew ? { name: '', host: '', scheme: 'http', internal: '', port: 80, prefix: '/', platform: '' } : list[i];
+        var isNew = i < 0, a = isNew ? { name: '', host: '', scheme: 'http', internal: '', port: 80, prefix: '/', platform: '', body_limit: 65536 } : list[i];
         var name = el('input', { type: 'text', value: a.name, maxlength: '31', spellcheck: 'false' });
         if (!isNew) name.disabled = true;
         var host = el('input', { type: 'text', value: a.host, maxlength: '253', spellcheck: 'false', placeholder: 'app.example.com' });
@@ -2042,6 +2044,9 @@
         var port = el('input', { type: 'number', value: String(a.port), min: '1', max: '65535' });
         var prefix = el('input', { type: 'text', value: a.prefix, maxlength: '200', spellcheck: 'false' });
         var platform = el('select', null, ['', 'iis-aspnet', 'php'].map(function (p) { var o = el('option', { value: p, text: p ? t('apps.platform.' + p) : t('apps.platform.none') }); if ((a.platform || '') === p) o.selected = true; return o; }));
+        // BK-UL01: the limit in KiB on the screen, in bytes in the file; a value left as it was keeps its exact bytes.
+        var limitShown = kib(a.body_limit || 65536);
+        var limit = el('input', { type: 'number', value: limitShown, min: '1', max: '1024', step: 'any' });
         var owner = el('input', { type: 'email', value: '', spellcheck: 'false', placeholder: 'seguranca@example.com' });
         var days = el('input', { type: 'number', value: '14', min: '1', max: '30' });
         scheme.addEventListener('change', function () { if (port.value === '80' || port.value === '443') port.value = scheme.value === 'https' ? '443' : '80'; });
@@ -2051,6 +2056,9 @@
         save.addEventListener('click', function () {
           var n = { name: name.value.trim(), host: host.value.trim(), scheme: scheme.value, internal: internal.value.trim(), port: parseInt(port.value, 10) || 0, prefix: prefix.value.trim(), platform: platform.value };
           if (!/^[a-z][a-z0-9-]{0,30}$/.test(n.name)) { msg.className = 'msg err'; msg.textContent = t('apps.err.name'); return; }
+          var lk = limit.value.trim();
+          n.body_limit = lk === limitShown ? (a.body_limit || 65536) : Math.round(parseFloat(lk) * 1024);
+          if (!/^[0-9]+(\.[0-9]+)?$/.test(lk) || !(n.body_limit >= 1024 && n.body_limit <= 1048576)) { msg.className = 'msg err'; msg.textContent = t('apps.err.body_limit', { name: n.name }); return; }
           if (isNew && list.some(function (x) { return x.name === n.name; })) { msg.className = 'msg err'; msg.textContent = t('apps.err.name_repeated'); return; }
           if (isNew) { n.owner = owner.value.trim(); n.days = parseInt(days.value, 10) || 14; list.push(n); } else { list[i] = n; }
           msg.className = 'msg'; msg.textContent = ''; clear(form); draw();
@@ -2058,7 +2066,9 @@
         var box = el('div', { 'class': 'box' }, el('h3', { text: isNew ? t('apps.newapp') : t('apps.editapp', { name: a.name }) }),
           el('div', { 'class': 'grid2' }, field(t('apps.name'), name), field(t('apps.host'), host), field(t('apps.scheme'), scheme),
             field(t('apps.internal'), internal), field(t('apps.port'), port), field(t('apps.prefix'), prefix), field(t('apps.platform'), platform),
+            field(t('apps.bodylimit'), limit),
             isNew ? field(t('apps.owner'), owner) : null, isNew ? field(t('apps.days'), days) : null),
+          el('p', { 'class': 'note', text: t('apps.bodylimit.note') }),
           el('p', { 'class': 'note', text: isNew ? t('apps.newnote') : t('apps.editnote') }), el('div', { 'class': 'row' }, save, cancel));
         form.appendChild(box);
         (isNew ? name : host).focus();
@@ -2079,12 +2089,29 @@
           var file = new Blob([x.body.file], { type: 'text/plain' });
           out.appendChild(el('div', { 'class': 'box' }, el('h3', { text: t('apps.changes') }),
             el('ul', null, x.body.changes.map(function (c) { return el('li', null, el('code', { text: c })); })),
+            limitsBox(x.body.limits),
             el('div', { 'class': 'row' }, el('a', { 'class': 'btn', href: URL.createObjectURL(file), download: 'apps.env', text: t('apps.download') })),
             el('p', null, t('apps.step1')), el('pre', { 'class': 'cmd', text: x.body.command }),
             el('p', { 'class': 'note', text: t('apps.step2') }),
             bundle ? el('p', { 'class': 'note', text: t('apps.bundlenote') }) : null));
         });
       });
+      // BK-UL07: what each limit costs, in plain text, before the admin applies the file. The warning that text overruns
+      // the WAF shows only for a limit someone set: the default note above says it for everyone.
+      function limitsBox(l) {
+        if (!l || !l.apps) return null;
+        var lines = [];
+        l.apps.forEach(function (a) {
+          var c = a.cost;
+          lines.push(el('li', { text: t('apps.limit.row', { name: a.name, kib: kib(c.limit), text: String(c.waf_text_ms), bin: String(c.waf_binary_ms), gate: String(c.gate_budget) }) }));
+          (a.warnings || []).forEach(function (w) {
+            if (w === 'text_over_waf' && c.limit === l.default) return;
+            lines.push(el('li', { 'class': 'warn', text: t('apps.limit.warn.' + w, { name: a.name, waf: kib(l.waf_text_max) }) }));
+          });
+        });
+        return el('div', null, el('h3', { text: t('apps.limit.title') }), el('ul', null, lines),
+          el('p', { 'class': 'note', text: t('apps.limit.edge', { kib: kib(l.largest), streams: String(l.h2_streams) }) }));
+      }
       draw();
     });
   }

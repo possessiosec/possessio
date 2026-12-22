@@ -4,6 +4,17 @@ Formato [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/), versionamen
 
 ## [Unreleased]
 
+### Segurança (Keycloak opcional, branch `fix/keycloak-26-8-4`)
+
+- A imagem opcional do Keycloak passa da 26.4.7 para a 26.8.4, que corrige a CVE-2026-127227 (quem entra por um provedor de identidade externo assume qualquer conta local do realm, administrador incluído) e as demais falhas corrigidas até ela. A instalação padrão não usa Keycloak, e o Possessio não configura provedor externo; quem subiu com `--idp keycloak` e ligou um deve atualizar e revisar administradores, usuários e clients criados no período.
+- A imagem sem shell passa ao Java as duas opções que o `kc.sh` da 26.8 acrescentou (`--add-opens=java.base/java.lang` e `--enable-native-access`). O `possessio-cli init` de laboratório usa a mesma versão.
+
+### Adicionado (limite de upload por aplicação na console, branch `feat/limite-upload-console`)
+
+- O limite de corpo (upload) é ajustável por aplicação na tela "Aplicações protegidas" da console: de 1 a 1024 KiB, padrão 64 KiB, escrito no `apps.env` como `POSSESSIO_APP_n_BODY_LIMIT` (bytes). A console confere o valor (fora da faixa é recusado com a faixa na mensagem), mostra em texto o custo (tempo do WAF para texto e para arquivo no limite, saldo do gate, buffer e streams HTTP/2 da borda) e avisa quando texto perto do limite recebe 504. Cada troca vira uma linha `apps_body_limit` na trilha. Quem aplica é o admin, com `apps.sh apply`; a console não escreve na borda (BK-UL01..UL07).
+- O mesmo número chega a todas as camadas, e acima dele a resposta é 413 em todas. Envoy: buffer e rota de 413 por host virtual, corpo inteiro ao gate por rota sem corpo parcial, ouvinte e janela do HTTP/2 no maior limite, com menos streams por conexão (streams × janela ≤ 8 MiB). WAF: limite de cada pedido pelo metadado do stream, falha fechada em 64 KiB. Gate: `bodyLimit` na rota, 413 `request.BODY_TOO_LARGE` em todo modo, e saldo de inspeção que cresce com os bytes recebidos (no máximo 4x em 1 MiB). Relay: `-body-limit`, e em `block` o corpo acima do limite agora recebe 413 em vez de 403. Aplicação sem a chave gera configuração idêntica à de antes.
+- Teto duro de 1 MiB: é o buffer padrão do Envoy por conexão, o WAF lê um multipart binário de 1 MiB em uns 30 ms, e o custo do gate por byte recebido nunca passa do de um corpo de 64 KiB. Ameaças ST-1121 a ST-1123; laboratório em `deploy/lab/body-limit/`.
+
 ### Corrigido (limites do piloto, branch `fix/limites-piloto`)
 
 - Upload binário de até 64 KiB (65 536 bytes, inclusive) passa na borda e no gate em todos os modos; acima disso é 413 em todas as camadas. A busca de tokens do gate aplica as decodificações de texto a cada trecho de bytes de texto, então um binário de 64 KiB custa uns 10 passos por byte em vez de estourar o orçamento (`TOO_LARGE_TO_INSPECT`), e um token escondido no meio do binário continua achado (ST-1095).

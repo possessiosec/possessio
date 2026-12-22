@@ -360,7 +360,24 @@ func TestBodyAtTheInspectionLimitIsNotWhole(t *testing.T) {
 		{"sem corpo", true, 0, "", false},
 	}
 	for _, c := range cases {
-		if got := wholeBody(c.seen, make([]byte, c.n), h(c.cl)); got != c.want {
+		if got := wholeBody(c.seen, make([]byte, c.n), h(c.cl), InspectLimit); got != c.want {
+			t.Errorf("%s: wholeBody = %v, esperava %v", c.name, got, c.want)
+		}
+	}
+	// BK-UL01: com o limite da aplicação em 256 KiB, a mesma regra vale no limite dela
+	big := 256 << 10
+	for _, c := range []struct {
+		name string
+		n    int
+		cl   string
+		want bool
+	}{
+		{"64 KiB+1 cabe no limite maior", InspectLimit + 1, "", true},
+		{"cortado no limite maior, sem aviso", big, "", false},
+		{"no limite maior, content-length igual", big, "262144", true},
+		{"acima do limite maior", big + 1, "262145", false},
+	} {
+		if got := wholeBody(true, make([]byte, c.n), h(c.cl), big); got != c.want {
 			t.Errorf("%s: wholeBody = %v, esperava %v", c.name, got, c.want)
 		}
 	}

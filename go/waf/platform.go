@@ -96,12 +96,15 @@ func platformLine(p string, m ctypes.MatchedRule) string {
 }
 
 // streamPlatform reads the platform the edge set on the ext_proc stream: exactly one value, or none.
-func streamPlatform(ctx context.Context) string {
+func streamPlatform(ctx context.Context) string { return streamValue(ctx, PlatformMetadataKey) }
+
+// streamValue reads a key the edge set on the ext_proc stream: exactly one value, or none.
+func streamValue(ctx context.Context, key string) string {
 	md, ok := metadata.FromIncomingContext(ctx)
 	if !ok {
 		return ""
 	}
-	v := md.Get(PlatformMetadataKey)
+	v := md.Get(key)
 	if len(v) != 1 {
 		return ""
 	}

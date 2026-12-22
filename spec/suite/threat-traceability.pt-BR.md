@@ -6,12 +6,12 @@
 
 A tabela é uma busca por identificadores. **Atacada pela bateria**: um caso da bateria cita a ameaça. **Citada por testes**: algum teste cita a ameaça. **Testes das regras dela**: algum teste cita ao menos uma das regras que a mitigam. **Só no modelo formal**: só o Lean a cita. **Sem teste automatizado**: nada a cita; é lacuna de cobertura, não falha conhecida. Um teste que cita uma ameaça mostra que alguém escreveu um teste com ela em mente, não que o teste basta. Parte das ameaças foi escrita depois do caso de bateria que as cita.
 
-**780 ameaças** definidas em tabela, 380 delas com nota de risco antes da mitigação.
+**783 ameaças** definidas em tabela, 383 delas com nota de risco antes da mitigação.
 
 | | atacada pela bateria | citada por testes | testes das regras dela | só no modelo formal | sem teste automatizado |
 |---|---|---|---|---|---|
-| Todas | 69 | 320 | 236 | 4 | 151 |
-| Com nota de risco | 61 | 137 | 138 | 4 | 40 |
+| Todas | 69 | 323 | 236 | 4 | 151 |
+| Com nota de risco | 61 | 140 | 138 | 4 | 40 |
 
 | ST | Ameaça | Risco | Regras | Bateria | Testes que citam | Regras com teste | Lean | Estado |
 |---|---|---|---|---|---|---|---|---|
@@ -795,3 +795,6 @@ A tabela é uma busca por identificadores. **Atacada pela bateria**: um caso da 
 | ST-1110 | Com `enroll: password`, quem tem a senha roubada acrescenta a própria passkey a uma conta que já tem uma e entra com ela | Low | 2 | — | 1 | 2/2 | — | citada por testes |
 | ST-1111 | Com `enroll: password`, quem tem a senha roubada se cadastra primeiro numa conta que ainda não tem passkey | High | 2 | — | 2 | 2/2 | — | citada por testes |
 | ST-1120 | Em `monitor` ou `off`, o sujeito de um token cuja assinatura não confere chegava ao cadastro de aparelhos, e a resposta podia depender disso | Medium | 1 | — | 1 | 1/1 | ✓ | citada por testes |
+| ST-1121 | Um corpo acima do limite de uma aplicação chega a uma camada que guarda ou inspeciona mais do que essa aplicação permite, ou uma camada o recusa de… | Medium | 5 | — | 3 | 5/5 | — | citada por testes |
+| ST-1122 | Um limite de corpo maior deixa o atacante mandar corpos montados para a busca de token do gate gastar mais CPU por pedido | Medium | 2 | — | 2 | 2/2 | — | citada por testes |
+| ST-1123 | Um limite maior numa aplicação aumenta a memória que cada conexão de cliente pode segurar na borda, para todas as aplicações (buffer do ouvinte, ja… | Medium | 3 | — | 2 | 3/3 | — | citada por testes |

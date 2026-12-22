@@ -20,6 +20,8 @@ import (
 	"google.golang.org/grpc/credentials"
 	"google.golang.org/grpc/peer"
 	"google.golang.org/grpc/status"
+
+	"possessiosec.com/possessio/go/bodylimit"
 )
 
 // ExtProc is the Envoy ext_proc server (S-0021 variant B). Envoy sends the request headers and, for requests with a
@@ -47,7 +49,7 @@ func (s *ExtProc) Mode() Mode { return s.inspector.Load().cfg.Mode }
 
 func (s *ExtProc) Process(stream extprocv3.ExternalProcessor_ProcessServer) error {
 	in := s.inspector.Load()
-	req := Request{Platform: streamPlatform(stream.Context())}
+	req := Request{Platform: streamPlatform(stream.Context()), BodyLimit: streamValue(stream.Context(), bodylimit.MetadataKey)}
 	for {
 		msg, err := stream.Recv()
 		if errors.Is(err, io.EOF) {

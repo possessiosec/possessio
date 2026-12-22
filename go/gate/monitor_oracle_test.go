@@ -207,3 +207,27 @@ func TestPastedStrayTokensUpToMaxSubjectsAreNotCapped(t *testing.T) {
 		}
 	}
 }
+
+// Fronteira do teto de tokens fora do Authorization: com 64 tokens distintos a assinatura de cada um é conferida e o
+// pedido segue a regra de sempre; com 65 é request.TOO_MANY_TOKENS. Os números são literais de propósito: o teto
+// documentado (64 verificações por pedido) não muda sem mudar este teste.
+func TestStrayTokenCapBoundary(t *testing.T) {
+	f := r4(t, "monitor", false)
+	now := f.now.Unix()
+	mk := func(n int) *CheckRequest {
+		var toks []string
+		for i := range n {
+			claims := map[string]any{"iss": "https://idp.example.com", "aud": "api", "sub": "ninguem", "iat": now, "exp": now + 600, "jti": fmt.Sprint("b", i)}
+			toks = append(toks, sign(f.atk, map[string]any{"alg": "ES256", "typ": "at+jwt", "kid": "idp-1"}, claims))
+		}
+		r := bare("GET", "/v1/files/x")
+		r.Headers["x-session"] = toks
+		return r
+	}
+	if d := f.g.Check(mk(64)); d.Reason == "request.TOO_MANY_TOKENS" {
+		t.Fatalf("64 tokens fora do Authorization recusados pelo teto: %s %q", d.Kind, d.Reason)
+	}
+	if d := f.g.Check(mk(65)); d.Reason != "request.TOO_MANY_TOKENS" || d.Forward {
+		t.Fatalf("65 tokens fora do Authorization: %s %q, quer request.TOO_MANY_TOKENS", d.Kind, d.Reason)
+	}
+}

@@ -17,6 +17,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"possessiosec.com/possessio/go/bodylimit"
 	"possessiosec.com/possessio/go/challenge"
 	"possessiosec.com/possessio/go/flow"
 	"possessiosec.com/possessio/go/internal/lenientjson"
@@ -287,8 +288,8 @@ func (e *eval) fail(reason string, status int, h map[string]string) {
 }
 
 // searchTokens varre caminho, cabeçalhos e corpo com um saldo só. busy: a busca é cara e a fila das caras não andou.
-func (g *Gate) searchTokens(req *CheckRequest) (st strayToken, unread, busy bool) {
-	work := newWorkBudget()
+func (g *Gate) searchTokens(req *CheckRequest, limit int) (st strayToken, unread, busy bool) {
+	work := newWorkBudgetFor(min(len(req.Body), limit))
 	work.slow = g.slow
 	defer work.leave()
 	st = strayTokensIn(req.RawPath, req.Headers, work)
@@ -299,6 +300,20 @@ func (g *Gate) searchTokens(req *CheckRequest) (st strayToken, unread, busy bool
 		st.merge(bd)
 	}
 	return st, unread, work.busy
+}
+
+// bodyAbove diz se o corpo passa de limit: o que chegou, ou o content-length declarado. Um content-length ilegível fica
+// para as outras regras do corpo.
+func bodyAbove(req *CheckRequest, limit int) bool {
+	if len(req.Body) > limit {
+		return true
+	}
+	for _, v := range req.Headers["content-length"] {
+		if n, err := strconv.ParseInt(strings.TrimSpace(v), 10, 64); err == nil && n > int64(limit) {
+			return true
+		}
+	}
+	return false
 }
 
 func (e *eval) down(reason string) {
@@ -352,6 +367,17 @@ func (g *Gate) Check(req *CheckRequest) (d Decision) {
 		g.record(e, d)
 	}()
 	return g.appSession(e, g.decide(e))
+}
+
+// BodyLimit é o maior corpo da rota que o pedido escolhe (BK-UL01), para o adaptador saber se o corpo que a borda
+// mandou é o inteiro: a borda corta no limite da aplicação. Caminho ambíguo ou gate sem configuração: o padrão.
+func (g *Gate) BodyLimit(authority, rawPath, method string) int {
+	c := g.cfg.Load()
+	path, ok := NormalizePath(rawPath)
+	if c == nil || !ok {
+		return bodylimit.Default
+	}
+	return c.RouteForHost(authority, path, strings.ToUpper(method)).Limit()
 }
 
 func (g *Gate) decide(e *eval) Decision {
@@ -423,8 +449,14 @@ func (g *Gate) decide(e *eval) Decision {
 	}
 	// Token fora do Authorization: com cnf é vinculado sem prova; access_token na query nunca vale em rota de
 	// token. Na rota do navegador legado o access_token é da aplicação e segue com ela.
-	// Um saldo de trabalho para o pedido inteiro: caminho, cabeçalhos e corpo tiram dele.
-	stray, unread, busy := g.searchTokens(req)
+	// BK-UL03: na rota com limite de corpo declarado, o corpo acima dele é 413 em todo modo, o mesmo que a borda, o relay
+	// e o WAF respondem à aplicação. A rota sem limite declarado segue a regra de sempre (o corpo não visto inteiro).
+	if e.route.BodyLimit > 0 && bodyAbove(req, e.route.BodyLimit) {
+		return g.deny(e, "request.BODY_TOO_LARGE", 413, nil)
+	}
+	// Um saldo de trabalho para o pedido inteiro: caminho, cabeçalhos e corpo tiram dele; cresce com o corpo que chegou,
+	// até o limite da rota (BK-UL04).
+	stray, unread, busy := g.searchTokens(req, e.route.Limit())
 	if busy {
 		return g.unavailable(e, "unavailable.BUSY")
 	}
@@ -1560,9 +1592,9 @@ func cnfAmbiguous(jwt string) bool {
 const maxSubjects = 8
 
 // maxStrayTokens é o maior número de tokens distintos fora do Authorization cuja assinatura um pedido faz o gate conferir
-// antes de levar o sub ao cadastro. A leitura de um cabeçalho com vários tokens colados acha também pedaços que cruzam
-// a fronteira entre eles (perto de dois por token), e o teto deixa folga para isso; no pior caso são 64 verificações
-// de assinatura por pedido.
+// antes de levar o sub ao cadastro. Medido: N tokens, colados num só valor ou em valores separados, geram N candidatos
+// (TestPastedStrayTokensUpToMaxSubjectsAreNotCapped); o teto é uma folga de 8 vezes maxSubjects e limita o custo a 64
+// verificações de assinatura por pedido (TestStrayTokenCapBoundary).
 const maxStrayTokens = 8 * maxSubjects
 
 // revocation confere o token contra os sinais do provedor (BK-RV10). Cai com 401 invalid_token, que manda o cliente

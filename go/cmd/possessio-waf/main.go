@@ -36,6 +36,8 @@ import (
 	"possessiosec.com/possessio/go/jsonstrict"
 	"possessiosec.com/possessio/go/waf"
 	"possessiosec.com/possessio/go/waf/vpatch"
+
+	"possessiosec.com/possessio/go/bodylimit"
 )
 
 func main() {
@@ -66,6 +68,9 @@ func main() {
 			fail(err)
 		}
 		base := waf.Default(waf.ModeMonitor)
+		// BK-UL05: os motores seguram até o teto duro; cada aplicação é inspecionada até o próprio limite, que a borda
+		// declara no metadado do stream (sem ele, 64 KiB).
+		base.BodyLimitMax = bodylimit.Max
 		if *methods != "" {
 			base.AllowedMethods = strings.Split(*methods, ",")
 		}
@@ -243,7 +248,7 @@ func serve(out io.Writer, listen, health, modeFile string, vp patchFlags, tf tls
 			fail(err)
 		}
 		positiveNow = func() (*waf.Positive, string, string, error) {
-			return loadPositive(pf, posKey, waf.Default(mode).BodyLimit, time.Now().UTC())
+			return loadPositive(pf, posKey, bodylimit.Max, time.Now().UTC())
 		}
 	}
 	pos, posCurrent, warn, err := positiveNow()

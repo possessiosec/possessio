@@ -26,6 +26,9 @@ type Request struct {
 	// Platform comes from the ext_proc stream metadata the edge sets per application (BK-WAF47), never from a
 	// request header.
 	Platform string
+	// BodyLimit is the application's body limit from the same stream metadata (bodylimit.MetadataKey, BK-UL05), as
+	// the edge wrote it; empty is Config.BodyLimit.
+	BodyLimit string
 }
 
 // Verdict is the inspector's answer. In monitor, Block is false and WouldBlock says what enforce would do.
@@ -143,7 +146,7 @@ func (in *Inspector) inspectRules(r Request) Verdict {
 	}
 	h := head{method: method, path: path, authority: authority, rid: rid}
 	var crsWould bool
-	it, res := run(in.waf, r, h, in.cfg.BodyLimit, func(tx ctypes.Transaction) {
+	it, res := run(in.waf, r, h, in.cfg.requestLimit(r.BodyLimit), func(tx ctypes.Transaction) {
 		crsWould = in.cfg.Mode == ModeMonitor && wouldBlock(tx)
 	})
 	if !res.ok {

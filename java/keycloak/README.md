@@ -50,7 +50,7 @@ In the realm:
 3. Events: add the listener `possessio-revocation`; turn on admin events with "Include representation" so "user disabled" is seen.
 4. Network: Keycloak reachable only through the edge (BK-I13); `possessio-events` reachable only from the registry.
 
-Failure behaviour: no gate configured, gate down, slow (> 500 ms) or answering anything unexpected means no token. Keycloak 26.4 answers a refused authorization-code exchange with `400 invalid_grant` whatever the executor asks, so the reason is in `error_description` (`device binding unavailable`, `device not registered`, `device not allowed`); a refused refresh keeps the 503.
+Failure behaviour: no gate configured, gate down, slow (> 500 ms) or answering anything unexpected means no token. Keycloak 26.x answers a refused authorization-code exchange with `400 invalid_grant` whatever the executor asks, so the reason is in `error_description` (`device binding unavailable`, `device not registered`, `device not allowed`); a refused refresh keeps the 503.
 
 ## Tests
 
@@ -59,7 +59,9 @@ Failure behaviour: no gate configured, gate down, slow (> 500 ms) or answering a
 
 | Keycloak | Unit | End to end |
 |---|---|---|
-| 26.4.7 | pass | 28/28 |
-| 26.8.2 (JAR built against 26.4.7) | pass | 28/28 |
+| 26.8.4 | pass | 28/28 |
+| 26.8.3 (JAR built against 26.8.4) | pass | 28/28 |
+
+Minimum supported server: 26.8.3. Older versions let a user who signs in through an external identity provider (identity brokering) take over any local account of the realm ([CVE-2026-127227](https://www.keycloak.org/2026/12/keycloak-2683-released)); the Possessio image ships 26.8.4.
 
 The SPIs used are marked internal by Keycloak (`KC-SERVICES0047` at start); each release re-runs the end-to-end test on the two latest 26.x.

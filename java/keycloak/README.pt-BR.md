@@ -31,9 +31,16 @@ As opções do servidor estão no [README em inglês](README.md#configure) (são
 3. Eventos: adicione o listener `possessio-revocation` e ligue os eventos administrativos com "Include representation", para ver "usuário desativado".
 4. Rede: Keycloak alcançável só pela borda (BK-I13); `possessio-events` alcançável só pelo cadastro.
 
-Comportamento na falha: gate não configurado, fora do ar, lento (> 500 ms) ou com resposta inesperada quer dizer sem token. O Keycloak 26.4 responde a troca de código recusada com `400 invalid_grant` seja qual for o pedido do executor, então o motivo vai em `error_description` (`device binding unavailable`, `device not registered`, `device not allowed`); o refresh recusado mantém o 503.
+Comportamento na falha: gate não configurado, fora do ar, lento (> 500 ms) ou com resposta inesperada quer dizer sem token. O Keycloak 26.x responde a troca de código recusada com `400 invalid_grant` seja qual for o pedido do executor, então o motivo vai em `error_description` (`device binding unavailable`, `device not registered`, `device not allowed`); o refresh recusado mantém o 503.
 
 ## Testes
 
 - Unidade: `./gradlew :possessio-keycloak:test` (não precisa de Keycloak).
 - Ponta a ponta contra um Keycloak de verdade (distribuição zip, sem Docker): `python3 -I java/keycloak/e2e/run.py <pasta do keycloak> <jar do provider>`; precisa de JDK 21, `keytool` e Python com `cryptography` e `requests`. Sobe um gate e um cadastro falsos em HTTPS com corpo assinado e confere os critérios de aceite do `idp.md` §3 (1, 2 e 4).
+
+| Keycloak | Unidade | Ponta a ponta |
+|---|---|---|
+| 26.8.4 | passa | 28/28 |
+| 26.8.3 (JAR compilado contra a 26.8.4) | passa | 28/28 |
+
+Versão mínima do servidor: 26.8.3. Nas anteriores, quem entra por um provedor de identidade externo (identity brokering) pode assumir qualquer conta local do realm ([CVE-2026-127227](https://www.keycloak.org/2026/12/keycloak-2683-released)); a imagem do Possessio traz a 26.8.4.

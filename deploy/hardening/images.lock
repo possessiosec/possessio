@@ -11,7 +11,7 @@ golang         golang                                       1.27.5              
 jdk            cgr.dev/chainguard/jdk                       latest                 sha256:bef93c4c8a44c1f7f8d909cd580f4ca342a05a576094677948880cfdb5d8cd8e
 distroless-static gcr.io/distroless/static-debian12         nonroot                sha256:afa5c872c891853ca7fcf1f12c3edb23f7eeef36189728842dd51042ff57f7ab
 distroless-java gcr.io/distroless/java21-debian12           nonroot                sha256:7e37784d94dccbf5ccb195c73b295f5ad00cd266512dfbac12eb9c3c28f8077d
-keycloak       quay.io/keycloak/keycloak                    26.4.7                 sha256:9409c59bdfb65dbffa20b11e6f18b8abb9281d480c7ca402f51ed3d5977e6007
+keycloak       quay.io/keycloak/keycloak                    26.8.4                 sha256:2fb894a2f22d48cecaf538fa7c552e6cbd8958dbd4f39f5c2718fbdf37778b17
 envoy          envoyproxy/envoy                             distroless-v1.36.13    sha256:bf82460da76ebdbcec9671ea3d4751d442edcc0632488e9087a1df9dfe0c324e
 redis          cgr.dev/chainguard/redis                     latest                 sha256:f9ce934733ccaf963938af2cd835dc7046939ca00e07d03cd656b1eab3fc1369
 postgres       cgr.dev/chainguard/postgres                  latest                 sha256:2925585236f328b696d7bb0e12d70e82c0b7a0143fb6af0b268ba71bf42ccd79

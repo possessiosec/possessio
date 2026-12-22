@@ -27,15 +27,15 @@ import (
 const InspectLimit = 64 << 10
 
 // wholeBody diz se o corpo entregue é o corpo inteiro do pedido: a borda não avisou corte, ele não passa do limite
-// de inspeção, e o content-length do pedido, quando há um, é o tamanho dele. Com exatamente InspectLimit bytes só o
+// de inspeção da aplicação (InspectLimit, ou o limite declarado da rota, BK-UL01), e o content-length do pedido, quando há um, é o tamanho dele. Com exatamente InspectLimit bytes só o
 // content-length igual prova que não houve corte (o corte sem aviso da K4 veio sem content-length); 64 KiB é o corpo
 // documentado e passa inteiro.
-func wholeBody(seen bool, body []byte, headers map[string][]string) bool {
-	if !seen || len(body) == 0 || len(body) > InspectLimit {
+func wholeBody(seen bool, body []byte, headers map[string][]string, limit int) bool {
+	if !seen || len(body) == 0 || len(body) > limit {
 		return false
 	}
 	cl := headers["content-length"]
-	if len(body) == InspectLimit && len(cl) == 0 {
+	if len(body) == limit && len(cl) == 0 {
 		return false
 	}
 	if len(cl) > 0 {
@@ -98,6 +98,17 @@ type InProcess struct{ Gate *gate.Gate }
 // Check delega ao gate.
 func (p InProcess) Check(r *gate.CheckRequest) (gate.Decision, error) { return p.Gate.Check(r), nil }
 
+// BodyLimiter é o gate que diz o limite de corpo da rota do pedido (BK-UL01). O gate fora do processo não diz, e
+// vale InspectLimit.
+type BodyLimiter interface {
+	BodyLimit(authority, path, method string) int
+}
+
+// BodyLimit é o da rota, como o gate a escolhe.
+func (p InProcess) BodyLimit(authority, path, method string) int {
+	return p.Gate.BodyLimit(authority, path, method)
+}
+
 // Verdict é o que o gateway aplica, já sem margem para interpretação: repassar com UpstreamSet e UpstreamRemove,
 // ou responder Status com ResponseHeaders e Body.
 type Verdict struct {
@@ -131,6 +142,14 @@ type Adapter struct {
 	// gate: com CertificateHeader, header; sem, rfc9440.
 	CertificateSource string
 	CertificateHeader string
+}
+
+// limit é o limite de corpo do pedido: o da rota, quando o gate diz, senão InspectLimit.
+func (a *Adapter) limit(r Request) int {
+	if b, ok := a.Gate.(BodyLimiter); ok {
+		return b.BodyLimit(r.Authority, r.Path, r.Method)
+	}
+	return InspectLimit
 }
 
 // source é a fonte efetiva.
@@ -267,7 +286,7 @@ func (a *Adapter) Translate(r Request) (*gate.CheckRequest, []string) {
 	}
 	body := r.Body
 	return &gate.CheckRequest{RequestID: rid, Method: r.Method, RawPath: r.Path, Authority: r.Authority, SourceAddress: r.SourceAddress, Headers: headers,
-		EdgeCaller: r.Caller.Edge, Caller: r.Caller.ID, Body: body, BodySeen: wholeBody(r.BodySeen, body, headers)}, stripped
+		EdgeCaller: r.Caller.Edge, Caller: r.Caller.ID, Body: body, BodySeen: wholeBody(r.BodySeen, body, headers, a.limit(r))}, stripped
 }
 
 // declared monta o certificado declarado na forma da fonte do gate: Client-Cert (RFC 9440, padrão), XFCC (adaptador

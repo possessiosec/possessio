@@ -12,7 +12,7 @@
 # servir ao seu operador): docker build --target official ...
 # Builder com JDK 17 (toolchain do Gradle); só no estágio de build, fora da imagem final.
 ARG BUILDER=eclipse-temurin:17-jdk@sha256:7a0b2bc7e1372bb05ee361fb79e8a9e822df47343b8716253b3bbaa75060653e
-ARG KEYCLOAK=quay.io/keycloak/keycloak:26.4.7@sha256:9409c59bdfb65dbffa20b11e6f18b8abb9281d480c7ca402f51ed3d5977e6007
+ARG KEYCLOAK=quay.io/keycloak/keycloak:26.8.4@sha256:2fb894a2f22d48cecaf538fa7c552e6cbd8958dbd4f39f5c2718fbdf37778b17
 ARG BASE=cgr.dev/chainguard/jre:latest@sha256:6f5c4b996a64b33985a75fb4c2dde91643faa29f64eef9293f37a208ac8de111
 
 FROM --platform=$BUILDPLATFORM ${BUILDER} AS provider
@@ -47,7 +47,8 @@ ENTRYPOINT ["java", "-Dkc.config.built=true", \
   "-Djava.security.egd=file:/dev/urandom", "-XX:+UseG1GC", "-Djdk.tls.rejectClientInitiatedRenegotiation=true", \
   "-XX:MaxRAMPercentage=70", "-XX:InitialRAMPercentage=50", \
   "--add-opens=java.base/java.util=ALL-UNNAMED", "--add-opens=java.base/java.util.concurrent=ALL-UNNAMED", \
-  "--add-opens=java.base/java.security=ALL-UNNAMED", "-Duser.language=en", "-Duser.country=US", \
+  "--add-opens=java.base/java.security=ALL-UNNAMED", "--add-opens=java.base/java.lang=ALL-UNNAMED", \
+  "--enable-native-access=ALL-UNNAMED", "-Duser.language=en", "-Duser.country=US", \
   "-Dkc.home.dir=/opt/keycloak", "-Djboss.server.config.dir=/opt/keycloak/conf", \
   "-Djava.util.logging.manager=org.jboss.logmanager.LogManager", "-Dpicocli.disable.closures=true", \
   "-Dquarkus-log-max-startup-records=10000", "-cp", "/opt/keycloak/lib/quarkus-run.jar", \

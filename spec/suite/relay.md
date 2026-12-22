@@ -47,7 +47,7 @@ sequenceDiagram
 
 | ID | Requirement |
 |---|---|
-| BK-RY20 | Two modes. `observe` forwards everything and logs what `block` would refuse. `block` refuses with 403, without the reason in the response, and closes the connection. |
+| BK-RY20 | Two modes. `observe` forwards everything and logs what `block` would refuse. `block` refuses with 403, without the reason in the response, and closes the connection; a body above the limit (`-body-limit`, the application's limit, BK-UL01) is 413, as in the other layers. |
 | BK-RY21 | In `observe` the relay keeps an observation file (0600, written by temp file and rename every 10 s and at shutdown): application identity (audience, issuer, origin), first and last time, requests that would pass, and the count per refusal reason. It is parsed with the strict parser; a file of another application restarts the count. |
 | BK-RY22 | One JSON line per refusal or would-refuse: time, mode, outcome, reason, method, path (no query, body or mark), request id, peer. |
 | BK-RY23 | `block` starts only when the observation file is of the same application, has at least one request that passed (the gate's mark arrives and checks: a wrong key, origin or audience would cut the whole application), spans at least `-min-observe` (default 24 h, never under 1 h), and its last pass is at most 30 days old. `possessio-relay check` tells the same with exit 0 or 3. `-accept-unobserved "<reason>"` overrides it on purpose and logs the reason at every start. |
@@ -83,7 +83,7 @@ Out of scope: bodies above 64 KiB on a `block` route are refused (the gate did n
 2. RY-T02: in `block`, refused with the reason in the log and not in the response: no mark, spent mark, other method, other path, changed query, changed body, `checks: failed`, gate without `bh`/`hq`, body not seen whole, other audience, mark signed by another key (BK-RY12, BK-RY13, BK-RY20, BK-RY22; ST-771..ST-773).
 3. RY-T03: a mark 36 s old and a mark from the future are refused (BK-RY13).
 4. RY-T04: a second mark under another spelling is `MULTIPLE`; an alternate spelling alone is checked and stripped (BK-RY14; ST-775).
-5. RY-T05: a body above 64 KiB is refused in `block` and forwarded whole in `observe` (BK-RY12, BK-RY20).
+5. RY-T05: a body above 64 KiB is refused with 413 in `block` and forwarded whole in `observe`; with `-body-limit` 256 KiB, 256 KiB passes and 256 KiB+1 is 413 (BK-RY12, BK-RY20, BK-UL01).
 6. RY-T06: `observe` forwards everything, strips the mark and records passes and would-refuse reasons in the file (BK-RY20, BK-RY21).
 7. RY-T07 and RY-T10: `block` is refused for another application, no pass, a short or stale observation; `serve -mode block` exits 3 without it; `-min-observe` under 1 h is a usage error (BK-RY23; ST-774).
 8. RY-T08: `CheckBinding` table (BK-RY12). RY-T09: the gate emits `bh` and `hq` as BK-RY10 and BK-RY11 say, and no `bh` for a body seen in part, declared and not sent, or chunked and not seen.
