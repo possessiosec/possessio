@@ -110,6 +110,18 @@ func TestRemoteSupportDownloadOnce(t *testing.T) {
 	if !strings.HasPrefix(url, origin+rsPkgPrefix) || !strings.Contains(field(t, res.body, "command"), "possessio-remote-support-install.sh") {
 		t.Fatalf("link: %s", res.body)
 	}
+	// ST-1155: o que roda como root é a cópia do host, do pacote assinado da pilha; do download só o token.
+	if c := field(t, res.body, "command"); !strings.Contains(c, "sudo sh /opt/possessio/current/remote-support/possessio-remote-support-install.sh --token possessio-remote-support/install.json") ||
+		strings.Contains(c, "sudo sh possessio-remote-support/") {
+		t.Fatalf("command runs the downloaded installer: %s", c)
+	}
+	// ST-1190: sem identidade no host (chave fixada), nada de texto de exemplo no comando.
+	if c := field(t, res.body, "command"); strings.ContainsAny(c, "<>") || strings.Contains(c, "--identity") || strings.Contains(c, "--issuer") {
+		t.Fatalf("command: %s", c)
+	}
+	if shellFlag("--identity", `^https://github\.com/example/x@refs/tags/v`) != ` --identity '^https://github\.com/example/x@refs/tags/v'` || shellFlag("--issuer", "a'; id #") != "" {
+		t.Fatal("shellFlag") // the release's identity goes in the command; a value that would leave the quotes does not
+	}
 	path := strings.TrimPrefix(url, origin)
 	dl := r.do("GET", path, nil, nil, map[string]string{"User-Agent": "curl/8"})
 	if dl.code != 200 {

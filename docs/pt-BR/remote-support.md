@@ -10,7 +10,9 @@ O suporte remoto deixa a equipe de suporte do Possessio abrir uma sessão SSH no
 
 A console entrega a ponte ao servidor uma vez, por um link de uso único:
 
-1. Ponha os arquivos assinados da release numa pasta que a console lê (`-remote-support-pkg-dir`): `possessio-remote-support-<versão>.tar.gz`, `possessio-remote-support-install.sh` e os `.sigstore.json` deles. Dê à console uma pasta de estado (`-remote-support-state`):
+Na instalação padrão a console já vem pronta: o pacote assinado vem dentro da release e o passo 1 está feito. A ponte nunca é instalada sozinha, porque roda como root: até você fazer os passos 2 e 3 não há por onde entrar. O servidor também precisa do `cloudflared` (o pacote oficial da Cloudflare) para o túnel; o instalador avisa quando ele falta. Para tirar a tela e parar uma ponte já instalada, acrescente `POSSESSIO_REMOTE_SUPPORT=off` ao `/etc/possessio/host.env` e rode `sudo /opt/possessio/current/deploy/hardening/compose/start.sh`. A atualização automática da suíte também atualiza a ponte já instalada, depois de conferir a assinatura; ela nunca instala nem liga uma ponte, e uma sessão aberta acaba quando a ponte reinicia.
+
+1. Só fora da instalação padrão: ponha os arquivos assinados da release numa pasta que a console lê (`-remote-support-pkg-dir`): `possessio-remote-support-<versão>.tar.gz`, `possessio-remote-support-install.sh` e os `.sigstore.json` deles. Dê à console uma pasta de estado (`-remote-support-state`):
 
    ```bash
    possessio-console ... -remote-support-socket /run/possessio/remote-support.sock -remote-support-dir /var/lib/possessio-support \
@@ -18,7 +20,7 @@ A console entrega a ponte ao servidor uma vez, por um link de uso único:
    ```
 
 2. Em **Auditoria e integração → Suporte remoto**, em "Pacote da ponte (baixa uma vez)", escolha quanto tempo o link vale (5, 15 ou 60 minutos) e aperte **Gerar link de download de uso único**. A console pede a passkey se a sua entrada tiver mais de 10 minutos.
-3. Rode no servidor o comando mostrado. Ele baixa o pacote uma vez, e o instalador confere a assinatura cosign da release antes de instalar qualquer coisa (`--identity`/`--issuer` da release, ou `--key` em rede isolada). Ele instala a ponte, grava o token de instalação deste servidor em `/etc/possessio-support/install.json` (0600) e liga o serviço `possessio-support-bridge`.
+3. Rode no servidor o comando mostrado. Ele baixa o pacote uma vez, e o instalador confere a assinatura cosign da release antes de instalar qualquer coisa (`--identity`/`--issuer` da release; num servidor instalado com chave fixada o comando não leva nenhum dos dois e o instalador usa essa chave). Ele instala a ponte, grava o token de instalação deste servidor em `/etc/possessio-support/install.json` (0600) e liga o serviço `possessio-support-bridge`.
 
 O link vale uma vez e a tela mostra quem gerou e quem baixou, de qual IP e quando. **Revogar instalação** faz a ponte recusar qualquer sessão dali em diante; um download novo é uma instalação nova.
 
@@ -26,6 +28,7 @@ Opções da ponte (na unidade do serviço):
 
 - `-tunnel quick` (padrão) sobe o `cloudflared` só enquanto a sessão dura e usa o endereço `trycloudflare.com` dele; precisa do `cloudflared` no servidor e de HTTPS de saída, sem conta.
 - `-tunnel edge -edge-base https://suporte.exemplo.com.br -listen 127.0.0.1:7443` usa uma rota na sua própria borda do Possessio para uma porta local fixa.
+- Num servidor com SELinux em enforcing, a política de contêiner pode recusar o acesso da console ao soquete da ponte (ainda não testado); a tela diz então que a ponte não responde.
 - `-ctl` diz qual comando o nível "ajustes" libera (padrão `/usr/local/sbin/possessioctl`); `-log-groups`, os grupos cujos logs a conta pode ler.
 - `-remote-support-dir` (console) põe o histórico e as gravações no pacote de suporte.
 

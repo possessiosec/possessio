@@ -63,6 +63,11 @@ if command -v bun >/dev/null 2>&1; then
     && h_pass "--json é um objeto válido com lsm, arch e findings" || h_failed "--json válido" "$H_OUT"
 else h_expect "--json tem lsm" 0 '"lsm":"apparmor"'; fi
 
+# Validade da CA interna (BK-CR04): aviso com 90 dias, sem bloquear.
+BO="$BD:$H_TMP/openssl-bin"; mkdir -p "$H_TMP/openssl-bin"; ln -sf "$(command -v openssl)" "$H_TMP/openssl-bin/openssl"
+for d in 91 89; do rm -rf "$R/etc/possessio/ca"; POSSESSIO_CA_DAYS=$d bash "$H_ROOT/deploy/hardening/mtls/lab-ca.sh" "$R/etc/possessio/ca" --ca-only >/dev/null 2>&1
+  STUBENV=$DOCKER run "$BO" check; if [ "$d" = 89 ]; then h_expect "CA a 89 dias do fim: avisa com o comando" 0 "rotate-ca --yes"; else h_expect "CA a 91 dias: válida" 0 "CA interna válida até"; fi; done
+rm -rf "$R/etc/possessio/ca"
 STUBENV="$DOCKER STUB_UNAME_M=aarch64" run "$BD" check; h_expect "arm64 aceito" 0 "linux/arm64"
 STUBENV="$DOCKER STUB_UNAME_M=armv7l" run "$BD" check; h_expect "armv7 recusado, aponta o sensor" 1 "possessio-sensor"
 STUBENV="$DOCKER STUB_UNAME_S=Darwin" run "$BD" check; h_expect "fora do Linux recusado" 1 "não é Linux"
@@ -269,11 +274,11 @@ STUBENV=$DOCKER run "$(bin uname docker timedatectl ss apparmor_parser)" check; 
 echo "== capacidade (S-0047, BK-OP01, BK-OP02)"
 host "$R" ubuntu 24.04 apparmor
 STUBENV=$DOCKER run "$BD" check
-h_expect "16 GB, 4 núcleos e 200 GiB: capacidade ok" 0 "(precisa 7 GiB com o canário)"
+h_expect "16 GB, 4 núcleos e 200 GiB: capacidade ok" 0 "(precisa 7,5 GiB com o canário)"
 echo "MemTotal:       6291456 kB" >"$R/proc/meminfo"
 printf 'processor\t: 0\nprocessor\t: 1\n' >"$R/proc/cpuinfo"
 STUBENV="$DOCKER STUB_DF_KIB=52428800" run "$BD" check
-h_expect "6 GiB recusados com o que falta de memória" 1 "faltam 1 GiB de memória: tem 6 GiB, precisa 7 GiB"
+h_expect "6 GiB recusados com o que falta de memória" 1 "faltam 1,5 GiB de memória: tem 6 GiB, precisa 7,5 GiB"
 h_expect "2 núcleos recusados" 1 "faltam 1 núcleo(s) de CPU: tem 2, precisa 3"
 h_expect "50 GiB recusados com o que falta de disco" 1 "faltam 23 GiB de disco livre: tem 50 GiB, precisa 73 GiB"
 # Homologação na Oracle 9.8 da Magalu: disco de 100 GiB com a raiz numa partição de 36 GiB. A recusa diz onde está o
@@ -289,7 +294,7 @@ printf '%s' "$H_OUT" | grep -q "disco vdb" && h_failed "disco sem partição tra
 echo "MemTotal:       10485760 kB" >"$R/proc/meminfo"
 printf 'processor\t: %s\n' 0 1 2 3 >"$R/proc/cpuinfo"
 STUBENV=$DOCKER run "$BD" check --idp keycloak
-h_expect "Keycloak soma 2 GiB na pilha e 2 GiB no canário" 1 "faltam 1 GiB de memória: tem 10 GiB, precisa 11 GiB"
+h_expect "Keycloak soma 2 GiB na pilha e 2 GiB no canário" 1 "faltam 1,5 GiB de memória: tem 10 GiB, precisa 11,5 GiB"
 
 echo "== engano ativo ligado quando cabe (BK-OP06..OP08)"
 host "$R" ubuntu 24.04 apparmor
@@ -300,17 +305,17 @@ STUBENV=$DOCKER run "$BD" check --json
 h_expect "--json diz o engano" 0 '"deceive":"on"'
 echo "MemTotal:       7864320 kB" >"$R/proc/meminfo"
 STUBENV=$DOCKER run "$BD" check
-h_expect "7,5 GiB: a pilha instala sem o engano" 0 "faltam 512 MiB de memória para o engano ativo: tem 7,5 GiB, precisa 8 GiB (pilha 7 GiB + engano 1 GiB)"
+h_expect "7,5 GiB: a pilha instala sem o engano" 0 "faltam 1 GiB de memória para o engano ativo: tem 7,5 GiB, precisa 8,5 GiB (pilha 7,5 GiB + engano 1 GiB)"
 h_expect "e avisa que ficou desligado" 0 "engano ativo desligado: a pilha instala sem ele"
 STUBENV=$DOCKER run "$BD" check --deceive on
-h_expect "--deceive on sem folga recusa" 1 "faltam 512 MiB de memória para o engano ativo"
+h_expect "--deceive on sem folga recusa" 1 "faltam 1 GiB de memória para o engano ativo"
 STUBENV=$DOCKER run "$BD" check --deceive off
 h_expect "--deceive off desliga sem conta" 0 "engano ativo desligado por --deceive off"
 STUBENV=$DOCKER run "$BD" check --deceive talvez
 h_expect "--deceive inválido" 2 "--deceive auto|on|off"
 echo "MemTotal:       6291456 kB" >"$R/proc/meminfo"
 STUBENV=$DOCKER run "$BD" check
-h_expect "abaixo do mínimo recusa mesmo sem o engano" 1 "faltam 1 GiB de memória: tem 6 GiB, precisa 7 GiB"
+h_expect "abaixo do mínimo recusa mesmo sem o engano" 1 "faltam 1,5 GiB de memória: tem 6 GiB, precisa 7,5 GiB"
 
 echo "== preparo do host (apply)"
 host "$R" ubuntu 24.04 apparmor
@@ -336,8 +341,13 @@ grep -qx 'POSSESSIO_DECEIVE=on' "$E" && h_pass "engano ativo ligado no host.env 
 [ ! -e "$R/etc/possessio/pki/keycloak" ] && h_pass "sem diretório do Keycloak no padrão" || h_failed "diretório do Keycloak no padrão"
 cp "$E" "$H_TMP/env1"
 STUBENV=$DOCKER run "$BD" apply; h_expect "apply é idempotente" 0 "pronto:"
+# BK-CD80, ST-1185: sem as opções, a segunda rodada não volta o assinante ao padrão e o arquivo sai igual
+cmp -s "$E" "$H_TMP/env1" && h_pass "apply de novo sem opções: host.env idêntico, assinante mantido" || h_failed "host.env mudou na segunda rodada" "$(diff "$H_TMP/env1" "$E")"
+STUBENV=$DOCKER run "$BD" apply --signer-identity "$(printf 'x\nPOSSESSIO_OPS=off')"; h_expect "identidade com quebra de linha recusada" 2 "caractere de controle"
+grep -q '^POSSESSIO_OPS=' "$E" && h_failed "quebra de linha acrescentou chave ao host.env" "$(cat "$E")" || h_pass "e nada entra no host.env"
 STUBENV=$DOCKER run "$BD" apply --idp keycloak; h_expect "apply com Keycloak opcional conclui" 0 "pronto:"
 grep -qx 'POSSESSIO_IDP=keycloak' "$E" && [ -d "$R/etc/possessio/pki/keycloak" ] && h_pass "Keycloak opcional: host.env e PKI" || h_failed "Keycloak opcional" "$(cat "$E")"
+STUBENV=$DOCKER run "$BD" apply; grep -qx 'POSSESSIO_IDP=keycloak' "$E" && h_pass "apply de novo sem --idp mantém o Keycloak" || h_failed "apply de novo voltou o IdP" "$(cat "$E")"
 STUBENV=$DOCKER run "$BD" check --idp outro; h_expect "--idp desconhecido é uso errado" 2 "--idp none|keycloak"
 STUBENV=$DOCKER run "$BD" apply --apparmor-mode complain; h_expect "complain só por pedido, com aviso" 0 "complain por pedido"
 grep -q 'possessio-waf (complain)' "$R/sys/kernel/security/apparmor/profiles" && h_pass "complain carregado" || h_failed "complain"
@@ -347,6 +357,9 @@ STUBENV="$DOCKER STUB_DOCKER_SECOPTS=[\"name=seccomp\"]" run "$BD" apply; h_expe
 [ ! -e "$R/etc/possessio" ] && h_pass "nada escrito com bloqueio" || h_failed "escreveu com bloqueio"
 STUBENV="$DOCKER STUB_DOCKER_SECOPTS=[\"name=seccomp\"]" run "$BD" apply --accept-no-lsm; h_expect "sem LSM aceito: apply conclui" 0 "pronto:"
 grep -q '^POSSESSIO_ACCEPT_NO_LSM=20' "$R/etc/possessio/host.env" && h_pass "aceite registrado com data" || h_failed "aceite registrado"
+sed -i.bak 's/^POSSESSIO_ACCEPT_NO_LSM=.*/POSSESSIO_ACCEPT_NO_LSM=2020-01-02T03:04:05Z/' "$R/etc/possessio/host.env"
+STUBENV="$DOCKER STUB_DOCKER_SECOPTS=[\"name=seccomp\"]" run "$BD" apply --accept-no-lsm
+grep -qx 'POSSESSIO_ACCEPT_NO_LSM=2020-01-02T03:04:05Z' "$R/etc/possessio/host.env" && h_pass "rodar de novo mantém a data do aceite" || h_failed "data do aceite trocada" "$(cat "$R/etc/possessio/host.env")"
 
 host "$R" rocky 9.4 selinux; : >"$STUB_LOG"
 STUBENV="$DOCKER STUB_DOCKER_SECOPTS=[\"name=seccomp\",\"name=selinux\"]" run "$(bin uname docker cosign timedatectl ss semanage restorecon systemctl)" apply --systemd
@@ -384,17 +397,104 @@ else
   h_failed "sem a promoção agendada do WAF" "$(cat "$PS" "$PT" 2>&1)"
 fi
 grep -q 'systemctl enable --now possessio-waf-promote.timer' "$STUB_LOG" && h_pass "timer da promoção habilitado" || h_failed "timer da promoção não habilitado" "$(cat "$STUB_LOG")"
+# Unidades de units.sh (BK-T86, BK-CR05): cópia filtrada do Tetragon e renovação diária dos certificados.
+TU="$R/etc/systemd/system/possessio-tetragon-log.service"; RT="$R/etc/systemd/system/possessio-certs"
+grep -q '^ExecStart=/opt/possessio/current/deploy/container/tetragon-log.sh$' "$TU" && grep -q '^Before=possessio-stack.service' "$TU" && grep -q '^ReadWritePaths=/srv/possessio/tetragon-log$' "$TU" \
+  && grep -q 'enable --now --no-block possessio-tetragon-log.service' "$STUB_LOG" && [ -d "$R/srv/possessio/tetragon-log" ] && [ -f "$R/etc/logrotate.d/possessio-tetragon" ] \
+  && h_pass "unidade da cópia do Tetragon ligada, com giro" || h_failed "possessio-tetragon-log" "$(cat "$TU" 2>&1)"
+grep -q '^ExecStart=/opt/possessio/current/deploy/container/certs.sh renew$' "$RT.service" && grep -q '^OnCalendar=[*]-[*]-[*] 04:00:00' "$RT.timer" && grep -q 'enable --now --no-block possessio-certs.timer' "$STUB_LOG" \
+  && h_pass "renovação diária dos certificados internos" || h_failed "timer da renovação" "$(cat "$RT".* 2>&1)"
+grep -qx 'User=65532' "$TU" && grep -qx 'CapabilityBoundingSet=CAP_DAC_READ_SEARCH' "$TU" && grep -qx 'AmbientCapabilities=CAP_DAC_READ_SEARCH' "$TU" && grep -qx 'UMask=0077' "$TU" \
+  && h_pass "cópia do Tetragon como o dono da pasta, só com a leitura do export" || h_failed "unidade do Tetragon como root" "$(cat "$TU")"
+! grep -q '\$' "$RT.service" && h_pass "unidade da renovação sem variável por expandir" || h_failed "renovação com \$" "$(cat "$RT.service")"
+# Pasta de segredos fora de /etc/possessio entra no ReadWritePaths; caminho estranho, relativo ou dentro de /etc/possessio, não.
+rw() { mkdir -p "$H_TMP/rw/etc/possessio"; printf 'POSSESSIO_SECRETS_DIR=%s\n' "$1" >"$H_TMP/rw/etc/possessio/host.env"
+  PATH="$H_TMP/rwbin:$PATH" POSSESSIO_HOST_ROOT="$H_TMP/rw" sh "$C/units.sh" ensure --install >/dev/null 2>&1; grep '^ReadWritePaths=' "$H_TMP/rw/etc/systemd/system/possessio-certs.service"; }
+mkdir -p "$H_TMP/rwbin"; printf '#!/bin/sh\n' >"$H_TMP/rwbin/systemctl"; chmod +x "$H_TMP/rwbin/systemctl"
+rw0="ReadWritePaths=/etc/possessio -/srv/possessio/vault"
+[ "$(rw /var/lib/possessio-secrets)" = "$rw0 -/var/lib/possessio-secrets" ] && [ "$(rw /etc/possessio/secrets)" = "$rw0" ] && [ "$(rw '/x y')" = "$rw0" ] && [ "$(rw rel/dir)" = "$rw0" ] \
+  && h_pass "renovação escreve na pasta de segredos do host.env, só caminho limpo" || h_failed "ReadWritePaths da pasta de segredos" "$(rw /var/lib/possessio-secrets)"
+# Docker: sem rede além do socket e só as capacidades de dono e modo. Podman: rede do host e as pastas dele (a revisão
+# achou que podman restart, sem servidor, falharia dentro do PrivateNetwork e do ProtectSystem=strict).
+grep -qx 'PrivateNetwork=yes' "$H_TMP/rw/etc/systemd/system/possessio-certs.service" && grep -qx 'RestrictAddressFamilies=AF_UNIX' "$H_TMP/rw/etc/systemd/system/possessio-certs.service" \
+  && grep -qx 'CapabilityBoundingSet=CAP_CHOWN CAP_DAC_OVERRIDE CAP_DAC_READ_SEARCH CAP_FOWNER' "$H_TMP/rw/etc/systemd/system/possessio-certs.service" \
+  && h_pass "renovação com Docker: só o socket e as capacidades de arquivo" || h_failed "unidade com Docker" "$(cat "$H_TMP/rw/etc/systemd/system/possessio-certs.service")"
+printf 'POSSESSIO_RUNTIME=podman\nPOSSESSIO_SECRETS_DIR=/var/lib/possessio-secrets\n' >"$H_TMP/rw/etc/possessio/host.env"
+PATH="$H_TMP/rwbin:$PATH" POSSESSIO_HOST_ROOT="$H_TMP/rw" sh "$C/units.sh" ensure --install >/dev/null 2>&1
+u=$(cat "$H_TMP/rw/etc/systemd/system/possessio-certs.service")
+case "$u" in *PrivateNetwork*|*RestrictAddressFamilies*) h_failed "Podman sem rede" "$u" ;;
+  *"ReadWritePaths=/etc/possessio -/srv/possessio/vault -/var/lib/containers -/run/containers -/run/libpod -/var/lib/possessio-secrets"*) h_pass "renovação com Podman: rede e pastas do Podman" ;;
+  *) h_failed "pastas do Podman" "$u" ;; esac
+# O units.sh roda como root a cada subida: numa pasta de outro dono, não toca em arquivo nenhum (seguiria um link plantado).
+echo intacto >"$H_TMP/alvo"; chmod 0644 "$H_TMP/alvo"; rm -f "$H_TMP/rw/srv/possessio/tetragon-log/tetragon.log"; ln -s "$H_TMP/alvo" "$H_TMP/rw/srv/possessio/tetragon-log/tetragon.log"
+rw /etc/possessio/secrets >/dev/null; case "$(ls -l "$H_TMP/alvo")" in -rw-r--r--*) h_pass "link plantado na pasta do Tetragon não é seguido" ;; *) h_failed "seguiu o link" ;; esac
+# Backup da configuração (S-0072, BK-BKP13): pacote com o binário liga o timer; sem ele, avisa e segue.
+h_expect "pacote sem o binário avisa que não há backup automático" 0 "sem chaves nem backup automático"
+[ -d "$R/srv/possessio/backup" ] && h_pass "pasta das cópias criada" || h_failed "pasta das cópias"
+PKG="$H_TMP/pkg"; mkdir -p "$PKG/bin" "$PKG/tools/ci"; cp -R "$H_ROOT/deploy" "$PKG/"; cp "$H_ROOT/tools/ci/versions.env" "$PKG/tools/ci/"
+printf '#!/bin/sh\n[ $# = 1 ] && { echo "backup init" >&2; exit 2; }\necho "ops $*" >>"$STUB_LOG"\n' >"$PKG/bin/possessio-ops-linux-amd64"; chmod +x "$PKG/bin/possessio-ops-linux-amd64"
+keepC=$C; C="$PKG/deploy/container"
+STUBENV="$DOCKER STUB_DOCKER_SECOPTS=[\"name=seccomp\",\"name=selinux\"]" run "$(bin uname docker cosign timedatectl ss semanage restorecon systemctl)" apply --systemd
+C=$keepC
+h_expect "apply com o binário no pacote liga o backup" 0 "timer possessio-backup ligado"
+grep -qx 'ExecStart=/opt/possessio/current/deploy/container/backup.sh run --scheduled' "$R/etc/systemd/system/possessio-backup.service" \
+  && grep -q '^systemctl enable --now possessio-backup.timer' "$STUB_LOG" && grep -q "^ops backup init .*-data-dir $R/srv/possessio " "$STUB_LOG" \
+  && h_pass "timer do backup e chaves (BK-BKP13)" || h_failed "backup no install.sh" "$(grep -E 'backup|ops ' "$STUB_LOG")"
+# BK-BKP30: sem --systemd as chaves são criadas do mesmo jeito, só o timer fica de fora.
+rm -f "$R/etc/systemd/system/possessio-backup.timer"; : >"$STUB_LOG"; C="$PKG/deploy/container"
+STUBENV="$DOCKER STUB_DOCKER_SECOPTS=[\"name=seccomp\",\"name=selinux\"]" run "$(bin uname docker cosign timedatectl ss semanage restorecon systemctl)" apply
+C=$keepC
+grep -q "^ops backup init " "$STUB_LOG" && [ ! -e "$R/etc/systemd/system/possessio-backup.timer" ] && h_pass "chaves do backup criadas também sem systemd (BK-BKP30)" || h_failed "chaves sem systemd" "$(grep 'ops ' "$STUB_LOG")"
 # Atualização automática (S-0012, S-0047 §5, BK-OP50..54): timer da busca, path do executor, guarda e ops.json.
 printf 'POSSESSIO_APPS=1\nPOSSESSIO_APP_1_HOST=app1.example.com\n' >"$R/etc/possessio/apps.env"; : >"$STUB_LOG"
 STUBENV="$DOCKER STUB_DOCKER_SECOPTS=[\"name=seccomp\",\"name=selinux\"]" run "$(bin uname docker cosign timedatectl ss semanage restorecon systemctl)" apply --systemd --auto-update
-h_expect "apply --auto-update conclui (pacote sem binário avisa)" 0 "sem bin/possessio-ops"
+h_expect "apply --auto-update sem o binário da guarda falha e diz por quê" 1 "sem a guarda a atualização automática não liga"
+[ ! -e "$R/etc/systemd/system/possessio-update-fetch.timer" ] && h_pass "e não deixa a busca sozinha" || h_failed "busca sem guarda"
+# O pacote de release traz o binário; o repositório não: entra aqui e as unidades rodam de novo.
+mkdir -p "$R/opt/possessio/current/bin"; echo bin >"$R/opt/possessio/current/bin/possessio-ops-linux-amd64"
+env -i PATH="$(bin uname systemctl)" HOME="$H_TMP" STUB_LOG="$STUB_LOG" POSSESSIO_HOST_ROOT="$R" "$SH" "$C/units.sh" auto-update >/dev/null 2>&1
 U="$R/etc/systemd/system"
 grep -q 'update.sh fetch' "$U/possessio-update-fetch.service" && grep -q 'OnUnitActiveSec=6h' "$U/possessio-update-fetch.timer" \
   && grep -q 'update.sh exec' "$U/possessio-update-exec.service" && grep -q 'DirectoryNotEmpty=/var/lib/possessio/update/switch' "$U/possessio-update-exec.path" \
   && grep -q 'possessio-ops run -config /etc/possessio/ops.json' "$U/possessio-ops.service" && h_pass "units da busca, do executor e da guarda" || h_failed "units do auto-update"
 grep -q 'enable --now possessio-update-fetch.timer possessio-update-exec.path' "$STUB_LOG" && h_pass "timer e path habilitados" || h_failed "enable auto-update" "$(cat "$STUB_LOG")"
-grep -q '"url":"https://app1.example.com/"' "$R/etc/possessio/ops.json" && grep -q '"strategy": "in-place"' "$R/etc/possessio/ops.json" \
+grep -q '"url":"https://app1.example.com:8443/"' "$R/etc/possessio/ops.json" && grep -q '"strategy": "in-place"' "$R/etc/possessio/ops.json" \
   && h_pass "ops.json com a sonda da aplicação pelo caminho real e estratégia in-place" || h_failed "ops.json" "$(cat "$R/etc/possessio/ops.json" 2>&1)"
+# BK-CD80, ST-1185: rodar o apply de novo não apaga do host.env o que o assistente e o operador puseram, e não repete o que é dele
+he="$R/etc/possessio/host.env"
+printf '%s\n' POSSESSIO_SECRETS_DIR=/etc/possessio/secrets POSSESSIO_LOCAL_VAULT=1 POSSESSIO_TRAP=on POSSESSIO_CSP=off POSSESSIO_LSM=none 'rm -rf /' >>"$he"
+for _ in 1 2; do STUBENV="$DOCKER STUB_DOCKER_SECOPTS=[\"name=seccomp\",\"name=selinux\"]" run "$(bin uname docker cosign timedatectl ss semanage restorecon systemctl)" apply --systemd; done
+[ "$(grep -cE '^POSSESSIO_(SECRETS_DIR=/etc/possessio/secrets|LOCAL_VAULT=1|TRAP=on|CSP=off)$' "$he")" = 4 ] && [ "$(grep '^POSSESSIO_LSM=' "$he")" = POSSESSIO_LSM=selinux ] && ! grep -q '^rm' "$he" \
+  && h_pass "apply de novo conserva as escolhas do host.env e refaz as dele" || h_failed "host.env" "$(cat "$he")"
+# Toda chave que as outras frentes escrevem (assistente, console, units, operador), um comentário e o DOCKER_HOST à mão:
+# duas rodadas, cada uma igual à anterior, e cada linha no lugar. As da detecção não voltam do arquivo antigo.
+hand='# nota do operador
+DOCKER_HOST=unix:///run/docker-alt.sock
+POSSESSIO_PKI_DIR=/var/lib/possessio-pki
+POSSESSIO_ENVOY_CONFIG=/etc/possessio/envoy.yaml
+POSSESSIO_GATE_ASSERTION_KEY=softkms:file=/etc/possessio/keys/a.softkms;risk=/etc/possessio/risk/r.json
+POSSESSIO_DECEIVE_LANGS=pt,en
+POSSESSIO_ENROLL=on
+POSSESSIO_COLLECTOR_URL=https://10.0.0.1:9443
+POSSESSIO_HISTORY=off
+POSSESSIO_REMOTE_SUPPORT=off
+POSSESSIO_TELEMETRY=off
+POSSESSIO_CSP_PROMOTE=manual
+POSSESSIO_OPS=off
+POSSESSIO_TRUST_POLICY=/etc/possessio/trust-policy.txt
+POSSESSIO_SIGNER_ISSUER=https://issuer.example.com
+POSSESSIO_SIGNER_IDENTITY=^https://github\.com/fork/.*$
+POSSESSIO_APPARMOR_MODE=complain
+POSSESSIO_ACCEPT_NO_LSM=2020-01-02T03:04:05Z
+POSSESSIO_BASE_MODE=enforce'
+printf '%s\n' "$hand" >>"$he"
+STUBENV="$DOCKER STUB_DOCKER_SECOPTS=[\"name=seccomp\",\"name=selinux\"]" run "$(bin uname docker cosign timedatectl ss semanage restorecon systemctl)" apply --systemd; cp "$he" "$H_TMP/he1"
+STUBENV="$DOCKER STUB_DOCKER_SECOPTS=[\"name=seccomp\",\"name=selinux\"]" run "$(bin uname docker cosign timedatectl ss semanage restorecon systemctl)" apply --systemd
+cmp -s "$he" "$H_TMP/he1" && h_pass "duas rodadas seguidas: host.env idêntico" || h_failed "host.env muda a cada rodada" "$(diff "$H_TMP/he1" "$he")"
+printf '%s\n' "$hand" | grep -Ev '^POSSESSIO_(APPARMOR_MODE|ACCEPT_NO_LSM|BASE_MODE)=' | while IFS= read -r l; do [ "$(grep -cxF -- "$l" "$he")" = 1 ] || echo "$l"; done >"$H_TMP/miss"
+[ ! -s "$H_TMP/miss" ] && h_pass "toda chave das outras frentes, o comentário e o DOCKER_HOST ficam, uma vez cada" || h_failed "host.env perdeu ou repetiu" "$(cat "$H_TMP/miss"; cat "$he")"
+grep -Eq '^POSSESSIO_(APPARMOR_MODE|ACCEPT_NO_LSM|BASE_MODE=enforce)' "$he" && h_failed "chave da detecção voltou do arquivo antigo" "$(cat "$he")" || h_pass "chaves da detecção (LSM, aceite, base) refeitas, não copiadas"
+[ "$(grep -c '^# Gerado por' "$he")" = 1 ] && h_pass "um cabeçalho só" || h_failed "cabeçalho repetido" "$(cat "$he")"
 host "$R" rocky 9.4 selinux; : >"$STUB_LOG"
 STUBENV="$DOCKER STUB_DOCKER_SECOPTS=[\"name=seccomp\",\"name=selinux\"]" run "$(bin uname docker cosign timedatectl ss chcon systemctl)" apply
 h_expect "SELinux sem semanage usa chcon com aviso" 0 "sem semanage"

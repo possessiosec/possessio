@@ -35,7 +35,6 @@ var unavailableReason = map[string]string{
 	"devices":     "The console does not show device enrollment yet.",
 	"pki":         "The console does not show the PKI and the CRL yet.",
 	"containment": "Egress lock and web root healing are not part of the product yet.",
-	"deception":   "The console does not read possessio-deceive yet.",
 	"policy":      "The console does not show bundle sync yet; the Protections screen shows the policy in force.",
 }
 
@@ -79,11 +78,12 @@ func catalog() []Screen {
 		{"fence", "legacy", "possessio-fence", CodeMain, true, ""},
 		{"profile", "legacy", "learned profile (possessio-tracer: AppArmor complain + auditd; the console builds, the administrator applies)", CodeBranch, true, ""},
 		{"containment", "legacy", "egress lock and web root healing", CodeSpec, false, ""},
-		{"deception", "deception", "possessio-deceive", CodeMain, false, ""},
+		{"deception", "deception", "possessio-trap: decoy name and fake sensitive files, sent by the edge (apps.env, prepared here, applied on the server)", CodeMain, true, ""},
 		{"policy", "control", "control-plane sync (go/cpsync)", CodeMain, false, ""},
 		{"updates", "control", "possessio-ops update guard: canary, health rollback, bad versions (go/ops/rollout)", CodeBranch, true, ""},
 		{"advisor", "control", "possessio-advisor: optional AI advisor (go/advisor), prepared here, applied on the server; the API key is typed on the server, never here", CodeBranch, true, ""},
 		{"keys", "control", "signing keys (go/keys): software-key risk, migration to KMS or HSM", CodeBranch, true, ""},
+		{"backup", "control", "encrypted copies of the configuration, made by the server every hour when something changed (go/backup, deploy/container/backup.sh)", CodeBranch, true, ""},
 		{"siem", "audit", "possessio-telemetry (SIEM, syslog)", CodeMain, true, ""},
 		{"audit", "audit", "audit trail (go/audit)", CodeMain, true, ""},
 		{"operators", "audit", "console accounts + operator keys reported by each fence", CodeMain, true, ""},

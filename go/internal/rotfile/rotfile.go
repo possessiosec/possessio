@@ -7,13 +7,15 @@
 // place, so a follower that watches the name (ingest.Tail) reads the rest of
 // the old file and goes on in the new one. Rotation happens only between
 // lines, so a line is never split across two files. Removing old files is
-// the disk quota's job (possessio-ops), not this package's.
+// the disk quota's job (possessio-ops), not this package's, unless the caller
+// sets Keep: a feed whose only reader follows it live has no use for old files.
 package rotfile
 
 import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"time"
 )
@@ -31,6 +33,8 @@ type File struct {
 	lineEnd bool // the last byte written was '\n' (or nothing was written)
 	// Rotations counts rotations since Open.
 	Rotations int
+	// Keep, when positive, is how many rotated files stay after a rotation; set it before the first Write.
+	Keep int
 }
 
 // Open opens path for appending (mode 0600). maxBytes <= 0 disables the size
@@ -89,10 +93,35 @@ func (r *File) rotate() error {
 	r.f = nil
 	cerr := old.Close()
 	r.Rotations++
+	r.prune()
 	if err := r.open(); err != nil {
 		return errors.Join(cerr, err)
 	}
 	return cerr
+}
+
+// prune removes the rotated files beyond Keep, oldest first; the name sorts by time. One that cannot be removed is
+// tried again at the next rotation.
+func (r *File) prune() {
+	if r.Keep <= 0 {
+		return
+	}
+	dir, base := filepath.Dir(r.path), filepath.Base(r.path)+"."
+	es, err := os.ReadDir(dir) // sorted by name
+	if err != nil {
+		return
+	}
+	var old []string
+	for _, e := range es {
+		stamp, ok := strings.CutPrefix(e.Name(), base)
+		if _, err := time.Parse("20060102T150405.000000000Z", stamp); ok && err == nil && e.Type().IsRegular() {
+			old = append(old, e.Name())
+		}
+	}
+	for len(old) > r.Keep {
+		_ = os.Remove(filepath.Join(dir, old[0]))
+		old = old[1:]
+	}
 }
 
 // Write appends p. Rotation is checked before the write, at a line boundary.

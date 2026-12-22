@@ -5,6 +5,7 @@ package ingest
 
 import (
 	"bytes"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -233,6 +234,45 @@ func TestTailFollowsAppendsRotationAndTruncation(t *testing.T) {
 	end := NewTail(p, true)
 	if got := end.Poll(); len(got) != 0 {
 		t.Fatalf("começar do fim: %v", got)
+	}
+}
+
+// ST-1142: um log já grande sai em partes, na ordem e sem perder linha, também com rotação no meio do atraso.
+func TestTailReadsABacklogInBoundedParts(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "gate.log")
+	line := strings.Repeat("x", 1000)
+	var old strings.Builder
+	for i := range 1000 {
+		fmt.Fprintf(&old, "%d-%s\n", i, line)
+	}
+	if err := os.WriteFile(p, []byte(old.String()), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	tl := NewTail(p, false)
+	if tl.maxPoll != MaxPoll {
+		t.Fatalf("teto %d", tl.maxPoll)
+	}
+	tl.maxPoll = 200 << 10
+	got := tl.Poll()
+	if len(got) == 0 || len(got) > 300 {
+		t.Fatalf("primeira parte com %d linhas", len(got))
+	}
+	if err := os.Rename(p, p+".1"); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(p, []byte("1000-new\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for range 10 {
+		got = append(got, tl.Poll()...)
+	}
+	if len(got) != 1001 || tl.Rotations != 1 {
+		t.Fatalf("%d linhas, %d rotações", len(got), tl.Rotations)
+	}
+	for i, l := range got {
+		if !strings.HasPrefix(l, fmt.Sprintf("%d-", i)) {
+			t.Fatalf("linha %d fora de ordem: %.12s", i, l)
+		}
 	}
 }
 

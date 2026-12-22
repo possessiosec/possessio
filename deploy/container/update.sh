@@ -13,11 +13,12 @@
 #                      a versão nova, rollback volta para a anterior. Cada subida passa pelo start.sh da versão, que
 #                      só sobe imagem com assinatura e atestação válidas.
 #   update.sh status   versão em execução, versões guardadas e pedidos pendentes.
-#   update.sh ops-config [ARQ]   escreve a configuração da guarda (padrão /etc/possessio/ops.json) se ainda não existir:
-#                      uma sonda por aplicação do apps.env pelo caminho real (https://<endereço público>/), estratégia
-#                      in-place e a versão em execução com o digest conferido.
+#   update.sh ops-config [--update] [ARQ]   configuração do possessio-ops (padrão /etc/possessio/ops.json), chamado pelo
+#                      units.sh: uma sonda por aplicação do apps.env e onde está cada tipo de dado; com --update, a
+#                      guarda, em estratégia in-place e com a versão em execução. Num arquivo que já existe só refresca
+#                      o que ele mesmo escreveu.
 #
-# Roda como root (timer e path do systemd gerados por install.sh --auto-update). Configuração em
+# Roda como root (timer e path do systemd gerados por units.sh auto-update). Configuração em
 # ${POSSESSIO_UPDATE_ENV:-/etc/possessio/update.env} e no host.env (identidade do assinante), só chaves conhecidas,
 # sem executar os arquivos. Nada baixado é executado antes de a assinatura conferir.
 set -u
@@ -39,6 +40,8 @@ load_env() {
 load_env "${POSSESSIO_UPDATE_ENV:-/etc/possessio/update.env}" \
   'POSSESSIO_UPDATE_(REPO|DIR|SWITCH_DIR|KEY|CHANNEL)|POSSESSIO_SIGNER_(IDENTITY|ISSUER)'
 load_env "${POSSESSIO_HOST_ENV:-/etc/possessio/host.env}" 'POSSESSIO_SIGNER_(IDENTITY|ISSUER)'
+hv() { sed -n "s/^$1=//p" "${POSSESSIO_HOST_ENV:-/etc/possessio/host.env}" 2>/dev/null | tail -1; }
+CONFIG=${POSSESSIO_CONFIG_DIR:-$(hv POSSESSIO_CONFIG_DIR)}; CONFIG=${CONFIG:-/etc/possessio}
 
 REPO=${POSSESSIO_UPDATE_REPO:-https://github.com/possessiosec/possessio}
 UDIR=${POSSESSIO_UPDATE_DIR:-/var/lib/possessio/update}
@@ -145,7 +148,7 @@ cmd_fetch() {
   # Mesma cópia que install.sh apply_bundle faz, mais o digest conferido.
   dst="$INST/$v"
   rm -rf "$dst.tmp"; mkdir -p "$dst.tmp" || die "sem $dst.tmp"
-  for p in deploy/hardening deploy/container tools/ci/versions.env release.env; do
+  for p in deploy/hardening deploy/container tools/ci/versions.env release.env bin remote-support; do
     [ -e "$tmp/x/$p" ] && mkdir -p "$dst.tmp/$(dirname "$p")" && cp -R "$tmp/x/$p" "$dst.tmp/$p"
   done
   printf '%s\n' "$digest" >"$dst.tmp/.release-digest"
@@ -180,15 +183,58 @@ check_release() {
   [ "$(cat "$INST/$1/.release-digest")" = "$2" ] || { err="digest de $1 não é o conferido"; return 1; }
 }
 
-# switch_to <versão>: aponta current e sobe; se falhar, volta o link e sobe a anterior.
+# declares <versão> <serviço>: algum compose da versão, ou o dos relays, declara o serviço.
+declares() {
+  cat "$INST/$1/deploy/hardening/compose/"*.yaml "$CONFIG/compose.relay.yaml" 2>/dev/null \
+    | awk -v s="  $2:" '/^[a-z]/ {f = ($0 ~ /^services:/)} f && index($0, s) == 1 {r = 1} END {exit !r}'
+}
+
+# drop_orphans <versão que saiu> <versão que ficou> (BK-OP60): o up da anterior não derruba o que só a nova tinha. Sai o
+# contêiner que a nova criou (rótulo do Compose com o caminho dela) de serviço que a anterior não declara; os dados ficam.
+# Não é --remove-orphans: o projeto se chama "compose", o nome da pasta, e a opção levaria os contêineres de outra pilha
+# do servidor que use o mesmo nome.
+drop_orphans() {
+  [ -n "$1" ] && [ "$1" != "$2" ] && declares "$2" gate || return 0
+  eng=docker; [ "$(hv POSSESSIO_RUNTIME)" = podman ] && eng=podman
+  command -v "$eng" >/dev/null 2>&1 || return 0
+  dh=$(hv DOCKER_HOST); case "$dh" in unix://*) [ "$eng" = podman ] || export DOCKER_HOST="$dh" ;; esac
+  for id in $("$eng" ps -aq --filter label=com.docker.compose.service 2>/dev/null); do
+    l=$("$eng" inspect -f '{{index .Config.Labels "com.docker.compose.service"}} {{index .Config.Labels "com.docker.compose.project.config_files"}}' "$id" 2>/dev/null) || continue
+    s=${l%% *}
+    case "${l#* }" in "$INST/$1/deploy/hardening/compose/"*) ;; *) continue ;; esac
+    printf '%s\n' "$s" | grep -Eqx '[a-z0-9][a-z0-9_-]{0,62}' || continue
+    declares "$2" "$s" && continue
+    "$eng" stop -t 30 "$id" >/dev/null 2>&1
+    if "$eng" rm -f "$id" >/dev/null 2>&1; then say "$s parado e removido: a versão $2 não tem esse serviço"
+    else say "AVISO, $s é da versão $1 e continua no ar: não consegui remover o contêiner $id"; fi
+  done
+}
+
+# support_bridge <versão> (BK-RSUP20): a ponte do suporte remoto roda no host, fora da pilha. Só a já instalada é trocada,
+# pelo instalador da versão, que confere a assinatura do pacote. Falhou: a ponte de antes fica, e a troca da pilha vale.
+support_bridge() {
+  [ -x "${POSSESSIO_SUPPORT_SBIN:-/usr/local/sbin}/possessio-support-bridge" ] || return 0
+  bv=$1 bi="$INST/$1/remote-support/possessio-remote-support-install.sh"
+  if ! grep -q -- '--upgrade)' "$bi" 2>/dev/null; then say "AVISO, a versão $bv não traz como atualizar a ponte do suporte remoto: ela fica como está"; return 0; fi
+  if [ -n "$KEY" ]; then set -- --key "$KEY"; else set -- --identity "$IDENTITY" --issuer "$ISSUER"; fi
+  if out=$(sh "$bi" --upgrade "$@" 2>&1); then say "suporte remoto: $(printf '%s\n' "$out" | tail -1)"
+  else say "AVISO, a ponte do suporte remoto não foi atualizada para $bv: $(printf '%s\n' "$out" | tail -1)"; fi
+}
+
+# switch_to <versão> [rollback]: aponta current e sobe; se falhar, volta o link e sobe a anterior.
 switch_to() {
   prev=$(current_version)
   relink "$1"
-  if runner up "$INST/$1" >>"$UDIR/executor.log" 2>&1; then return 0; fi
+  if runner up "$INST/$1" >>"$UDIR/executor.log" 2>&1; then
+    [ "${2:-}" != rollback ] || drop_orphans "$prev" "$1"
+    support_bridge "$1"
+    return 0
+  fi
   err="a pilha $1 não subiu (veja $UDIR/executor.log)"
   if [ -n "$prev" ] && [ "$prev" != "$1" ]; then
     relink "$prev"
-    runner up "$INST/$prev" >>"$UDIR/executor.log" 2>&1 || err="$err; e a volta para $prev também falhou"
+    if runner up "$INST/$prev" >>"$UDIR/executor.log" 2>&1; then drop_orphans "$1" "$prev"
+    else err="$err; e a volta para $prev também falhou"; fi
   fi
   return 1
 }
@@ -219,7 +265,7 @@ cmd_exec() {
       promote)
         if [ "$(current_version)" = "$v" ]; then ok=true; else err="$v não é a versão em execução"; fi ;;
       rollback)
-        if check_release "$v" "$digest" && switch_to "$v"; then ok=true; fi ;;
+        if check_release "$v" "$digest" && switch_to "$v" rollback; then ok=true; fi ;;
       restart)
         if printf '%s\n' "$svc" | grep -Eqx '[a-z0-9][a-z0-9_-]{0,62}' && [ "$(current_version)" = "$v" ]; then
           runner restart "$INST/$v" "$svc" >>"$UDIR/executor.log" 2>&1 && ok=true || err="restart de $svc falhou"
@@ -248,37 +294,41 @@ cmd_status() {
   return 0
 }
 
-cmd_ops_config() {
-  out=${1:-/etc/possessio/ops.json}
-  [ -e "$out" ] && { say "$out já existe; nada mudou"; return 0; }
-  apps=${POSSESSIO_APPS_FILE:-$(dirname "$out")/apps.env}
+# ops_probes: uma sonda por aplicação do apps.env, com o nome dela. Com o visitante chegando direto, vai à borda deste
+# host, pelo certificado dela, sem depender do DNS nem de o servidor alcançar o próprio IP público. Atrás de CDN ou
+# proxy a borda recusa quem não vem deles, e a sonda faz o caminho público. 401 e 403 com o corpo JSON do gate são a
+# recusa dele a quem não traz prova: borda e gate de pé; outra recusa conta como fora do ar (BK-OP57).
+ops_probes() {
+  probes="" i=0
+  [ -f "$apps" ] || return 0
+  cip=$(sed -n 's/^POSSESSIO_EDGE_CLIENT_IP=//p' "$apps" | tail -1)
+  pki=$(sed -n 's/^POSSESSIO_PKI_DIR=//p' "$(dirname "$apps")/host.env" 2>/dev/null | tail -1)
+  case "$pki" in ""|[!/]*|*[!A-Za-z0-9._/-]*|*..*) pki=/etc/possessio/pki ;; esac
+  hosts=$(sed -n 's/^POSSESSIO_APP_[0-9]\{1,3\}_HOST=\([A-Za-z0-9.-]\{1,253\}\)$/\1/p' "$apps")
+  for h in $hosts; do  # só [A-Za-z0-9.-]: sem espaço nem glob
+    i=$((i + 1))
+    case "${cip:-direct}" in
+      direct) via="\"url\":\"https://$h:8443/\",\"connect\":\"127.0.0.1:8443\",\"ca\":\"$pki/envoy/edge.crt\"" ;;
+      *) via="\"url\":\"https://$h/\"" ;;
+    esac
+    probes="$probes${probes:+,}{\"name\":\"app-$i\",\"role\":\"app\",\"side\":\"stable\",$via,\"accept_refusal\":true}"
+  done
+}
+
+# ops_kinds DIR: onde a instalação padrão guarda cada tipo de dado, sob a pasta de dados do Compose. Só medidos: cada um
+# já gira pelo logrotate ou pelo próprio serviço, e o agente não tem escrita neles.
+ops_kinds() {
+  printf '{"trail":{"dir":"%s/telemetry/audit"},"waf":{"dir":"%s/waf-log"},"logs":{"dir":"%s/gate-log"},"history":{"dir":"%s/history/trail"},"collector":{"dir":"%s/collector"}}' "$1" "$1" "$1" "$1" "$1"
+}
+OPS_NEW="  \"measure_only\": true,
+  \"release_env\": \"/opt/possessio/current/release.env\","
+
+ops_update() { # a seção da guarda, no fim do objeto
   cur=$(current_version)
   is_version "$cur" || cur=0.0.0
   dg=$(cat "$INST/$cur/.release-digest" 2>/dev/null) || dg=""
   printf '%s\n' "$dg" | grep -Eqx 'sha256:[0-9a-f]{64}' || dg="sha256:$(printf '%064d' 0)"
-  probes="" i=0
-  if [ -f "$apps" ]; then
-    hosts=$(sed -n 's/^POSSESSIO_APP_[0-9]\{1,3\}_HOST=\([A-Za-z0-9.-]\{1,253\}\)$/\1/p' "$apps")
-    for h in $hosts; do  # só [A-Za-z0-9.-]: sem espaço nem glob
-      i=$((i + 1))
-      probes="$probes${probes:+,}{\"name\":\"app-$i\",\"role\":\"app\",\"side\":\"stable\",\"url\":\"https://$h/\"}"
-    done
-  fi
-  [ "$i" -gt 0 ] || say "aviso: nenhuma aplicação em $apps; a guarda não terá sonda e não vai notar uma versão quebrada"
-  b=/opt/possessio/current/deploy/hardening  # o link current acompanha cada troca de versão
-  mkdir -p "$(dirname "$out")"
-  t=$(mktemp "$(dirname "$out")/.ops.XXXXXX") || return 1
-  cat >"$t" <<EOF
-{
-  "host_name": "$(hostname 2>/dev/null | tr -cd 'A-Za-z0-9.-' | cut -c1-64)",
-  "data_dir": "/srv/possessio",
-  "capacity_conf": "$b/capacity.conf",
-  "compose": ["$b/compose/compose.production.yaml"],
-  "kinds": {},
-  "state_dir": "/var/lib/possessio/ops",
-  "interval": "1m",
-  "probes": [$probes],
-  "thresholds": {"latency_p99_warn_ms": 500, "latency_p99_crit_ms": 2000},
+  cat <<EOF
   "update": {
     "dir": "$UDIR",
     "switch_dir": "$SDIR",
@@ -289,7 +339,61 @@ cmd_ops_config() {
   }
 }
 EOF
-  chmod 0644 "$t" && mv -f "$t" "$out" && say "configuração da guarda em $out ($i sonda(s), versão $cur)"
+}
+
+# ops-config [--update] [ARQ]: cria o ops.json, ou refresca nele só as linhas que esta função escreveu (sondas e tipos de
+# dado) e acrescenta a guarda quando a atualização automática é ligada depois. O resto é do operador.
+cmd_ops_config() {
+  guard=""; [ "${1:-}" != --update ] || { guard=1; shift; }
+  out=${1:-/etc/possessio/ops.json}
+  apps=${POSSESSIO_APPS_FILE:-$(dirname "$out")/apps.env}
+  # Pasta de dados como o start.sh e o Compose: o ambiente, depois o host.env ao lado; só caminho absoluto limpo, que
+  # entra no JSON sem escape.
+  data=${POSSESSIO_DATA_DIR:-$(sed -n 's/^POSSESSIO_DATA_DIR=//p' "${POSSESSIO_HOST_ENV:-$(dirname "$out")/host.env}" 2>/dev/null | tail -1)}
+  data=${data:-/srv/possessio}
+  case "$data" in /*[!A-Za-z0-9._/-]*|[!/]*|*..*) die "POSSESSIO_DATA_DIR inválido: $data" ;; esac
+  OPS_KINDS=$(ops_kinds "$data")
+  ops_probes
+  b=/opt/possessio/current/deploy/hardening  # o link current acompanha cada troca de versão
+  mkdir -p "$(dirname "$out")"
+  t=$(mktemp "$(dirname "$out")/.ops.XXXXXX") || return 1
+  if [ ! -e "$out" ]; then
+    {
+      cat <<EOF
+{
+  "host_name": "$(hostname 2>/dev/null | tr -cd 'A-Za-z0-9.-' | cut -c1-64 | grep . || echo possessio)",
+  "data_dir": "$data",
+  "capacity_conf": "$b/capacity.conf",
+  "compose": ["$b/compose/compose.production.yaml"],
+  "kinds": $OPS_KINDS,
+$OPS_NEW
+  "state_dir": "/var/lib/possessio/ops",
+  "interval": "1m",
+  "probes": [$probes],
+  "thresholds": {"latency_p99_warn_ms": 500, "latency_p99_crit_ms": 2000}${guard:+,}
+EOF
+      if [ -n "$guard" ]; then ops_update; else echo "}"; fi
+    } >"$t"
+  else
+    # Linha de sondas escrita aqui: só entradas app-N. Uma sonda do operador, em qualquer forma, fica.
+    KINDS=$OPS_KINDS NEW=$OPS_NEW PROBES=$probes awk '
+      $0 == "  \"kinds\": {}," { print "  \"kinds\": " ENVIRON["KINDS"] ","; print ENVIRON["NEW"]; next }
+      /^  "probes": \[.*\],$/ {
+        l = $0; gsub(/\{"name":"app-[0-9]+","role":"app","side":"stable","url":"https:[^"]*"(,"connect":"127\.0\.0\.1:8443","ca":"[^"]*")?(,"accept_refusal":true)?\},?/, "", l)
+        if (l == "  \"probes\": [],") { print "  \"probes\": [" ENVIRON["PROBES"] "],"; next }
+      }
+      { print }' "$out" >"$t" || { rm -f "$t"; return 1; }
+    if [ -n "$guard" ] && ! grep -q '"update" *:' "$t"; then
+      if [ "$(tail -1 "$t")" = "}" ]; then
+        { sed '$d' "$t" | sed '$s/[[:space:]]*$/,/'; ops_update; } >"$t.g" && mv -f "$t.g" "$t"
+      else
+        rm -f "$t"; die "$out não termina numa linha com \"}\": acrescente a seção update à mão (deploy/hardening/ops/ops.example.json)"
+      fi
+    fi
+    if cmp -s "$t" "$out"; then rm -f "$t"; return 0; fi
+  fi
+  [ "$i" -gt 0 ] || say "aviso: nenhuma aplicação em $apps; o agente ainda não tem sonda e não vai notar uma aplicação fora do ar"
+  chmod 0644 "$t" && mv -f "$t" "$out" && say "configuração do possessio-ops em $out ($i sonda(s))"
 }
 
 case "${1:-}" in

@@ -1,0 +1,43 @@
+{
+  "budget": {
+    "money_per_day": 0,
+    "money_per_month": 10,
+    "money_per_week": 0
+  },
+  "environment": "production",
+  "features": {
+    "routes": {
+      "data": "shape",
+      "enabled": true,
+      "external": true,
+      "tokens_per_day": 100000
+    },
+    "summary": {
+      "data": "shape",
+      "enabled": true,
+      "external": true,
+      "tokens_per_day": 100000
+    }
+  },
+  "format": "possessio-advisor/1",
+  "language": "pt-BR",
+  "price": {
+    "currency": "USD",
+    "input_per_mtok": 0.1,
+    "output_per_mtok": 0.5
+  },
+  "provider": {
+    "allowed_hosts": [
+      "api.openai.com"
+    ],
+    "api_key_ref": "secret:advisor-api-key",
+    "base_url": "https://api.openai.com/v1",
+    "max_tokens_field": "max_completion_tokens",
+    "model": "gpt-6-luna",
+    "reasoning_effort": "low",
+    "timeout_seconds": 60
+  },
+  "pseudonym_key_ref": "secret:advisor-pseudonym",
+  "state_dir": "/var/lib/possessio/advisor"
+}
+

@@ -3,7 +3,48 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 # Stub de docker: `compose ... config --images` lê $STUB_DOCKER_IMAGES; o resto só registra.
 echo "docker $*" >>"${STUB_LOG:-/dev/null}"
+# Telemetria (start.test.sh): registra o que o compose veria no up e responde ao gen-audit-key da imagem.
+if [ -n "${STUB_TELEMETRY:-}" ]; then
+  case " $* " in *" up -d "*) echo "HISTORY replicas=[${POSSESSIO_HISTORY_REPLICAS:-}] dir=[${POSSESSIO_HISTORY_DIR-ausente}] feed=[${POSSESSIO_HISTORY_FEED-ausente}]" >>"${STUB_LOG:-/dev/null}"
+    echo "SUPPORT socket=[${POSSESSIO_REMOTE_SUPPORT_SOCKET-ausente}] state=[${POSSESSIO_REMOTE_SUPPORT_STATE-ausente}]" >>"${STUB_LOG:-/dev/null}"
+    echo "OPS status=[${POSSESSIO_OPS_STATUS-ausente}]" >>"${STUB_LOG:-/dev/null}" ;; esac
+  case " $* " in *" up -d "*) echo "CSP replicas=[${POSSESSIO_CSP_REPLICAS:-}] dir=[${POSSESSIO_CSP_DIR-ausente}] promove=[${POSSESSIO_CSP_PROPOSE:-}/${POSSESSIO_CSP_POLICY_MODE:-}/${POSSESSIO_CSP_POSTURE:-}]" >>"${STUB_LOG:-/dev/null}" ;; esac
+  case " $* " in
+    *" /possessio-csp "*" seed "*) # política inicial na pasta montada em /out
+      out=""; for a in "$@"; do case "$a" in *:/out) out=${a%:/out} ;; esac; done
+      [ -f "$out/current" ] || { mkdir -p "$out/versions" && echo 1 >"$out/current" && echo '{"version":1,"apps":[{"routes":[{"reportOnly":"x","scripts":{"mode":"off"}}]}]}' >"$out/versions/1.json"; }
+      exit 0 ;;
+    *" /possessio-csp "*" edge "*) # modo da borda pela versão em vigor (a decisão é testada em Go: TestEdgeLine)
+      out=""; for a in "$@"; do case "$a" in *:/out) out=${a%:/out} ;; *:/etc/possessio/csp:r[ow]) out=${a%:/etc/possessio/csp:*} ;; esac; done
+      [ -f "$out/current" ] || exit 1
+      echo "${STUB_CSP_EDGE:-open}"; exit 0 ;;
+    *" /possessio-history "*) # keygen e signkey: grava na pasta montada em /out
+      out=""; for a in "$@"; do case "$a" in *:/out) out=${a%:/out} ;; esac; done
+      case " $* " in
+        *" keygen "*) printf '{"active":"k1","keys":[]}\n' >"$out/keyring" ;;
+        *" signkey "*) echo "chave-privada-de-teste-$$" >"$out/key"; printf '%s\n' '-----BEGIN PUBLIC KEY-----' "$$" '-----END PUBLIC KEY-----' >"$out/key.pub" ;;
+      esac; exit 0 ;;
+    *" up -d "*) echo "TELEMETRY replicas=[${POSSESSIO_TELEMETRY_REPLICAS:-}] url=[${POSSESSIO_TELEMETRY_URL:-}] $([ -n "${POSSESSIO_TELEMETRY_URL+x}" ] && echo '(vazio)' || echo '(ausente)')" >>"${STUB_LOG:-/dev/null}" ;;
+    *" gen-audit-key "*)
+      for a in "$@"; do case "$a" in *:/out) echo "chave-privada-de-teste" >"${a%:/out}/audit.key" ;; esac; done
+      printf '%s\n' '-----BEGIN PUBLIC KEY-----' 'AAAA' '-----END PUBLIC KEY-----'; exit 0 ;;
+  esac
+fi
+# Contêiner do Envoy (start.test.sh): STUB_ENVOY_ID é o arquivo com o id; recriar troca o id. STUB_UP_RECREATES_ENVOY: o
+# up da pilha também recria (imagem nova); STUB_UP_FAIL: o up da pilha falha.
+if [ -n "${STUB_ENVOY_ID:-}" ]; then
+  case " $* " in
+    *" ps -q envoy "*) cat "$STUB_ENVOY_ID" 2>/dev/null; exit 0 ;;
+    *" --force-recreate envoy "*) echo "envoy-$$" >"$STUB_ENVOY_ID" ;;
+    *" up -d "*) [ -n "${STUB_UP_FAIL:-}" ] && exit 1; [ -n "${STUB_UP_RECREATES_ENVOY:-}" ] && echo "envoy-up-$$" >"$STUB_ENVOY_ID" ;;
+  esac
+fi
 case " $* " in
+  *" version --short "*) echo "${STUB_COMPOSE_VERSION:-2.29.7}"; exit 0 ;;
   *" config --images "*) cat "${STUB_DOCKER_IMAGES:-/dev/null}"; exit 0 ;;
+  # Cadastro (start.test.sh): PostgreSQL de pé com STUB_PG=1; o psql guarda a entrada em $STUB_LOG.psql.
+  *" ps -q postgres "*) [ -n "${STUB_PG:-}" ] && echo 0123postgres; exit 0 ;;
+  *" exec -T postgres pg_isready "*) [ -z "${STUB_PG_NOTREADY:-}" ]; exit ;;
+  *" exec -T postgres psql "*) cat >>"${STUB_LOG:-/dev/null}.psql"; [ -z "${STUB_PSQL_FAIL:-}" ]; exit ;;
 esac
 exit 0

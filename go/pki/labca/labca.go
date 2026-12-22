@@ -1,9 +1,11 @@
 // Copyright 2026 Under Protection
 // SPDX-License-Identifier: AGPL-3.0-only
 
-// Package labca é uma CA de aparelhos LOCAL, só para laboratório e testes: assina com uma chave em memória ou em
-// arquivo, guarda as revogações em memória e não publica CRL. Existe para o laboratório rodar sem step-ca. Em
-// produção o emissor é o pki.StepCaIssuer (ou o adaptador da CA da casa), sempre dentro do pki.CheckedIssuer.
+// Package labca é uma CA de aparelhos local: assina com uma chave em memória ou em arquivo, guarda as revogações em
+// memória e não publica CRL. Existe para o laboratório rodar sem step-ca e, com Load, para o modo
+// POSSESSIO_ENROLL_CA=file do possessio-enroll (compose.devices.yaml, compose-enroll fase A), em que a chave fica num
+// segredo do host e a revogação que vale é o estado do aparelho no cadastro, conferido pelo gate a cada chamada. O
+// emissor de produção com CRL é o pki.StepCaIssuer (fase B); qualquer um deles roda dentro do pki.CheckedIssuer.
 package labca
 
 import (
@@ -41,6 +43,10 @@ func New(ca *x509.Certificate, key crypto.Signer, profile pki.DeviceProfile) (*I
 	if ca == nil || key == nil || !ca.IsCA {
 		return nil, errors.New("labca: CA e chave são obrigatórias")
 	}
+	// Par trocado (chave restaurada de outra cópia): emitiria certificados que a CA publicada não confirma.
+	if pub, ok := key.Public().(interface{ Equal(crypto.PublicKey) bool }); !ok || !pub.Equal(ca.PublicKey) {
+		return nil, errors.New("labca: a chave não é a do certificado da CA")
+	}
 	return &Issuer{ca: ca, key: key, profile: profile, revoked: map[string]pki.RevocationReason{}}, nil
 }
 
@@ -72,11 +78,11 @@ func Generate(now time.Time, life time.Duration, profile pki.DeviceProfile) (*Is
 
 // Load lê a CA e a chave (PEM, EC) de arquivos.
 func Load(certPath, keyPath string, profile pki.DeviceProfile) (*Issuer, error) {
-	cb, err := os.ReadFile(filepath.Clean(certPath)) // caminho do operador do laboratório
+	cb, err := os.ReadFile(filepath.Clean(certPath)) // caminho da configuração do operador
 	if err != nil {
 		return nil, err
 	}
-	kb, err := os.ReadFile(filepath.Clean(keyPath)) // caminho do operador do laboratório
+	kb, err := os.ReadFile(filepath.Clean(keyPath)) // caminho da configuração do operador
 	if err != nil {
 		return nil, err
 	}

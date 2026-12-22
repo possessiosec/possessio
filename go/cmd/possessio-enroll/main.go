@@ -14,7 +14,6 @@ package main
 
 import (
 	"context"
-	"crypto"
 	"crypto/ecdsa"
 	"crypto/tls"
 	"crypto/x509"
@@ -33,7 +32,6 @@ import (
 	"possessiosec.com/possessio/go/enroll"
 	"possessiosec.com/possessio/go/enroll/httpapi"
 	"possessiosec.com/possessio/go/pki"
-	"possessiosec.com/possessio/go/pki/labca"
 	"possessiosec.com/possessio/go/server"
 )
 
@@ -169,64 +167,13 @@ func jwksFetch(lab bool) func() (string, error) {
 	}
 }
 
-// issuer monta a CA de aparelhos: step-ca em produção, CA local só no laboratório. Devolve também o conjunto de
-// certificados em que o mTLS do listener confia.
+// issuer monta a CA de aparelhos (issuerFrom, deviceca.go) ou para o serviço.
 func issuer(lab bool, profile pki.DeviceProfile, clock func() time.Time) (pki.DeviceCertificateIssuer, func() *x509.Certificate, *x509.CertPool) {
-	pool := x509.NewCertPool()
-	switch env("POSSESSIO_ENROLL_CA", "stepca") {
-	case "lab":
-		if !lab {
-			fatal("POSSESSIO_ENROLL_CA=lab só com POSSESSIO_ENROLL_LAB=true", nil)
-		}
-		var ca *labca.Issuer
-		var err error
-		if c, k := env("POSSESSIO_ENROLL_LAB_CA_CERT_FILE", ""), env("POSSESSIO_ENROLL_LAB_CA_KEY_FILE", ""); c != "" && k != "" {
-			ca, err = labca.Load(c, k, profile)
-		} else {
-			ca, err = labca.Generate(clock(), 365*24*time.Hour, profile)
-		}
-		if err != nil {
-			fatal("CA de laboratório", err)
-		}
-		if out := env("POSSESSIO_ENROLL_LAB_CA_OUT", ""); out != "" {
-			if err := writeFile(out, ca.CAPEM()); err != nil { // certificado público da CA de laboratório
-				fatal("gravar o certificado da CA de laboratório", err)
-			}
-		}
-		log.Print("possessio-enroll: AVISO: CA de aparelhos LOCAL, só para laboratório")
-		pool.AddCert(ca.CA())
-		return ca, ca.CA, pool
-	case "stepca":
-		chain, err := pemCerts(env("POSSESSIO_ENROLL_DEVICE_CA_FILE", ""))
-		if err != nil {
-			fatal("POSSESSIO_ENROLL_DEVICE_CA_FILE (intermediária emissora, depois a raiz)", err)
-		}
-		for _, c := range chain {
-			pool.AddCert(c)
-		}
-		key, err := ecKey(env("POSSESSIO_ENROLL_STEPCA_PROVISIONER_KEY_FILE", ""))
-		if err != nil {
-			fatal("POSSESSIO_ENROLL_STEPCA_PROVISIONER_KEY_FILE", err)
-		}
-		roots, err := pemCerts(env("POSSESSIO_ENROLL_STEPCA_ROOT_FILE", ""))
-		if err != nil {
-			fatal("POSSESSIO_ENROLL_STEPCA_ROOT_FILE", err)
-		}
-		caRoots := x509.NewCertPool()
-		for _, c := range roots {
-			caRoots.AddCert(c)
-		}
-		client := &http.Client{Timeout: 5 * time.Second, Transport: &http.Transport{TLSClientConfig: &tls.Config{RootCAs: caRoots, MinVersion: tls.VersionTLS12}}}
-		var signer crypto.Signer = key
-		s, err := pki.NewStepCaIssuer(env("POSSESSIO_ENROLL_STEPCA_URL", ""), env("POSSESSIO_ENROLL_STEPCA_PROVISIONER", "possessio-enroll"),
-			&key.PublicKey, signer, profile, client, clock)
-		if err != nil {
-			fatal("step-ca", err)
-		}
-		return s, func() *x509.Certificate { return chain[0] }, pool
+	ca, issuing, pool, err := issuerFrom(lab, env, profile, clock)
+	if err != nil {
+		fatal("CA de aparelhos", err)
 	}
-	fatal("POSSESSIO_ENROLL_CA precisa ser stepca ou lab", nil)
-	return nil, nil, nil
+	return ca, issuing, pool
 }
 
 // attestation monta os verificadores de plataforma com as raízes embutidas da Apple e do Google.
@@ -341,7 +288,16 @@ func main() {
 			}
 			url = strings.TrimSpace(string(b))
 		}
-		store, err := enroll.NewPostgresEnrollmentStore(url)
+		// senha do papel possessio_enroll num arquivo à parte (compose.devices.yaml), fora da URL
+		var password string
+		if f := env("POSSESSIO_REGISTRY_PASSWORD_FILE", ""); f != "" {
+			b, err := readFile(f)
+			if err != nil {
+				fatal("POSSESSIO_REGISTRY_PASSWORD_FILE", err)
+			}
+			password = strings.TrimSpace(string(b))
+		}
+		store, err := enroll.NewPostgresEnrollmentStoreWithPassword(url, password)
 		if err != nil {
 			fatal("cadastro no PostgreSQL", errors.New("URL inválida ou banco fora do ar"))
 		}
@@ -390,10 +346,30 @@ func main() {
 		log.Printf("possessio-enroll: listener do operador em %s", opListen)
 		fatal("listener do operador", server5(opListen, api.Operator()).ListenAndServe())
 	}()
-	public := server5(listen, withSSF(signals, api.Public()))
+	publicHandler := withSSF(signals, api.Public())
 	// o certificado do aparelho é opcional no handshake: a matrícula nasce sem ele; renovação, rebind e atestação
 	// exigem, e a camada HTTP só enxerga o que o TLS verificou contra a CA de aparelhos
-	public.TLSConfig = &tls.Config{MinVersion: tls.VersionTLS13, ClientAuth: tls.VerifyClientCertIfGiven, ClientCAs: clientCAs}
+	publicTLS := &tls.Config{MinVersion: tls.VersionTLS13, ClientAuth: tls.VerifyClientCertIfGiven, ClientCAs: clientCAs}
+	// Atrás da borda (compose.devices.yaml, BK-CD78): só a borda conecta, pela CA interna, e o certificado do aparelho
+	// vem no cabeçalho que ela escreve, conferido de novo aqui contra a CA de aparelhos.
+	if edgeCA, edgeCaller := env("POSSESSIO_ENROLL_EDGE_CA_FILE", ""), env("POSSESSIO_ENROLL_EDGE_CALLER", ""); edgeCA != "" || edgeCaller != "" {
+		if edgeCA == "" || !strings.HasPrefix(edgeCaller, "spiffe://") {
+			fatal("POSSESSIO_ENROLL_EDGE_CA_FILE e POSSESSIO_ENROLL_EDGE_CALLER (spiffe://...) vão juntos", nil)
+		}
+		certs, err := pemCerts(edgeCA)
+		if err != nil {
+			fatal("POSSESSIO_ENROLL_EDGE_CA_FILE", err)
+		}
+		internal := x509.NewCertPool()
+		for _, c := range certs {
+			internal.AddCert(c)
+		}
+		publicTLS = edgeTLS(internal)
+		publicHandler = behindEdge{caller: edgeCaller, devices: clientCAs, clock: clock, next: publicHandler}
+		log.Printf("possessio-enroll: atrás da borda (%s)", edgeCaller)
+	}
+	public := server5(listen, publicHandler)
+	public.TLSConfig = publicTLS
 	cert, key := env("POSSESSIO_ENROLL_TLS_CERT_FILE", ""), env("POSSESSIO_ENROLL_TLS_KEY_FILE", "")
 	if cert == "" || key == "" {
 		fatal("POSSESSIO_ENROLL_TLS_CERT_FILE e POSSESSIO_ENROLL_TLS_KEY_FILE são obrigatórios: o listener público só fala TLS", nil)

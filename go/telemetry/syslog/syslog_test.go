@@ -309,6 +309,9 @@ func TestValidateRefusesPlaintextWithoutOptInAndInlineSecrets(t *testing.T) {
 		{func(d *Destination) { d.Facility = 24 }, "siem.FACILITY"},
 		{func(d *Destination) { d.CARef = "-----BEGIN CERTIFICATE-----" }, "siem.INLINE_SECRET"},
 		{func(d *Destination) { d.ClientKeyRef = "vault:siem#key" }, "siem.CLIENT_CERT"},
+		// ST-1140: um destino não alcança os segredos da própria telemetria
+		{func(d *Destination) { d.CARef = "secret:telemetry-audit-key" }, "siem.SECRET_REF"},
+		{func(d *Destination) { d.CARef = "secret:siem-../telemetry-audit-key" }, "siem.SECRET_REF"},
 		{func(d *Destination) { d.MinSeverity = "loud" }, "siem.MIN_SEVERITY"},
 		{func(d *Destination) { d.Sources = []string{"gate", "nobody"} }, "siem.SOURCES"},
 		{func(d *Destination) { d.ID = "../x" }, "siem.ID"},
@@ -721,5 +724,15 @@ func TestOfferNeverBlocksWhenQueueFull(t *testing.T) {
 	}
 	if time.Since(t0) > 300*time.Millisecond {
 		t.Fatalf("Offer bloqueou: %v", time.Since(t0))
+	}
+}
+
+// BK-T82: o destino usa os segredos siem-* do contêiner também fora do laboratório.
+func TestValidateAcceptsContainerSecretsForDestinations(t *testing.T) {
+	d := dest("json")
+	d.Transport, d.AllowPlaintext = "tls", false
+	d.CARef, d.ClientCertRef, d.ClientKeyRef = "secret:siem-ca", "secret:siem-client-cert", "secret:siem-client-key"
+	if ps := d.Validate(false); len(ps) != 0 {
+		t.Fatalf("%v", ps)
 	}
 }

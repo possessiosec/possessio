@@ -181,7 +181,7 @@ END {
 }'
 
 check_file() { # rótulo caminho
-  local out line
+  local out line label=$1 path=$2
   out=$(awk -f "$FLAT" "$2" | awk -v file="$1" "$CHECK")
   while IFS= read -r line; do
     case "$line" in
@@ -191,6 +191,23 @@ check_file() { # rótulo caminho
   done <<EOF
 $out
 EOF
+  check_re2 "$label" "$path"
+}
+
+# check_re2 (BK-TRAP26): o Envoy compila todo safe_regex com RE2, que não tem lookaround nem referência para trás e
+# recusa a configuração inteira se achar um; a borda não sobe. A rota dos arquivos sensíveis (apps.sh SECRET_RE) passa
+# do limite de programa padrão (100): com ela, a camada de runtime tem de trazer re2.max_program_size.error_level.
+check_re2() { # rótulo caminho
+  local res
+  res=$(grep -o "safe_regex: { regex: [\"'][^\"']*[\"']" "$2" | sed "s/^safe_regex: { regex: [\"']//; s/[\"']\$//")
+  if printf '%s\n' "$res" | grep -Eq '\(\?(=|!|<=|<!|P=)|\\[1-9]'; then
+    printf 'recusado: %s: safe_regex com lookaround ou referência para trás; o RE2 do Envoy recusa (BK-TRAP26)\n' "$1"
+    bad=$((bad + 1))
+  fi
+  if grep -q 'Arquivo sensível (S-0066, BK-TRAP13)' "$2" && ! grep -Eq 're2\.max_program_size\.error_level: [0-9]{3,}' "$2"; then
+    printf 'recusado: %s: rota dos arquivos sensíveis sem re2.max_program_size.error_level; o Envoy recusa a expressão (BK-TRAP26)\n' "$1"
+    bad=$((bad + 1))
+  fi
 }
 
 for t in "${targets[@]}"; do

@@ -119,3 +119,34 @@ func TestRotationFailureKeepsWriting(t *testing.T) {
 		t.Fatalf("%q", b)
 	}
 }
+
+// BK-DH19: with Keep, only the newest rotated files stay, and a neighbour whose name only looks similar is not touched.
+func TestKeepRemovesOldRotations(t *testing.T) {
+	d := t.TempDir()
+	p := filepath.Join(d, "history-feed.log")
+	near := filepath.Join(d, "history-feed.log.bak")
+	if err := os.WriteFile(near, []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	clock := time.Date(2026, 6, 1, 0, 0, 0, 0, time.UTC)
+	f, err := Open(p, 50, 0, func() time.Time { clock = clock.Add(time.Millisecond); return clock })
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.Keep = 1
+	tail := ingest.NewTail(p, false)
+	n := 0
+	for i := 0; i < 40; i++ {
+		if _, err := f.Write([]byte(strings.Repeat("y", 24) + "\n")); err != nil {
+			t.Fatal(err)
+		}
+		n += len(tail.Poll())
+	}
+	_ = f.Close()
+	if n += len(tail.Poll()); n != 40 || f.Rotations < 10 {
+		t.Fatalf("lines %d, rotations %d", n, f.Rotations)
+	}
+	if got := files(t, d); len(got) != 3 {
+		t.Fatalf("files: %v", got)
+	}
+}

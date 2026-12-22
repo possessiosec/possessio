@@ -4,16 +4,157 @@ Formato [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/), versionamen
 
 ## [Unreleased]
 
+### Corrigido (certificados internos fora do Linux, branch `fix/libressl-bash32`)
+
+- Com o `openssl` do macOS (LibreSSL, sem `verify -no_check_time`), o `certs.sh` dizia que todo certificado "não é da CA interna: renove você" e nada se renovava. Agora recusa e diz qual `openssl` falta (OpenSSL 1.1 ou mais novo). O `start.sh` também aguenta o bash 3.2 sem aplicações na CSP.
+
+### Mudado (política do navegador, branch `fix/csp-promove-padrao`)
+
+- A CSP passa a promover sozinha, como a spec descreve: o padrão de `POSSESSIO_CSP_PROMOTE` é agora `attack`, que promove depois da janela limpa (14 dias de aprendizado, os últimos 7 sem mudança) e, sob ataque, na hora (BK-CP81, BK-CP83). `off` continua aceito para aprovar à mão com o `csp.sh`, e `window` promove só pela janela. Com `POSSESSIO_CSP=off` o `csp-auto` não sobe e a política fica só leitura, qualquer que seja a promoção. Quem atualiza sem `POSSESSIO_CSP_PROMOTE` no `host.env` passa a promover no próximo `start.sh`; para voltar ao comportamento anterior, `POSSESSIO_CSP_PROMOTE=off` e `start.sh`, e `csp.sh rollback` desfaz uma versão já promovida (a rota fica retida para o operador, BK-CP86).
+
 ### Segurança (Keycloak opcional, branch `fix/keycloak-26-8-4`)
 
 - A imagem opcional do Keycloak passa da 26.4.7 para a 26.8.4, que corrige a CVE-2026-127227 (quem entra por um provedor de identidade externo assume qualquer conta local do realm, administrador incluído) e as demais falhas corrigidas até ela. A instalação padrão não usa Keycloak, e o Possessio não configura provedor externo; quem subiu com `--idp keycloak` e ligou um deve atualizar e revisar administradores, usuários e clients criados no período.
 - A imagem sem shell passa ao Java as duas opções que o `kc.sh` da 26.8 acrescentou (`--add-opens=java.base/java.lang` e `--enable-native-access`). O `possessio-cli init` de laboratório usa a mesma versão.
+
+### Corrigido (pendências dos serviços padrão, branch `fix/pendencias-lote`)
+
+- Apagar o segmento mais novo da história do aparelho, ou cortar as últimas linhas, passava como trilha íntegra. O último checkpoint assinado fica agora fora da pasta da trilha, e quem lê acusa a que não chega até ele; toda subida assina na hora, então o SIEM tem um checkpoint desde a primeira (BK-DH23, ST-1192).
+- Depois de um rollback, um serviço que só a versão nova tinha continuava no ar. O `update.sh` remove os contêineres dela que a anterior não declara, sem tocar em outra pilha do servidor (BK-OP60, ST-1193).
+- O `update.sh` atualiza a ponte do suporte remoto já instalada, com a assinatura conferida; não instala nem liga ponte nenhuma (BK-RSUP20, ST-1191).
+- A âncora da história ficava no volume do próprio contêiner da história, que tem a chave de assinatura: ele, ou quem grava na pasta dele, apagava a âncora junto com o fim, ou punha de volta uma mais velha, e o corte sumia. A console guarda agora uma testemunha do último checkpoint que leu na pasta de estado dela, que a história não monta; ela só anda para a frente e só aceita checkpoint da chave fixada (BK-DH24, ST-1201). O desligamento da história só apaga âncora e testemunha quando ele mesmo podou o último segmento.
+- A ponte do suporte remoto nova que não reinicia no `--upgrade` dá lugar à de antes, que é reiniciada, em vez de ficar no ar quebrada (BK-RSUP20).
+- Em servidor com assinatura por chave, o comando do suporte remoto mostrava o texto `<identity>`. Agora sai sem identidade, e o instalador usa a chave fixada do servidor (BK-RSUP21, ST-1190).
+
+### Adicionado (matrícula de aparelhos na instalação em contêineres, compose-enroll fase A, BK-CD75..CD79, ST-1171..ST-1178, branch `feat/compose-enroll`)
+
+- Desligada por padrão. Com `POSSESSIO_ENROLL_DEVICES=on` (assistente, arquivo de respostas ou `devices.sh setup`), a pilha sobe o `possessio-enroll` pelo novo `compose.devices.yaml`: endurecido como os demais, sem porta publicada, listener do operador só no loopback, redes `devices` (com a borda) e `registry` (com o PostgreSQL, sem a borda), ambas internas. Valor diferente de `on`/`off` é recusado. Nada a ver com o `POSSESSIO_ENROLL=1` dos sensores de servidor.
+- CA de aparelhos em arquivo (`POSSESSIO_ENROLL_CA=file`): P-384 do host, criada pelo `devices.sh`, chave só como segredo 0400; o serviço recusa link, arquivo exposto, chave que não casa com a CA e CA vencida. Sem CRL nesta fase; o step-ca é a fase B.
+- A borda ganha o host virtual do nome da matrícula (`apps.sh render`): WAF e limites, sem o gate, mTLS até o `enroll:9443`; apaga o `X-Possessio-Device-Cert` do cliente e escreve o certificado que validou. O `possessio-enroll` só aceita esse cabeçalho do certificado interno da borda e o confere de novo contra a CA de aparelhos.
+- O `start.sh` aplica `enroll-write-side.sql` e `maintenance.sql` só com a matrícula ligada, com a senha do `possessio_enroll` pela entrada do `psql`; o pacote traz os dois SQL e o `devices.sh`. O `build.sh` constrói a imagem `enroll`, e a release a assina como as outras. O `certs.sh` renova o certificado do serviço.
+- O assistente pergunta IdP (emissor, audiência, JWKS em https), Team ID e bundle id da Apple, Key Attestation do Android e valores de passo a mais, sem nenhum padrão no repositório, e confere tudo com `devices.sh check` antes de mexer no host.
+- Também: o `check-edge-isolation` deixava as redes de um documento Compose vazarem para o seguinte e recusava por engano um override de serviço; o `labca.New` passa a recusar chave que não casa com a CA.
+
+### Adicionado (engano ativo, branch `fix/engano-desvio`)
+
+- Tela "Engano ativo": mostra o que vai para a jaula agora, diz o que não vai e prepara o `apps.env` para ligar ou desligar o desvio de `.env`, `.git`, backups e cópias do banco (BK-TRAP25, ST-1188).
+
+### Corrigido (engano ativo, branch `fix/engano-desvio`)
+
+- `POSSESSIO_EDGE_SECRET_FILES=jail` ou `notfound` derrubava a borda: o Envoy recusava a expressão dos arquivos sensíveis e não subia (BK-TRAP26, ST-1189).
+- Com a jaula de pé por causa do nome isca, a procura por `.env` e `.git` nas aplicações seguia para a aplicação. Agora ela também vai à jaula, inclusive em observação, no próximo `apps.sh apply`; `POSSESSIO_EDGE_SECRET_FILES=off` mantém como era (BK-TRAP24, ST-1187).
+- Toda tela da console que reescrevia o `apps.env` apagava `POSSESSIO_EDGE_SECRET_FILES`, e o desvio se desligava sozinho (BK-TRAP25, ST-1186).
+- Com o desvio valendo em observação, a expressão dos arquivos sensíveis pegava caminhos que aplicações servem (`/static/.env.js`, `/assets/.env.json`, `/datasets/data.zip`, `/downloads/backup.zip`). Agora `.env` só vai com sufixo de ambiente ou de cópia (`.env.local`, `.env.production.local`, `.env.bak`; também `.envrc`) e backup e dump só na raiz ou numa pasta `backup/`, `dump/`, `db/` ou `sql/` da raiz; um teste de tabela mantém de fora caminhos de aplicação, injeção de SQL, scanner e login forçado (BK-TRAP13, BK-TRAP24, ST-1200). O limite de RE2 da borda (`re2.max_program_size`) sobe para 1000; ele só vale para as expressões da própria borda, da configuração gerada, nunca para entrada de cliente, e a validação no Envoy fixado está pendente (simulador de operador, rodada 6, numa VM). O `check-edge-tls` recusa `safe_regex` com lookaround ou a rota sem o limite (BK-TRAP26, ST-1189).
+- O simulador de operador dava MON-07 como ok com indicadores de uma rodada anterior e contava como desviado qualquer pedido de reconhecimento com corpo sem HTML; agora exige um pedido desta rodada respondido pela jaula, e só caminho de arquivo sensível conta.
+
+### Adicionado (tela de operação na instalação padrão, branch `feat/ops-padrao`)
+
+- As telas Início, Armazenamento e Atualizações funcionam sem `--auto-update`: o `possessio-ops` do pacote assinado passa a rodar no host como unidade do systemd, também em quem só atualiza (BK-OP55, ST-1180, ST-1182). Só mede: nada é apagado por cota na instalação padrão (BK-OP56, ST-1181). `POSSESSIO_OPS=off` no `host.env` o para.
+- `units.sh auto-update` liga a atualização automática numa instalação que já existe (BK-OP59). A tela Atualizações mostra a versão em execução e esse comando enquanto ela está desligada.
+- `ops.json`: `measure_only`, `release_env` e, por sonda, `connect`, `ca` e `accept_refusal`. `possessio-ops run -status-dir`.
+
+### Corrigido (operação, branch `feat/ops-padrao`)
+
+- Nem com `--auto-update` a console recebia o status: o compose não passava `-ops-status`, e o serviço da guarda só ligava no reinício do servidor.
+- Rota em enforce responde 401 à sonda, e a guarda contava isso como aplicação fora do ar (BK-OP57, ST-1183). Em instalação já feita com `--auto-update`, as sondas geradas são refeitas na próxima subida.
+- A atualização automática não levava o binário do `possessio-ops` da versão nova, e o antigo ficava para sempre (BK-OP58, ST-1184).
+- Rodar `install.sh apply` de novo apagava do `host.env` a pasta dos segredos, a borda gerada, o Vault local e os serviços desligados (BK-CD80, ST-1185).
+- A sonda contava qualquer 401 ou 403 como gate de pé, também a recusa em texto do WAF ou da borda e um 401 sem corpo; agora só a recusa com o corpo JSON do gate (BK-OP57, ST-1183).
+- Rodar `install.sh apply` de novo sem `--idp` voltava o Keycloak para `none`, perdia o `DOCKER_HOST`, os comentários e as linhas à mão do `host.env`, e trocava a data do aceite sem LSM; duas rodadas agora dão o mesmo arquivo, e assinante ou `DOCKER_HOST` com quebra de linha é recusado (BK-CD80, ST-1185).
+- `units.sh auto-update` sem o binário do `possessio-ops` ou com `POSSESSIO_OPS=off` dizia "ligada" com a busca sozinha; agora recusa sem escrever unidade (BK-OP59).
+- A unidade do `possessio-ops` perde o soquete local, os dispositivos e as chamadas de sistema privilegiadas, e só escreve na pasta das trocas com a guarda ligada (BK-OP55, ST-1180).
+- Com `POSSESSIO_DATA_DIR` fora de `/srv/possessio`, o `possessio-ops` gravava o status em `/srv/possessio/ops` e media as pastas de lá, e a console, que monta `${POSSESSIO_DATA_DIR}/ops`, ficava sem dados; a unidade e o `ops.json` novo seguem agora a pasta de dados do ambiente, do `host.env` ou do `POSSESSIO_HOST_ENV` (BK-OP55).
+
+### Adicionado (política do navegador na instalação padrão, branch `feat/csp-padrao`)
+
+- A pilha de produção sobe o `possessio-csp` em observação para cada aplicação do `apps.env`, também em quem só atualiza: a borda acrescenta um cabeçalho que só relata, aprende o que as páginas carregam e não bloqueia nada (BK-CP55, BK-CP73, BK-CP74, ST-1156, ST-1161, ST-1162). O Envoy é recriado uma vez, na primeira subida com ela. `POSSESSIO_CSP=off` no `host.env` tira tudo.
+- A promoção automática: com `POSSESSIO_CSP_PROMOTE=off` a tela mostra a rota como "pronta" e o operador aprova com o `csp.sh` (BK-CP57, BK-CP86); `window` promove depois da janela limpa; `attack`, também sob ataque (o padrão desde `fix/csp-promove-padrao`, acima).
+- `possessio-csp seed` e `possessio-csp auto -propose`.
+- A conta de memória do instalador passa de 7,38 para 7,5 GiB (11,5 GiB com o Keycloak).
+
+### Corrigido (política do navegador, branch `feat/csp-padrao`)
+
+- A versão automática desfeita pelo operador voltava na rodada seguinte, em segundos. Agora a rota fica à espera do operador (BK-CP86, ST-1157).
+- O modo da borda sem o serviço era um só para todas as aplicações e só mudava no `start.sh`: uma aplicação em `enforce` derrubava as outras com o serviço fora, e desfazer o `enforce` deixava 503 para todas. Agora cada aplicação tem o seu modo no host virtual, `csp.sh approve`, `rollback` e o novo `edge` acertam a borda na hora, e a console avisa "política em vigor ≠ modo da borda" depois de uma promoção automática (BK-CP73, ST-1161). Scripts em `monitor` com a lista da central contam como bloqueio.
+- O Envoy era recriado duas vezes numa atualização, e uma subida que falhava depois de trocar a borda deixava o Envoy na borda velha; agora a recriação é uma só e fica marcada até acontecer (BK-CP73).
+- Em observação, a borda tirava brotli e zstd de todo pedido da rota; agora só de páginas e scripts que ela lê (BK-CP34). Os relatórios e o inventário guardavam o caminho inteiro; agora sem `;jsessionid` e com segmentos que parecem token trocados por `:token` (BK-CP22).
+- `auto -propose` aplicava a lista da central mesmo assim; agora só propõe (BK-CP86).
+- Página com `eval` relatado pelo navegador não é promovida sozinha (BK-CP82). Postura que o gate ainda não escreveu não conta como ataque (BK-CP83, ST-1160).
+- A leitura das páginas tem teto de memória e não atrasa a resposta (BK-CP47, ST-1159). Duas escritas no repositório ao mesmo tempo não se atropelam (BK-CP56, ST-1158).
+- Relatório recusado vira contagem por minuto: uma enxurrada enchia o log e empurrava para fora o que foi aprendido (BK-CP24). O endereço de relatórios tem balde próprio e não gasta o limite por IP de quem navega (BK-CP21).
+
+### Adicionado (suporte remoto na instalação padrão, branch `feat/suporte-remoto-padrao`)
+
+- A tela "Suporte remoto" vem pronta: o pacote assinado da ponte vai dentro do pacote do operador, e o administrador só gera o link e roda um comando, já com a identidade da release preenchida. A ponte roda como root e por isso nunca é instalada nem ligada sozinha; a tela diz isso enquanto ela não existe (BK-RSUP19, ST-1154, ST-1155). `POSSESSIO_REMOTE_SUPPORT=off` no `host.env` tira a tela e para uma ponte já instalada.
+
+### Corrigido (suporte remoto, branch `feat/suporte-remoto-padrao`)
+
+- O instalador da ponte procurava um grupo `possessio` que a instalação padrão não cria, e a unidade saía com `-socket-group` vazio: a ponte não subia. O padrão passa a ser a conta da console no contêiner (65532).
+- Um túnel que não abre aparece na console com o motivo (falta do `cloudflared` ou de saída HTTPS) em vez de um erro genérico, e o instalador da ponte avisa quando o `cloudflared` falta.
+- A versão instalada em `/opt/possessio/<versão>` não levava a pasta `remote-support/` (nem pelo instalador nem pela atualização), e a tela dizia `no_package` sempre: as duas cópias passam a levá-la, e a pasta vazia criada no lugar nasce 0755 para a console ler.
+- O comando que a tela mostra roda o instalador do root que veio na pilha assinada, e do download só usa o `install.json` (`--token`), que sai da pasta depois de instalado; a identidade e o emissor do assinante são os do `host.env`, e um valor diferente vindo da console é recusado. O instalador copia o pacote uma vez antes de conferir a assinatura.
+
+### Adicionado (história do aparelho na instalação padrão, branch `feat/historico-padrao`)
+
+- A pilha de produção sobe o `possessio-history` por padrão: a tela "História do aparelho" e a conferência da cadeia funcionam desde a primeira subida, também em quem só atualiza. O serviço não tem rede, lê os logs só para leitura e usa a imagem da telemetria; o `service-setup.sh` cria as chaves e o `history.json` uma vez (BK-DH21, ST-1151, ST-1152). `POSSESSIO_HISTORY=off` no `host.env` desliga.
+- Unidade `possessio-edge-log`: cópia da linha por pedido da borda para a história, com giro e limpeza de um dia (BK-DH22, ST-1153). A linha da borda ganha `duration`, `bytes_in`, `bytes_out` e `peer_cert`; um `envoy.yaml` já gerado recebe os campos no próximo `apps.sh apply`.
+- A tela lista também os últimos sujeitos vistos: em observação quase nenhum pedido gera alerta, e ela parecia vazia.
+- A conta de memória do instalador passa de 7,25 para 7,38 GiB (11,38 GiB com o Keycloak).
+
+### Corrigido (história do aparelho, branch `feat/historico-padrao`)
+
+- A linha da borda de um pedido sem certificado de cliente (`"peer_cert": null`) era recusada inteira, e a entrada ficava sem status, latência e endereço.
+- Ao reabrir, a história respeita `max_memory_entries`; antes carregava a trilha inteira. A limpeza por minuto não relê mais todos os pacotes congelados, e a console lê a trilha uma vez só por consulta.
+- O feed do gate guarda uma rotação antiga; antes as rotações se acumulavam no disco sem limite.
+
+### Corrigido (cadastro na instalação em contêineres, BK-CD74, branch `fix/pacote-sql`)
+
+- O `deploy/sql` não ia no pacote e nada criava o papel `possessio_gate`: o banco `possessio` nascia vazio e o gate recusava por `unavailable.REGISTRY`. O pacote traz `gate-read-side.sql` e o `start.sh` o aplica depois de toda subida (idempotente, numa transação, pelo superusuário local no socket), com a senha do papel do arquivo `postgres-gate-password` pela entrada do `psql`. Falha é falha da subida. Ameaça ST-1170.
+
+### Corrigido (certificados internos, branch `fix/renovar-certificados-internos`)
+
+- Os certificados internos de todos os serviços (borda, WAF, gate, Redis, PostgreSQL, coletor, Keycloak, console, telemetria, Vault local) se renovam a menos de 30 dias do fim, todo dia e a cada subida. Antes venciam 365 dias depois da instalação e a pilha parava. A chave não muda, então o pin do coletor que os sensores conferem continua valendo (BK-CR01, BK-CR02, ST-1147, ST-1148).
+- Só reinicia ou recarrega quem precisa, um por vez, com a borda por último; o que falhar fica pendente e é tentado de novo (BK-CR03). Efeito: alguns segundos sem a borda cerca de uma vez por ano, e o reinício do Redis encerra as sessões de aplicação.
+- A CA interna vale 10 anos nas instalações novas; a console e o `install.sh check` avisam a 90 dias do fim, e abaixo de 30 ela é estendida com a mesma chave (BK-CR04). `certs.sh rotate-ca --yes` troca a CA e reemite tudo, com volta automática (BK-CR06, BK-CR07, ST-1149).
+- O timer da renovação e a cópia do Tetragon chegam também a quem só atualiza: o `start.sh` instala as unidades que faltam (`units.sh`, BK-CR05). `possessio-certs.timer` substitui `possessio-telemetry-renew.timer`.
+- O `start.sh` recusa o Compose v1, que ignora `replicas: 0` e subiria a telemetria com `POSSESSIO_TELEMETRY=off`. O instalador já exigia o Compose 2.20 (BK-CD12).
+### Corrigido (aplicação no próprio host da proteção, BK-CD73, branch `fix/instalador-aviso-firewall`)
+
+- Uma aplicação protegida que roda no mesmo servidor da proteção ficava atrás do firewall que o instalador liga: a borda respondia 502 e nada avisava. O assistente (depois de subir a pilha) e o `apps.sh apply` acham o destino neste host (endereço de interface, gateway de rede Docker ou o nome do host), aplicam no `ufw` ou no `firewalld` a regra restrita à faixa IPv4 da rede que sai para a aplicação e à porta dela, e dizem qual regra aplicaram. `POSSESSIO_HOST_FW=off` no `host.env` só mostra a regra; `apps.sh host-fw ARQ` mostra sem mudar nada. Destino `127.0.0.1` é apontado como o próprio contêiner. Ameaça ST-1150.
 
 ### Adicionado (limite de upload por aplicação na console, branch `feat/limite-upload-console`)
 
 - O limite de corpo (upload) é ajustável por aplicação na tela "Aplicações protegidas" da console: de 1 a 1024 KiB, padrão 64 KiB, escrito no `apps.env` como `POSSESSIO_APP_n_BODY_LIMIT` (bytes). A console confere o valor (fora da faixa é recusado com a faixa na mensagem), mostra em texto o custo (tempo do WAF para texto e para arquivo no limite, saldo do gate, buffer e streams HTTP/2 da borda) e avisa quando texto perto do limite recebe 504. Cada troca vira uma linha `apps_body_limit` na trilha. Quem aplica é o admin, com `apps.sh apply`; a console não escreve na borda (BK-UL01..UL07).
 - O mesmo número chega a todas as camadas, e acima dele a resposta é 413 em todas. Envoy: buffer e rota de 413 por host virtual, corpo inteiro ao gate por rota sem corpo parcial, ouvinte e janela do HTTP/2 no maior limite, com menos streams por conexão (streams × janela ≤ 8 MiB). WAF: limite de cada pedido pelo metadado do stream, falha fechada em 64 KiB. Gate: `bodyLimit` na rota, 413 `request.BODY_TOO_LARGE` em todo modo, e saldo de inspeção que cresce com os bytes recebidos (no máximo 4x em 1 MiB). Relay: `-body-limit`, e em `block` o corpo acima do limite agora recebe 413 em vez de 403. Aplicação sem a chave gera configuração idêntica à de antes.
 - Teto duro de 1 MiB: é o buffer padrão do Envoy por conexão, o WAF lê um multipart binário de 1 MiB em uns 30 ms, e o custo do gate por byte recebido nunca passa do de um corpo de 64 KiB. Ameaças ST-1121 a ST-1123; laboratório em `deploy/lab/body-limit/`.
+
+### Adicionado (chave da OpenAI nos assistentes, BK-LLM44, branch `feat/wizard-openai-key`)
+
+- O instalador pede a chave da API da OpenAI na etapa 5, sem eco e opcional, e liga a conselheira de IA depois que a pilha sobe, com o padrão `advisor-openai.json` (rotas caras e resumo, só formas, tetos de tokens e de valor). Sem terminal, `POSSESSIO_OPENAI_KEY_FILE` aponta o arquivo com a chave.
+- O assistente de configuração da console ganha o passo "Chave da OpenAI": pergunta se é para usar e entrega os comandos; a chave continua sendo digitada só no servidor.
+- `advisor.sh key` aceita `--optional` e chave vinda de arquivo sem quebra de linha no fim.
+
+### Adicionado (telemetria e SIEM na instalação padrão, branch `feat/telemetria-padrao`)
+
+- A instalação padrão sobe o `possessio-telemetry` e conecta a console a ele: a tela SIEM funciona sem configuração à mão, e nada sai do servidor até o operador cadastrar um destino. API de gestão só numa rede interna com a console, com mTLS; saída para o SIEM numa rede própria (BK-T83, ST-1141).
+- `telemetry-setup.sh` cria uma vez os certificados (CA interna), a chave de pseudônimo, a chave composta da trilha (com a imagem já verificada) e o `telemetry.json`. Instalação existente ganha tudo na primeira subida da versão nova. Sem como criar, ou com `POSSESSIO_TELEMETRY=off` no `host.env`, a pilha sobe sem telemetria, com aviso (BK-T84, ST-1143).
+- Referência `secret:<nome>` na telemetria: lê `/run/secrets/<nome>`, com nome fechado e preso à pasta; destinos SIEM só alcançam `siem-*` (BK-T82, ST-1140).
+- Leitura dos logs seguidos em partes de até 4 MiB: a primeira subida num servidor com log grande não estoura a memória (BK-T76, ST-1142).
+- Reinício da telemetria não repete nem pula eventos: posição de cada log em `cursors.json`, com rotação e truncamento reconhecidos (BK-T85, ST-1144).
+- Tetragon do servidor, sem Kubernetes, vai ao SIEM: a unidade `possessio-tetragon-log` copia só os eventos da suíte, e o componente vem do nome do binário (BK-T86, ST-1146).
+- Certificados da telemetria e do cliente da console renovados a menos de 30 dias do fim, por timer diário e a cada subida, sem reiniciar serviço (BK-T87, ST-1145).
+- A conta de memória do instalador passa de 7 para 7,25 GiB (11,25 GiB com o Keycloak); a telemetria não ganha cópia no canário.
+
+### Adicionado (backup automático, S-0072, BK-BKP01..BKP30, branch `feat/backup-config`)
+
+- De hora em hora, sem parar a pilha, o servidor copia a configuração, as chaves, o estado da console, o banco (aparelhos cadastrados, revogações e sessões guardadas) e o Vault local se algo mudou ou se passaram 24 h. Cópias cifradas (HPKE MLKEM768-X25519) para uma chave de recuperação guardada fora do servidor e assinadas (ML-DSA-65 + Ed25519); ficam as 24 mais novas, 30 diárias e 12 mensais; segunda pasta opcional em outro disco.
+- Trilha de auditoria e logs em segmentos incrementais cifrados: trilha por 400 dias, logs por 30 dias ou 2048 MB. Cada parte tem liga e desliga e limites em `backup.sh settings`; tudo vem ligado.
+- As chaves do backup são criadas na instalação, com ou sem systemd; o assistente não segue sem elas, mostra a de recuperação no fim e a apaga do servidor depois que o operador a cola de volta.
+- `deploy/container/backup.sh`: `init`, `run`, `status`, `key-saved`, `settings`, `verify`, `restore`, `logs`, `new-key`, `enable`, `disable`, sobre o `possessio-ops backup`. A restauração mostra o plano, copia o estado atual, para a pilha, grava e sobe. No mesmo servidor o banco e o Vault só voltam com `--with-data`, porque dados antigos desfazem cadastros e revogações; banco vazio volta sozinho. Banco, senhas e arquivos mudam juntos: se um passo falha, os anteriores são desfeitos.
+- Console: tela "Backup" com a situação de cada parte, aviso em toda tela quando uma cópia falha ou falta, e download de uma cópia cifrada por administrador, com registro na trilha.
+- Fora da cópia: a memória do Redis, a saída dos contêineres no journal e as gravações do suporte remoto.
+- `update.sh fetch` guarda o `bin/` do pacote junto da versão nova.
+- `start.sh --down` para a pilha mesmo sem o certificado do coletor; sem isso a restauração não começava quando os certificados tinham se perdido. Para subir, a recusa continua.
 
 ### Corrigido (limites do piloto, branch `fix/limites-piloto`)
 

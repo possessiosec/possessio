@@ -42,6 +42,7 @@ type Bus struct {
 	once    sync.Once
 	start   time.Time
 	started atomic.Bool
+	pending atomic.Int64
 	lastMu  sync.Mutex
 	last    map[string]uint64
 }
@@ -75,12 +76,17 @@ func (b *Bus) SetSinks(s []Sink) {
 // Sinks devolve os destinos atuais.
 func (b *Bus) Sinks() []Sink { return *b.sinks.Load() }
 
+// Pending é quantos eventos aceitos ainda não chegaram à trilha e aos destinos.
+func (b *Bus) Pending() int64 { return b.pending.Load() }
+
 // Emit enfileira sem bloquear (BK-T30).
 func (b *Bus) Emit(r Raw) {
 	defer func() { _ = recover() }()
+	b.pending.Add(1)
 	select {
 	case b.ch <- item{r: r}:
 	default:
+		b.pending.Add(-1)
 		who := r.Source
 		if _, ok := Catalog[r.Type]; !ok || len(who) > 32 {
 			who = "unknown"
@@ -108,9 +114,11 @@ func (b *Bus) EmitWait(r Raw, timeout time.Duration) (ok bool) {
 	done := make(chan struct{})
 	t := time.NewTimer(timeout)
 	defer t.Stop()
+	b.pending.Add(1)
 	select {
 	case b.ch <- item{r: r, done: done}:
 	case <-t.C:
+		b.pending.Add(-1)
 		b.o.Drops.Add(r.Source, "bus_full", 1)
 		return false
 	}
@@ -143,6 +151,7 @@ func (b *Bus) loop() {
 	defer close(b.done)
 	for it := range b.ch {
 		b.handle(it.r)
+		b.pending.Add(-1)
 		if it.done != nil {
 			close(it.done)
 		}

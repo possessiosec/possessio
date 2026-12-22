@@ -78,12 +78,16 @@ var secretKindNames = [...]string{"none", "git", "env", "php_config", "sql", "ar
 func (k SecretKind) String() string { return secretKindNames[k] }
 
 // SecretPathPattern é a expressão (RE2, casamento do caminho inteiro, sem query) dos caminhos que a borda manda à
-// jaula. É a mesma do apps.sh (SECRET_RE), conferida pelo teste: um lugar só decide o que é caminho sensível.
-const SecretPathPattern = `(?i)^/(.*/)?(\.(git|svn|hg|bzr)(/.*)?|\.env(\.[a-z0-9_-]+)?|\.(aws|ssh)/.+|` +
-	`(id_rsa|id_dsa|id_ecdsa|id_ed25519)|\.(htpasswd|git-credentials|npmrc|pgpass|DS_Store)|` +
-	`\.?(wp-config|config|configuration|settings|local_settings|database|db)\.php(\.(bak|old|save|orig|swp|txt|dist|1)|~)|` +
-	`(backup|backups|site|www|web|db|database|dump|html|public_html|wwwroot|data|old)\.(zip|tar|tar\.gz|tgz|sql|sql\.gz))$|` +
-	`^/[^/]+\.sql(\.gz)?$`
+// jaula. É a mesma do apps.sh (SECRET_RE), conferida pelo teste: um lugar só decide o que é caminho sensível. Com a
+// isca em jail o desvio vale também em observação (BK-TRAP24): só entra o que nenhuma página real serve. .env só com
+// sufixo de ambiente ou de cópia (.env.js e .env.json são de aplicação), backup e dump só na raiz ou numa pasta
+// backup/dump/db/sql da raiz (/datasets/data.zip é download legítimo); o resto dos nomes, em qualquer profundidade.
+const SecretPathPattern = `(?i)^/((.*/)?(\.(git|svn|hg|bzr)(/.*)?|` +
+	`\.env(rc|(\.(local|dev|development|prod|production|stage|staging|test|example|sample|dist|bak|backup|old|save))*)|` +
+	`\.(aws|ssh)/.+|(id_rsa|id_dsa|id_ecdsa|id_ed25519)|\.(htpasswd|git-credentials|npmrc|pgpass|DS_Store)|` +
+	`\.?(wp-config|config|configuration|settings|local_settings|database|db)\.php(\.(bak|old|save|orig|swp|txt|dist|1)|~))|` +
+	`((backups?|dumps?|db|sql)/)?((backup|backups|site|www|web|db|database|dump|html|public_html|wwwroot|data|old)\.(zip|tar|tar\.gz|tgz)|` +
+	`[^/]+\.sql(\.gz)?))$`
 
 var reSecret = regexp.MustCompile(SecretPathPattern)
 

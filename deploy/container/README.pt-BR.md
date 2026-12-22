@@ -6,7 +6,7 @@
 Implementação de referência de [spec/suite/container-delivery.pt-BR.md](../../spec/suite/container-delivery.pt-BR.md)
 (`BK-CD*`). A pilha (Envoy, WAF, gate, Redis, PostgreSQL) roda numa máquina própria na frente do servidor
 web. O Keycloak é opcional: `install.sh apply --idp keycloak` grava `POSSESSIO_IDP=keycloak` e o `start.sh` passa a
-somar o `compose.keycloak.yaml` (+2 GiB; recomendado 8 GiB em vez de 6 GiB). No padrão, o gate verifica a passkey e o
+somar o `compose.keycloak.yaml` (+4 GiB de memória; o `install.sh check` mostra o total). No padrão, o gate verifica a passkey e o
 token vem do IdP do cliente. No servidor legado entra só o `possessio-sensor` (e, opcional, o fence), pelos pacotes de `go/sensor`.
 
 | Caminho | O que é |
@@ -19,7 +19,14 @@ token vem do IdP do cliente. No servidor legado entra só o `possessio-sensor` (
 | `images/go-service.Dockerfile` | Serviços Go para `linux/amd64` e `linux/arm64` por compilação cruzada; alvos `gate`, `waf`, `telemetry`, `console`, `collector` |
 | `build.sh` | `--check-bases` (toda base com as duas CPUs), build e push multiplataforma, `release.env` com digests |
 | `enroll.sh` | Cadastro de servidores pela console: `setup` cria a CA mínima de matrícula (chave só no segredo do coletor), o diretório dividido entre coletor e console e o endereço do coletor no `host.env`; o `start.sh` então soma o `compose.enroll.yaml`. `status` mostra o endereço e o pin que a console exibe. O wizard roda o `setup`. |
-| `update.sh` | Atualização automática: `fetch` busca a release mais nova, confere a assinatura e oferece à guarda do `possessio-ops`; `exec` executa as trocas pedidas pela guarda (in-place, com volta); `status`. Timer e path do systemd com `install.sh apply --auto-update` |
+| `telemetry-setup.sh` | Telemetria da instalação padrão (BK-T83, BK-T84): `ensure` (chamado pelo `start.sh` depois de verificar as imagens) cria uma vez os certificados, a chave de pseudônimo, a chave da trilha (com a própria imagem) e o `telemetry.json`; se não consegue, a pilha sobe sem telemetria e diz o motivo. |
+| `certs.sh` | Certificados internos (BK-CR01 a BK-CR07): `renew` (timer diário, e a cada subida pelo `start.sh`) assina de novo os que têm menos de 30 dias, com a mesma chave, e recarrega ou reinicia só os serviços que precisam; `check` mostra a validade; `rotate-ca --yes` troca a CA interna e volta sozinho se um serviço não retornar |
+| `devices.sh` | Matrícula de aparelhos, compose-enroll fase A (BK-CD75 a BK-CD79), desligada por padrão: `setup` confere as entradas do cliente (emissor, audiência e JWKS do provedor de identidade em https, Team ID e bundle id da Apple, Key Attestation do Android), grava no `host.env` com `POSSESSIO_ENROLL_DEVICES=on` e roda o `ensure`; `ensure` (chamado pelo `start.sh` com a matrícula ligada) cria uma vez a CA de aparelhos em arquivo, os segredos 0400, o certificado do `possessio-enroll` e a senha do `possessio_enroll`; `check`, `status`, `off`. O `start.sh` então soma o `compose.devices.yaml`, e o `apps.sh render` põe a rota da borda. Sem CRL; o step-ca é a fase B. |
+| `units.sh` | Unidades do systemd que precisam chegar também a quem só atualiza: cópia do Tetragon, renovação diária e agente de operação. Chamado pelo `install.sh` e pelo `start.sh` (BK-CR05, BK-OP55). `units.sh auto-update` liga a atualização automática |
+| `service-setup.sh` | Serviços da instalação padrão que alimentam telas da console: `ensure history` (chamado pelo `start.sh`) cria uma vez as chaves, o `history.json` e as pastas da história do aparelho (BK-DH21); `placeholders history` só deixa a pilha subir sem ela. `ensure csp` emite o certificado do serviço da política do navegador e acrescenta cada aplicação do `apps.env` em observação (BK-CP55) |
+| `csp.sh` | Política do navegador na instalação em contêiner (BK-CP57): `status`, `draft`, `approve ARQUIVO QUEM MOTIVO`, `rollback QUEM MOTIVO` e `edge` (põe a borda no modo que a versão em vigor pede, BK-CP73; approve e rollback também), num contêiner descartável da imagem verificada |
+| `tetragon-log.sh` | Unidade `possessio-tetragon-log`: copia para a telemetria só os eventos da suíte do export do Tetragon do servidor (BK-T86) |
+| `update.sh` | Atualização automática: `fetch` busca a release mais nova, confere a assinatura e oferece à guarda do `possessio-ops`; `exec` executa as trocas pedidas pela guarda (in-place, com volta); `status`. Timer e path do systemd com `install.sh apply --auto-update` ou, depois, `units.sh auto-update` |
 | `bundle.sh` | Pacote determinístico do operador a partir de um commit, com `SHA256SUMS`; assinado com `cosign sign-blob` na release |
 | `test/` | `run.sh`: casos contra hosts falsos (raiz num diretório, stubs), em `sh` e `dash`, mais shellcheck |
 
@@ -77,6 +84,8 @@ O que o instalador decide por host:
 ## Pacote de suporte (S-0068)
 
 Na console, **Pacote de suporte** baixa um `.zip` (`AAAA-MM-DD_HH-MM_Possessio_vN.N.zip`) com os principais logs da aplicação e do Possessio, sem segredos e com dados pessoais em pseudônimos, um `resumo.json` com as recusas agrupadas por rota e motivo e um `LEIA-ME.md` com pergunta pronta para uma IA. A saída dos contêineres chega à console pelo `support-spool.sh` (timer `possessio-support-spool.timer`, a cada 5 minutos, ligado pelo `apply --systemd`; sem systemd, `sudo deploy/container/support-spool.sh enable` ou agende `run`). Para incluir contêineres da aplicação, ponha os nomes em `POSSESSIO_SUPPORT_CONTAINERS` no `/etc/possessio/host.env`; para arquivos de log da aplicação, monte-os só para leitura na console e passe `-support-log nome=/caminho`.
+
+A configuração, o banco, o Vault local, a trilha e os logs têm backup pelo `backup.sh` ([config-backup.pt-BR.md](../../spec/suite/config-backup.pt-BR.md)): o `apply` cria as chaves e o `apply --systemd` também liga o `possessio-backup.timer`, que confere de hora em hora e grava cópias cifradas em `/srv/possessio/backup`. Tire a chave de recuperação do servidor com `sudo deploy/container/backup.sh key-saved`; restaure com `backup.sh restore CHAVE CÓPIA`. No mesmo servidor o banco e o Vault só voltam com `--with-data`.
 
 ## Homologação (2026-11-29)
 

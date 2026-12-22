@@ -107,15 +107,21 @@ type Config struct {
 	CapacityConf string             `json:"capacity_conf"`
 	Compose      []string           `json:"compose"`
 	Kinds        map[string]KindDir `json:"kinds"`
-	PauseFlag    string             `json:"pause_flag,omitempty"`
-	StateDir     string             `json:"state_dir"` // status file, audit trail and its key
-	Interval     string             `json:"interval,omitempty"`
-	Probes       []rollout.Target   `json:"probes"`
-	ProbeCA      string             `json:"probe_ca,omitempty"`
-	Thresholds   Thresholds         `json:"thresholds"`
-	SMTP         *SMTP              `json:"smtp,omitempty"`
-	Update       *Update            `json:"update,omitempty"`
-	Longevity    *Longevity         `json:"longevity,omitempty"`
+	// MeasureOnly: every kind is measured and alarmed, none is rotated. The
+	// installer writes it: the agent there has no write access to the data.
+	MeasureOnly bool   `json:"measure_only,omitempty"`
+	PauseFlag   string `json:"pause_flag,omitempty"`
+	// ReleaseEnv is the release.env of the running bundle; only
+	// POSSESSIO_VERSION is read, each round, for the status.
+	ReleaseEnv string           `json:"release_env,omitempty"`
+	StateDir   string           `json:"state_dir"` // status file, audit trail and its key
+	Interval   string           `json:"interval,omitempty"`
+	Probes     []rollout.Target `json:"probes"`
+	ProbeCA    string           `json:"probe_ca,omitempty"`
+	Thresholds Thresholds       `json:"thresholds"`
+	SMTP       *SMTP            `json:"smtp,omitempty"`
+	Update     *Update          `json:"update,omitempty"`
+	Longevity  *Longevity       `json:"longevity,omitempty"`
 }
 
 func dur(s string, def time.Duration) (time.Duration, error) {
@@ -187,6 +193,11 @@ func (c *Config) validate() error {
 	}
 	if c.PauseFlag != "" {
 		if err := absDir("pause_flag", c.PauseFlag); err != nil {
+			return err
+		}
+	}
+	if c.ReleaseEnv != "" {
+		if err := absDir("release_env", c.ReleaseEnv); err != nil {
 			return err
 		}
 	}

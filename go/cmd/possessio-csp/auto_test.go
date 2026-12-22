@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"encoding/pem"
 	"io"
+	"io/fs"
 	"log"
 	"net/http"
 	"net/http/httptest"
@@ -100,11 +101,69 @@ func TestAutoCleanWindow(t *testing.T) {
 		t.Fatalf("%+v", st)
 	}
 	h, err := csp.Store{Dir: r.dir}.History()
-	if err != nil || h[len(h)-1].By != autoBy {
+	if err != nil || h[len(h)-1].By != csp.AutoBy {
 		t.Fatalf("%v %+v", err, h)
 	}
 	if _, err := os.Stat(filepath.Join(r.state, "indicators.pending.json")); err == nil {
 		t.Fatal("no subscription: nothing classified or kept")
+	}
+}
+
+// ST-1157: BK-CP86. With -propose nothing is promoted, the route shows as ready, and the store is only read.
+func TestAutoProposes(t *testing.T) {
+	r := newAutoRig(t, "0")
+	before := snapshot(t, r.dir)
+	r.run(autoConfig{propose: true}, day0.AddDate(0, 0, 15))
+	if st := r.status(); st.Version != 1 || st.Routes[0].State != csp.StateReady || st.LastAction != "" || st.LastError != "" {
+		t.Fatalf("%+v", st)
+	}
+	if after := snapshot(t, r.dir); after != before {
+		t.Fatalf("store written with -propose:\n%s\n%s", before, after)
+	}
+}
+
+// snapshot is every file of the store with its content: equal before and after means the store was only read.
+func snapshot(t *testing.T, dir string) string {
+	t.Helper()
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = root.Close() }()
+	var b strings.Builder
+	err = fs.WalkDir(root.FS(), ".", func(p string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return err
+		}
+		raw, err := fs.ReadFile(root.FS(), p)
+		b.WriteString(p + "\n" + string(raw) + "\n")
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return b.String()
+}
+
+// ST-1157: BK-CP86. What an operator undid does not come back in the next round, until an operator approves again.
+func TestAutoRespectsRollback(t *testing.T) {
+	r := newAutoRig(t, "0")
+	now := day0.AddDate(0, 0, 15)
+	r.run(autoConfig{}, now)
+	store := csp.Store{Dir: r.dir}
+	if _, err := store.Rollback("ana", "broke the menu", now); err != nil {
+		t.Fatal(err)
+	}
+	r.run(autoConfig{}, now.Add(time.Minute))
+	if st := r.status(); st.Version != 1 || st.Routes[0].State != csp.StateReady || !strings.Contains(st.Routes[0].Reason, "operator undid") {
+		t.Fatalf("%+v", st)
+	}
+	if _, err := store.Approve([]byte(autoPolicy), "ana", "try again", now); err != nil {
+		t.Fatal(err)
+	}
+	r.run(autoConfig{}, now.Add(2*time.Minute))
+	if st := r.status(); st.Routes[0].State != csp.StatePromoted {
+		t.Fatalf("%+v", st)
 	}
 }
 
@@ -122,6 +181,32 @@ func TestAutoUnderAttack(t *testing.T) {
 	}
 	if _, rt := p.Lookup("app.example.com", "/"); rt.Enforce == "" || rt.Scripts.Mode != csp.ScriptEnforce {
 		t.Fatalf("%+v", rt)
+	}
+}
+
+// ST-1160: BK-CP83. A posture never written (the gate still starting) is not an attack; one that disappears is.
+func TestAutoPostureNotWrittenYet(t *testing.T) {
+	r := newAutoRig(t, "0")
+	f := filepath.Join(r.paran, "current", "envoy", "possessio", "l7", "paranoia")
+	if err := os.Rename(f, f+".x"); err != nil {
+		t.Fatal(err)
+	}
+	r.run(autoConfig{}, day0.Add(time.Hour))
+	if st := r.status(); st.UnderAttack || st.PostureKnown || st.Version != 1 {
+		t.Fatalf("%+v", st)
+	}
+	if err := os.Rename(f+".x", f); err != nil {
+		t.Fatal(err)
+	}
+	a := r.run(autoConfig{}, day0.Add(time.Hour))
+	if err := os.Remove(f); err != nil {
+		t.Fatal(err)
+	}
+	// The layer is read at most once a second on the run's clock: an hour later it is read again, with no wait.
+	a.now = func() time.Time { return day0.Add(2 * time.Hour) }
+	a.tick(context.Background())
+	if st := r.status(); !st.UnderAttack || st.Version != 2 {
+		t.Fatalf("%+v", st)
 	}
 }
 
@@ -174,5 +259,29 @@ func TestAutoSubscription(t *testing.T) {
 	}
 	if _, err := readFeed(feed); err == nil {
 		t.Fatal("unknown field accepted")
+	}
+}
+
+// ST-1157: BK-CP86, BK-CP92. With -propose the central's list is only proposed too: the store is not written and
+// the console shows how many digests wait for an operator's approval.
+func TestAutoProposesCentralList(t *testing.T) {
+	r := newAutoRig(t, "")
+	base := filepath.Dir(r.dir)
+	lic := filepath.Join(base, "license.jws")
+	feed := filepath.Join(base, "feed.json")
+	if err := os.WriteFile(lic, []byte("aaa.bbb.ccc\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(feed, []byte(`{"v":1,"deniedScripts":["`+csp.Digest([]byte("steal()"))+`"]}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	before := snapshot(t, r.dir)
+	r.run(autoConfig{propose: true, licenseFile: lic, feed: feed}, day0.Add(time.Hour))
+	st := r.status()
+	if st.Version != 1 || st.Subscription.Proposed != 1 || st.Subscription.Denied != 0 || st.Subscription.LastError != "" || st.LastAction != "" {
+		t.Fatalf("%+v", st)
+	}
+	if after := snapshot(t, r.dir); after != before {
+		t.Fatal("store written with -propose")
 	}
 }

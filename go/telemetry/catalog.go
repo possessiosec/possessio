@@ -76,7 +76,7 @@ var Catalog = map[string]TypeSpec{
 	"tetragon.process_exec": {Source: "tetragon", Default: Warning, Attrs: map[string]Kind{
 		"binary": Str, "namespace": Str, "pod": Str, "node": Str, "container": Str}},
 	"tetragon.process_kprobe": {Source: "tetragon", Default: Alert, Audit: true, Attrs: map[string]Kind{
-		"policy": Str, "function": Str, "action": Str, "binary": Str, "namespace": Str, "pod": Str, "node": Str,
+		"policy": Str, "function": Str, "action": Str, "binary": Str, "namespace": Str, "pod": Str, "node": Str, "container": Str,
 		"dst_port": Int, "dst_ip": PseudoAddr}},
 	"audit.checkpoint": {Source: "audit", Default: Notice, Attrs: map[string]Kind{
 		"trail": Str, "at_seq": Int, "at_hash": Str, "key": Str, "sig": Str}},

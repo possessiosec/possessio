@@ -9,7 +9,7 @@
 # impede baixar outra toolchain durante o build. Um alvo por serviço:
 #
 #   docker buildx build --platform linux/amd64,linux/arm64 -f deploy/container/images/go-service.Dockerfile \
-#     --target waf -t registry.example.com/possessio/waf .          # gate | waf | telemetry | trap
+#     --target waf -t registry.example.com/possessio/waf .          # gate | waf | telemetry | trap | enroll
 ARG BUILDER=golang:1.27.5@sha256:136941523eae697a27517a6ecc060bdb3638096779dc6159a0760eb4f784a0cd
 ARG BASE=cgr.dev/chainguard/static:latest@sha256:599c3cd7597b84aa149c4282beecc8c6d4e1cb5c95dc8d982e70cd0a2a9147a2
 
@@ -25,10 +25,13 @@ RUN GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath -ldflags='-s -w -buildi
  && GOOS=$TARGETOS GOARCH=$TARGETARCH go build -tags no_fs_access -trimpath -ldflags='-s -w -buildid=' -o /out/possessio-waf ./cmd/possessio-waf \
  && GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath -ldflags='-s -w -buildid=' -o /out/possessio-telemetry ./cmd/possessio-telemetry \
  && GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath -ldflags='-s -w -buildid=' -o /out/possessio-advisor ./cmd/possessio-advisor \
+ && GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath -ldflags='-s -w -buildid=' -o /out/possessio-history ./cmd/possessio-history \
+ && GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath -ldflags='-s -w -buildid=' -o /out/possessio-csp ./cmd/possessio-csp \
  && GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath -ldflags='-s -w -buildid=' -o /out/possessio-keys ./cmd/possessio-keys \
  && GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath -ldflags='-s -w -buildid=' -o /out/possessio-trap ./cmd/possessio-trap \
  && GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath -ldflags='-s -w -buildid=' -o /out/possessio-agents ./cmd/possessio-agents \
- && GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath -ldflags='-s -w -buildid=' -o /out/possessio-relay ./cmd/possessio-relay
+ && GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath -ldflags='-s -w -buildid=' -o /out/possessio-relay ./cmd/possessio-relay \
+ && GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath -ldflags='-s -w -buildid=' -o /out/possessio-enroll ./cmd/possessio-enroll
 
 # Caminhos dos binários iguais aos das políticas do Tetragon (tetragon/standalone) e dos perfis AppArmor.
 FROM ${BASE} AS gate
@@ -59,6 +62,10 @@ COPY --from=build --chown=0:0 --chmod=0555 /out/possessio-telemetry /possessio-t
 # possessio-advisor (S-0067): conselheira de IA opcional, plano de controle; deploy/container/advisor.sh roda com
 # docker run --rm --entrypoint /possessio-advisor, de hora em hora, nunca no caminho do pedido.
 COPY --from=build --chown=0:0 --chmod=0555 /out/possessio-advisor /possessio-advisor
+# possessio-history (S-0043, BK-DH21): serviço history do compose, com --entrypoint /possessio-history.
+COPY --from=build --chown=0:0 --chmod=0555 /out/possessio-history /possessio-history
+# possessio-csp (S-0054, BK-CP74): serviços csp e csp-auto do compose, com --entrypoint /possessio-csp.
+COPY --from=build --chown=0:0 --chmod=0555 /out/possessio-csp /possessio-csp
 USER 65532:65532
 ENTRYPOINT ["/possessio-telemetry", "run", "-config", "/etc/possessio/telemetry.json"]
 
@@ -70,6 +77,15 @@ COPY --from=build --chown=0:0 --chmod=0555 /out/possessio-trap /possessio-trap
 USER 65532:65532
 EXPOSE 9195
 ENTRYPOINT ["/possessio-trap"]
+
+# Matrícula de aparelhos (compose.devices.yaml, compose-enroll fase A): o possessio-enroll, único escritor do cadastro.
+# Só sobe com POSSESSIO_ENROLL_DEVICES=on; a CA de aparelhos e as senhas chegam como segredos do Compose, nunca na imagem.
+FROM ${BASE} AS enroll
+LABEL org.opencontainers.image.title="possessio-enroll" org.opencontainers.image.licenses="AGPL-3.0-only" possessio.component="enroll"
+COPY --from=build --chown=0:0 --chmod=0555 /out/possessio-enroll /possessio-enroll
+USER 65532:65532
+EXPOSE 9443
+ENTRYPOINT ["/possessio-enroll"]
 
 # Console de gerenciamento (S-0041, go/cmd/possessio-console) e coletor de referência do sensor
 # (go/sensor/cmd/possessio-collector): estágios próprios, para o BuildKit só compilar o alvo pedido. Os dois rodam

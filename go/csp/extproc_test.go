@@ -7,6 +7,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"io"
 	"net"
 	"strings"
 	"testing"
@@ -71,6 +72,15 @@ func (r *rig) roundtrip(st extprocv3.ExternalProcessor_ProcessClient, req *extpr
 		r.t.Fatal(err)
 	}
 	return resp
+}
+
+// finish ends the stream and waits for the server: a page is read after the answer.
+func (r *rig) finish(st extprocv3.ExternalProcessor_ProcessClient) {
+	r.t.Helper()
+	_ = st.CloseSend()
+	if _, err := st.Recv(); err != io.EOF {
+		r.t.Fatal(err)
+	}
 }
 
 func (r *rig) events() []Event {
@@ -176,11 +186,12 @@ func TestExtProcLearnsPageWithoutChangingIt(t *testing.T) {
 	r.roundtrip(one, reqH(true, ":method", "GET", ":path", "/home", ":authority", "app.example.com", "x-envoy-external-address", "192.0.2.1"))
 	r.roundtrip(one, respH(false, ":status", "200", "content-type", "text/html"))
 	r.roundtrip(one, respB(`<html><script src="https://cdn.example.org/a.js"></script><script>var x=1;</script></html>`, true))
+	r.finish(one)
 	if ev := r.events(); len(ev) != 0 {
 		t.Fatalf("one client taught the inventory: %+v", ev)
 	}
 	st := r.open()
-	resp := r.roundtrip(st, reqH(true, ":method", "GET", ":path", "/home", ":authority", "app.example.com", "accept-encoding", "gzip, br",
+	resp := r.roundtrip(st, reqH(true, ":method", "GET", ":path", "/home/0123456789abcdef0123/ver;jsessionid=ABC", ":authority", "app.example.com", "accept-encoding", "gzip, br",
 		"x-envoy-external-address", "192.0.2.2"))
 	ae := resp.GetRequestHeaders().GetResponse().GetHeaderMutation().GetSetHeaders()
 	if len(ae) != 1 || string(ae[0].GetHeader().GetRawValue()) != "gzip" {
@@ -196,9 +207,14 @@ func TestExtProcLearnsPageWithoutChangingIt(t *testing.T) {
 			t.Fatalf("chunk passed unchanged: %v", resp)
 		}
 	}
+	r.finish(st)
 	ev := r.events()
 	if len(ev) != 1 || ev[0].Event != "csp.inventory" || len(ev[0].Items) != 2 {
 		t.Fatalf("%+v", ev)
+	}
+	// BK-CP22: the page path is kept without path parameters and without what looks like a token
+	if ev[0].Path != "/home/:token/ver" {
+		t.Fatalf("path kept as %q", ev[0].Path)
 	}
 }
 
@@ -247,5 +263,77 @@ func TestExtProcScriptIntegrity(t *testing.T) {
 	ev = r.events()
 	if last := ev[len(ev)-1]; last.Event != "script.unlisted" || last.Refused || last.Digest != Digest([]byte("menu()")) {
 		t.Fatalf("%+v", last)
+	}
+}
+
+// ST-1159: BK-CP47. Pages held at the same time have a ceiling: past it they go through and are simply not read, and
+// what a finished stream held is given back.
+func TestLearnMemoryCeiling(t *testing.T) {
+	var buf bytes.Buffer
+	s := NewExtProc(mustPolicy(t, policyJSON("")), WriterSink(&buf))
+	s.LearnBytes = 100
+	page := func(n int, end bool) *extprocv3.HttpBody {
+		return &extprocv3.HttpBody{Body: bytes.Repeat([]byte("x"), n), EndOfStream: end}
+	}
+	app, route := s.Policy().Lookup("app.example.com", "/")
+	mk := func() *stream { return &stream{p: s.Policy(), app: app, route: route, phase: phaseHTML} }
+	a, b := mk(), mk()
+	s.responseBody(a, page(80, false))
+	if r := s.responseBody(b, page(80, true)); r.GetResponseBody() == nil || !b.skip || b.read || len(b.body) != 0 {
+		t.Fatalf("over the ceiling the page passes unread: %+v", b)
+	}
+	if s.responseBody(a, page(10, true)); !a.read || s.held.Load() != 90 {
+		t.Fatalf("held %d", s.held.Load())
+	}
+	s.drop(a)
+	s.drop(b)
+	if s.held.Load() != 0 || buf.Len() != 0 {
+		t.Fatalf("held %d, log %q", s.held.Load(), buf.String())
+	}
+}
+
+// ST-644: BK-CP24. A flood of refused reports is a count, not a line each.
+func TestDroppedReportsAreCounted(t *testing.T) {
+	var buf bytes.Buffer
+	s := NewExtProc(mustPolicy(t, policyJSON("")), WriterSink(&buf))
+	for range 500 {
+		s.dropped("rate")
+	}
+	s.FlushRepeats()
+	s.FlushRepeats()
+	l := strings.Split(strings.TrimSpace(buf.String()), "\n")
+	if len(l) != 2 || !strings.Contains(l[1], `"count":499`) {
+		t.Fatalf("%q", l)
+	}
+}
+
+// ST-643: BK-CP34. On a learning route the edge narrows Accept-Encoding only where it reads the answer (pages and
+// scripts); images, styles and API calls keep brotli. Where an unverifiable script is refused, every request is
+// narrowed.
+func TestExtProcNarrowsOnlyWhatItReads(t *testing.T) {
+	r := newRig(t)
+	narrowed := func(path string, kv ...string) bool {
+		st := r.open()
+		resp := r.roundtrip(st, reqH(true, append([]string{":method", "GET", ":path", path, ":authority", "app.example.com", "accept-encoding", "gzip, br, zstd"}, kv...)...))
+		r.finish(st)
+		return len(resp.GetRequestHeaders().GetResponse().GetHeaderMutation().GetSetHeaders()) == 1
+	}
+	for _, c := range []struct {
+		path string
+		kv   []string
+		want bool
+	}{
+		{"/conta", []string{"sec-fetch-dest", "document"}, true},
+		{"/js/menu.js", []string{"sec-fetch-dest", "script"}, true},
+		{"/img/logo.png", []string{"sec-fetch-dest", "image"}, false},
+		{"/api/saldo", []string{"sec-fetch-dest", "empty"}, false},
+		{"/css/site.css", nil, false},
+		{"/js/menu.js", nil, true},
+		{"/conta", nil, true},
+		{"/secure/logo.png", []string{"sec-fetch-dest", "image"}, true}, // scripts in enforce
+	} {
+		if got := narrowed(c.path, c.kv...); got != c.want {
+			t.Errorf("%s %v: narrowed %v, want %v", c.path, c.kv, got, c.want)
+		}
 	}
 }

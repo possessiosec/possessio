@@ -18,3 +18,5 @@ gradle-secrets.properties
 # Sistema
 .DS_Store
 .ci/
+# Pacote assinado da ponte do suporte remoto: só existe no pacote da release
+/remote-support/

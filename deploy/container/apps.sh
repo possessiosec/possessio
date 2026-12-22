@@ -24,8 +24,13 @@
 #                                           em /etc/possessio e recria envoy, gate, console e os relays
 #   sudo apps.sh refresh /etc/possessio/apps.env   gera de novo só a borda (lista do fornecedor atualizada) e,
 #                                           se mudou, confere, guarda a anterior e recria só o envoy
+#   sudo apps.sh csp-edge [--check] off|open|closed [APP=open|closed ...]  põe ou tira o filtro do possessio-csp na
+#                                           borda (BK-CP73), com o modo de cada host virtual; 0 sem mudança, 10 se mudou
+#                                           (--check: mudaria, sem escrever). O start.sh chama e recria o envoy
 #   sudo apps.sh relay-lock on|off|status ARQ  corta a saída da borda (Docker, DOCKER-USER): com relay em todas as
 #                                           aplicações, só o relay alcança a rede das aplicações (BK-RY32)
+#   sudo apps.sh host-fw ARQ [--apply]      aplicação neste host: mostra (ou aplica) a regra do firewall que libera só a
+#                                           rede dos contêineres para a porta dela (BK-CD73)
 #   sudo apps.sh challenge-secret           grava o segredo do Turnstile ou do reCAPTCHA (lido sem eco)
 #   sudo apps.sh deceive-langs LISTA        idiomas da base falsa do engano em host.env (auto ou en,pt,...; BK-Z89)
 #
@@ -64,7 +69,7 @@ PKI=${POSSESSIO_PKI_DIR:-$CONF/pki}
 TEMPLATE_DEFAULT="$BUNDLE/deploy/hardening/mtls/envoy-production.yaml"
 
 die() { echo "apps: $1" >&2; exit "${2:-1}"; }
-usage() { sed -n '14,27p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2; }
+usage() { sed -n '20,35p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2; }
 
 # Só chaves conhecidas, nunca executa o arquivo (mesma regra das respostas do assistente, BK-CD67).
 KEYS='POSSESSIO_(APPS|EDGE_(CLIENT_IP|PROXY_CIDRS|PROXY_HOPS|ORIGIN_PROOF|TRAP_HOST|TRAP_MODE|SECRET_FILES)|CHALLENGE_(PROVIDER|WHEN|SITE_KEY|HOSTNAME|ACTION)|APP_[1-9]_(NAME|HOST|BACKEND_HOST|UPSTREAM|PREFIX|MODE|OWNER|SET_AT|EXPIRES|PLATFORM|RELAY|BODY_LIMIT))'
@@ -135,6 +140,11 @@ validate() {
   validate_clientip
   validate_challenge
   validate_trap "$names"
+  # Com a jaula já de pé pela isca, a procura por .env e .git nas aplicações também vai para ela, salvo escolha
+  # escrita no arquivo (BK-TRAP24). A mesma regra está na console (EdgeClient.secretFiles).
+  if [ -z "${POSSESSIO_EDGE_SECRET_FILES:-}" ] && [ -n "${POSSESSIO_EDGE_TRAP_HOST:-}" ] && [ "${POSSESSIO_EDGE_TRAP_MODE:-jail}" = jail ]; then
+    POSSESSIO_EDGE_SECRET_FILES=jail
+  fi
   case "${POSSESSIO_EDGE_SECRET_FILES:-off}" in off|jail|notfound) ;; *) die "POSSESSIO_EDGE_SECRET_FILES: off, jail ou notfound" 2 ;; esac
 }
 
@@ -257,8 +267,11 @@ deceive_langs() {
 
 # SECRET_RE: caminhos de arquivo sensível (.git, .env, dump, backup, credencial, chave) que nenhum visitante legítimo
 # pede (S-0066, BK-TRAP13). É a mesma expressão (RE2) da jaula em go/deceive/zone (SecretPathPattern), conferida por
-# teste: um só lugar decide o que é caminho sensível. Não mexer sem mexer no Go.
-SECRET_RE='(?i)^/(.*/)?(\.(git|svn|hg|bzr)(/.*)?|\.env(\.[a-z0-9_-]+)?|\.(aws|ssh)/.+|(id_rsa|id_dsa|id_ecdsa|id_ed25519)|\.(htpasswd|git-credentials|npmrc|pgpass|DS_Store)|\.?(wp-config|config|configuration|settings|local_settings|database|db)\.php(\.(bak|old|save|orig|swp|txt|dist|1)|~)|(backup|backups|site|www|web|db|database|dump|html|public_html|wwwroot|data|old)\.(zip|tar|tar\.gz|tgz|sql|sql\.gz))$|^/[^/]+\.sql(\.gz)?$'
+# teste: um só lugar decide o que é caminho sensível. Não mexer sem mexer no Go. Com a isca em jail o desvio vale
+# também em observação (BK-TRAP24), então só entra o que nenhuma página real serve: .env só com sufixo de ambiente
+# ou de cópia (nunca .env.js, .env.json), backup e dump só na raiz ou numa pasta backup/dump/db/sql da raiz (nunca
+# /datasets/data.zip).
+SECRET_RE='(?i)^/((.*/)?(\.(git|svn|hg|bzr)(/.*)?|\.env(rc|(\.(local|dev|development|prod|production|stage|staging|test|example|sample|dist|bak|backup|old|save))*)|\.(aws|ssh)/.+|(id_rsa|id_dsa|id_ecdsa|id_ed25519)|\.(htpasswd|git-credentials|npmrc|pgpass|DS_Store)|\.?(wp-config|config|configuration|settings|local_settings|database|db)\.php(\.(bak|old|save|orig|swp|txt|dist|1)|~))|((backups?|dumps?|db|sql)/)?((backup|backups|site|www|web|db|database|dump|html|public_html|wwwroot|data|old)\.(zip|tar|tar\.gz|tgz)|[^/]+\.sql(\.gz)?))$'
 
 # trap_cluster: o destino possessio_trap (jaula), na rede trap interna. Usado pelo subdomínio isca e pelo desvio de
 # arquivos sensíveis; emitido uma vez só.
@@ -279,7 +292,7 @@ trap_cluster() {
 # secret_lines: SECRET_RT é a rota de arquivo sensível injetada em cada host virtual de aplicação, antes das rotas
 # dela (depois do bloco early), de modo que /.git, /.env, dump e backup nunca cheguem ao WAF, ao gate nem à aplicação.
 # POSSESSIO_EDGE_SECRET_FILES=off (padrão) | jail (vai à jaula, que goteja o arquivo falso) | notfound (404 barato da
-# borda). Em jail reusa o cluster possessio_trap e o cabeçalho que leva o endereço (BK-TRAP09).
+# borda). Sem a chave e com a isca em jail, vale jail (validate, BK-TRAP24). Em jail reusa o cluster possessio_trap e o cabeçalho que leva o endereço (BK-TRAP09).
 secret_lines() {
   SECRET_RT="" SECRET_NEEDS_TRAP=0
   case "${POSSESSIO_EDGE_SECRET_FILES:-off}" in
@@ -346,6 +359,78 @@ trap_lines() {
 $early
                         - match: { prefix: \"/\" }
                           $act
+"
+}
+
+# enroll_lines: com a matrícula de aparelhos ligada (POSSESSIO_ENROLL_DEVICES=on no ambiente ou no host.env, BK-CD78),
+# o host virtual do nome público da matrícula e o destino possessio_enroll na rede devices, interna. Sem o gate (quem
+# chega aqui ainda não tem aparelho no cadastro: o possessio-enroll confere token, prova DPoP e atestação), com o WAF,
+# os limites de taxa e as recusas baratas de todo host virtual, e só /v1/. A borda apaga o X-Possessio-Device-Cert que
+# o cliente mandar e escreve o certificado que ela mesma validou no TLS (vazio sem certificado); o possessio-enroll só
+# aceita esse cabeçalho de quem apresenta o certificado interno do Envoy e o confere de novo contra a CA de aparelhos.
+hostenv() { sed -n "s/^$1=//p" "${POSSESSIO_HOST_ENV:-$CONF/host.env}" 2>/dev/null | tail -1; }
+enroll_lines() {
+  ENROLL_VH="" ENROLL_CL=""
+  dv=${POSSESSIO_ENROLL_DEVICES:-$(hostenv POSSESSIO_ENROLL_DEVICES)}
+  case "${dv:-off}" in
+    off) return 0 ;;
+    on) ;;
+    *) die "POSSESSIO_ENROLL_DEVICES desconhecido: $dv (use on ou off)" 2 ;;
+  esac
+  dh=${POSSESSIO_ENROLL_DEVICES_HOST:-$(hostenv POSSESSIO_ENROLL_DEVICES_HOST)}
+  ok "$dh" '[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?(\.[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?)+' \
+    || die "POSSESSIO_ENROLL_DEVICES_HOST inválido: '$dh' (devices.sh setup)" 2
+  n=1
+  while [ "$n" -le "$POSSESSIO_APPS" ]; do
+    eval "h=\$POSSESSIO_APP_${n}_HOST"
+    [ "$h" != "$dh" ] || die "POSSESSIO_ENROLL_DEVICES_HOST igual ao endereço da aplicação $n ($dh): a matrícula precisa de um nome próprio" 2
+    n=$((n + 1))
+  done
+  [ "${POSSESSIO_EDGE_TRAP_HOST:-}" != "$dh" ] || die "POSSESSIO_ENROLL_DEVICES_HOST igual ao subdomínio isca ($dh)" 2
+  ENROLL_VH="                    # Matrícula de aparelhos (compose-enroll fase A, BK-CD78): sem o gate, com o WAF e os limites.
+                    - name: possessio_enroll
+                      domains: [\"$dh\", \"$dh:8443\"]
+$vhostl7
+                      typed_per_filter_config:
+                        envoy.filters.http.ext_authz:
+                          \"@type\": type.googleapis.com/envoy.extensions.filters.http.ext_authz.v3.ExtAuthzPerRoute
+                          disabled: true
+                      routes:
+$early
+                        - match: { prefix: \"/v1/\" }
+                          route: { cluster: possessio_enroll, timeout: 15s }
+                          request_headers_to_remove: [x-possessio-device-cert]
+                          request_headers_to_add:
+                            - header: { key: x-possessio-device-cert, value: \"%DOWNSTREAM_PEER_CERT%\" }
+                              append_action: OVERWRITE_IF_EXISTS_OR_ADD
+                        - match: { prefix: \"/\" }
+                          direct_response: { status: 404 }
+"
+  ENROLL_CL="    # Matrícula de aparelhos (BK-CD78): só a borda e o possessio-enroll na rede devices, interna; mTLS pela CA interna.
+    - name: possessio_enroll
+      type: STRICT_DNS
+      connect_timeout: 1s
+      circuit_breakers: { thresholds: [ { max_connections: 256, max_pending_requests: 64, max_requests: 256, max_retries: 0 } ] }
+      load_assignment:
+        cluster_name: possessio_enroll
+        endpoints:
+          - lb_endpoints:
+              - endpoint: { address: { socket_address: { address: enroll, port_value: 9443 } } }
+      transport_socket:
+        name: envoy.transport_sockets.tls
+        typed_config:
+          \"@type\": type.googleapis.com/envoy.extensions.transport_sockets.tls.v3.UpstreamTlsContext
+          sni: enroll
+          common_tls_context:
+            tls_params: { tls_minimum_protocol_version: TLSv1_3, tls_maximum_protocol_version: TLSv1_3, ecdh_curves: [X25519MLKEM768] }
+            tls_certificates:
+              - certificate_chain: { filename: /etc/possessio/tls/envoy.crt }
+                private_key: { filename: /etc/possessio/tls/envoy.key }
+            validation_context:
+              trusted_ca: { filename: /etc/possessio/tls/ca.crt }
+              match_typed_subject_alt_names:
+                - san_type: URI
+                  matcher: { exact: \"spiffe://example.org/possessio/enroll\" }
 "
 }
 
@@ -490,6 +575,8 @@ $tls"
   done
   trap_lines
   vhosts="$vhosts$TRAP_VH"
+  enroll_lines
+  vhosts="$vhosts$ENROLL_VH" clusters="$clusters$ENROLL_CL"
   # O cluster da jaula entra uma vez quando a isca está em jail ou quando o desvio de arquivos sensíveis está em jail.
   trapjail=0
   { [ -n "${POSSESSIO_EDGE_TRAP_HOST:-}" ] && [ "${POSSESSIO_EDGE_TRAP_MODE:-jail}" = jail ]; } && trapjail=1
@@ -551,6 +638,78 @@ JSON
     !skip { print }' "$tpl" >"$envoy"
 }
 
+# csp_edge MODO ARQ ["APP=MODO ..."]: a borda de ARQ com o filtro do possessio-csp (BK-CP70, BK-CP73) em MODO, na saída
+# padrão. Só mexe nos trechos possessio-csp:begin/end, então serve também para uma borda gerada por versão anterior: tira
+# os que houver e, se MODO não é off, põe o endereço de relatórios em cada host virtual, o filtro entre o WAF e o gate e
+# o destino. open = sem o serviço a página passa (só observação: não há proteção a perder); closed = 503, como o WAF.
+# Cada APP=MODO vale no host virtual APP (ExtProcPerRoute, overrides.failure_mode_allow): a aplicação que barra fica
+# closed sem levar as outras junto quando o serviço cai. Lê o arquivo duas vezes: a primeira só vê quais hosts virtuais
+# já têm typed_per_filter_config (um segundo, no mesmo mapa, seria chave repetida).
+csp_edge() {
+  MODE=$1 APPS=${3:-} awk '
+    function put(ind, s,   n, L, i) { n = split(s, L, "\n"); for (i = 1; i <= n; i++) print ind L[i] }
+    function vh(md, p) { return p "possessio.csp:\n" p "  \"@type\": " q "filters.http.ext_proc.v3.ExtProcPerRoute\n" p "  overrides: { failure_mode_allow: " (md == "open" ? "true" : "false") " }" }
+    BEGIN {
+      m = ENVIRON["MODE"]; q = "type.googleapis.com/envoy.extensions."
+      n = split(ENVIRON["APPS"], A, " "); for (i = 1; i <= n; i++) { split(A[i], kv, "="); want[kv[1]] = kv[2] }
+      bucket = "\n      stat_prefix: possessio_csp_report\n      token_bucket: { max_tokens: 400, tokens_per_fill: 200, fill_interval: 1s }\n      filter_enabled: { default_value: { numerator: 100, denominator: HUNDRED } }\n      filter_enforced: { default_value: { numerator: 100, denominator: HUNDRED } }"
+      route = "# possessio-csp:begin route\n# BK-CP21: relatórios do navegador. O possessio-csp responde; nada chega ao WAF, ao gate nem à aplicação, e o balde\n# é da rota: relatório não gasta o limite por IP de quem navega.\n" \
+        "- match: { path: \"/__possessio/csp-report\" }\n  direct_response: { status: 404 }\n  per_request_buffer_limit_bytes: 16384\n  typed_per_filter_config:\n" \
+        "    envoy.filters.http.ext_proc:\n      \"@type\": " q "filters.http.ext_proc.v3.ExtProcPerRoute\n      disabled: true\n" \
+        "    envoy.filters.http.ext_authz:\n      \"@type\": " q "filters.http.ext_authz.v3.ExtAuthzPerRoute\n      disabled: true\n" \
+        "    possessio.l7.limit:\n      \"@type\": " q "filters.http.local_ratelimit.v3.LocalRateLimit" bucket "\n" \
+        "    possessio.l7.limit_paranoia:\n      \"@type\": " q "filters.http.local_ratelimit.v3.LocalRateLimit" bucket "\n# possessio-csp:end route"
+      filter = "# possessio-csp:begin filter\n# S-0054, BK-CP70..CP73: " (m == "open" ? "só observação, sem o serviço a página passa" : "há política em vigor, sem o serviço é 503") "\n" \
+        "- name: possessio.csp\n  typed_config:\n    \"@type\": " q "filters.http.ext_proc.v3.ExternalProcessor\n" \
+        "    grpc_service:\n      envoy_grpc: { cluster_name: possessio_csp }\n      timeout: 0.25s\n" \
+        "    failure_mode_allow: " (m == "open" ? "true" : "false") "\n    status_on_error: { code: ServiceUnavailable }\n    message_timeout: 0.5s\n    allow_mode_override: true\n" \
+        "    mutation_rules: { allow_all_routing: false, allow_envoy: false, disallow_system: true, disallow_is_error: true }\n    processing_mode:\n" \
+        "      request_header_mode: SEND\n      request_body_mode: NONE\n      request_trailer_mode: SKIP\n      response_header_mode: SEND\n      response_body_mode: NONE\n      response_trailer_mode: SKIP\n# possessio-csp:end filter"
+      cluster = "# possessio-csp:begin cluster\n- name: possessio_csp\n  type: STRICT_DNS\n  connect_timeout: 0.25s\n  circuit_breakers:\n    thresholds:\n    - priority: DEFAULT\n      max_connections: 64\n      max_pending_requests: 256\n      max_requests: 2560\n" \
+        "  typed_extension_protocol_options:\n    envoy.extensions.upstreams.http.v3.HttpProtocolOptions:\n      \"@type\": " q "upstreams.http.v3.HttpProtocolOptions\n      explicit_http_config: { http2_protocol_options: {} }\n" \
+        "  transport_socket:\n    name: envoy.transport_sockets.tls\n    typed_config:\n      \"@type\": " q "transport_sockets.tls.v3.UpstreamTlsContext\n      sni: csp\n      common_tls_context:\n        alpn_protocols: [h2]\n" \
+        "        tls_params: { tls_minimum_protocol_version: TLSv1_3, tls_maximum_protocol_version: TLSv1_3, ecdh_curves: [X25519MLKEM768] }\n" \
+        "        tls_certificates:\n          - certificate_chain: { filename: /etc/possessio/tls/envoy.crt }\n            private_key: { filename: /etc/possessio/tls/envoy.key }\n" \
+        "        validation_context:\n          trusted_ca: { filename: /etc/possessio/tls/ca.crt }\n          match_typed_subject_alt_names:\n            - san_type: URI\n              matcher: { exact: \"spiffe://example.org/possessio/csp\" }\n" \
+        "  load_assignment:\n    cluster_name: possessio_csp\n    endpoints:\n      - lb_endpoints:\n          - endpoint: { address: { socket_address: { address: csp, port_value: 9193 } } }\n# possessio-csp:end cluster"
+    }
+    /^ *# possessio-csp:begin / { skip = 1 }
+    skip { if (/^ *# possessio-csp:end /) skip = 0; next }
+    { ind = $0; sub(/[^ ].*/, "", ind) }
+    # host virtual corrente: o "- name:" logo antes de "domains:"; termina numa linha menos indentada que o "- name:"
+    /^ *[^ #]/ && cur != "" && length(ind) < vind - 2 { cur = "" }
+    /^ *- name: / { last = $3 }
+    /^ *domains: / { cur = last; vind = length(ind) }
+    NR == FNR { if (cur != "" && length(ind) == vind && /^ *typed_per_filter_config:/) own[cur] = 1; next }
+    FNR == 1 { cur = ""; last = "" }
+    m != "off" && /^ *- name: envoy\.filters\.http\.ext_authz$/ { put(ind, filter); f++ }
+    m != "off" && /^ *- name: possessio_waf$/ { put(ind, cluster); c++ }
+    { print }
+    m != "off" && /# possessio-l7:end early-routes$/ { put(ind, route); r++ }
+    m != "off" && /^ *domains: / && (cur in want) && !own[cur] { put(ind, "# possessio-csp:begin vhost " cur " " want[cur] "\ntyped_per_filter_config:\n" vh(want[cur], "  ") "\n# possessio-csp:end vhost") }
+    m != "off" && /^ *typed_per_filter_config:/ && length(ind) == vind && (cur in want) && own[cur] { put(ind "  ", "# possessio-csp:begin vhost " cur " " want[cur] "\n" vh(want[cur], "") "\n# possessio-csp:end vhost") }
+    END { if (skip || (m != "off" && (f != 1 || c != 1 || !r))) exit 1 }' "$2" "$2"
+}
+
+# csp_mode ARQ: como o filtro está nessa borda (off, open ou closed)
+csp_mode() {
+  [ -f "$1" ] || { echo off; return; }
+  awk '/# possessio-csp:begin filter/ { f = 1; m = "closed" } f && /failure_mode_allow: true/ { m = "open" } /# possessio-csp:end filter/ { f = 0 } END { print m ? m : "off" }' "$1"
+}
+
+# csp_apps ARQ: o modo de cada host virtual que o filtro tem nessa borda, "APP=MODO ..."
+csp_apps() {
+  [ -f "$1" ] || return 0
+  awk '/^ *# possessio-csp:begin vhost / { printf "%s%s=%s", s, $4, $5; s = " " }' "$1"
+}
+
+# keep_csp ARQ: a borda recém-gerada leva o filtro como ele está na instalada; quem o põe ou tira é o start.sh.
+keep_csp() {
+  m=$(csp_mode "$CONF/envoy.yaml"); [ "$m" = off ] && return 0
+  if csp_edge "$m" "$1" "$(csp_apps "$CONF/envoy.yaml")" >"$1.csp"; then mv -f "$1.csp" "$1"
+  else die "não consegui manter o filtro do possessio-csp na borda gerada"; fi
+}
+
 # relay_service NOME MODO DESTINO HOST [LIMITE]: o serviço relay-NOME do compose.relay.yaml (BK-RY30): imagem do gate (mesma
 # assinatura e digest), entrypoint /possessio-relay, seccomp e AppArmor próprios (BK-RY40), redes relay (só a borda
 # o chama) e legacy (só ele sai para as aplicações), JWKS público do gate e observação persistente.
@@ -590,6 +749,91 @@ networks:
   # Saída dos relays para as aplicações; apps.sh relay-lock on corta a saída da borda pela public.
   legacy: {}
 YAML
+}
+
+# Aplicação no próprio host da proteção (BK-CD73, ST-1150): o firewall que o instalador liga (ufw ou firewalld,
+# entrada negada) recusa o que chega das redes dos contêineres, e a borda devolve 502 sem dizer por quê. host_fw acha
+# as aplicações cujo destino é este host, mostra a regra que libera só a rede por onde a aplicação sai (a do relay, ou
+# a da borda sem relay) para aquela porta e, em apply, aplica essa regra e diz o que fez. POSSESSIO_HOST_FW=off em
+# host.env (ou no ambiente) só avisa, sem mexer no firewall. 127.0.0.1 nunca é o host: dentro do contêiner é ele mesmo.
+# local_addrs: endereços deste host, um por linha: interfaces e gateways das redes Docker.
+local_addrs() {
+  hostname -I 2>/dev/null | tr ' ' '\n'
+  for id in $(docker network ls -q 2>/dev/null); do
+    docker network inspect -f '{{range .IPAM.Config}}{{.Gateway}} {{end}}' "$id" 2>/dev/null | tr ' ' '\n'
+  done
+}
+
+# container_nets NOME RELAY: faixas IPv4 das redes não internas dos contêineres que saem para a aplicação.
+container_nets() {
+  if [ "$2" = off ]; then set -- --filter label=possessio.component=envoy
+  else set -- --filter label=possessio.component=relay --filter "label=possessio.app=$1"; fi
+  for c in $(docker ps -q "$@" 2>/dev/null); do
+    for id in $(docker inspect -f '{{range .NetworkSettings.Networks}}{{.NetworkID}} {{end}}' "$c" 2>/dev/null); do
+      docker network inspect -f '{{if not .Internal}}{{range .IPAM.Config}}{{.Subnet}} {{end}}{{end}}' "$id" 2>/dev/null | tr ' ' '\n'
+    done
+  done | grep -E '^[0-9]{1,3}(\.[0-9]{1,3}){3}/[0-9]{1,2}$' | sort -u
+}
+
+# fw_rule FW FAIXA PORTA NOME: a regra exata, como o admin a digitaria.
+fw_rule() {
+  case "$1" in
+    ufw) echo "ufw allow proto tcp from $2 to any port $3 comment possessio-app-$4" ;;
+    firewalld) echo "firewall-cmd --permanent --add-rich-rule='rule family=\"ipv4\" source address=\"$2\" port port=\"$3\" protocol=\"tcp\" accept' && firewall-cmd --reload" ;;
+  esac
+}
+
+fw_allow() {
+  case "$1" in
+    ufw) ufw allow proto tcp from "$2" to any port "$3" comment "possessio-app-$4" >/dev/null ;;
+    firewalld) firewall-cmd --permanent --add-rich-rule="rule family=\"ipv4\" source address=\"$2\" port port=\"$3\" protocol=\"tcp\" accept" >/dev/null && firewall-cmd --reload >/dev/null ;;
+  esac
+}
+
+# host_fw show|apply: avisa (e em apply libera) cada aplicação cujo destino é este host. Nunca falha o apply.
+host_fw() {
+  fw=""
+  if command -v ufw >/dev/null 2>&1 && ufw status 2>/dev/null | grep -q '^Status: active'; then fw=ufw
+  elif command -v firewall-cmd >/dev/null 2>&1 && [ "$(firewall-cmd --state 2>/dev/null)" = running ]; then fw=firewalld; fi
+  hfw=${POSSESSIO_HOST_FW:-$(sed -n 's/^POSSESSIO_HOST_FW=//p' "$CONF/host.env" 2>/dev/null | tail -1)}
+  addrs=" $(local_addrs | grep . | tr '\n' ' ') $(hostname 2>/dev/null) $(hostname -f 2>/dev/null) host.docker.internal "
+  n=1
+  while [ "$n" -le "$POSSESSIO_APPS" ]; do
+    eval "nm=\$POSSESSIO_APP_${n}_NAME up=\$POSSESSIO_APP_${n}_UPSTREAM r=\${POSSESSIO_APP_${n}_RELAY:-observe}"
+    n=$((n + 1))
+    rest=${up#*://}
+    case "$rest" in
+      *:*) h=${rest%:*} p=${rest##*:} ;;
+      *) h=$rest; case "$up" in https:*) p=443 ;; *) p=80 ;; esac ;;
+    esac
+    case "$h" in
+      127.*|localhost)
+        echo "apps: aviso: $nm aponta para $h, que dentro do contêiner é o próprio contêiner (a borda devolve 502): use o IP deste host na rede dos contêineres e faça a aplicação escutar nele" >&2
+        continue ;;
+    esac
+    ip=$h
+    case "$h" in *[!0-9.]*) ip=$(getent ahostsv4 "$h" 2>/dev/null | awk 'NR == 1 { print $1 }') ;; esac
+    case "$addrs" in *" $h "*|*" ${ip:-$h} "*) ;; *) continue ;; esac
+    [ -n "$fw" ] || continue
+    nets=$(container_nets "$nm" "$r")
+    if [ -z "$nets" ]; then
+      echo "apps: aviso: $nm aponta para este host ($h:$p) e o $fw nega entrada; não achei a rede dos contêineres (a pilha está de pé?): libere a porta $p/tcp só para ela" >&2
+      continue
+    fi
+    for net in $nets; do
+      if [ "$1" = apply ] && [ "$hfw" != off ]; then
+        if fw_allow "$fw" "$net" "$p" "$nm"; then
+          echo "apps: $nm aponta para este host ($h:$p): liberei no $fw só a rede dos contêineres $net para a porta $p/tcp ($(fw_rule "$fw" "$net" "$p" "$nm"))"
+          continue
+        fi
+        echo "apps: aviso: $nm: o $fw recusou a regra; aplique à mão:" >&2
+      else
+        echo "apps: aviso: $nm aponta para este host ($h:$p) e o $fw nega entrada vinda dos contêineres (a borda devolveria 502); libere só a rede dos contêineres para essa porta:" >&2
+      fi
+      echo "  sudo $(fw_rule "$fw" "$net" "$p" "$nm")" >&2
+    done
+  done
+  return 0
 }
 
 # relay_names: os serviços relay-NOME do arquivo, separados por espaço.
@@ -702,6 +946,23 @@ file=$2
 case "$cmd" in
   check) load "$file"; validate; echo "apps: $POSSESSIO_APPS aplicação(ões) válidas"; list ;;
   render) [ $# -ge 4 ] || usage; load "$file"; validate; render "$3" "$4" "${5:-}" "${6:-}" ;;
+  csp-edge)
+    shift; check=""; [ "${1:-}" = --check ] && { check=1; shift; }
+    m=${1:-} f="${POSSESSIO_ENVOY_CONFIG:-$CONF/envoy.yaml}"; shift || true
+    case "$m" in off|open|closed) ;; *) usage ;; esac
+    for a in "$@"; do printf '%s\n' "$a" | grep -Eqx '[a-z0-9][a-z0-9._-]*=(open|closed)' || die "aplicação fora do formato id=open|closed: $a"; done
+    [ "$(id -u)" = 0 ] || [ -n "${POSSESSIO_HOST_ROOT:-}" ] || die "rode como root (sudo)"
+    [ "$(csp_mode "$f")" = "$m" ] && [ "$m" = off ] && exit 0
+    tmp=$(mktemp -d "${TMPDIR:-/tmp}/possessio-apps.XXXXXX"); trap 'rm -rf "$tmp"' EXIT
+    csp_edge "$m" "$f" "$*" >"$tmp/envoy.yaml" || die "a borda em $f não tem onde pôr o possessio-csp; gere de novo com apps.sh apply"
+    cmp -s "$tmp/envoy.yaml" "$f" && exit 0
+    [ -z "$check" ] || exit 10
+    "$BUNDLE/deploy/hardening/check-edge-tls.sh" - <"$tmp/envoy.yaml" >"$tmp/check.log" 2>&1 || { cat "$tmp/check.log" >&2; die "a borda com o possessio-csp não passou no check-edge-tls; nada mudou"; }
+    # Marca antes de trocar o arquivo: se a recriação do Envoy falhar depois, o próximo start.sh ainda recria (o arquivo
+    # já estará igual e o csp-edge sairia 0). Quem tira a marca é o start.sh, depois do Envoy recriado.
+    : >"$CONF/envoy-recreate.pending" || die "não consegui marcar a recriação do Envoy em $CONF"
+    if ! { cp -p "$f" "$f.csp-prev" && install -m 0644 "$tmp/envoy.yaml" "$f"; }; then die "falha ao instalar $f"; fi
+    exit 10 ;;
   relay-lock)
     [ "$(id -u)" = 0 ] || [ "$file" = status ] || die "rode como root (sudo)"
     op=$file; file=${3:-}; [ -n "$file" ] || usage
@@ -714,6 +975,7 @@ case "$cmd" in
     # Cópia do arquivo lido: quem edita o próprio $CONF/apps.env e aplica nele não esbarra no install (mesmo arquivo).
     cp "$file" "$tmp/apps.env" || die "não consegui ler $file"
     render "$tmp/possessio-gate.json" "$tmp/envoy.yaml" "" "$tmp/compose.relay.yaml"
+    keep_csp "$tmp/envoy.yaml"
     "$BUNDLE/deploy/hardening/check-edge-tls.sh" - <"$tmp/envoy.yaml" >"$tmp/check.log" 2>&1 || { cat "$tmp/check.log" >&2; die "a borda gerada não passou no check-edge-tls"; }
     relays=$(relay_names)
     echo "== o que muda em $CONF/apps.env"
@@ -753,6 +1015,7 @@ case "$cmd" in
     start="$BUNDLE/deploy/hardening/compose/start.sh"
     svc="envoy gate console"
     [ "$(sed -n 's/^POSSESSIO_TRAP=//p' "$CONF/host.env" 2>/dev/null | tail -1)" = on ] && svc="trap $svc"
+    [ "$(hostenv POSSESSIO_ENROLL_DEVICES)" = on ] && svc="enroll $svc"
     # shellcheck disable=SC2086  # svc é uma lista de serviços
     "$start" --force-recreate $svc || die "$svc: algum não subiu; a configuração anterior está em $CONF/*.prev"
     if [ -n "$relays" ]; then
@@ -766,6 +1029,7 @@ case "$cmd" in
       [ -n "$(relay_off_apps)" ] || echo "apps: relay em todas as aplicações; corte a saída da borda com: sudo apps.sh relay-lock on $CONF/apps.env"
     fi
     echo "apps: aplicado; anterior guardada em $CONF/*.prev"
+    host_fw apply
     # Cloudflare na frente (BK-BAN25): lista oficial atualizada agora e todo dia; sem ela, o timer sai.
     if [ "${POSSESSIO_EDGE_CLIENT_IP:-direct}" = cloudflare ]; then
       sh "$HERE/provider.sh" update || echo "apps: aviso: a lista da Cloudflare não foi atualizada agora; a borda usa a do pacote" >&2
@@ -773,11 +1037,16 @@ case "$cmd" in
     elif [ -f "${POSSESSIO_SYSTEMD_DIR:-/etc/systemd/system}/possessio-provider.timer" ]; then
       sh "$HERE/provider.sh" timer off || true
     fi ;;
+  host-fw)
+    [ "${3:-}" != --apply ] || [ "$(id -u)" = 0 ] || die "rode como root (sudo)"
+    load "$file"; validate
+    if [ "${3:-}" = --apply ]; then host_fw apply; else host_fw show; fi ;;
   refresh)
     [ "$(id -u)" = 0 ] || die "rode como root (sudo)"
     load "$file"; validate
     tmp=$(mktemp -d "${TMPDIR:-/tmp}/possessio-apps.XXXXXX"); trap 'rm -rf "$tmp"' EXIT
     render "$tmp/possessio-gate.json" "$tmp/envoy.yaml"
+    keep_csp "$tmp/envoy.yaml"
     if cmp -s "$tmp/envoy.yaml" "$CONF/envoy.yaml"; then echo "apps: borda sem mudança"; exit 0; fi
     "$BUNDLE/deploy/hardening/check-edge-tls.sh" - <"$tmp/envoy.yaml" >"$tmp/check.log" 2>&1 || { cat "$tmp/check.log" >&2; die "a borda gerada não passou no check-edge-tls; nada mudou"; }
     diff -u "$CONF/envoy.yaml" "$tmp/envoy.yaml" | grep '^[-+] .*clientip' || true

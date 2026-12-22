@@ -9,12 +9,14 @@ import (
 	"io"
 	"net/http"
 	"os"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"strconv"
 	"strings"
 	"time"
 
+	"possessiosec.com/possessio/go/advisor"
 	"possessiosec.com/possessio/go/ban"
 	"possessiosec.com/possessio/go/jsonstrict"
 )
@@ -25,7 +27,7 @@ import (
 // proof of origin) and the anti-robot challenge (native, Turnstile or reCAPTCHA v3). It ends with one apps.env and the
 // commands an admin runs on the server, in order. As in every other screen the console writes nothing on the server
 // and never sees a secret: the challenge secret and the Cloudflare tokens are typed on the server, without echo
-// (BK-CO32). The assistant stays in the menu after it is marked done.
+// (BK-CO32), and so is the OpenAI key of the optional AI advisor (BK-LLM44). The assistant stays in the menu after it is marked done.
 
 // DeceiveLangs are the languages the deceive's fake database may name things in (BK-Z89), as the installer asks.
 var DeceiveLangs = []string{"en", "pt", "es", "zh", "fr", "ru", "id", "de", "ja", "tr", "vi", "it", "pl"}
@@ -201,7 +203,17 @@ func (s *Server) setupView(w http.ResponseWriter, r *http.Request, op string) {
 	}
 	ch, _ := s.currentChallenge()
 	out["challenge"] = ch
+	if s.cfg.AdvisorConfigDir != "" {
+		out["advisor"] = map[string]any{"key": s.advisorStatus().Key, "applied": s.advisorApplied()}
+	}
 	writeJSON(w, http.StatusOK, out)
+}
+
+// advisorApplied tells whether an advisor.json is in place; when in doubt (unreadable) it counts as applied, so the
+// assistant never proposes to replace it with the default.
+func (s *Server) advisorApplied() bool {
+	_, err := os.Stat(filepath.Join(s.cfg.AdvisorConfigDir, "advisor.json"))
+	return !errors.Is(err, os.ErrNotExist)
 }
 
 // setupInput is the assistant's body: {"apps":[...], "front":{...}, "challenge":{...}}, read strictly.
@@ -210,6 +222,8 @@ type setupInput struct {
 	Front     frontInput
 	Challenge ChallengeSetting
 	Langs     string // "auto" or "pt,es" in the order of DeceiveLangs
+	OpenAI    bool   // turn on the AI advisor with OpenAI; the key itself is never in the body
+	AILang    string // language of the advisor's explanations
 }
 
 func parseSetupInput(text string) (setupInput, error) {
@@ -242,6 +256,25 @@ func parseSetupInput(text string) (setupInput, error) {
 			in.Langs = strings.Join(out, ",")
 		}
 		delete(root, "deceive_langs")
+	}
+	if raw, has := root["advisor"]; has {
+		m, ok := raw.(map[string]any)
+		if !ok {
+			return in, errors.New("setup: advisor")
+		}
+		in.AILang = "en"
+		for k, v := range m {
+			x, _ := v.(string)
+			switch {
+			case k == "provider" && (x == "none" || x == advisor.PresetOpenAI):
+				in.OpenAI = x == advisor.PresetOpenAI
+			case k == "language" && (x == "en" || x == "pt-BR"):
+				in.AILang = x
+			default:
+				return in, errors.New("setup: advisor " + k) // a "key" included
+			}
+		}
+		delete(root, "advisor")
 	}
 	if len(root) != 3 {
 		return in, errors.New("setup: body")
@@ -366,7 +399,23 @@ func (s *Server) setupPreview(w http.ResponseWriter, r *http.Request, op string)
 	if edge.Mode != "direct" {
 		warnings = append(warnings, "close_origin")
 	}
-	s.audit("setup_prepared", op, "ok", "apps="+strconv.Itoa(len(next))+" front="+in.Front.Provider+" challenge="+in.Challenge.Provider+" langs="+in.Langs)
+	ai := "none"
+	if in.OpenAI && s.cfg.AdvisorConfigDir != "" {
+		ai = advisor.PresetOpenAI
+		if s.advisorStatus().Key != "set" {
+			steps = append(steps, setupStep{ID: "advisor_key", Command: AdvisorKeyCommand})
+		}
+		if !s.advisorApplied() { // one already in place is the admin's own choice; the advisor screen changes it
+			file, _, rerr := advisor.DefaultOpenAIForm(in.AILang).Render()
+			if rerr != nil {
+				fail(w, http.StatusInternalServerError, "advisor")
+				return
+			}
+			steps = append(steps, setupStep{ID: "advisor_apply", File: string(file), Name: "advisor.json", Command: AdvisorApplyCommand})
+			warnings = append(warnings, "advisor_external")
+		}
+	}
+	s.audit("setup_prepared", op, "ok", "apps="+strconv.Itoa(len(next))+" front="+in.Front.Provider+" challenge="+in.Challenge.Provider+" langs="+in.Langs+" advisor="+ai)
 	writeJSON(w, http.StatusOK, map[string]any{"changes": changes, "steps": steps, "warnings": warnings})
 }
 

@@ -11,7 +11,7 @@
 #   sudo deploy/container/wizard.sh [--answers ARQ] [--plain] [--yes] [--reboot]
 #
 # Saída: 0 instalado; 1 falha; 2 uso; 3 reinício pendente (rode o mesmo comando depois do boot: ele retoma).
-# shellcheck disable=SC2016,SC2154,SC2034
+# shellcheck disable=SC2016,SC2154,SC2034,SC2153
 set -u
 # sudo no RHEL e derivados (secure_path) não inclui /usr/local/bin, onde ficam cosign e docker-compose.
 if [ "$(id -u)" = 0 ] && [ -z "${POSSESSIO_HOST_ROOT:-}" ]; then PATH="/usr/local/sbin:/usr/local/bin:$PATH"; export PATH; fi
@@ -49,7 +49,7 @@ die() { ui_err "$1"; ui_info "registro completo: $UI_LOG"; exit "${2:-1}"; }
 TOTAL=9
 
 # Respostas: só chaves conhecidas, sem executar o arquivo (BK-CD67). Valem também as salvas de uma rodada anterior.
-ANS_KEYS='POSSESSIO_(APPS|APP_[1-9]_(NAME|HOST|UPSTREAM|PREFIX)|TLS|TLS_CERT|TLS_KEY|MODE_OWNER|MODE_DAYS|KMS|KMS_REF|ACCEPT_SOFTWARE_KEY|RISK_BY|IDP|SSH_PORT|AUTO_REBOOT|SIGNER_ISSUER|SIGNER_IDENTITY|TRUST_POLICY|ACCEPT_NO_LSM|DECEIVE_LANGS|COLLECTOR_URL|EDGE_CLIENT_IP|EDGE_PROXY_CIDRS|EDGE_PROXY_HOPS)'
+ANS_KEYS='POSSESSIO_(APPS|APP_[1-9]_(NAME|HOST|UPSTREAM|PREFIX)|TLS|TLS_CERT|TLS_KEY|MODE_OWNER|MODE_DAYS|KMS|KMS_REF|ACCEPT_SOFTWARE_KEY|RISK_BY|IDP|SSH_PORT|AUTO_REBOOT|SIGNER_ISSUER|SIGNER_IDENTITY|TRUST_POLICY|ACCEPT_NO_LSM|DECEIVE_LANGS|COLLECTOR_URL|EDGE_CLIENT_IP|EDGE_PROXY_CIDRS|EDGE_PROXY_HOPS|OPENAI_KEY_FILE|ENROLL_DEVICES|ENROLL_DEVICES_HOST|ENROLL_TOKEN_ISSUER|ENROLL_TOKEN_AUDIENCE|ENROLL_JWKS_URI|ENROLL_APPATTEST_TEAM_ID|ENROLL_APPATTEST_BUNDLE_ID|ENROLL_ANDROID_KEY|ENROLL_STEP_UP_VALUES)'
 load_answers() {
   [ -f "$1" ] || return 0
   while IFS= read -r l || [ -n "$l" ]; do
@@ -73,6 +73,16 @@ if [ "$UI_INTERACTIVE" != 1 ]; then
   if [ "${POSSESSIO_KMS:-local}" = local ]; then
     risk_precheck vault-local /etc/possessio/risk/software-risk.json || die "nada foi mudado neste host" 2
   fi
+  # Matrícula de aparelhos (BK-CD79): IdP e plataformas do cliente conferidos aqui, antes de mudar o host.
+  ui_check_choice POSSESSIO_ENROLL_DEVICES off on || die "POSSESSIO_ENROLL_DEVICES precisa ser on ou off; nada foi mudado neste host" 2
+  if [ "${POSSESSIO_ENROLL_DEVICES:-off}" = on ]; then
+    sh "$HERE/devices.sh" check || die "matrícula de aparelhos: resposta inválida acima; nada foi mudado neste host" 2
+  fi
+fi
+# Chave da OpenAI por arquivo (BK-LLM44): o arquivo de respostas leva só o caminho, nunca a chave.
+ADV_KEY=/etc/possessio/secrets/advisor-api-key
+if [ -n "${POSSESSIO_OPENAI_KEY_FILE:-}" ] && [ ! -s "$ADV_KEY" ] && [ ! -r "$POSSESSIO_OPENAI_KEY_FILE" ]; then
+  die "POSSESSIO_OPENAI_KEY_FILE: não consigo ler $POSSESSIO_OPENAI_KEY_FILE; nada foi mudado neste host" 2
 fi
 
 ui_banner "instalação da máquina da proteção · $(sed -n 's/^POSSESSIO_VERSION=//p' "$BUNDLE/release.env" 2>/dev/null | head -1)"
@@ -116,7 +126,7 @@ for d in /root /home/*; do [ -s "$d/.ssh/authorized_keys" ] && keys_anywhere=1; 
 admin_user=""
 for c in "${SUDO_USER:-}" /home/*; do
   u=${c##*/}
-  [ -n "$u" ] && [ "$u" != root ] && [ "$u" != '*' ] && is_admin "$u" || continue
+  if [ -z "$u" ] || [ "$u" = root ] || [ "$u" = '*' ] || ! is_admin "$u"; then continue; fi
   h=$(getent passwd "$u" 2>/dev/null | cut -d: -f6)
   if [ -n "$h" ] && [ -s "$h/.ssh/authorized_keys" ]; then admin_user=$u; break; fi
   [ "$keys_anywhere" = 0 ] && [ "$u" = "${SUDO_USER:-}" ] && { admin_user=$u; break; }
@@ -182,12 +192,13 @@ apt_progress() { # apt com Status-Fd: a barra segue o dpkg de verdade
     case "$kind" in dlstatus|pmstatus) p=${pct%%.*}; ui_bar "${p:-0}" 100 "${pkg:-pacotes}" ;; esac
   done <"$fifo"
   wait "$pid"; rc=$?; rm -f "$fifo"; ui_bar_done
-  [ "$rc" = 0 ] && ui_ok "$n pacote(s) atualizado(s)" || { ui_err "apt-get dist-upgrade falhou (código $rc)"; return 1; }
+  if [ "$rc" = 0 ]; then ui_ok "$n pacote(s) atualizado(s)"; else ui_err "apt-get dist-upgrade falhou (código $rc)"; return 1; fi
   ui_run "pacotes sem uso removidos" apt-get -y -q autoremove --purge
 }
 if command -v apt-get >/dev/null 2>&1; then apt_progress || die "atualização falhou"
 else
   # saída 3 = atualizou e pede reinício: a etapa 3 cuida disso, não é erro da atualização.
+  # shellcheck disable=SC2329  # chamada pelo ui_run abaixo
   hp_update() { sh "$HERE/host-prepare.sh" update; r=$?; [ "$r" = 3 ] && return 0; return "$r"; }
   ui_run "atualizações aplicadas" hp_update || die "atualização falhou"
 fi
@@ -280,6 +291,25 @@ ui_choose POSSESSIO_KMS "onde fica a chave que assina as asserções do gate" lo
   "local:Vault local nesta máquina: KMS VIRTUAL, chave em software, NÃO RECOMENDADO EM PRODUÇÃO" \
   "vault:Vault da empresa (endereço e token pelo Vault Agent)"
 ui_choose POSSESSIO_IDP "login dos usuários" none  "none:login interno: passkey validada pelo próprio gate, sem serviço extra (padrão)" "keycloak:Keycloak da suíte (mais um serviço, cerca de 2 GiB)"
+# Matrícula de aparelhos (compose-enroll fase A, BK-CD79): desligada por padrão. Ligada, o possessio-enroll emite o
+# certificado do aparelho por uma CA de aparelhos desta máquina. Tudo o que é do cliente (IdP, Team ID da Apple, app
+# Android) é pergunta, nunca padrão; devices.sh check confere as respostas antes de seguir.
+ui_choose POSSESSIO_ENROLL_DEVICES "matrícula de aparelhos (app móvel com a chave presa ao aparelho)" off \
+  "off:desligada (padrão)" "on:ligada: o possessio-enroll emite o certificado de cada aparelho (precisa do IdP do cliente)"
+ui_check_choice POSSESSIO_ENROLL_DEVICES off on || die "POSSESSIO_ENROLL_DEVICES precisa ser on ou off" 2
+if [ "$POSSESSIO_ENROLL_DEVICES" = on ]; then
+  ui_ask POSSESSIO_ENROLL_DEVICES_HOST "  nome público da matrícula (DNS próprio, diferente das aplicações)" "" '[A-Za-z0-9.-]+\.[A-Za-z0-9-]+'
+  ui_ask POSSESSIO_ENROLL_TOKEN_ISSUER "  emissor (iss) do token do IdP do cliente, https" "" 'https://[^ ]+'
+  ui_ask POSSESSIO_ENROLL_TOKEN_AUDIENCE "  audiência (aud) do token" "" '[A-Za-z0-9._:/~-]+'
+  ui_ask POSSESSIO_ENROLL_JWKS_URI "  JWKS do IdP do cliente, https" "" 'https://[^ ]+'
+  ui_ask POSSESSIO_ENROLL_APPATTEST_TEAM_ID "  Team ID da Apple do app iOS (vazio: sem iOS)" "" '([A-Z0-9]{10})?'
+  [ -z "$POSSESSIO_ENROLL_APPATTEST_TEAM_ID" ] || ui_ask POSSESSIO_ENROLL_APPATTEST_BUNDLE_ID "  bundle id do app iOS" "" '[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+'
+  ui_choose POSSESSIO_ENROLL_ANDROID_KEY "  Key Attestation do Android" false "true:ligada (app Android)" "false:desligada (sem Android)"
+  ui_ask POSSESSIO_ENROLL_STEP_UP_VALUES "  valores do acr que contam como passo a mais, separados por vírgula" "" '[A-Za-z0-9._:/~,-]*'
+  export POSSESSIO_ENROLL_DEVICES POSSESSIO_ENROLL_DEVICES_HOST POSSESSIO_ENROLL_TOKEN_ISSUER POSSESSIO_ENROLL_TOKEN_AUDIENCE POSSESSIO_ENROLL_JWKS_URI \
+    POSSESSIO_ENROLL_APPATTEST_TEAM_ID POSSESSIO_ENROLL_APPATTEST_BUNDLE_ID POSSESSIO_ENROLL_ANDROID_KEY POSSESSIO_ENROLL_STEP_UP_VALUES
+  sh "$HERE/devices.sh" check || die "matrícula de aparelhos: resposta inválida acima" 2
+fi
 ui_info "idiomas em que as aplicações nomeiam rotas e tabelas (a base falsa do engano fala o mesmo idioma)"
 ui_info "  en pt es zh(pinyin) fr ru id(e malaio) de ja(romaji) tr vi it pl; auto = detectar sozinho entre os 13"
 ui_ask POSSESSIO_DECEIVE_LANGS "  idiomas, separados por vírgula" "auto" 'auto|(en|pt|es|zh|fr|ru|id|de|ja|tr|vi|it|pl)(,(en|pt|es|zh|fr|ru|id|de|ja|tr|vi|it|pl))*'
@@ -294,9 +324,36 @@ case "$POSSESSIO_KMS" in
     [ -n "$POSSESSIO_KMS_REF" ] || die "KMS de nuvem sem referência" 2 ;;
   *) die "Vault da empresa: escreva o token em /etc/possessio/secrets/vault-token pelo Vault Agent e ajuste POSSESSIO_GATE_ASSERTION_KEY no host.env; o assistente cobre KMS de nuvem e o Vault local nesta versão" ;;
 esac
+# Conselheira de IA opcional (S-0067, BK-LLM44): a chave da OpenAI é pedida aqui, no terminal do servidor, sem eco, e
+# gravada na hora pelo advisor.sh key; não passa por variável, argumento, registro, arquivo de respostas nem console.
+# Enter pula. Ligar fica para depois da pilha de pé (etapa 8), e nunca derruba a instalação.
+advisor_key() { # advisor_key <arquivo>: 0 gravada; 3 vazia; outro = recusada
+  sh "$HERE/advisor.sh" key --optional <"$1" >>"$UI_LOG" 2>&1
+}
+if [ -s "$ADV_KEY" ]; then
+  ui_ok "conselheira de IA: já há uma chave de API gravada; mantida (troca: sudo advisor.sh key)"
+elif [ -n "${POSSESSIO_OPENAI_KEY_FILE:-}" ]; then
+  if advisor_key "$POSSESSIO_OPENAI_KEY_FILE"; then
+    mark advisor-openai; ui_ok "chave da OpenAI gravada a partir de $POSSESSIO_OPENAI_KEY_FILE; apague esse arquivo"
+  else die "a chave em $POSSESSIO_OPENAI_KEY_FILE foi recusada (vazia ou com formato inesperado)" 2; fi
+elif ui_can_ask; then
+  ui_info "conselheira de IA (opcional): uma vez por hora lê os registros e escreve sugestões de proteção para você aprovar"
+  ui_info "vão para a OpenAI só formas e contagens dos pedidos, sem valores, e endereços trocados por pseudônimos; ela não bloqueia nem libera nada"
+  ui_info "a chave (platform.openai.com, API keys) fica só neste servidor; Enter pula e dá para ligar depois"
+  try=1
+  while [ "$try" -le 3 ]; do
+    sh "$HERE/advisor.sh" key --optional </dev/tty 2>/dev/tty >>"$UI_LOG"; rc=$?
+    case "$rc" in
+      0) mark advisor-openai; ui_ok "chave da OpenAI gravada; a conselheira liga depois que a pilha subir"; break ;;
+      3) ui_info "conselheira de IA: sem chave, fica desligada; para ligar depois, tela Conselheira de IA da console"; break ;;
+    esac
+    try=$((try + 1))
+  done
+  [ "$try" -le 3 ] || ui_warn "chave da OpenAI não gravada; a instalação segue sem a conselheira de IA"
+fi
 # Guarda as respostas (sem segredo) para retomar depois de um reinício e para repetir em outra máquina.
 # O aceite do risco não vai para o arquivo reaproveitável: em outra máquina, outra pessoa aceita de novo.
-env | grep -E "^$ANS_KEYS=" | grep -v '^POSSESSIO_ACCEPT_SOFTWARE_KEY=' | sort >"$STATE_DIR/answers.env"; chmod 0600 "$STATE_DIR/answers.env"
+env | grep -E "^$ANS_KEYS=" | grep -v '^POSSESSIO_ACCEPT_SOFTWARE_KEY=' | grep -v '^POSSESSIO_OPENAI_KEY_FILE=' | sort >"$STATE_DIR/answers.env"; chmod 0600 "$STATE_DIR/answers.env"
 ui_ok "respostas guardadas em $STATE_DIR/answers.env (servem de --answers em outra máquina)"
 
 # ------------------------------------------------------------------ 6. runtime
@@ -306,13 +363,18 @@ ui_run "perfis de LSM, seccomp, diretórios, cosign e serviço systemd" sh "$HER
   ${POSSESSIO_SIGNER_IDENTITY:+--signer-identity "$POSSESSIO_SIGNER_IDENTITY"} ${POSSESSIO_TRUST_POLICY:+--trust-policy "$POSSESSIO_TRUST_POLICY"} \
   || die "preparo do runtime falhou"
 CUR=/opt/possessio/current
+# BK-BKP30: sem as chaves do backup a instalação não segue: tudo o que vem depois nasceria sem cópia.
+[ -f /etc/possessio/backup/server.keys ] || die "as chaves do backup não foram criadas (o pacote traz bin/possessio-ops? veja o registro)"
+ui_ok "chaves do backup criadas; a de recuperação aparece no fim da instalação"
 
 # ------------------------------------------------------------------ 7. PKI, segredos e configuração
 ui_step 7 $TOTAL "Gerar a CA interna, os segredos e a configuração"
 SEC=/etc/possessio/secrets PKI=/etc/possessio/pki CA=/etc/possessio/ca
 install -d -m 0700 "$SEC" "$CA"
 if [ ! -f "$CA/ca.crt" ]; then
-  POSSESSIO_CERT_DAYS=365 ui_run "CA interna e certificados dos serviços (mTLS)" bash "$HARD/mtls/lab-ca.sh" "$CA" envoy gate waf redis postgres keycloak collector \
+  # CA com 10 anos: a chave dela só existe neste host e a confiança é só dos serviços daqui. Os certificados têm 365 dias
+  # e o certs.sh os renova (BK-CR01).
+  POSSESSIO_CERT_DAYS=365 POSSESSIO_CA_DAYS=3650 ui_run "CA interna e certificados dos serviços (mTLS)" bash "$HARD/mtls/lab-ca.sh" "$CA" envoy gate waf redis postgres keycloak collector \
     || die "CA interna falhou"
 fi
 for s in envoy gate waf redis keycloak collector postgres; do
@@ -332,6 +394,7 @@ if [ "$POSSESSIO_TLS" = files ]; then
   install -m 0644 "$POSSESSIO_TLS_CERT" "$PKI/envoy/edge.crt"; install -m 0440 -o 0 -g 65532 "$POSSESSIO_TLS_KEY" "$PKI/envoy/edge.key"
 else
   san=""; n=1; while [ "$n" -le "$POSSESSIO_APPS" ]; do eval "h=\$POSSESSIO_APP_${n}_HOST"; san="$san${san:+,}DNS:$h"; n=$((n + 1)); done
+  [ "${POSSESSIO_ENROLL_DEVICES:-off}" = on ] && san="$san,DNS:$POSSESSIO_ENROLL_DEVICES_HOST"
   openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-384 -nodes -days 90 -subj "/CN=possessio-edge (teste)" \
     -addext "subjectAltName=$san" -keyout "$PKI/envoy/edge.key" -out "$PKI/envoy/edge.crt" >>"$UI_LOG" 2>&1 || die "certificado autoassinado falhou"
   chown 0:65532 "$PKI/envoy/edge.key"; chmod 0440 "$PKI/envoy/edge.key"; chmod 0644 "$PKI/envoy/edge.crt"
@@ -351,12 +414,23 @@ h=$(openssl dgst -sha256 -r "$SEC/redis-gate-password" | cut -d' ' -f1)
 printf 'user default off\nuser health on nopass -@all +ping\nuser possessio-gate on #%s ~possessio:jti:* ~possessio:appsess:* -@all +set +getex +auth +ping\n' "$h" | w 0400 65532 redis-users.acl
 w 0400 65532 gate-tls.key <"$CA/gate/gate.key"; w 0400 65532 redis-tls.key <"$CA/redis/redis.key"
 w 0400 65532 collector-tls.key <"$CA/collector/collector.key"; w 0600 70 postgres-tls.key <"$CA/postgres/postgres.key"
+# Telemetria e SIEM (BK-T83): certificados dela e da console, chave de pseudônimo e pastas. A chave da trilha sai da
+# própria imagem, então fica para o start.sh, depois da verificação da assinatura.
+POSSESSIO_SECRETS_DIR=$SEC ui_run "chaves e certificados da telemetria" sh "$HERE/telemetry-setup.sh" prepare \
+  || ui_warn "telemetria não preparada: a pilha sobe sem ela e sem SIEM (veja o registro)"
 ui_ok "segredos em $SEC (0400, dono de cada serviço); CA interna em $CA"
 # Matrícula de servidores pela console (agent-enrollment.md): CA mínima, diretório dividido e endereço do coletor
 # visto dos servidores legados (POSSESSIO_COLLECTOR_URL; sem ele, o IP desta máquina na porta 9443).
 grep -q '^POSSESSIO_SECRETS_DIR=' /etc/possessio/host.env 2>/dev/null || echo "POSSESSIO_SECRETS_DIR=$SEC" >>/etc/possessio/host.env
 ui_run "matrícula de servidores pela console" sh "$HERE/enroll.sh" setup ${POSSESSIO_COLLECTOR_URL:+--collector-url "$POSSESSIO_COLLECTOR_URL"} \
   || die "matrícula de servidores falhou (veja o registro)"
+# Matrícula de aparelhos (BK-CD75..CD79): host.env, CA de aparelhos, certificado do possessio-enroll e senha do papel,
+# antes do apps.sh render (que põe a rota da borda). Desligada, nada disso existe.
+if [ "${POSSESSIO_ENROLL_DEVICES:-off}" = on ]; then
+  ui_run "matrícula de aparelhos (CA de aparelhos em arquivo, certificado do serviço, papel no banco)" sh "$HERE/devices.sh" setup \
+    || die "matrícula de aparelhos falhou (veja o registro)"
+  [ "$POSSESSIO_TLS" = selfsigned ] || ui_warn "o certificado público da borda precisa cobrir também $POSSESSIO_ENROLL_DEVICES_HOST"
+fi
 
 # Aplicações: o apps.env (sem segredo) é a fonte; apps.sh gera o gate (uma rota por aplicação, em monitor com dono
 # e prazo) e a borda (um host virtual e um destino por aplicação). Mudanças depois: console prepara, apps.sh apply aplica.
@@ -410,17 +484,23 @@ mark configured
 
 # ------------------------------------------------------------------ 8. verificar e subir
 ui_step 8 $TOTAL "Verificar a assinatura de cada imagem e subir a pilha"
-svcs="envoy waf gate redis postgres collector console"
+svcs="envoy waf gate redis postgres collector console telemetry history csp csp-auto"
 [ "${POSSESSIO_IDP:-none}" = keycloak ] && svcs="$svcs keycloak"
+[ "${POSSESSIO_ENROLL_DEVICES:-off}" = on ] && svcs="$svcs enroll"
+# shellcheck disable=SC2086  # svcs é uma lista de serviços
 "$CUR/deploy/hardening/compose/start.sh" $svcs >>"$UI_LOG" 2>&1 &
 pid=$!
-want=$(echo $svcs | wc -w | tr -d ' ')
+want=$(printf '%s' "$svcs" | wc -w | tr -d ' ')
 while kill -0 "$pid" 2>/dev/null; do
   up=$(docker ps --filter label=possessio.component --format '{{.Status}}' 2>/dev/null | grep -c '^Up' || true)
   ui_bar "$up" "$want" "contêineres de pé"; sleep 2
 done
 wait "$pid"; rc=$?; ui_bar_done
 [ "$rc" = 0 ] || die "start.sh recusou ou falhou (veja verify/assinatura no registro)"
+# Serviço desligado ou sem como preparar não sobe, e a pilha fica com um a menos; o start.sh diz o motivo.
+has() { [ -n "$(docker ps -aq --filter label=possessio.component="$1" 2>/dev/null)" ]; }
+tel=1; has telemetry || { tel=0; want=$((want - 1)); }
+for s in history csp csp-auto; do has "$s" || want=$((want - 1)); done
 ui_ok "$(grep -c '^ok: ' "$UI_LOG" 2>/dev/null || echo 0) verificação(ões) de assinatura e digest aceitas antes de subir"
 i=0
 while [ $i -lt 60 ]; do
@@ -447,10 +527,26 @@ done
 # passa a ficar ativo aqui, senão o "systemctl stop possessio-stack" do backup e do reinício não para nada. O
 # start.sh sem argumentos é idempotente: confere as imagens de novo e deixa os contêineres que já estão de pé.
 if command -v systemctl >/dev/null 2>&1 && [ -f /etc/systemd/system/possessio-stack.service ]; then
-  systemctl start possessio-stack >>"$UI_LOG" 2>&1 && ui_ok "serviço possessio-stack ativo (systemctl stop/start param e sobem a pilha)" \
-    || ui_err "serviço possessio-stack não ficou ativo: sudo systemctl start possessio-stack e veja journalctl -u possessio-stack"
+  if systemctl start possessio-stack >>"$UI_LOG" 2>&1; then ui_ok "serviço possessio-stack ativo (systemctl stop/start param e sobem a pilha)"
+  else ui_err "serviço possessio-stack não ficou ativo: sudo systemctl start possessio-stack e veja journalctl -u possessio-stack"; fi
 fi
 mark started
+# Aplicação neste mesmo host (BK-CD73): o firewall ligado na etapa 4 recusa o que vem dos contêineres e a borda
+# devolveria 502. apps.sh libera só a rede dos contêineres para a porta dela e diz o que fez; sem isso, mostra a regra.
+sh "$HERE/apps.sh" host-fw /etc/possessio/apps.env --apply 2>&1 | while IFS= read -r l; do
+  case "$l" in "apps: aviso: "*) ui_warn "${l#apps: aviso: }" ;; "  sudo "*) ui_warn "${l#  }" ;; *) ui_ok "${l#apps: }" ;; esac
+done
+# Conselheira de IA (BK-LLM44): só quando a chave entrou por este assistente e ainda não há configuração aplicada.
+# O advisor.json padrão liga rotas caras e resumo, só formas, com tetos de tokens e de valor. Falha vira aviso.
+if done_step advisor-openai && [ -s "$ADV_KEY" ] && [ ! -f /etc/possessio/advisor/advisor.json ]; then
+  ui_run "conselheira de IA (OpenAI), uma rodada por hora" sh "$CUR/deploy/container/advisor.sh" apply "$CUR/deploy/container/advisor-openai.json" --yes \
+    || ui_warn "a conselheira de IA não ligou; a proteção não depende dela. Tente: sudo $CUR/deploy/container/advisor.sh apply $CUR/deploy/container/advisor-openai.json"
+fi
+# Primeiro backup completo (S-0072): a instalação ligou o timer antes de a configuração existir.
+if [ -f /etc/systemd/system/possessio-backup.timer ]; then
+  if "$CUR/deploy/container/backup.sh" run >>"$UI_LOG" 2>&1; then ui_ok "primeiro backup cifrado feito: configuração, banco, Vault local, trilha e logs; os próximos são automáticos"
+  else ui_err "o primeiro backup falhou ou ficou sem uma parte: sudo $CUR/deploy/container/backup.sh status"; fi
+fi
 
 # ------------------------------------------------------------------ 9. resumo
 ui_step 9 $TOTAL "Camadas ativas"
@@ -464,21 +560,30 @@ esac
 ui_summary_row "seccomp da borda" ok "envoy.json, possessio-waf.json"
 ui_summary_row "contêineres" ok "não root, raiz só leitura, sem capabilities, no-new-privileges"
 ui_summary_row "imagens" ok "por digest, assinatura verificada antes de subir"
-ui_summary_row "mTLS interno" ok "Envoy, WAF, gate, Redis, PostgreSQL e coletor pela CA interna"
+ui_summary_row "mTLS interno" ok "Envoy, WAF, gate, Redis, PostgreSQL, coletor, telemetria e console pela CA interna"
+if [ "$tel" = 1 ]; then ui_summary_row "telemetria e SIEM" ok "ligada; aponte o SIEM na console, tela SIEM (sem destino, nada sai)"
+else ui_summary_row "telemetria e SIEM" warn "FORA: nada vai para o SIEM (motivo no registro; rode start.sh de novo)"; fi
 if [ "$POSSESSIO_KMS" = cloud ]; then ui_summary_row "chave do gate" ok "KMS/HSM de nuvem (${POSSESSIO_KMS_REF%%:*})"
 else ui_summary_row "chave do gate" warn "KMS VIRTUAL (Vault local, em software): NÃO recomendado em produção; aceito por ${POSSESSIO_RISK_BY:-${SUDO_USER:-root}}; migre pela console, tela Chaves de assinatura"; fi
-[ "${POSSESSIO_IDP:-none}" = keycloak ] && ui_summary_row "login" ok "Keycloak da suíte" || ui_summary_row "login" ok "interno (passkey no gate)"
+if [ "${POSSESSIO_IDP:-none}" = keycloak ]; then ui_summary_row "login" ok "Keycloak da suíte"; else ui_summary_row "login" ok "interno (passkey no gate)"; fi
+if [ "${POSSESSIO_ENROLL_DEVICES:-off}" = on ]; then ui_summary_row "matrícula de aparelhos" ok "https://$POSSESSIO_ENROLL_DEVICES_HOST, CA de aparelhos em arquivo (step-ca é o próximo passo)"
+else ui_summary_row "matrícula de aparelhos" off "desligada (sudo devices.sh setup liga)"; fi
 ui_summary_row "WAF (OWASP CRS)" warn "monitor: registra, não bloqueia ainda"
 ui_summary_row "gate (DPoP, mTLS)" warn "monitor até $exp, dono $POSSESSIO_MODE_OWNER"
+if [ -f /etc/possessio/advisor/advisor.json ] && [ ! -f /etc/possessio/advisor/timer.off ]; then ui_summary_row "conselheira de IA" ok "ligada, uma rodada por hora; só sugere, você aprova"
+else ui_summary_row "conselheira de IA" off "desligada (opcional); ligue pela console, tela Conselheira de IA"; fi
 fw=$( (ufw status 2>/dev/null | head -1) || (firewall-cmd --state 2>/dev/null) ); ui_summary_row "firewall do host" ok "${fw:-ativo}; entrada: $ssh_port, 8443, 9443"
 ui_summary_row "SO" ok "atualizado, atualização automática de segurança, auditd, SSH só com chave"
 POSSESSIO_BASE=$(hv POSSESSIO_BASE) POSSESSIO_BASE_MODE=$(hv POSSESSIO_BASE_MODE)
 case "${POSSESSIO_BASE:-}" in  # S-0053
   shirudo) ui_summary_row "base protegida" ok "completa: Shirudo íntegro com as upatches da suíte" ;;
-  provisoria) [ "${POSSESSIO_BASE_MODE:-}" = enforce ] && ui_summary_row "base protegida" warn "provisória: Tetragon barrando exec e saída da borda" \
-    || ui_summary_row "base protegida" warn "provisória em monitor: registra, ainda não barra; passe para enforce" ;;
+  provisoria) if [ "${POSSESSIO_BASE_MODE:-}" = enforce ]; then ui_summary_row "base protegida" warn "provisória: Tetragon barrando exec e saída da borda"
+    else ui_summary_row "base protegida" warn "provisória em monitor: registra, ainda não barra; passe para enforce"; fi ;;
   *) ui_summary_row "base protegida" fail "ausente" ;;
 esac
+
+if [ -f /etc/systemd/system/possessio-backup.timer ]; then ui_summary_row "backup" ok "cifrado, de hora em hora: configuração, banco de aparelhos, Vault local, trilha e logs"
+else ui_summary_row "backup" warn "desligado: sudo /opt/possessio/current/deploy/container/backup.sh enable"; fi
 
 link=""
 for _ in 1 2 3 4 5 6 7 8 9 10; do
@@ -498,6 +603,22 @@ else
 fi
 [ -z "${ssh_keep:-}" ] || ui_info "SSH: a porta antiga $ssh_keep segue aberta. Entre pela nova (ssh -p $ssh_port) e só então feche a antiga: sudo sh /opt/possessio/current/deploy/container/install.sh prepare --ssh-port $ssh_port"
 ui_info "Sensores dos servidores legados: entram pela porta 9443 deste host. Na console, Cadastrar servidores legados > Novo código mostra a linha que instala e matricula cada um."
+# Com terminal, a chave de recuperação sai deste servidor já na instalação: aparece na tela (nunca no registro), o
+# operador guarda e cola de volta, e só então o arquivo é apagado.
+if [ -f /root/possessio-recovery.key ] && [ "$UI_INTERACTIVE" = 1 ]; then
+  ui_warn "Chave de recuperação do backup: guarde AGORA num cofre de senhas fora deste servidor. Sem ela nenhum backup abre."
+  printf '\n%s\n\n' "$(grep -v '^#' /root/possessio-recovery.key)" >/dev/tty
+  while [ -f /root/possessio-recovery.key ] && ui_confirm "já guardou? cole a chave de volta para conferir (não: fica para depois, e a console avisa)" s; do
+    printf '    chave: ' >/dev/tty; IFS= read -r rk </dev/tty || rk=""
+    if printf '%s\n' "$rk" | "$CUR/deploy/container/backup.sh" key-saved >/dev/null 2>&1; then ui_ok "a chave confere e saiu deste servidor"
+    else ui_err "não confere com a chave deste servidor"; fi
+  done
+  rk=""
+fi
+if [ -f /root/possessio-recovery.key ]; then
+  ui_warn "Guarde a chave de recuperação do backup FORA deste servidor: sudo cat /root/possessio-recovery.key"
+  ui_info "Sem ela nenhum backup abre. Depois de guardar: sudo /opt/possessio/current/deploy/container/backup.sh key-saved (confere e apaga o arquivo daqui)"
+fi
 ui_info "Link vencido? sudo docker restart \$(sudo docker ps -q --filter label=possessio.component=console)"
 mark finished
 exit 0

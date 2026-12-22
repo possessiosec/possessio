@@ -174,7 +174,7 @@ func codeOf(err error) int {
 }
 
 func errName(err error) string {
-	for _, e := range []error{ErrActive, ErrNone, ErrKey, ErrLevel, ErrMinutes, ErrReason, ErrSID, ErrRequest, ErrMaxTime, ErrRecorder, ErrDecision, ErrNotElev, ErrGrant, ErrRevoked, ErrTicket, ErrCodeMin} {
+	for _, e := range []error{ErrActive, ErrNone, ErrKey, ErrLevel, ErrMinutes, ErrReason, ErrSID, ErrRequest, ErrMaxTime, ErrRecorder, ErrDecision, ErrNotElev, ErrGrant, ErrRevoked, ErrTicket, ErrCodeMin, ErrTunnel} {
 		if errors.Is(err, e) {
 			return e.Error()
 		}

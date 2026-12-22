@@ -7,20 +7,23 @@
 # mesmos IDs que o SPIRE emitiria (deploy/hardening/spire). Chaves P-384 com SHA-384 (S-0064), validade curta (30 dias).
 # Em produção use SPIRE ou a CA da infraestrutura com chave em HSM/KMS (BK-H40); nunca esta raiz.
 #
+#   deploy/hardening/mtls/lab-ca.sh DIR --ca-only        # só a CA (certs.sh rotate-ca)
 #   deploy/hardening/mtls/lab-ca.sh DIR [serviço...]     # padrão: envoy gate waf redis postgres keycloak enroll pki
 set -eu
 out=${1:?uso: lab-ca.sh DIR [serviço...]}
 shift || true
 services=${*:-envoy gate waf redis postgres keycloak enroll pki}
+[ "$services" = --ca-only ] && services=""
 domain=${POSSESSIO_TRUST_DOMAIN:-example.org}
 days=${POSSESSIO_CERT_DAYS:-30}
+ca_days=${POSSESSIO_CA_DAYS:-$days}
 command -v openssl >/dev/null || { echo "lab-ca: openssl ausente" >&2; exit 1; }
 umask 077
 mkdir -p "$out"
 
 if [ ! -f "$out/ca.crt" ]; then
   openssl ecparam -name secp384r1 -genkey -noout -out "$out/ca.key"
-  openssl req -x509 -new -key "$out/ca.key" -sha384 -days "$days" -subj "/CN=possessio lab infrastructure CA" \
+  openssl req -x509 -new -key "$out/ca.key" -sha384 -days "$ca_days" -subj "/CN=possessio lab infrastructure CA" \
     -addext "basicConstraints=critical,CA:TRUE,pathlen:0" -addext "keyUsage=critical,keyCertSign,cRLSign" \
     -out "$out/ca.crt"
 fi

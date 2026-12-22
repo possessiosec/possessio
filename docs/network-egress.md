@@ -22,7 +22,7 @@ most of these services sit behind CDNs and their IP addresses change without not
 |---|---|---|
 | `github.com` | TCP 443 | Possessio release files, cosign binary, **Tetragon release package** (protected base) |
 | `release-assets.githubusercontent.com`, `objects.githubusercontent.com` | TCP 443 | Downloads that `github.com` redirects to (release assets) |
-| `ghcr.io`, `pkg-containers.githubusercontent.com` | TCP 443 | Possessio container images (gate, WAF, console, collector, relay) |
+| `ghcr.io`, `pkg-containers.githubusercontent.com` | TCP 443 | Possessio container images (gate, WAF, console, collector, telemetry, relay) |
 | `cgr.dev` | TCP 443 | Redis and PostgreSQL images |
 | `registry-1.docker.io`, `auth.docker.io`, `production.cloudflare.docker.com` | TCP 443 | Envoy image |
 | `tuf-repo-cdn.sigstore.dev` | TCP 443 | Sigstore trust root, to verify image and release signatures |
@@ -58,7 +58,8 @@ OS security updates (unattended-upgrades or dnf-automatic) keep using the OS rep
 | `api.cloudflare.com` | TCP 443 | fail2ban bans also applied at Cloudflare (`ban.sh`), only when you turn it on in the console |
 | `www.cloudflare.com` | TCP 443 | Daily refresh of Cloudflare's address ranges, only with Cloudflare in front (`provider.sh`) |
 | Your KMS or HSM endpoint (AWS, Google Cloud, OCI, Azure) | TCP 443 | Gate assertion key, when you choose a cloud KMS |
-| Your SIEM | the port you configure | Telemetry export, when configured |
+| Your SIEM | the port you configure | Telemetry export, only after you add a destination in the console ([how to](telemetry.md)) |
+| `*.trycloudflare.com`, Cloudflare Tunnel edge | TCP 443, UDP/TCP 7844 | Remote support, only while an administrator keeps a session open ([how to](remote-support.md)) |
 | Your application servers | the ports in `apps.env` | The protected applications behind the edge |
 
 `fulcio.sigstore.dev` is only needed to sign, not to verify, so the protection server does not need it.

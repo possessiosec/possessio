@@ -136,6 +136,20 @@ func TestParseReportsMinimizes(t *testing.T) {
 	if err != nil || len(vs) != 2 || vs[0].Blocked != "inline" || vs[0].Disposition != "enforce" || vs[1].Blocked != "/img/a.png" {
 		t.Fatalf("%+v %v", vs, err)
 	}
+	// BK-CP22: same-origin paths lose path parameters and segments that look like tokens
+	api = `[{"type":"csp-violation","body":{"documentURL":"https://app.example.com/reset/Zx9aQ2LmP0kT7vB4nR8sW1yD/ok;jsessionid=1A2B",
+	  "blockedURL":"https://app.example.com/obj/0123456789abcdef/img.png","sourceFile":"https://app.example.com/js/app.js;v=1",
+	  "effectiveDirective":"img-src","disposition":"report"}}]`
+	vs, err = ParseReports("application/reports+json", []byte(api))
+	if err != nil || len(vs) != 1 || vs[0].Document != "/reset/:token/ok" || vs[0].Blocked != "/obj/:token/img.png" || vs[0].Source != "/js/app.js" {
+		t.Fatalf("%+v %v", vs, err)
+	}
+	for in, want := range map[string]string{"/jquery-3.6.0.min.js": "/jquery-3.6.0.min.js", "/configuracoes/gerais": "/configuracoes/gerais",
+		"/u/550e8400-e29b-41d4-a716-446655440000/": "/u/:token/", "/a/Relatorio2024Q1x": "/a/:token", "/a/b;x=1/c": "/a/b"} {
+		if got := RedactPath(in); got != want {
+			t.Errorf("RedactPath(%q) = %q, want %q", in, got, want)
+		}
+	}
 	for name, c := range map[string][2]string{
 		"wrong type":   {"text/plain", legacy},
 		"bad json":     {"application/csp-report", "{"},

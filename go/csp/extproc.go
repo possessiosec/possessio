@@ -38,17 +38,25 @@ type ExtProc struct {
 	dedup   *Dedup
 	now     func() time.Time
 
+	// LearnBytes is the ceiling of held; past it the page goes through and is not read.
+	LearnBytes int64
+	held       atomic.Int64
+
 	mu      sync.Mutex
 	seen    map[string]bool            // events already written, bounded
 	clients map[string]map[string]bool // item -> distinct client addresses that received it, bounded
+	refused map[string]int             // reason -> reports dropped since the last flush, past the first
 }
 
-const maxSeen = 50000
+const maxSeen = 20000
+
+// DefaultLearnBytes bounds the pages and scripts held at the same time only to learn from them (BK-CP47).
+const DefaultLearnBytes = 16 << 20
 
 // NewExtProc serves the policy p and writes events to sink.
 func NewExtProc(p *Policy, sink *Sink) *ExtProc {
-	s := &ExtProc{sink: sink, limiter: NewLimiter(20, 0.5, 400, 50, nil), dedup: NewDedup(5000), now: time.Now,
-		seen: map[string]bool{}, clients: map[string]map[string]bool{}}
+	s := &ExtProc{sink: sink, LearnBytes: DefaultLearnBytes, limiter: NewLimiter(20, 0.5, 400, 50, nil), dedup: NewDedup(5000), now: time.Now,
+		seen: map[string]bool{}, clients: map[string]map[string]bool{}, refused: map[string]int{}}
 	s.policy.Store(p)
 	return s
 }
@@ -59,8 +67,33 @@ func (s *ExtProc) Swap(p *Policy) { s.policy.Store(p) }
 // Policy is the version in force.
 func (s *ExtProc) Policy() *Policy { return s.policy.Load() }
 
-// FlushRepeats writes the repeat counts of deduplicated reports (called every minute by the server).
+// dropped records a refused report: the first of each reason in the minute at once, the others as one count at the
+// next flush, so a flood of reports cannot push what was learned out of the rotated log (BK-CP24).
+func (s *ExtProc) dropped(reason string) {
+	s.mu.Lock()
+	n, seen := s.refused[reason]
+	if seen {
+		s.refused[reason] = n + 1
+	} else {
+		s.refused[reason] = 0
+	}
+	s.mu.Unlock()
+	if !seen {
+		s.sink.Write(Event{Event: "csp.report.dropped", Reason: reason})
+	}
+}
+
+// FlushRepeats writes the repeat counts of dropped and deduplicated reports (called every minute by the server).
 func (s *ExtProc) FlushRepeats() {
+	s.mu.Lock()
+	refused := s.refused
+	s.refused = map[string]int{}
+	s.mu.Unlock()
+	for reason, n := range refused {
+		if n > 0 {
+			s.sink.Write(Event{Event: "csp.report.dropped", Count: n, Reason: reason})
+		}
+	}
 	rep, over := s.dedup.Flush()
 	for k, n := range rep {
 		f := strings.Split(k, "\x00")
@@ -133,6 +166,16 @@ type stream struct {
 	encoding string
 	body     []byte
 	over     bool
+	read     bool // whole page held, inventory due after the answer
+	skip     bool // over the memory ceiling: passed on, not read
+}
+
+// drop releases what the stream holds.
+func (s *ExtProc) drop(st *stream) {
+	if !st.buffered {
+		s.held.Add(-int64(len(st.body)))
+	}
+	st.body = nil
 }
 
 func headerMap(m *corev3.HeaderMap) map[string]string {
@@ -192,6 +235,7 @@ func immediate(code typev3.StatusCode, body string) *extprocv3.ProcessingRespons
 
 func (s *ExtProc) Process(gs extprocv3.ExternalProcessor_ProcessServer) error {
 	st := &stream{p: s.policy.Load()}
+	defer s.drop(st)
 	for {
 		msg, err := gs.Recv()
 		if errors.Is(err, io.EOF) {
@@ -220,6 +264,10 @@ func (s *ExtProc) Process(gs extprocv3.ExternalProcessor_ProcessServer) error {
 		if err := gs.Send(resp); err != nil {
 			return err
 		}
+		if st.read { // the browser already has the page: reading it adds no latency
+			st.read = false
+			s.inventory(st)
+		}
 	}
 }
 
@@ -242,11 +290,11 @@ func (s *ExtProc) requestHeaders(st *stream, rh *extprocv3.HttpHeaders) *extproc
 			return immediate(400, "empty report\n")
 		}
 		if n, err := strconv.Atoi(h["content-length"]); err == nil && n > MaxReportBytes {
-			s.sink.Write(Event{Event: "csp.report.dropped", Reason: "too large"})
+			s.dropped("too large")
 			return immediate(413, "report too large\n")
 		}
 		if !s.limiter.Allow(st.addr) {
-			s.sink.Write(Event{Event: "csp.report.dropped", Reason: "rate"})
+			s.dropped("rate")
 			return immediate(429, "too many reports\n")
 		}
 		st.phase = phaseReport
@@ -259,8 +307,8 @@ func (s *ExtProc) requestHeaders(st *stream, rh *extprocv3.HttpHeaders) *extproc
 		ok.ModeOverride = mode(extprocfilterv3.ProcessingMode_SKIP, extprocfilterv3.ProcessingMode_NONE)
 		return ok
 	}
-	// Ask the backend only for codings the edge can hash (BK-CP34).
-	if st.route.Scripts.Mode != ScriptOff || st.route.Learn {
+	// Ask the backend only for codings the edge can hash (BK-CP34), and only on requests whose answer it reads.
+	if readsAnswer(st.route, st.p, h, st.path) {
 		if ae, present := h["accept-encoding"]; present {
 			if want := StripEncodings(ae); want != ae {
 				ok.GetRequestHeaders().Response = &extprocv3.CommonResponse{HeaderMutation: &extprocv3.HeaderMutation{
@@ -275,13 +323,48 @@ func (s *ExtProc) requestHeaders(st *stream, rh *extprocv3.HttpHeaders) *extproc
 	return ok
 }
 
+// readsAnswer reports whether the edge may read the answer to this request, and so needs a coding it can decode
+// (BK-CP34). Where a script that cannot be verified is refused (scripts in enforce, or in monitor with the central's
+// list), every request counts: an answer in brotli must not slip by unchecked. Elsewhere only what is read: pages on
+// learning routes and scripts, told by Sec-Fetch-Dest or, without it, by the extension of the path. Images, styles,
+// fonts and API calls keep the browser's Accept-Encoding (brotli, zstd).
+func readsAnswer(r *Route, p *Policy, h map[string]string, path string) bool {
+	if r.Scripts.Mode == ScriptEnforce || r.Scripts.Mode == ScriptMonitor && len(p.DeniedScripts) > 0 {
+		return true
+	}
+	if r.Scripts.Mode == ScriptOff && !r.Learn {
+		return false
+	}
+	page, script := false, false
+	if dest, ok := h["sec-fetch-dest"]; ok {
+		switch strings.ToLower(dest) {
+		case "document", "iframe", "frame":
+			page = true
+		case "script", "worker", "sharedworker", "serviceworker":
+			script = true
+		}
+	} else {
+		ext := ""
+		if i := strings.LastIndexByte(path, '.'); i > strings.LastIndexByte(path, '/') {
+			ext = strings.ToLower(path[i:])
+		}
+		switch ext {
+		case ".js", ".mjs", ".cjs":
+			script = true
+		case "", ".html", ".htm", ".xhtml", ".php", ".asp", ".aspx", ".jsp", ".do", ".action", ".cgi", ".pl":
+			page = true
+		}
+	}
+	return script || page && r.Learn
+}
+
 func (s *ExtProc) requestBody(st *stream, b *extprocv3.HttpBody) *extprocv3.ProcessingResponse {
 	if st.phase != phaseReport || !b.GetEndOfStream() {
 		return immediate(400, "bad report\n")
 	}
 	vs, err := ParseReports(st.ctype, b.GetBody())
 	if err != nil {
-		s.sink.Write(Event{Event: "csp.report.dropped", Reason: "malformed"})
+		s.dropped("malformed")
 		return immediate(400, "bad report\n")
 	}
 	for i := range vs {
@@ -360,19 +443,23 @@ func (s *ExtProc) responseBody(st *stream, b *extprocv3.HttpBody) *extprocv3.Pro
 		// BUFFERED sends one message; anything else is a configuration error and the script is not verified.
 		return s.scriptDone(st, pass, "")
 	}
-	if !st.over {
+	if !st.over && !st.skip {
 		if len(st.body)+len(b.GetBody()) > st.p.MaxScriptBytes {
 			st.over = true
-			st.body = nil
+			s.drop(st)
+		} else if !st.buffered && s.held.Add(int64(len(b.GetBody()))) > s.LearnBytes {
+			s.held.Add(-int64(len(b.GetBody())))
+			st.skip = true
+			s.drop(st)
 		} else {
 			st.body = append(st.body, b.GetBody()...)
 		}
 	}
-	if !b.GetEndOfStream() {
+	if !b.GetEndOfStream() || st.skip {
 		return pass
 	}
 	if st.phase == phaseHTML {
-		s.inventory(st)
+		st.read = true
 		return pass
 	}
 	digest := ""
@@ -386,13 +473,13 @@ func (s *ExtProc) responseBody(st *stream, b *extprocv3.HttpBody) *extprocv3.Pro
 
 func (s *ExtProc) inventory(st *stream) {
 	if st.over {
-		s.sink.Write(Event{Event: "csp.inventory", App: st.app.ID, Route: st.route.Prefix, Path: st.path,
+		s.sink.Write(Event{Event: "csp.inventory", App: st.app.ID, Route: st.route.Prefix, Path: RedactPath(st.path),
 			Items: []Item{{KindTruncated, "maxBytes"}}})
 		return
 	}
 	doc, err := Decode(st.encoding, st.body, st.p.MaxScriptBytes)
 	if err != nil {
-		s.sink.Write(Event{Event: "csp.inventory.skipped", App: st.app.ID, Route: st.route.Prefix, Path: st.path,
+		s.sink.Write(Event{Event: "csp.inventory.skipped", App: st.app.ID, Route: st.route.Prefix, Path: RedactPath(st.path),
 			Reason: "encoding " + st.encoding})
 		return
 	}
@@ -403,7 +490,7 @@ func (s *ExtProc) inventory(st *stream) {
 		}
 	}
 	if len(fresh) > 0 {
-		s.sink.Write(Event{Event: "csp.inventory", App: st.app.ID, Route: st.route.Prefix, Path: st.path, Items: fresh})
+		s.sink.Write(Event{Event: "csp.inventory", App: st.app.ID, Route: st.route.Prefix, Path: RedactPath(st.path), Items: fresh})
 	}
 }
 

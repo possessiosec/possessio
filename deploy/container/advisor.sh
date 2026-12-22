@@ -9,6 +9,7 @@
 # do caminho do pedido; falha dela não muda nada na proteção.
 #
 #   sudo advisor.sh key [--remove]        grava (ou apaga) a chave da API do provedor, lida sem eco
+#                       [--optional]      vazio não é erro: sai com 3 sem gravar nada (o assistente usa)
 #   sudo advisor.sh apply ARQ [--yes]     confere o advisor.json com a própria conselheira, mostra a diferença,
 #                                         instala e liga a rodada de hora em hora
 #   sudo advisor.sh run                   um lote agora (o que o timer roda): rotas caras e resumo pelos logs;
@@ -17,7 +18,7 @@
 #   sudo advisor.sh off                   desliga a rodada de hora em hora (o advisor.json fica)
 #   sudo advisor.sh eval                  conjunto de avaliação embutido; rode antes de trocar de modelo
 #
-# Saída: 0 ok; 1 falha; 2 uso ou arquivo inválido.
+# Saída: 0 ok; 1 falha; 2 uso ou arquivo inválido; 3 key --optional sem chave digitada.
 set -u
 HERE=$(cd "$(dirname "$0")" && pwd)
 BUNDLE=$(cd "$HERE/../.." && pwd)
@@ -33,7 +34,7 @@ STATUS=$ADIR/advisor.status
 UIDC=65532
 
 die() { echo "advisor: $1" >&2; exit "${2:-1}"; }
-usage() { sed -n '11,18p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2; }
+usage() { sed -n '11,19p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2; }
 need_root() { [ "$(id -u)" = 0 ] || die "rode como root (sudo)"; }
 
 # A imagem da telemetria (plano de controle) leva o binário possessio-advisor; fixada por digest no release.env.
@@ -92,7 +93,9 @@ key() {
   if ! { mkdir -p "$SEC" && chmod 0700 "$SEC"; }; then die "mkdir $SEC"; fi
   if [ -t 0 ]; then printf 'chave da API do provedor (não aparece): ' >&2; trap 'stty echo' INT TERM; stty -echo; fi
   IFS= read -r k; rc=$?
-  if [ -t 0 ]; then stty echo; echo >&2; fi
+  # De arquivo ou pipe, a última linha pode vir sem quebra: o read devolve 1 com a chave inteira lida.
+  if [ -t 0 ]; then stty echo; echo >&2; elif [ -n "$k" ]; then rc=0; fi
+  [ "${1:-}" = --optional ] && [ -z "$k" ] && exit 3
   [ "$rc" = 0 ] && [ -n "$k" ] || die "nada lido"
   # Tamanho por ${#k} e alfabeto pelo grep: {20,512} passa do limite de repetição do grep do BSD e do musl (255).
   if [ "${#k}" -lt 20 ] || [ "${#k}" -gt 512 ] || ! printf '%s' "$k" | grep -Eqx '[A-Za-z0-9._-]+'; then

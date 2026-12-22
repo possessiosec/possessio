@@ -90,6 +90,8 @@ type Config struct {
 	TracerConfig                    string
 	// Signing keys (S-0045): the software-key risk acceptance and, optionally, the folder of .softkms headers; read-only.
 	KeysRisk, KeysDir string
+	// InternalCA is the stack's internal CA certificate, read-only: a banner from 90 days before it expires (BK-CR04).
+	InternalCA string
 	// OpsStatus is possessio-ops' ops-status.json (S-0047), read-only: start
 	// page, storage and updates. Empty = those screens say not configured.
 	OpsStatus string
@@ -112,6 +114,12 @@ type Config struct {
 	// Download once, access per ticket (BK-RSUP14..RSUP18): the console's own state (download links, installations,
 	// the key that signs access codes) and the folder with the release's signed files of the bridge package.
 	RemoteSupportState, RemoteSupportPkgDir string
+	// The release's signing identity and issuer (the ones start.sh verifies the images with), printed in the install
+	// command so that the operator does not have to look them up.
+	RemoteSupportIdentity, RemoteSupportIssuer string
+	// BackupDir is the folder of encrypted copies of the configuration and their status, written by the server's
+	// backup.sh (S-0072); read-only here, and the console has no key that opens them. Empty = not configured.
+	BackupDir string
 }
 
 // Server is the console.
@@ -331,6 +339,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("/api/apps/preview", s.withSession(s.appsPreview))
 	mux.HandleFunc("/api/ban", s.withSession(s.banView))
 	mux.HandleFunc("/api/ban/preview", s.withSession(s.banPreview))
+	mux.HandleFunc("/api/deception", s.withSession(s.deceptionView))
+	mux.HandleFunc("/api/deception/preview", s.withSession(s.deceptionPreview))
 	mux.HandleFunc("/api/front", s.withSession(s.frontView))
 	mux.HandleFunc("/api/front/preview", s.withSession(s.frontPreview))
 	mux.HandleFunc("/api/advisor", s.withSession(s.advisorView))
@@ -359,6 +369,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("/api/ops", s.withSession(s.opsView))
 	mux.HandleFunc("/api/support", s.withSession(s.supportView))
 	mux.HandleFunc("/api/support/bundle", s.withSession(s.supportBundle))
+	mux.HandleFunc("/api/backup", s.withSession(s.backupView))
+	mux.HandleFunc("/api/backup/file", s.withSession(s.backupFile))
 	mux.HandleFunc("/api/remote-support", s.withSession(s.remoteSupportView))
 	mux.HandleFunc("/api/remote-support/package-link", s.withSession(s.remoteSupportPackageLink))
 	mux.HandleFunc("/api/remote-support/install/revoke", s.withSession(s.remoteSupportInstallRevoke))
@@ -494,8 +506,13 @@ func (s *Server) startSession(w http.ResponseWriter, operator string, passkey bo
 func (s *Server) getSession(w http.ResponseWriter, r *http.Request, op string) {
 	// software_keys drives the fixed banner (S-0045, BK-KM31): on every screen while a key lives in software.
 	ks := s.softwareKeys()
-	writeJSON(w, http.StatusOK, map[string]interface{}{"operator": op, "role": s.ops.roleOf(op), "idle_minutes": int(SessionIdle / time.Minute),
-		"software_keys": ks.Software, "software_keys_valid": ks.Valid, "setup_pending": s.setupPending(op)})
+	bh, _ := s.backupHealth() // aviso em todas as telas quando não há cópia recente (S-0072)
+	out := map[string]interface{}{"operator": op, "role": s.ops.roleOf(op), "idle_minutes": int(SessionIdle / time.Minute),
+		"software_keys": ks.Software, "software_keys_valid": ks.Valid, "setup_pending": s.setupPending(op), "backup": bh}
+	if days, ok := caDays(s.cfg.InternalCA, s.cfg.Now()); ok && days <= caWarnDays {
+		out["internal_ca_days"] = days
+	}
+	writeJSON(w, http.StatusOK, out)
 }
 
 func (s *Server) logout(w http.ResponseWriter, r *http.Request, op string) {

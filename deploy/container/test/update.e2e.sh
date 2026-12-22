@@ -187,5 +187,20 @@ echo "== 6. versão mais velha no canal (v0.9.0)"
 echo v0.9.0 >"$W/latest"
 out=$("$U" fetch 2>&1) && echo "$out" | grep -q 'nada novo' && ok "nada oferecido (antidowngrade na busca)" || bad "busca: $out"
 
+echo "== 7. o ops.json que o instalador gera, no possessio-ops de verdade (BK-OP55..OP57)"
+kill "$OPS" 2>/dev/null; wait "$OPS" 2>/dev/null || true
+mkdir -p "$W/etc" "$W/st"; printf 'POSSESSIO_APPS=1\nPOSSESSIO_APP_1_HOST=app.example.com\n' >"$W/etc/apps.env"
+# gerado sem a guarda e, depois, com ela acrescentada; só as pastas mudam, para caber no ensaio
+"$repo/deploy/container/update.sh" ops-config "$W/etc/ops.json" >/dev/null && ! grep -q '"update"' "$W/etc/ops.json" && ok "sem a guarda por padrão" || bad "ops-config"
+gen() { sed -e "s|/srv/possessio|$W/data|g" -e "s|/opt/possessio/current/deploy|$repo/deploy|g" -e "s|/opt/possessio/current|$INST/current|g" -e "s|/var/lib/possessio/ops|$W/st7|g" "$W/etc/ops.json" >"$W/ops7.json"; }
+st7() { python3 -I -c "import json,sys; d=json.load(open(sys.argv[1])); print(($1))" "$W/st/ops-status.json" 2>&1; }
+gen; mkdir -p "$W/data/waf-log"; echo '{"ts":"2020-01-01T00:00:00Z"}' >"$W/data/waf-log/waf.log"
+"$W/possessio-ops" once -config "$W/ops7.json" -status-dir "$W/st" >"$W/ops7.log" 2>&1 || true
+[ "$(st7 "d['version'], 'update' in d, [k['measure_only'] for k in d['storage']['kinds']], len(d['probes'])")" = "('0.9.1', False, [True, True, True, True, True], 1)" ] \
+  && ok "aceito e medido: versão em execução, cinco tipos só medidos, uma sonda" || bad "status: $(cat "$W/st/ops-status.json" "$W/ops7.log" 2>&1 | head -c 900)"
+"$repo/deploy/container/update.sh" ops-config --update "$W/etc/ops.json" >/dev/null; gen
+"$W/possessio-ops" once -config "$W/ops7.json" -status-dir "$W/st" >"$W/ops7.log" 2>&1 || true
+[ "$(st7 "d['update']['current']['version']")" = 0.9.1 ] && ok "com a guarda acrescentada, idem" || bad "guarda: $(cat "$W/ops7.log")"
+
 echo "== $pass ok, $fail falhas (registros em $W)"
 [ "$fail" -eq 0 ]

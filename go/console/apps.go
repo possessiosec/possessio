@@ -150,14 +150,20 @@ type EdgeClient struct {
 	// static). Kept by every screen that writes apps.env again.
 	TrapHost string `json:"trap_host,omitempty"`
 	TrapMode string `json:"trap_mode,omitempty"`
+	// SecretFiles is what the edge does with .git, .env and dumps (BK-TRAP13): jail, notfound, off or "" (automatic,
+	// BK-TRAP24). Kept like the decoy.
+	SecretFiles string `json:"secret_files,omitempty"`
 }
 
-// keepTrap copies the decoy of the current apps.env into e, so a screen that does not touch it never drops it.
-func (e *EdgeClient) keepTrap(cur EdgeClient) { e.TrapHost, e.TrapMode = cur.TrapHost, cur.TrapMode }
+// keepTrap copies the decoy and the answer for sensitive files of the current apps.env into e, so a screen that does
+// not touch them never drops them.
+func (e *EdgeClient) keepTrap(cur EdgeClient) {
+	e.TrapHost, e.TrapMode, e.SecretFiles = cur.TrapHost, cur.TrapMode, cur.SecretFiles
+}
 
 func edgeFromKV(kv map[string]string) (EdgeClient, error) {
 	e := EdgeClient{Mode: kv["POSSESSIO_EDGE_CLIENT_IP"], Proof: kv["POSSESSIO_EDGE_ORIGIN_PROOF"], TrapHost: kv["POSSESSIO_EDGE_TRAP_HOST"],
-		TrapMode: kv["POSSESSIO_EDGE_TRAP_MODE"]}
+		TrapMode: kv["POSSESSIO_EDGE_TRAP_MODE"], SecretFiles: kv["POSSESSIO_EDGE_SECRET_FILES"]}
 	if e.Mode == "" {
 		e.Mode = "direct"
 	}
@@ -190,6 +196,11 @@ func (e EdgeClient) validate() error {
 	}
 	if e.TrapMode != "" && e.TrapHost == "" {
 		return bad("edge", "trap mode")
+	}
+	switch e.SecretFiles {
+	case "", "off", "jail", "notfound":
+	default:
+		return bad("edge", "secret files")
 	}
 	switch e.Proof {
 	case "", "off":
@@ -233,6 +244,9 @@ func (e EdgeClient) lines() string {
 		if e.TrapMode == "static" {
 			out += "POSSESSIO_EDGE_TRAP_MODE=static\n"
 		}
+	}
+	if e.SecretFiles != "" {
+		out += "POSSESSIO_EDGE_SECRET_FILES=" + e.SecretFiles + "\n"
 	}
 	return out
 }

@@ -232,9 +232,22 @@ func (s *Server) remoteSupportPackageLink(w http.ResponseWriter, r *http.Request
 	}
 	url := s.cfg.Origin + rsPkgPrefix + secret
 	s.audit(ev, op, "ok", fmt.Sprintf("link=%s iid=%s minutes=%d", l.ID, l.IID, in.Minutes))
+	// O instalador que roda como root é a cópia do pacote assinado da pilha, já no host; do download só vem o token.
+	// A identidade repetida aqui só é aceita se for a do host.env (o instalador confere). Sem ela no host (assinatura por
+	// chave fixada), o comando não leva identidade nenhuma e o instalador usa a chave do servidor (BK-RSUP21).
 	writeJSON(w, http.StatusOK, map[string]any{"id": l.ID, "iid": l.IID, "url": url, "expires": l.Expires,
 		"command": "curl -fsSLo possessio-remote-support.tar '" + url + "' && tar -xf possessio-remote-support.tar && " +
-			"sudo sh possessio-remote-support/possessio-remote-support-install.sh --identity '<identity>' --issuer <issuer>"})
+			"sudo sh /opt/possessio/current/remote-support/possessio-remote-support-install.sh --token possessio-remote-support/install.json" +
+			shellFlag("--identity", s.cfg.RemoteSupportIdentity) + shellFlag("--issuer", s.cfg.RemoteSupportIssuer)})
+}
+
+// shellFlag quotes a configured value for the command the operator copies; one that is empty or would leave the quotes
+// is left out with its flag, and the installer uses what the host has.
+func shellFlag(flag, v string) string {
+	if v == "" || strings.ContainsFunc(v, func(r rune) bool { return r == '\'' || r < 0x20 || r > 0x7e }) {
+		return ""
+	}
+	return " " + flag + " '" + v + "'"
 }
 
 // remoteSupportDownload serves the package once (no console session: the

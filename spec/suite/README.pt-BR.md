@@ -80,6 +80,7 @@ Famílias novas, para nunca colidirem com as da biblioteca (`BK-K`, `BK-J`, `BK-
 | `BK-FP` | Perfil de servidor de recursos de nível financeiro: FAPI 2.0 e Open Finance Brasil ([fapi-profile.pt-BR.md](fapi-profile.pt-BR.md)) |
 | `BK-RV`, `BK-PD`, `BK-SC` | Sinais do provedor de identidade (OpenID SSF, CAEP, RISC), problem details (RFC 9457) e VEX no release ([ssf-signals.pt-BR.md](ssf-signals.pt-BR.md)) |
 | `BK-CK` | Cookies do legado endurecidos na borda, RFC 6265bis ([cookie-flags.pt-BR.md](cookie-flags.pt-BR.md)) |
+| `BK-BKP` | Backup cifrado e restauração de configuração, banco, Vault, trilha e logs ([config-backup.pt-BR.md](config-backup.pt-BR.md)) |
 | `BK-OS` | Padrões abertos: fonte do certificado da borda (RFC 9440), WAF de nuvem ([open-standards.pt-BR.md](open-standards.pt-BR.md)) |
 | `ST-nn` | Ameaças da suite ([threat-model.md](threat-model.pt-BR.md)) |
 | `S-nnnn` | ADRs da suite ([adr/](adr/)) |

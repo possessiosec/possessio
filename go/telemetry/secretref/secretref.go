@@ -1,8 +1,9 @@
 // Copyright 2026 Under Protection
 // SPDX-License-Identifier: AGPL-3.0-only
 
-// Package secretref guarda segredos só por referência (BK-T62, BK-H41): vault:<caminho>#<campo>, kms:<id> e, no
-// perfil de laboratório, file:<caminho absoluto>. Material secreto em linha é recusado.
+// Package secretref guarda segredos só por referência (BK-T62, BK-T82, BK-H41): secret:<nome> (arquivo do diretório
+// de segredos do contêiner), vault:<caminho>#<campo>, kms:<id> e, no perfil de laboratório, file:<caminho absoluto>.
+// Material secreto em linha é recusado.
 package secretref
 
 import (
@@ -17,7 +18,9 @@ import (
 var (
 	vaultRe = regexp.MustCompile(`^vault:[A-Za-z0-9_][A-Za-z0-9_./-]{0,255}#[A-Za-z0-9_.-]{1,64}$`)
 	kmsRe   = regexp.MustCompile(`^kms:[A-Za-z0-9_][A-Za-z0-9_./:@-]{0,511}$`)
-	inline  = []*regexp.Regexp{regexp.MustCompile(`-----BEGIN`), regexp.MustCompile(`PRIVATE KEY`),
+	// nome fechado: sem barra, sem ponto, então não há como sair do diretório de segredos
+	secretRe = regexp.MustCompile(`^secret:[a-z0-9][a-z0-9-]{0,63}$`)
+	inline   = []*regexp.Regexp{regexp.MustCompile(`-----BEGIN`), regexp.MustCompile(`PRIVATE KEY`),
 		regexp.MustCompile(`"d"\s*:`), regexp.MustCompile(`^MII[A-Za-z0-9+/]{20,}`)}
 )
 
@@ -40,6 +43,10 @@ func Check(ref string, lab bool) error {
 		return ErrNotRef
 	}
 	switch {
+	case strings.HasPrefix(ref, "secret:"):
+		if secretRe.MatchString(ref) {
+			return nil
+		}
 	case strings.HasPrefix(ref, "vault:"):
 		if vaultRe.MatchString(ref) && !strings.Contains(ref, "..") {
 			return nil
@@ -62,7 +69,7 @@ type Resolver interface {
 	Resolve(ref string) ([]byte, error)
 }
 
-// Mux escolhe o resolvedor pelo esquema (vault, kms, file). Os de vault e kms vêm do deploy.
+// Mux escolhe o resolvedor pelo esquema (secret, vault, kms, file). Os de vault e kms vêm do deploy.
 type Mux map[string]Resolver
 
 // Resolve resolve pelo esquema.
@@ -97,6 +104,44 @@ func (Files) Resolve(ref string) ([]byte, error) {
 	}
 	if len(b) > 1<<20 {
 		return nil, errors.New("secretref: file reference larger than 1 MiB")
+	}
+	return b, nil
+}
+
+// DefaultSecretsDir é onde o Compose e o docker run montam os segredos do contêiner.
+const DefaultSecretsDir = "/run/secrets"
+
+const maxSecret = 64 << 10
+
+var errSecret = errors.New("secretref: secret missing, empty, larger than 64 KiB or readable by group or others")
+
+// Secrets resolve secret:<nome> como o arquivo <nome> de Dir (vazio: DefaultSecretsDir), a convenção do Compose que
+// o gate e o coletor já usam (BK-T82, BK-LLM41). Vale fora do laboratório: o nome é fechado e o caminho não vem da
+// referência. Recusa link para fora do diretório, arquivo legível por grupo ou outros, vazio ou acima de 64 KiB; o
+// erro nunca traz o valor.
+type Secrets struct{ Dir string }
+
+// Resolve lê o segredo.
+func (s Secrets) Resolve(ref string) ([]byte, error) {
+	if !secretRe.MatchString(ref) {
+		return nil, ErrNotRef
+	}
+	dir := s.Dir
+	if dir == "" {
+		dir = DefaultSecretsDir
+	}
+	f, err := os.OpenInRoot(dir, strings.TrimPrefix(ref, "secret:"))
+	if err != nil {
+		return nil, errSecret
+	}
+	defer func() { _ = f.Close() }() // só leitura
+	fi, err := f.Stat()
+	if err != nil || !fi.Mode().IsRegular() || fi.Mode().Perm()&0o077 != 0 {
+		return nil, errSecret
+	}
+	b, err := io.ReadAll(io.LimitReader(f, maxSecret+1))
+	if err != nil || len(b) > maxSecret || len(strings.TrimSpace(string(b))) == 0 {
+		return nil, errSecret
 	}
 	return b, nil
 }

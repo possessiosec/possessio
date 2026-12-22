@@ -55,6 +55,7 @@ type Sender struct {
 	sent    atomic.Int64
 	spooled atomic.Int64
 	up      atomic.Bool
+	pending atomic.Int64 // aceitos e ainda nem enviados nem no spool
 }
 
 // NewSender valida o destino, resolve as referências de TLS e abre o spool.
@@ -150,10 +151,12 @@ func (s *Sender) Offer(e telemetry.Event) bool {
 		return true
 	}
 	defer func() { _ = recover() }() // fila fechada no Close
+	s.pending.Add(1)
 	select {
 	case s.q <- e:
 		return true
 	default:
+		s.pending.Add(-1)
 		s.o.Drops.Add(s.d.ID, "queue_full", 1)
 		return false
 	}
@@ -192,6 +195,7 @@ func (s *Sender) loop() {
 				return
 			}
 			s.handle(e)
+			s.pending.Add(-1)
 		case <-tick.C:
 			if s.sp != nil && !s.sp.empty() {
 				s.drain()

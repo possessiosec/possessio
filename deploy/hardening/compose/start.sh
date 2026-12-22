@@ -13,6 +13,15 @@
 #
 # Keycloak é opcional: só com POSSESSIO_IDP=keycloak (host.env ou ambiente) entra o compose.keycloak.yaml.
 # Jaula do subdomínio isca (S-0066) também: só com POSSESSIO_TRAP=on entra o compose.trap.yaml.
+# Telemetria e SIEM (S-0019, BK-T83, BK-T84) vêm ligados; POSSESSIO_TELEMETRY=off no host.env sobe a pilha sem eles.
+# História do aparelho (S-0043, BK-DH21) também; POSSESSIO_HISTORY=off a desliga.
+# Suporte remoto (S-0069, BK-RSUP19): a tela vem pronta, mas a ponte (root) só entra quando um administrador a instala;
+# POSSESSIO_REMOTE_SUPPORT=off tira a tela do ar e para uma ponte já instalada.
+# Política do navegador (S-0054, BK-CP70) em observação; POSSESSIO_CSP=off a tira da borda. Ela passa a barrar sozinha
+# (POSSESSIO_CSP_PROMOTE=attack, o padrão): depois da janela limpa e, sob ataque, na hora. window promove só pela janela;
+# off deixa a aprovação com o operador (csp.sh).
+# Matrícula de aparelhos (compose-enroll fase A, BK-CD75): só com POSSESSIO_ENROLL_DEVICES=on entra o compose.devices.yaml,
+# com o papel possessio_enroll no banco e o deploy/container/devices.sh preparando CA de aparelhos, certificado e senha.
 #
 # Host preparado por deploy/container/install.sh (S-0040, BK-CD25): lê ${POSSESSIO_HOST_ENV:-/etc/possessio/host.env}
 # (LSM, comando do Compose, socket do Podman) e o release.env do pacote (digests das imagens). Só chaves conhecidas,
@@ -37,7 +46,7 @@ load_env() {
   done <"$1"
 }
 load_env "${POSSESSIO_HOST_ENV:-/etc/possessio/host.env}" \
-  'POSSESSIO_(HOST_ENV_VERSION|ARCH|RUNTIME|COMPOSE|LSM|APPARMOR_MODE|SECOPT_(DEFAULT|ENVOY|WAF|RELAY)|SECCOMP_DIR|ACCEPT_NO_LSM|TETRAGON|BASE|BASE_MODE|IDP|TRAP|SIGNER_ISSUER|SIGNER_IDENTITY|TRUST_POLICY|ENVOY_CONFIG|SECRETS_DIR|PKI_DIR|CONFIG_DIR|DATA_DIR|LOCAL_VAULT|GATE_ASSERTION_KEY|ENROLL|COLLECTOR_URL|DECEIVE|DECEIVE_LANGS)|DOCKER_HOST'
+  'POSSESSIO_(HOST_ENV_VERSION|ARCH|RUNTIME|COMPOSE|LSM|APPARMOR_MODE|SECOPT_(DEFAULT|ENVOY|WAF|RELAY)|SECCOMP_DIR|ACCEPT_NO_LSM|TETRAGON|BASE|BASE_MODE|IDP|TRAP|SIGNER_ISSUER|SIGNER_IDENTITY|TRUST_POLICY|ENVOY_CONFIG|SECRETS_DIR|PKI_DIR|CONFIG_DIR|DATA_DIR|LOCAL_VAULT|GATE_ASSERTION_KEY|ENROLL|COLLECTOR_URL|DECEIVE|DECEIVE_LANGS|TELEMETRY|HISTORY|REMOTE_SUPPORT|CSP|CSP_PROMOTE|OPS|ENROLL_DEVICES|ENROLL_DEVICES_HOST|ENROLL_TOKEN_(ISSUER|AUDIENCE)|ENROLL_JWKS_URI|ENROLL_STEP_UP_(CLAIM|VALUES)|ENROLL_APPATTEST_(TEAM|BUNDLE)_ID|ENROLL_ANDROID_KEY)|DOCKER_HOST'
 load_env "${POSSESSIO_RELEASE_ENV:-$bundle/release.env}" 'POSSESSIO_(VERSION|[A-Z]+_IMAGE)'
 # LSM por zona: só os valores que install.sh escreve; nada de unconfined nem label=disable.
 for k in POSSESSIO_SECOPT_DEFAULT POSSESSIO_SECOPT_ENVOY POSSESSIO_SECOPT_WAF POSSESSIO_SECOPT_RELAY; do
@@ -69,6 +78,10 @@ case "${POSSESSIO_TRAP:-off}" in
   on) files+=(-f "$here/compose.trap.yaml") ;;
   *) echo "start: POSSESSIO_TRAP desconhecido: $POSSESSIO_TRAP (use on ou off)" >&2; exit 1 ;;
 esac
+for k in POSSESSIO_TELEMETRY POSSESSIO_HISTORY POSSESSIO_REMOTE_SUPPORT POSSESSIO_CSP POSSESSIO_OPS; do
+  case "${!k:-on}" in on|off) ;; *) echo "start: $k desconhecido: ${!k} (use on ou off)" >&2; exit 1 ;; esac
+done
+case "${POSSESSIO_CSP_PROMOTE:-attack}" in off|window|attack) ;; *) echo "start: POSSESSIO_CSP_PROMOTE desconhecido: $POSSESSIO_CSP_PROMOTE (use off, window ou attack)" >&2; exit 1 ;; esac
 # Segundo salto (relay.md, BK-RY30): apps.sh apply escreve compose.relay.yaml ao lado da configuração quando alguma
 # aplicação tem relay; o arquivo é do root e só tem os serviços relay-<nome> e a rede deles.
 relay_compose="${POSSESSIO_CONFIG_DIR:-/etc/possessio}/compose.relay.yaml"
@@ -82,10 +95,21 @@ if [ "${POSSESSIO_ENROLL:-}" = 1 ]; then
       | openssl dgst -sha256 -r | cut -d' ' -f1)
     export POSSESSIO_COLLECTOR_PIN
   fi
-  printf '%s' "${POSSESSIO_COLLECTOR_PIN:-}" | grep -Eqx '[0-9a-f]{64}' || { echo "start: recusado, pin do coletor ilegível ($ccrt)" >&2; exit 1; }
+  # Parar não usa o pin: sem o certificado (restauração depois de perder a PKI), a pilha ainda precisa parar.
+  if [ "${1:-}" = --down ] && [ -z "${POSSESSIO_COLLECTOR_PIN:-}" ]; then export POSSESSIO_COLLECTOR_PIN=nenhum
+  else printf '%s' "${POSSESSIO_COLLECTOR_PIN:-}" | grep -Eqx '[0-9a-f]{64}' || { echo "start: recusado, pin do coletor ilegível ($ccrt)" >&2; exit 1; }
+  fi
   case "${POSSESSIO_COLLECTOR_URL:-}" in https://*) ;; *) echo "start: recusado, POSSESSIO_COLLECTOR_URL ausente (rode enroll.sh setup)" >&2; exit 1 ;; esac
   files+=(-f "$here/compose.enroll.yaml")
 fi
+# Matrícula de aparelhos (compose-enroll fase A, BK-CD75): desligada por padrão, sem serviço e sem o papel no banco.
+# Ligada, o compose.devices.yaml traz o possessio-enroll; valor fora de on/off não sobe nada.
+devices=
+case "${POSSESSIO_ENROLL_DEVICES:-off}" in
+  off) ;;
+  on) devices=1; files+=(-f "$here/compose.devices.yaml") ;;
+  *) echo "start: POSSESSIO_ENROLL_DEVICES desconhecido: $POSSESSIO_ENROLL_DEVICES (use on ou off)" >&2; exit 1 ;;
+esac
 case "${DOCKER_HOST:-unix://}" in unix://*) ;; *) echo "start: recusado, DOCKER_HOST só por socket unix local" >&2; exit 1 ;; esac
 
 # Comando do Compose: "docker compose" (padrão) ou "docker-compose" (Podman via podman.socket).
@@ -95,6 +119,12 @@ case "${POSSESSIO_COMPOSE:-docker compose}" in
   *) echo "start: POSSESSIO_COMPOSE desconhecido: $POSSESSIO_COMPOSE" >&2; exit 1 ;;
 esac
 
+# Restauração que falhou e não se desfez (backup.sh, ST-1137): banco e senhas podem ser de cópias diferentes. Só o banco
+# sobe, para a restauração ser repetida; o resto espera, inclusive o boot.
+half="${POSSESSIO_CONFIG_DIR:-/etc/possessio}/.restore-half"
+if [ -e "$half" ] && [ "${1:-}" != --down ] && [ "$*" != postgres ]; then
+  echo "start: restauração pela metade ($(cat "$half" 2>/dev/null)): suba só o banco (start.sh postgres) e repita backup.sh restore" >&2; exit 1
+fi
 if [ "${1:-}" = --down ]; then
   shift
   exec "${dc[@]}" "${files[@]}" down "$@"
@@ -102,6 +132,17 @@ fi
 # JWKS público da asserção (relay.md, BK-RY33), para os relays: o gate em execução imprime só a chave pública.
 if [ "${1:-}" = --gate-jwks ]; then
   exec "${dc[@]}" "${files[@]}" exec -T gate /possessio-gate jwks
+fi
+
+# O Compose v1 ignora deploy.replicas: a telemetria desligada subiria do mesmo jeito. O instalador já exige >= 2.20.
+case "$("${dc[@]}" version --short 2>/dev/null || true)" in
+  1.*|v1.*) echo "start: recusado, Compose v1 (${dc[*]}): instale o Compose v2, 2.20 ou mais novo (docker-compose-plugin)" >&2; exit 1 ;;
+esac
+
+# Matrícula de aparelhos (BK-CD76): configuração conferida, CA de aparelhos, certificado do serviço e senha do papel
+# criados se faltarem, e a chave da CA recusada se exposta. Antes de baixar qualquer imagem: falha aqui não sobe nada.
+if [ -n "$devices" ]; then
+  sh "$bundle/deploy/container/devices.sh" ensure || { echo "start: recusado, matrícula de aparelhos ligada e não preparada (devices.sh check)" >&2; exit 1; }
 fi
 
 refs=$(mktemp "${TMPDIR:-/tmp}/possessio-start.XXXXXX")
@@ -114,6 +155,86 @@ trap 'rm -f "$refs"' EXIT
 "$hardening/verify.sh" --policy "${POSSESSIO_TRUST_POLICY:-$hardening/trust-policy.txt}" $(cat "$refs") \
   || { echo "start: recusado, imagem sem assinatura ou atestação válida" >&2; exit 1; }
 "${dc[@]}" "${files[@]}" pull || exit 1
+# Unidades do systemd que a atualização automática não instalaria, e certificados internos a menos de 30 dias do fim
+# (BK-CR01, BK-CR05). Nenhum dos dois impede a subida: os certificados em uso ainda valem.
+csh="$bundle/deploy/container/certs.sh"
+sh "$bundle/deploy/container/units.sh" ensure || echo "start: aviso, unidades do systemd não atualizadas" >&2
+sh "$csh" renew --files || echo "start: AVISO, renovação dos certificados internos incompleta (certs.sh check)" >&2
+# Telemetria (BK-T84): com a imagem já verificada e baixada, cria o que falta (instalação de antes dela não tem chaves,
+# certificados nem telemetry.json). Desligada, ou sem como preparar, a pilha sobe sem ela: zero réplicas e a console sem
+# o endereço, que mostra o SIEM como não configurado. A proteção nunca espera por ela.
+tsetup="$bundle/deploy/container/telemetry-setup.sh"
+if [ "${POSSESSIO_TELEMETRY:-on}" = on ] && sh "$tsetup" ensure; then
+  unset POSSESSIO_TELEMETRY_REPLICAS POSSESSIO_TELEMETRY_URL
+else
+  export POSSESSIO_TELEMETRY_REPLICAS=0 POSSESSIO_TELEMETRY_URL=
+  sh "$tsetup" placeholders || echo "start: aviso, segredos vazios da telemetria não criados; a console pode não subir" >&2
+  if [ "${POSSESSIO_TELEMETRY:-on}" = off ]; then echo "start: telemetria desligada (POSSESSIO_TELEMETRY=off): nada vai para o SIEM" >&2
+  else echo "start: AVISO, a pilha sobe SEM telemetria: nada vai para o SIEM até o motivo acima ser resolvido (rode start.sh de novo)" >&2; fi
+fi
+# História do aparelho (BK-DH21): mesmo tratamento. Sem ela o gate não escreve o caminho dos pedidos e a tela da console
+# diz como ligar.
+ssetup="$bundle/deploy/container/service-setup.sh"
+if [ "${POSSESSIO_HISTORY:-on}" = on ] && sh "$ssetup" ensure history; then
+  unset POSSESSIO_HISTORY_REPLICAS POSSESSIO_HISTORY_DIR POSSESSIO_HISTORY_FEED
+else
+  export POSSESSIO_HISTORY_REPLICAS=0 POSSESSIO_HISTORY_DIR="" POSSESSIO_HISTORY_FEED=""
+  sh "$ssetup" placeholders history || echo "start: aviso, pastas da história do aparelho não criadas; a console pode não subir" >&2
+  if [ "${POSSESSIO_HISTORY:-on}" = off ]; then echo "start: história do aparelho desligada (POSSESSIO_HISTORY=off)" >&2
+  else echo "start: AVISO, a pilha sobe SEM a história do aparelho até o motivo acima ser resolvido (rode start.sh de novo)" >&2; fi
+fi
+# Suporte remoto (BK-RSUP19): só as pastas que a console monta. A ponte não é instalada aqui.
+sh "$ssetup" placeholders support || echo "start: aviso, pastas do suporte remoto não criadas; a console pode não subir" >&2
+if [ "${POSSESSIO_REMOTE_SUPPORT:-on}" = off ]; then
+  export POSSESSIO_REMOTE_SUPPORT_SOCKET="" POSSESSIO_REMOTE_SUPPORT_STATE=""
+else unset POSSESSIO_REMOTE_SUPPORT_SOCKET POSSESSIO_REMOTE_SUPPORT_STATE; fi
+# Agente de operação (BK-OP55): roda no host, instalado pelo units.sh acima. Sem ele a console diz como ligar, em vez de
+# mostrar uma tela sem dados.
+sh "$ssetup" placeholders ops || echo "start: aviso, pasta do status de operação não criada; a console pode não subir" >&2
+if [ "${POSSESSIO_OPS:-on}" = off ]; then
+  export POSSESSIO_OPS_STATUS=""
+  echo "start: agente de operação desligado (POSSESSIO_OPS=off): Início, Armazenamento e Atualizações ficam sem dados" >&2
+elif grep -qs -- '-status-dir' "${POSSESSIO_HOST_ROOT:-}/etc/systemd/system/possessio-ops.service"; then unset POSSESSIO_OPS_STATUS
+else
+  export POSSESSIO_OPS_STATUS=""
+  echo "start: aviso, sem o agente de operação (precisa de systemd e do install.sh apply --systemd): Início, Armazenamento e Atualizações ficam sem dados" >&2
+fi
+# Política do navegador (BK-CP55, BK-CP73): o filtro só entra na borda que o apps.sh gerou, com o serviço pronto, e sai
+# dela quando a proteção é desligada; cada aplicação tem o seu modo no host virtual dela. Mudou a borda, o Envoy é
+# recriado no fim. A marca envoy-recreate.pending (o apps.sh a grava antes de trocar o arquivo) sobrevive a uma subida
+# que falhou: o arquivo já igual não esconde que o Envoy em execução ainda tem a borda velha.
+edge_pending="${POSSESSIO_CONFIG_DIR:-/etc/possessio}/envoy-recreate.pending"
+edge_changed="" csp_mode=off csp_apps=()
+if [ "${POSSESSIO_CSP:-on}" = on ]; then
+  if [ -z "${POSSESSIO_ENVOY_CONFIG:-}" ]; then echo "start: sem POSSESSIO_ENVOY_CONFIG, a borda não é a do apps.sh: a CSP não entra nela" >&2
+  elif line=$(sh "$ssetup" ensure csp); then read -r csp_mode csp_apps_line <<<"$line"; read -ra csp_apps <<<"${csp_apps_line:-}"
+  else csp_mode=off; fi
+fi
+csp_edge() { # csp_edge <modo> [APP=modo ...]: 0 com a borda nesse modo
+  local rc=0
+  [ -n "${POSSESSIO_ENVOY_CONFIG:-}" ] || return 0
+  sh "$bundle/deploy/container/apps.sh" csp-edge "$@" || rc=$?
+  [ "$rc" = 10 ] && { edge_changed=1; rc=0; }
+  return "$rc"
+}
+if [ "$csp_mode" != off ] && ! csp_edge "$csp_mode" ${csp_apps[@]+"${csp_apps[@]}"}; then csp_mode=off; fi
+if [ "$csp_mode" = off ]; then
+  csp_edge off || { echo "start: recusado, a borda ainda depende da CSP e não deu para tirá-la" >&2; exit 1; }
+  export POSSESSIO_CSP_REPLICAS=0 POSSESSIO_CSP_DIR="" POSSESSIO_CSP_EVENTS="" POSSESSIO_CSP_STATE=""
+  sh "$ssetup" placeholders csp || echo "start: aviso, pastas da CSP não criadas; a console pode não subir" >&2
+  if [ "${POSSESSIO_CSP:-on}" = off ]; then echo "start: política do navegador desligada (POSSESSIO_CSP=off)" >&2
+  else echo "start: AVISO, a pilha sobe SEM a política do navegador até o motivo acima ser resolvido (rode start.sh de novo)" >&2; fi
+else
+  unset POSSESSIO_CSP_REPLICAS POSSESSIO_CSP_DIR POSSESSIO_CSP_EVENTS POSSESSIO_CSP_STATE
+fi
+# Sem a CSP na borda o csp-auto nem sobe: a política fica só leitura.
+csp_promote=${POSSESSIO_CSP_PROMOTE:-attack}
+[ "$csp_mode" = off ] && csp_promote=off
+case "$csp_promote" in
+  off) export POSSESSIO_CSP_PROPOSE=true POSSESSIO_CSP_POLICY_MODE=ro POSSESSIO_CSP_POSTURE="" ;;
+  window) export POSSESSIO_CSP_PROPOSE=false POSSESSIO_CSP_POLICY_MODE=rw POSSESSIO_CSP_POSTURE="" ;;
+  attack) export POSSESSIO_CSP_PROPOSE=false POSSESSIO_CSP_POLICY_MODE=rw POSSESSIO_CSP_POSTURE=/etc/envoy/runtime ;;
+esac
 # Vault local do instalador (S-0040, BK-CD66): de pé e desselado antes do gate, ligado à rede kms antes do up -d.
 vlocal="$bundle/deploy/container/vault-local.sh"
 if [ "${POSSESSIO_LOCAL_VAULT:-}" = 1 ]; then "$vlocal" up || { echo "start: Vault local não subiu" >&2; exit 1; }; fi
@@ -127,7 +248,7 @@ acl_new='s/^\(user possessio-gate on #[0-9a-f]\{64\}\) ~possessio:jti:\* -@all +
 acl_migrated=
 if [ -f "$acl" ] && grep -q "$acl_old" "$acl"; then
   # reescreve no lugar: dono e modo (0400, usuário do Redis) ficam os do arquivo
-  new=$(sed "$acl_new" "$acl") && printf '%s\n' "$new" >"$acl" || { echo "start: recusado, não deu para atualizar a ACL do Redis em $acl" >&2; exit 1; }
+  if ! new=$(sed "$acl_new" "$acl") || ! printf '%s\n' "$new" >"$acl"; then echo "start: recusado, não deu para atualizar a ACL do Redis em $acl" >&2; exit 1; fi
   echo "start: ACL do Redis atualizada para o dono da sessão da aplicação (S-0070)" >&2
   acl_migrated=1
 fi
@@ -138,8 +259,52 @@ if [ "${POSSESSIO_LOCAL_VAULT:-}" = 1 ]; then
   "${dc[@]}" "${files[@]}" up --no-start --no-build --pull never "$@" || exit 1
   "$vlocal" connect || { echo "start: Vault local fora da rede kms" >&2; exit 1; }
 fi
+[ -f "$edge_pending" ] && edge_changed=1
+envoy_before=$("${dc[@]}" "${files[@]}" ps -q envoy 2>/dev/null || true)
 "${dc[@]}" "${files[@]}" up -d --no-build --pull never "$@" || exit 1
+if [ -n "$edge_changed" ]; then
+  # O up acima já recria o Envoy quando a imagem dele mudou (atualização): recriar de novo derrubaria o tráfego duas
+  # vezes. Só força quando o contêiner é o mesmo de antes do up.
+  envoy_after=$("${dc[@]}" "${files[@]}" ps -q envoy 2>/dev/null || true)
+  if [ -z "$envoy_after" ] || [ "$envoy_after" = "$envoy_before" ]; then
+    "${dc[@]}" "${files[@]}" up -d --no-build --pull never --no-deps --force-recreate envoy || exit 1
+  fi
+  rm -f "$edge_pending"
+fi
 if [ -n "$acl_migrated" ]; then
   "${dc[@]}" "${files[@]}" up -d --no-build --pull never --no-deps --force-recreate redis || exit 1
 fi
 if [ "${POSSESSIO_LOCAL_VAULT:-}" = 1 ]; then "$vlocal" connect; fi
+# Serviço que já rodava e não foi recriado ainda usa o certificado antigo: recarrega ou reinicia só esses.
+sh "$csh" apply || echo "start: AVISO, certificado renovado e ainda não aplicado em todos os serviços (certs.sh apply)" >&2
+# Cadastro (S-0006, BK-A30..A33, BK-CD74): o banco possessio nasce vazio e o gate entra como possessio_gate, que só lê
+# a visão das chaves e só anexa observações. deploy/sql/gate-read-side.sql cria tabelas, visão, papel e permissões; é
+# idempotente e roda a cada subida numa transação só, pelo superusuário local no socket (peer). A senha do papel segue
+# o arquivo postgres-gate-password do host: vai pela entrada padrão do psql, nunca em argumento nem em variável
+# exportada. Sem o papel o gate recusa tudo por unavailable.REGISTRY; por isso a falha aqui é falha da subida.
+# Com a matrícula de aparelhos ligada (BK-CD77), na mesma transação: deploy/sql/enroll-write-side.sql (papel
+# possessio_enroll, o único que escreve no cadastro), deploy/sql/maintenance.sql (papel de manutenção, sem login usável) e
+# a senha do possessio_enroll do arquivo postgres-enroll-password, pelo mesmo caminho. Desligada, nada disso vai ao banco.
+registry() {
+  local sql="$bundle/deploy/sql/gate-read-side.sql" pwf="${POSSESSIO_SECRETS_DIR:-/run/possessio-secrets}/postgres-gate-password" pw i
+  local esql="$bundle/deploy/sql/enroll-write-side.sql" msql="$bundle/deploy/sql/maintenance.sql"
+  local epwf="${POSSESSIO_SECRETS_DIR:-/run/possessio-secrets}/postgres-enroll-password" epw=
+  [ -n "$("${dc[@]}" "${files[@]}" ps -q postgres 2>/dev/null)" ] || return 0 # subida parcial sem o PostgreSQL
+  [ -s "$sql" ] || { echo "start: $sql fora do pacote" >&2; return 1; }
+  pw=$(cat "$pwf" 2>/dev/null) || pw=
+  [[ "$pw" =~ ^[A-Za-z0-9._~+/=-]{16,255}$ ]] || { echo "start: senha do possessio_gate ausente ou com caractere fora de [A-Za-z0-9._~+/=-] em $pwf" >&2; return 1; }
+  if [ -n "$devices" ]; then
+    [ -s "$esql" ] && [ -s "$msql" ] || { echo "start: $esql ou $msql fora do pacote" >&2; return 1; }
+    epw=$(cat "$epwf" 2>/dev/null) || epw=
+    [[ "$epw" =~ ^[A-Za-z0-9._~+/=-]{16,255}$ ]] || { echo "start: senha do possessio_enroll ausente ou com caractere fora de [A-Za-z0-9._~+/=-] em $epwf" >&2; return 1; }
+  fi
+  for ((i = 0; i < ${POSSESSIO_PG_WAIT:-90}; i++)); do
+    "${dc[@]}" "${files[@]}" exec -T postgres pg_isready -q -h /var/run/postgresql -d possessio >/dev/null 2>&1 && break
+    sleep 1
+  done
+  { cat "$sql"
+    if [ -n "$devices" ]; then cat "$esql" "$msql"; printf "ALTER ROLE possessio_enroll PASSWORD '%s';\n" "$epw"; fi
+    printf "ALTER ROLE possessio_gate PASSWORD '%s';\n" "$pw"; } \
+    | "${dc[@]}" "${files[@]}" exec -T postgres psql -q -X -1 -v ON_ERROR_STOP=1 -U postgres -d possessio >/dev/null
+}
+registry || { echo "start: o cadastro (papel possessio_gate de deploy/sql/gate-read-side.sql) não foi preparado: o gate recusa por unavailable.REGISTRY até isto passar; rode start.sh de novo" >&2; exit 1; }

@@ -28,7 +28,7 @@
 | 磁盘 | 80 GB SSD | **120 GB SSD** |
 | 网络 | 1 个只能由 CDN 访问的公网 IP，或位于负载均衡器之后 | 同左，固定 IPv4 |
 
-磁盘之所以大：安装程序要为四个版本的镜像预留空间（当前版本、前两个版本和更新金丝雀），为审计轨迹（最少保留 400 天）、事务、WAF 日志、抓包、数据库和收集器设置配额，并保留最后一块余量，保证磁盘永远不会写满。内存按每个服务的上限、金丝雀运行期间的副本以及系统的 2 GB 累加。可选的 Keycloak 还需要额外 2 GB。`install.sh check` 会显示精确数字以及还差多少。
+磁盘之所以大：安装程序要为四个版本的镜像预留空间（当前版本、前两个版本和更新金丝雀），为审计轨迹（最少保留 400 天）、事务、WAF 日志、抓包、数据库和收集器设置配额，并保留最后一块余量，保证磁盘永远不会写满。内存按每个服务的上限、金丝雀运行期间的副本以及系统的 2 GB 累加。可选的 Keycloak 还需要额外 4 GiB。`install.sh check` 会显示精确数字以及还差多少。
 
 ## 2. 需要准备的内容
 
@@ -47,6 +47,7 @@
 3. **出站网络**：虚拟机需要能访问系统软件仓库、`download.docker.com`、Possessio 发布地址、Possessio 镜像仓库、`cgr.dev`（Redis、PostgreSQL）、`registry-1.docker.io`（Envoy）、`quay.io`（仅可选的 Keycloak 需要）、`github.com`（cosign 和 Tetragon），以及用于校验签名的 Sigstore 公共服务（`fulcio.sigstore.dev`、`rekor.sigstore.dev`、`tuf-repo-cdn.sigstore.dev`）。此版本尚不支持无互联网安装。
 4. **入站网络**：边缘在 **8443** 端口监听（把 CDN 回源指向 8443；Cloudflare 支持该端口），旧服务器上的传感器连接 **9443**。安装程序会启用虚拟机防火墙，只放行 SSH、8443 和 9443。请在云防火墙中把 8443 限制为 CDN 的地址段，把 SSH 限制为管理网络。
    向导询问时**请填写真实的 SSH 端口**（它会建议 `sshd` 当前监听的端口）：防火墙会拒绝其他一切，端口填错就会失去访问。
+   **应用就在这台服务器上？** 防火墙同样会丢弃容器发给它的流量，边缘会返回 502。向导和 `apps.sh apply` 会发现这种情况，只为该端口、只对容器网络放行，并说明应用了哪条规则（`ufw` 或 `firewalld`）。在 `/etc/possessio/host.env` 中设置 `POSSESSIO_HOST_FW=off` 时只显示规则；随时可用 `sudo deploy/container/apps.sh host-fw /etc/possessio/apps.env` 查看。目标为 `127.0.0.1` 指向容器自身：请使用本服务器在容器网络上的地址。
    **请使用具有 sudo 权限和 SSH 密钥的用户登录**，不要用 root：加固会关闭 root 的 SSH 登录。如果之后没有任何具有 sudo 的账户能登录（只要机器上有任何账户配置了密钥，就必须使用该账户自己的密钥，因为那时密码登录也会被关闭），向导会在改动任何内容之前停止并说明原因。
 5. **时钟同步**（chrony 或 systemd-timesyncd）。
 6. **应用服务器信息**：每个应用的内部地址和端口，以及其平台（IIS/ASP.NET 使用 `iis-aspnet`）。上线后，应用服务器必须**只**接受来自防护虚拟机的 HTTP。
@@ -88,6 +89,8 @@ sudo sh possessio-install.sh --version <版本> --release-url https://<release> 
 
 在改动主机之前，向导会检查文件：`POSSESSIO_TLS`、`POSSESSIO_KMS`、`POSSESSIO_IDP` 或 `POSSESSIO_EDGE_CLIENT_IP` 的值不在选项内时给出警告；使用本地 Vault（默认 `POSSESSIO_KMS=local`）时，如果缺少 `POSSESSIO_ACCEPT_SOFTWARE_KEY=DE_ACORDO` 或 `POSSESSIO_RISK_BY`（且本机没有记录过同一份确认），安装立即停止，退出码 2。
 
+当 `POSSESSIO_ENROLL_DEVICES=on` 时，还会对下方设备注册的应答运行 `devices.sh check`（签发者和 JWKS 必须是 https、Team ID 格式、至少一个平台），任何一项无效都会在改动主机之前停止，退出码 2；`on` 和 `off` 以外的值会被拒绝。
+
 | 键 | 可接受的值 | 默认值 |
 |---|---|---|
 | `POSSESSIO_SSH_PORT` | `sshd` 将监听的端口；防火墙会关闭其他所有端口 | `sshd` 当前监听的端口（`sshd -T`），否则 22 |
@@ -114,6 +117,15 @@ sudo sh possessio-install.sh --version <版本> --release-url https://<release> 
 | `POSSESSIO_TRUST_POLICY` | 自定义镜像信任策略的路径 | 安装包中的 `trust-policy.txt` |
 | `POSSESSIO_ACCEPT_NO_LSM` | 任意非空值表示接受 Docker 未应用 AppArmor 或 SELinux 的主机（记录在 `host.env` 中） | 空：拒绝 |
 | `POSSESSIO_COLLECTOR_URL` | 旧服务器看到的采集器地址，`https://...` | 本机 IP 的 9443 端口 |
+| `POSSESSIO_OPENAI_KEY_FILE` | 只包含 OpenAI API 密钥的文件路径，用于启用可选的 AI 顾问；密钥本身绝不写入应答文件（安装后请删除该文件；该路径不会保存到可复用的应答中） | 空：顾问关闭 |
+| `POSSESSIO_ENROLL_DEVICES` | `off` 或 `on`：设备注册（密钥绑定在设备上的移动应用）；见下文“设备注册” | `off` |
+| `POSSESSIO_ENROLL_DEVICES_HOST` | `on` 时：注册服务的公网 DNS 名称，不能与任何应用或诱饵子域相同 | 无（必填） |
+| `POSSESSIO_ENROLL_TOKEN_ISSUER` | `on` 时：您的身份提供方令牌的 `iss`，`https://...` | 无（必填） |
+| `POSSESSIO_ENROLL_TOKEN_AUDIENCE` | `on` 时：令牌必须携带的 `aud` | 无（必填） |
+| `POSSESSIO_ENROLL_JWKS_URI` | `on` 时：您的身份提供方的 JWKS，`https://...` | 无（必填） |
+| `POSSESSIO_ENROLL_APPATTEST_TEAM_ID`、`POSSESSIO_ENROLL_APPATTEST_BUNDLE_ID` | `on` 且有 iOS 应用时：Apple Team ID（`[A-Z0-9]{10}`）和应用的 bundle id，两者都填或都不填 | 空：无 iOS |
+| `POSSESSIO_ENROLL_ANDROID_KEY` | `on` 时：`true` 接受 Android Key Attestation | `false` |
+| `POSSESSIO_ENROLL_STEP_UP_VALUES` | `on` 时：算作加强验证的 `acr` 值，逗号分隔；为空时拒绝每个用户的第一台设备 | 空 |
 
 完整示例，自签名证书加本地 Vault：
 
@@ -154,6 +166,18 @@ sudo sh possessio-install.sh --version <version> --release-url https://<release>
 | 任何处于观察模式的路由 | 观察模式有负责人，最长 30 天到期。到期后切换为拦截，并在到期前 7 天和 1 天发出提醒。 |
 | 浏览器签名（与浏览器绑定的 cookie） | 由运维人员在确认用户浏览器已注册密钥后决定。 |
 
+**SIEM。** 遥测从首次启动起就已启用，在你于控制台添加目标之前不会发送任何数据（[操作方法](telemetry.md)）。
+
+**设备历史。** 控制台的 "Device history" 页面从首次启动起即可使用：以假名显示每台设备在过去 24 小时内的操作，保存在页面自身会校验的签名链中。要关闭它，请在 `/etc/possessio/host.env` 中加入 `POSSESSIO_HISTORY=off`，并运行 `sudo /opt/possessio/current/deploy/hardening/compose/start.sh`。每天超过约 45,000 个请求时，最早的记录会提前移除；如何提高上限见 [device-history.md §8.1](../../spec/suite/device-history.md#81-default-installation)。
+
+**浏览器策略（CSP）。** 控制台的 "Browser policy (CSP)" 页面从观察模式开始：边缘只添加两个仅报告的响应头（`Content-Security-Policy-Report-Only` 和 `Reporting-Endpoints`，浏览器报告发往同一主机的 `/__possessio/csp-report`），学习每个应用加载的内容，不拦截任何请求。之后每条路由会自动开始拦截（默认 `POSSESSIO_CSP_PROMOTE=attack`）：在干净窗口之后（学习 14 天，最后 7 天无变化），以及边缘处于攻击状态时立即生效。如需手动批准，请在 `/etc/possessio/host.env` 中设置 `POSSESSIO_CSP_PROMOTE=off`：路由会显示为 "ready"，等待您用 `/opt/possessio/current/deploy/container/csp.sh` 审阅并批准，步骤见 [csp.md §12](../../spec/suite/csp.md#12-default-installation-bk-cp55-bk-cp57-bk-cp73-bk-cp74)；`csp.sh rollback` 可撤销自动生成的版本，之后该路由等待您处理。设置 `POSSESSIO_CSP=off` 则全部关闭。修改后请运行 `sudo /opt/possessio/current/deploy/hardening/compose/start.sh`。
+
+**运维。** Start、Storage 和 Updates 页面的数据来自 `possessio-ops`，它作为 systemd 服务在服务器上运行，只做测量，不删除任何内容。若要在安装之后启用自动更新，请运行 `sudo /opt/possessio/current/deploy/container/units.sh auto-update`。在 `/etc/possessio/host.env` 中设置 `POSSESSIO_OPS=off` 并重新运行 `start.sh`，会停止该代理，同时也停止负责切换版本的守护程序。详见 [operations.md §12](../../spec/suite/operations.md#12-default-installation-bk-op55-to-bk-op59)。
+
+**主动欺骗。** 在 "Attacker blocking" 中设置诱饵域名后，对您应用中 `.env`、`.git`、备份和数据库转储的探测也会被送往一个隔离的服务，该服务以虚假文件缓慢应答，在观察模式下同样生效。只有真实页面不会使用的文件名才会被转移：`/static/.env.js` 或 `/datasets/data.zip` 仍由您的应用处理。它最多使用 512 MiB 内存。"Active deception" 页面显示哪些请求会被送往该服务，并准备相应的更改；在 `apps.env` 中设置 `POSSESSIO_EDGE_SECRET_FILES=off` 可将其关闭，设为 `notfound` 则不启动该服务而直接返回 404。已设置诱饵域名的安装会在下次运行 `apps.sh apply` 时获得此功能。SQL 注入和强行登录不会被转移：由 WAF 和流量限制处理。详见 [edge-secret-files.md](../../spec/suite/edge-secret-files.md)。
+
+**远程支持。** 控制台的 "Remote support" 页面已就绪，且没有任何入口处于打开状态：桥接程序以 root 运行，因此只有在管理员于该页面生成链接并运行命令后才会安装（[操作方法](../remote-support.md)）。在 `host.env` 中设置 `POSSESSIO_REMOTE_SUPPORT=off` 可将其移除。
+
 **发生安全事件时**，在启用浏览器签名拦截之前，请让应用的所有会话失效并轮换其密钥（IIS/ASP.NET 中为 `machineKey`）。在拦截模式下，第一个出示某个 cookie 的浏览器将拥有它。
 
 ## 5. 如何回退
@@ -167,10 +191,24 @@ sudo sh possessio-install.sh --version <version> --release-url https://<release>
 
 ### 备份
 
-在手动更新之前、重新运行向导之前以及定期地，复制机器的状态。先停止服务，以便 PostgreSQL 以一致的状态被复制：
+服务器会自动备份配置、数据库（已注册设备）、本地 Vault、审计记录和日志：每小时检查一次，不停止任何服务；如果有改动，或距上次备份已满 24 小时，就在 `/srv/possessio/backup` 中写入加密副本。安装过程会创建密钥，向导在最后显示恢复密钥。如果当时没有保存，请把它移出服务器，没有它任何副本都无法打开：
 
 ```bash
-sudo systemctl stop possessio-stack.service possessio-waf-log.service
+sudo cat /root/possessio-recovery.key                                     # 保存到服务器之外的密码库
+sudo /opt/possessio/current/deploy/container/backup.sh key-saved          # 粘贴密钥：核对后删除该文件
+sudo /opt/possessio/current/deploy/container/backup.sh settings COPY_DIR=/mnt/backup   # 可选：另一块磁盘上的第二个目录
+sudo /opt/possessio/current/deploy/container/backup.sh restore 密钥文件 副本文件      # 先显示改动，再询问
+sudo /opt/possessio/current/deploy/container/backup.sh restore 密钥文件 副本文件 --with-data   # 在同一台服务器上同时恢复数据库和 Vault
+sudo /opt/possessio/current/deploy/container/backup.sh logs 密钥文件 /root/audit audit   # 把已备份的审计记录合并到一个新目录
+sudo /opt/possessio/current/deploy/container/backup.sh settings LOGS_DAYS=30 LOGS_MAX_MB=2048 AUDIT_DAYS=400   # 日志和审计记录的保留时间（默认值）；DATABASE、VAULT、AUDIT、LOGS 可设为 on 或 off
+```
+
+控制台的 Backup 页面显示每个部分的状态，并可下载副本。在同一台服务器上恢复时，会保留正在使用的数据库和 Vault，因为旧数据会撤销之后的设备注册和吊销；在新服务器上，它们会与配置一起恢复。请在另一块磁盘上设置第二个目录，或下载副本：磁盘丢失时，上面的副本也会丢失。
+
+如果还想保留所有目录的完整映像，例如在重新运行向导之前，请复制机器的状态。先停止服务，以便 PostgreSQL 以一致的状态被复制：
+
+```bash
+sudo systemctl stop possessio-stack.service possessio-waf-log.service possessio-tetragon-log.service
 sudo test -d /srv/possessio/vault && sudo docker stop possessio-vault   # 仅限本地 Vault
 sudo sh -c 'umask 077; set --
   for d in /etc/possessio /srv/possessio /var/lib/possessio /var/lib/possessio-install; do
@@ -178,15 +216,15 @@ sudo sh -c 'umask 077; set --
   done
   exec tar -czf possessio-backup-$(date -u +%Y%m%d).tar.gz "$@"'
 sudo test -d /srv/possessio/vault && sudo /opt/possessio/current/deploy/container/vault-local.sh up   # 仅限本地 Vault：启动并解封
-sudo systemctl start possessio-stack.service possessio-waf-log.service
+sudo systemctl start possessio-stack.service possessio-waf-log.service possessio-tetragon-log.service
 sudo test -d /srv/possessio/vault && sudo /opt/possessio/current/deploy/container/vault-local.sh connect   # 仅限本地 Vault
 ```
 
 | 路径 | 保存的内容 |
 |---|---|
 | `/etc/possessio` | 配置（`host.env`、`apps.env`、WAF、网关）、内部 PKI 和 CA、密钥 |
-| `/srv/possessio` | 数据：PostgreSQL、网关决策日志（审计轨迹）、收集器、控制台、WAF 日志；使用本地 Vault 时还包括其数据和解封密钥 |
-| `/var/lib/possessio` | 更新和运维状态；仅在以自动更新（`--auto-update`）安装时存在 |
+| `/srv/possessio` | 数据：PostgreSQL、网关决策日志（审计轨迹）、收集器、控制台、WAF 日志、设备历史、遥测（签名的审计轨迹和 SIEM 目标）；使用本地 Vault 时还包括其数据和解封密钥 |
+| `/var/lib/possessio` | 更新和运维状态 |
 | `/var/lib/possessio-install` | 向导保存的回答和安装状态 |
 
 该命令只复制机器上存在的路径。
@@ -213,6 +251,31 @@ sudo test -d /srv/possessio/vault && sudo /opt/possessio/current/deploy/containe
 | 时钟未同步 | 启用 chrony 或 systemd-timesyncd 后重新运行。 |
 
 如需在不提供机器访问权限的情况下求助，请发送 `sudo deploy/container/install.sh check --json` 的输出。它描述主机（系统、内核、运行时、LSM、容量），不含密钥；发送前请自行检查。
+
+### 设备注册（可选）
+
+默认关闭。设置 `POSSESSIO_ENROLL_DEVICES=on`（向导第 5 步、应答文件，或之后运行 `sudo /opt/possessio/current/deploy/container/devices.sh setup --host ... --issuer https://... --audience ... --jwks https://... [--team-id ... --bundle-id ...] [--android yes]`）后，栈还会启动 `possessio-enroll`，它是设备登记库唯一的写入者：校验您的身份提供方令牌、DPoP 证明和平台证明，并签发边缘随后要求的设备证书。您的身份提供方和应用的信息都没有默认值：向导会询问，`devices.sh check` 负责校验。
+
+- **文件中的设备 CA：** 本机的 P-384 CA，位于 `/etc/possessio/ca/devices/`；密钥只以 0400 机密的形式交给服务，如果它是链接、组或其他用户可读、或与证书不匹配，服务会拒绝。有效期 5 年，启动时若剩余不足 30 天，会用同一密钥延期。边缘不再把内部 CA 当作设备 CA，改为信任这个 CA；如果 `/etc/possessio/pki/envoy/device-ca.crt` 已经是您自己的设备 CA，则保持不变并给出警告。
+- **网络：** 客户端只能经由边缘访问 `https://<POSSESSIO_ENROLL_DEVICES_HOST>/v1/`，经过 WAF 和速率限制，但不经过 gate。边缘会删除客户端发送的 `X-Possessio-Device-Cert`，写入它自己验证过的证书；服务只接受带有边缘内部证书的这一请求头。运维监听端口（吊销）只在容器内的回环地址上，从不发布。服务通过 mTLS 在一个边缘不在其中的内部网络上连接 PostgreSQL，使用 `possessio_enroll` 角色，其密码通过标准输入交给 `psql`，从不出现在命令行上。
+- **公网证书：** 使用 `POSSESSIO_TLS=files` 时，您的证书也必须覆盖注册服务的名称。
+- **尚未提供：** 设备证书没有吊销列表（CRL）；被吊销的设备之所以被拒绝，是因为 gate 读取登记库，而不是依据证书。下一阶段将以 step-ca 作为设备 CA。
+
+`devices.sh status` 显示状态；`devices.sh off` 关闭（之后运行 `apps.sh apply` 移除路由）。
+
+### 内部证书
+
+组件栈的各服务使用由向导创建的内部 CA 的证书互相通信。每天 04:00 以及每次启动时，剩余不足 30 天的证书会用同一密钥续期 365 天，因此传感器仍能识别收集器。PostgreSQL 和本地 Vault 重新加载；Redis、收集器、Keycloak、网关和边缘会重启，边缘最后重启。大约每年一次，应用会中断几秒；重启 Redis 会结束已打开的应用会话。
+
+新安装的 CA 有效期为 10 年。到期前 90 天起，控制台和 `install.sh check` 会发出警告。不足 30 天时，它会用同一密钥自动延期，以免组件栈停止。
+
+```sh
+sudo /opt/possessio/current/deploy/container/certs.sh check                   # 各证书的有效期
+sudo /opt/possessio/current/deploy/container/certs.sh renew                   # 立即续期并应用
+sudo /opt/possessio/current/deploy/container/certs.sh rotate-ca --yes         # 新的 CA（新密钥），并重新签发所有证书
+```
+
+请在维护窗口运行 `rotate-ca`：所有服务都会重启。如果某个服务没有恢复，之前的 CA 会自动还原；它保存在 `/etc/possessio/ca/old-<日期>`。通过控制台注册的传感器无需任何操作。如果 CA 的密钥已泄露，请使用 `rotate-ca --yes --drop-old`：收集器也会拒绝由旧 CA 手工签发证书的传感器。来自 SPIRE 或贵公司 CA 的证书不会被改动。
 
 ## 7. 已知限制
 

@@ -4,6 +4,7 @@
 # Stub de docker-compose (Podman pelo socket): `compose ... config --images` lê $STUB_DOCKER_IMAGES; o resto só registra.
 echo "docker-compose $*" >>"${STUB_LOG:-/dev/null}"
 case " $* " in
+  *" version --short "*) echo "${STUB_COMPOSE_VERSION:-2.29.7}"; exit 0 ;;
   *" config --images "*) cat "${STUB_DOCKER_IMAGES:-/dev/null}"; exit 0 ;;
 esac
 exit 0

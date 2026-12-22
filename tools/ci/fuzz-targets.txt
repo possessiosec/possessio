@@ -33,3 +33,5 @@ go decoy FuzzInject
 go jsonstrict FuzzParseValue
 go csp FuzzInventoryNeverPanics
 go csp FuzzParseReportsNeverPanics
+go backup FuzzOpenNeverPanics
+go backup FuzzSegment

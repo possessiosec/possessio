@@ -229,9 +229,23 @@ func checkWho(by, reason string) error {
 // Approve validates a policy file, stores it as the next version and makes it the version in force. The version
 // number in the file is ignored and replaced (BK-CP51).
 func (s Store) Approve(raw []byte, by, reason string, now time.Time) (int, error) {
+	return s.ApproveFrom(-1, raw, by, reason, now)
+}
+
+// ApproveFrom is Approve only while version from is still in force (0: empty store, -1: any). The automatic writers
+// use it: what they computed from one version never replaces a decision the operator took in between.
+func (s Store) ApproveFrom(from int, raw []byte, by, reason string, now time.Time) (int, error) {
 	if err := checkWho(by, reason); err != nil {
 		return 0, err
 	}
+	if err := os.MkdirAll(s.path("versions"), 0o750); err != nil {
+		return 0, err
+	}
+	unlock, err := lockFile(s.path(".lock"))
+	if err != nil {
+		return 0, err
+	}
+	defer unlock()
 	var p Policy
 	if err := decodeStrict(raw, &p); err != nil {
 		return 0, fmt.Errorf("%w: %v", ErrPolicy, err)
@@ -239,6 +253,13 @@ func (s Store) Approve(raw []byte, by, reason string, now time.Time) (int, error
 	h, err := s.History()
 	if err != nil {
 		return 0, err
+	}
+	inForce := 0
+	if st := stack(h); len(st) > 0 {
+		inForce = st[len(st)-1]
+	}
+	if from >= 0 && from != inForce {
+		return 0, ErrMoved
 	}
 	next := 1
 	for _, e := range h {
@@ -254,9 +275,6 @@ func (s Store) Approve(raw []byte, by, reason string, now time.Time) (int, error
 	if _, err := ParsePolicy(out); err != nil {
 		return 0, err
 	}
-	if err := os.MkdirAll(s.path("versions"), 0o750); err != nil {
-		return 0, err
-	}
 	vp := s.path("versions", strconv.Itoa(next)+".json")
 	if _, err := os.Stat(vp); err == nil {
 		return 0, fmt.Errorf("%w: versions/%d.json already exists", ErrStore, next)
@@ -265,11 +283,7 @@ func (s Store) Approve(raw []byte, by, reason string, now time.Time) (int, error
 		return 0, err
 	}
 	sum := sha256.Sum256(append(out, '\n'))
-	from := 0
-	if st := stack(h); len(st) > 0 {
-		from = st[len(st)-1]
-	}
-	if err := s.appendHistory(HistoryEntry{Time: now.UTC(), Action: "approve", Version: next, From: from, By: by,
+	if err := s.appendHistory(HistoryEntry{Time: now.UTC(), Action: "approve", Version: next, From: inForce, By: by,
 		Reason: reason, SHA256: hex.EncodeToString(sum[:])}, h); err != nil {
 		return 0, err
 	}
@@ -281,6 +295,11 @@ func (s Store) Rollback(by, reason string, now time.Time) (int, error) {
 	if err := checkWho(by, reason); err != nil {
 		return 0, err
 	}
+	unlock, err := lockFile(s.path(".lock"))
+	if err != nil {
+		return 0, err
+	}
+	defer unlock()
 	h, err := s.History()
 	if err != nil {
 		return 0, err

@@ -63,6 +63,12 @@ layered_runtime:
   - name: posture
     disk_layer: { symlink_root: /etc/envoy/runtime/current, subdirectory: envoy }
 # possessio-l7:end runtime
+  # A expressão dos arquivos sensíveis (apps.sh SECRET_RE, BK-TRAP13) passa de 300 instruções RE2 (314 antes do
+  # BK-TRAP24; a de agora, mais estreita e mais longa, mede ~470 no programa do Go, o teste da zona); o padrão do Envoy é
+  # 100, e acima dele a borda não sobe (BK-TRAP26). O limite só vale para as expressões desta configuração, gerada pelo
+  # apps.sh; entrada de cliente nunca vira expressão, e o RE2 é linear. Falta validar no Envoy fixado (opsim rodada 6). Camada à parte: o bloco acima é gerado pelo possessio-l7.
+  - name: regex
+    static_layer: { re2.max_program_size.error_level: 1000 }
 
 static_resources:
   listeners:
@@ -247,6 +253,12 @@ static_resources:
                           flags: "%RESPONSE_FLAGS%"
                           upstream: "%UPSTREAM_HOST%"
                           source: "%DOWNSTREAM_REMOTE_ADDRESS_WITHOUT_PORT%"
+                          # história do aparelho (S-0043, BK-DH21): latência, tamanhos (só a faixa é guardada) e a
+                          # impressão SHA-256 do certificado do cliente; o edge-log.sh copia esta linha para ela
+                          duration: "%DURATION%"
+                          bytes_in: "%BYTES_RECEIVED%"
+                          bytes_out: "%BYTES_SENT%"
+                          peer_cert: "%DOWNSTREAM_PEER_FINGERPRINT_256%"
                 route_config:
                   # possessio-l7:begin route-config
                   # S-0029: the certificate key never reaches the backend.

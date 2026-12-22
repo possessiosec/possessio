@@ -43,6 +43,7 @@ telemetry|deploy/container/images/go-service.Dockerfile|telemetry|POSSESSIO_TELE
 trap|deploy/container/images/go-service.Dockerfile|trap|POSSESSIO_TRAP_IMAGE
 console|deploy/container/images/go-service.Dockerfile|console|POSSESSIO_CONSOLE_IMAGE
 collector|deploy/container/images/go-service.Dockerfile|collector|POSSESSIO_COLLECTOR_IMAGE
+enroll|deploy/container/images/go-service.Dockerfile|enroll|POSSESSIO_ENROLL_IMAGE
 keycloak|deploy/hardening/images/keycloak.Dockerfile||POSSESSIO_KEYCLOAK_IMAGE
 cli|deploy/hardening/images/cli.Dockerfile||POSSESSIO_CLI_IMAGE'
 

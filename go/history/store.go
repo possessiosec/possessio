@@ -174,9 +174,19 @@ func Open(cfg Config) (*Store, error) {
 	}
 	signer := audit.NewKeySigner(cfg.SignKID, cfg.SignKey)
 	ev := cfg.Events
-	tr, err := audit.Open(filepath.Join(cfg.Dir, "trail"), audit.Options{ID: TrailID, Signer: signer, CheckpointEvery: 1000,
+	trailDir := filepath.Join(cfg.Dir, "trail")
+	_, anchored, _ := readAnchor(trailDir) // ilegível é acusado pelo rebuild
+	old, _ := filepath.Glob(filepath.Join(trailDir, TrailID+"-*.log"))
+	verified := false // a âncora só anda com a trilha conferida: fechar depois de recusar também assina, e encobriria o corte
+	tr, err := audit.Open(trailDir, audit.Options{ID: TrailID, Signer: signer, CheckpointEvery: 1000,
 		CheckpointInterval: time.Minute, MaxSegmentBytes: 8 << 20, MaxSegmentAge: SegmentMaxAge, Clock: cfg.Clock,
 		OnCheckpoint: func(c audit.Checkpoint) {
+			if !verified {
+				return
+			}
+			if err := writeAnchor(trailDir, c); err != nil {
+				ev.Emit("history.capacity", map[string]any{"what": "anchor_write_failed", "count": int64(1)})
+			}
 			if c.AtSeq > math.MaxInt64 {
 				return
 			}
@@ -200,7 +210,12 @@ func Open(cfg Config) (*Store, error) {
 	}
 	s := &Store{cfg: cfg, trail: tr, access: acc, holds: holds, subj: map[string]*subjState{}, pend: map[string]*pending{}, recent: map[string]recentJoin{}, srcRef: map[string]int{},
 		frozen: map[string]time.Time{}, lastPurge: cfg.Clock()}
-	if err := s.rebuild(); err != nil {
+	err = s.rebuild()
+	if err == nil {
+		verified = true
+		err = s.start(anchored, len(old) > 0)
+	}
+	if err != nil {
 		_ = tr.Close()  // o erro que importa é o da reconstrução
 		_ = acc.Close() // idem
 		return nil, err
@@ -208,19 +223,46 @@ func Open(cfg Config) (*Store, error) {
 	return s, nil
 }
 
+// start grava a linha de subida e assina já: a âncora e o SIEM têm um checkpoint desde a primeira subida, que também
+// cobre o que uma queda deixou sem assinatura (BK-DH23). Trilha que existia sem âncora (de antes dela, ou apagada) é
+// avisada uma vez.
+func (s *Store) start(anchored, existed bool) error {
+	state := "present"
+	if !anchored {
+		state = "new"
+		if existed {
+			state = "missing"
+			s.cfg.Events.Emit("history.capacity", map[string]any{"what": "anchor_missing", "count": int64(1)})
+		}
+	}
+	if _, err := s.trail.AppendLine("history.start", []audit.Field{{K: "anchor", V: state}}); err != nil {
+		return err
+	}
+	return s.trail.Checkpoint()
+}
+
 // rebuild relê a trilha (já conferida pelo audit.Open no segmento atual) e refaz a memória e o estado por sujeito.
 func (s *Store) rebuild() error {
-	lines, rep, err := ReadTrail(filepath.Join(s.cfg.Dir, "trail"), audit.Keys{s.cfg.SignKID: s.cfg.SignKey.Key()})
+	dir, keys := filepath.Join(s.cfg.Dir, "trail"), audit.Keys{s.cfg.SignKID: s.cfg.SignKey.Key()}
+	lines, rep, err := ReadTrail(dir, keys)
 	if err != nil {
 		return err
 	}
+	if rep.BrokenAt != 0 && rep.Err != ErrTail && rep.Err != errAnchor && s.recordOldGap(lines, keys) {
+		lines, rep, err = ReadTrail(dir, keys)
+		if err != nil {
+			return err
+		}
+	}
 	if rep.BrokenAt != 0 {
+		s.cfg.Events.Emit("history.source_chain_broken", map[string]any{"source": "history_trail", "line": int64(rep.BrokenAt)})
 		return errors.New("history: trail does not verify: " + rep.Err)
 	}
 	now := s.cfg.Clock()
-	for _, l := range lines {
+	for i, l := range lines {
 		e, err := EntryFromLine(l)
 		if err != nil {
+			lines[i] = ""
 			continue // linha de outro tipo (segmento, checkpoint, retenção, congelamento)
 		}
 		st := s.subj[e.Subject()]
@@ -233,10 +275,53 @@ func (s *Store) rebuild() error {
 			st.lastAt = e.At
 		}
 		if !Expired(e.At, now, s.cfg.Retention) {
-			s.mem = append(s.mem, memLine{e: e, text: l})
+			s.mem = append(s.mem, memLine{e: e, text: strings.Clone(l)}) // cópia: a linha solta não prende o segmento inteiro
+			if len(s.mem) >= 2*s.cfg.MaxMemory {                         // o teto vale também ao subir (BK-DH09)
+				s.count.MemoryDropped += len(s.mem) - s.cfg.MaxMemory
+				s.mem = append([]memLine(nil), s.mem[len(s.mem)-s.cfg.MaxMemory:]...)
+			}
 		}
+		lines[i] = ""
+	}
+	if over := len(s.mem) - s.cfg.MaxMemory; over > 0 {
+		s.count.MemoryDropped += over
+		s.mem = append([]memLine(nil), s.mem[over:]...)
 	}
 	return nil
+}
+
+// recordOldGap registra, pelo caminho normal da retenção (linha audit.retention coberta por checkpoint assinado), os
+// segmentos mais antigos que sumiram do disco sem registro enquanto o serviço estava parado: limpeza do sistema
+// (systemd-tmpfiles de instalações anteriores), cópia restaurada sem o começo. Só quando todo o resto da trilha confere
+// e o segmento mais antigo que ficou abriu antes da retenção: tudo o que sumiu é mais velho que ela e já teria saído pelo
+// expurgo. Um começo removido ainda dentro da retenção, ou um buraco no meio, continua recusando a subida (ST-155).
+func (s *Store) recordOldGap(lines []string, keys audit.Keys) bool {
+	if len(lines) == 0 {
+		return false
+	}
+	first, err := jsonstrict.ParseObject(lines[0])
+	if err != nil {
+		return false
+	}
+	start, _ := first["prev"].(string)
+	seq, ok := first["seq"].(int64)
+	ts, _ := first["ts"].(string)
+	at, terr := time.Parse(time.RFC3339Nano, ts)
+	if start == "" || start == audit.Genesis(TrailID) || !ok || seq < 2 || terr != nil || at.After(s.cfg.Clock().Add(-s.cfg.Retention)) {
+		return false
+	}
+	if audit.VerifyLinesPQ(start, lines, keys, false).BrokenAt != 0 {
+		return false
+	}
+	if _, err := s.trail.AppendLine("audit.retention", []audit.Field{{K: "removed", V: "unrecorded"},
+		{K: "through_seq", V: seq - 1}, {K: "through_hash", V: start}, {K: "cause", V: "unrecorded"}}); err != nil {
+		return false
+	}
+	if s.trail.Checkpoint() != nil {
+		return false
+	}
+	s.cfg.Events.Emit("history.capacity", map[string]any{"what": "unrecorded_removal", "count": int64(1)})
+	return true
 }
 
 // EntryFromLine lê uma linha history.request da trilha.
@@ -632,7 +717,8 @@ func (s *Store) recordLocked(e Entry) {
 	}
 	s.mem = append(s.mem, memLine{e: e, text: l.Text})
 	if over := len(s.mem) - s.cfg.MaxMemory; over > 0 {
-		s.mem = append([]memLine(nil), s.mem[over:]...)
+		clear(s.mem[:over]) // solta o que saiu; reatribuir a fatia não copia o resto a cada pedido
+		s.mem = s.mem[over:]
 		s.count.MemoryDropped += over
 	}
 	for _, kind := range e.Triggers() {
@@ -1057,7 +1143,12 @@ func (s *Store) entriesLocked() []Entry {
 }
 
 // SubjectsOf resume as entradas por sujeito principal, só os que têm gatilho.
-func SubjectsOf(es []Entry, max int) []SubjectInfo {
+func SubjectsOf(es []Entry, max int) []SubjectInfo { return subjectsOf(es, max, true) }
+
+// RecentSubjectsOf resume os sujeitos vistos por último, com ou sem gatilho.
+func RecentSubjectsOf(es []Entry, max int) []SubjectInfo { return subjectsOf(es, max, false) }
+
+func subjectsOf(es []Entry, max int, onlyTriggered bool) []SubjectInfo {
 	idx := map[string]*SubjectInfo{}
 	trig := map[string]map[string]bool{}
 	for _, e := range es {
@@ -1081,7 +1172,7 @@ func SubjectsOf(es []Entry, max int) []SubjectInfo {
 		for t := range trig[subj] {
 			si.Triggers = append(si.Triggers, t)
 		}
-		if len(si.Triggers) == 0 {
+		if onlyTriggered && len(si.Triggers) == 0 {
 			continue
 		}
 		sort.Strings(si.Triggers)
@@ -1102,11 +1193,14 @@ func (s *Store) Holds() *Holds { return s.holds }
 // Access é a trilha de acesso (endpoint administrativo).
 func (s *Store) Access() *audit.Trail { return s.access }
 
-// Verify confere a trilha inteira com a chave pública de assinatura.
+// Verify confere a trilha inteira com a chave pública de assinatura, e o fim dela também contra o último checkpoint que
+// este processo assinou: apagar a âncora do disco não esconde o corte.
 func (s *Store) Verify() audit.Report {
-	_, rep, err := ReadTrail(filepath.Join(s.cfg.Dir, "trail"), audit.Keys{s.cfg.SignKID: s.cfg.SignKey.Key()})
+	last := s.trail.LastCheckpoint() // antes da leitura
+	lines, rep, err := ReadTrail(filepath.Join(s.cfg.Dir, "trail"), audit.Keys{s.cfg.SignKID: s.cfg.SignKey.Key()})
 	if err != nil {
 		return audit.Report{BrokenAt: 1, Err: "unreadable"}
 	}
+	checkTail(&rep, lines, last)
 	return rep
 }

@@ -131,6 +131,9 @@ func (l *Learner) Add(e Event) {
 			a.add(dir, "data:", "report", n, e.Time)
 		case v.Blocked == "inline" || v.Blocked == "eval":
 			a.notes[dir+": the browser reported "+v.Blocked+" code on "+v.Document+"; it is never proposed (BK-CP44)"] = true
+			if v.Blocked == "eval" && dir == "script-src" {
+				a.blockers["code run by eval"] = true
+			}
 		}
 	}
 }

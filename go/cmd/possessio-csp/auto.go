@@ -28,6 +28,7 @@ import (
 type autoConfig struct {
 	dir, events, state, postureRoot string
 	every                           time.Duration
+	propose                         bool
 	licenseFile, centralURL, feed   string
 	central                         gate.TLSFiles
 }
@@ -53,12 +54,12 @@ type subscription struct {
 	Denied     int    `json:"denied"`
 	LastError  string `json:"lastError,omitempty"`
 	LastSentAt string `json:"lastSentAt,omitempty"`
+	// Proposed is the size of the central's list waiting for an operator's approval when promotion is off (-propose).
+	Proposed int `json:"proposed,omitempty"`
 }
 
 // MaxLicenseBytes bounds the license token read from disk.
 const maxLicenseBytes = 8 << 10
-
-const autoBy = "possessio-csp auto"
 
 type autoRun struct {
 	cfg      autoConfig
@@ -71,6 +72,7 @@ type autoRun struct {
 	client   *http.Client
 	now      func() time.Time
 
+	postureSeen bool
 	attackSince time.Time
 	pending     []csp.Indicator
 	st          autoStatus
@@ -80,7 +82,8 @@ func newAutoRun(cfg autoConfig, logger *log.Logger) (*autoRun, error) {
 	r := &autoRun{cfg: cfg, logger: logger, store: csp.Store{Dir: cfg.dir}, follow: csp.Follower{Path: cfg.events},
 		learner: csp.NewLearner(), detector: csp.NewDetector(), now: time.Now}
 	if cfg.postureRoot != "" {
-		r.posture = &challenge.RuntimeLayer{Root: cfg.postureRoot, Clock: time.Now}
+		// The layer is read on the run's clock, so a test that moves the clock rereads it without waiting.
+		r.posture = &challenge.RuntimeLayer{Root: cfg.postureRoot, Clock: func() time.Time { return r.now() }}
 	}
 	if cfg.centralURL != "" {
 		u, err := url.Parse(cfg.centralURL)
@@ -131,8 +134,14 @@ func (r *autoRun) tick(ctx context.Context) {
 		r.st.LastError = "events: " + err.Error()
 	}
 	attack := false
-	r.st.PostureKnown = r.posture != nil
-	if r.posture != nil && r.posture.UnderAttack() {
+	if r.posture != nil && !r.postureSeen {
+		// A layer nobody has written yet is a deployment still starting, not an attack; once read, losing it counts as
+		// one (BK-CP83).
+		_, err := os.Stat(filepath.Join(filepath.Clean(r.cfg.postureRoot), "current", "envoy", "possessio", "l7", "paranoia"))
+		r.postureSeen = err == nil
+	}
+	r.st.PostureKnown = r.postureSeen
+	if r.postureSeen && r.posture.UnderAttack() {
 		attack = true
 		if r.attackSince.IsZero() {
 			r.attackSince = now
@@ -159,8 +168,19 @@ func (r *autoRun) tick(ctx context.Context) {
 		cut = r.learner.CandidatesAt(r.attackSince.Add(-cur.Auto.Lookback()))
 	}
 	prom, err := csp.Promote(cur, r.learner.Candidates(), cut, attack, now)
+	if err == nil {
+		h, herr := r.store.History()
+		switch {
+		case r.cfg.propose:
+			prom.Hold("automatic promotion is off")
+		case herr != nil:
+			err = herr
+		case csp.AutoHeld(h):
+			prom.Hold("an operator undid the last automatic version; approve a version to resume")
+		}
+	}
 	if err == nil && prom.Next != nil {
-		err = r.approve(prom.Next, prom.Reason, now)
+		err = r.approve(cur.Version, prom.Next, prom.Reason, now)
 		if err == nil {
 			r.st.LastAction = prom.Reason
 			if now2, err2 := r.store.Current(); err2 == nil {
@@ -176,12 +196,12 @@ func (r *autoRun) tick(ctx context.Context) {
 	r.writeStatus()
 }
 
-func (r *autoRun) approve(next *csp.Policy, reason string, now time.Time) error {
+func (r *autoRun) approve(from int, next *csp.Policy, reason string, now time.Time) error {
 	raw, err := json.Marshal(next)
 	if err != nil {
 		return err
 	}
-	v, err := r.store.Approve(raw, autoBy, reason, now)
+	v, err := r.store.ApproveFrom(from, raw, csp.AutoBy, reason, now)
 	if err != nil {
 		return err
 	}
@@ -226,9 +246,13 @@ func (r *autoRun) paid(ctx context.Context, cur *csp.Policy, now time.Time) {
 			return
 		}
 		next, err := csp.WithDenied(cur, ds)
-		if err == nil && next != nil {
+		s.Proposed = 0
+		if err == nil && next != nil && r.cfg.propose {
+			// -propose: the store is only read; the list waits for an operator's approval like any version (BK-CP86).
+			s.Proposed = len(next.DeniedScripts)
+		} else if err == nil && next != nil {
 			why := fmt.Sprintf("central list: %d compromised script digest(s) in force", len(next.DeniedScripts))
-			if err = r.approve(next, why, now); err == nil {
+			if err = r.approve(cur.Version, next, why, now); err == nil {
 				r.st.LastAction, s.Denied = why, len(next.DeniedScripts)
 				if p, err2 := r.store.Current(); err2 == nil {
 					r.st.Version = p.Version

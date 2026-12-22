@@ -569,6 +569,25 @@ func TestTunnels(t *testing.T) {
 	}
 }
 
+type deadTunnel struct{ LocalTunnel }
+
+func (deadTunnel) Open(context.Context, string) (string, error) {
+	return "", errors.New("cloudflared: not found")
+}
+
+// A tunnel that does not open leaves nothing behind and has a name of its own, so the console can say what to install.
+func TestTunnelFailureLeavesNothingOpen(t *testing.T) {
+	b, _ := newBridge(t, func(c *Config) { c.Tunnel = deadTunnel{} })
+	k := newKey(t, "possessio-x")
+	_, err := b.Start(StartRequest{PublicKey: k.line, Reason: "r", Minutes: 60, Level: LevelFull, Operator: "ana"})
+	if !errors.Is(err, ErrTunnel) || errName(err) != "tunnel" || codeOf(err) != http.StatusBadGateway {
+		t.Fatalf("start: %v", err)
+	}
+	if b.Status().Active {
+		t.Fatal("session open without a tunnel")
+	}
+}
+
 // Temporary elevation inside an open session (BK-RSUP13): a refused sudo or
 // possessio-elevate with a reason becomes a request; the admin grants full
 // sudo for 15 or 30 minutes or until the end; it never passes the session's

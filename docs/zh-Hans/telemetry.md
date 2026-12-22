@@ -14,12 +14,51 @@
 
 gate 从不等待 SIEM。如果 SIEM 变慢或宕机，事件会在每个目标各自的有界队列和磁盘 spool 中等待；丢失的事件会被计数并上报（`telemetry.dropped`），审计事件仍保留在本地轨迹中。
 
-## 部署
+## 默认安装：一开始就启用
+
+安装程序会随其余组件一起启动 `possessio-telemetry`：创建它的密钥和证书，以只读方式读取 gate、WAF 和传感器收集器的日志，并把签名的审计轨迹保存在 `/srv/possessio/telemetry`。**在你添加目标之前，没有任何数据离开服务器。** 更早的安装在下次更新时会自动获得同样的配置，无需执行任何命令。
+
+指向你的 SIEM：
+
+1. 在防火墙中允许保护服务器访问 SIEM 的地址和端口（[出站规则](../network-egress.md)）。
+2. 如果 SIEM 的证书来自私有 CA，把该 CA（PEM）放入安装程序留下的空文件，然后只重启遥测服务：
+
+```bash
+sudo install -m 0400 -o 65532 -g 65532 siem-ca.pem /etc/possessio/secrets/siem-ca
+```
+
+```bash
+sudo docker restart $(sudo docker ps -q --filter label=possessio.component=telemetry)
+```
+
+   如果 SIEM 要求客户端证书，对 `siem-client-cert` 和 `siem-client-key` 执行同样的操作。
+3. 在控制台打开 **SIEM**，选择**添加目标**，填写传输方式（除非 SIEM 不支持 TLS，否则用 `tls`）、主机、端口和格式。使用私有 CA 时，在 CA 引用一栏填写 `secret:siem-ca`；客户端证书填写 `secret:siem-client-cert` 和 `secret:siem-client-key`。公共 CA 的证书不需要这些。
+4. 使用**验证**（连接并完成握手）和**发送测试**，然后在 SIEM 中查找 `telemetry.test` 事件。
+
+须知：
+
+- 要限制目标可使用的主机，请在 `/etc/possessio/telemetry.json` 中填写 `allowed_hosts`（例如 `[".siem.example.com"]`）并重启遥测服务。它默认为空：由操作员在控制台中选择。
+- 要关闭它，请在 `/etc/possessio/host.env` 中加入 `POSSESSIO_TELEMETRY=off`，并运行 `sudo /opt/possessio/current/deploy/hardening/compose/start.sh`。没有它，保护仍照常工作，SIEM 页面会显示未连接。删除该行即可重新启用；密钥、目标和轨迹都会保留。
+- 如果无法创建密钥或证书（例如内部证书来自 SPIRE 而非安装程序的 CA），组件栈会在没有遥测的情况下启动，`start.sh` 会说明缺少什么。
+- 重启后，遥测会从每个日志上次停止的位置继续读取，即使文件在此期间已轮转。只有崩溃才可能重复最后几秒的事件。
+- 安装在服务器上的 Tetragon 的告警也会发送到 SIEM，服务名取自二进制文件名。只有 Possessio 策略的事件以及由其服务启动的程序的事件会复制给遥测；服务器上其他进程的命令行留在原处。
+- 控制台与遥测之间的证书与其他服务的证书一起自动续期（见[内部证书](self-install.md#内部证书)）。
+
+检查默认安装的审计轨迹：
+
+```bash
+sudo sh -c 'docker run --rm --network none --user 65532:65532 --entrypoint /possessio-telemetry \
+  -v /srv/possessio/telemetry/audit:/audit:ro -v /etc/possessio/telemetry/audit.pub.pem:/audit.pub.pem:ro \
+  "$(docker inspect -f "{{.Config.Image}}" "$(docker ps -q --filter label=possessio.component=telemetry)")" \
+  verify-audit -dir /audit -id telemetry -key "$(sed -n "s/.*\"key_id\": \"\([^\"]*\)\".*/\1/p" /etc/possessio/telemetry.json)=/audit.pub.pem"'
+```
+
+## 在默认安装之外部署
 
 1. 让 gate 把决策日志写入服务可读取的文件：`POSSESSIO_DECISION_LOG_FILE=/var/log/possessio/gate-decisions.log`（默认为 stdout）。
 2. 保持 Tetragon 的 JSON 导出在默认路径 `/var/run/cilium/tetragon/tetragon.log`；BK-H31 的策略位于 `deploy/hardening/tetragon/`，pod 带有标签 `possessio.component`。
 3. 将 `possessio-waf serve`（S-0021）的标准输出和参考收集器的输出写入文件。其他 Coraza 过滤器也可以改为写入其 JSON 审计日志（输入项 `coraza`）。
-4. 编写本地配置。机密以引用方式给出：生产环境使用 `vault:<path>#<field>` 和 `kms:<id>`，仅在 `"lab": true` 时才可使用 `file:<absolute path>`。
+4. 编写本地配置。机密以引用方式给出：生产环境使用 `secret:<name>`（容器中的文件 `/run/secrets/<name>`，不得对组或其他用户可读）、`vault:<path>#<field>` 和 `kms:<id>`，仅在 `"lab": true` 时才可使用 `file:<absolute path>`。
 
 ```json
 {

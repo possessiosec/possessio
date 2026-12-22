@@ -167,6 +167,39 @@ for d in docs/self-install.md docs/pt-BR/self-install.md docs/es/self-install.md
   [ "$nk" -ge 20 ] && [ -z "$lack" ] && h_pass "$d documenta as $nk chaves do arquivo de respostas" || h_failed "$d sem chaves do arquivo de respostas:$lack ($nk lidas)"
 done
 grep -q "grep -v '^POSSESSIO_ACCEPT_SOFTWARE_KEY='" "$C/wizard.sh" && h_pass "aceite fora do arquivo de respostas reaproveitável" || h_failed "aceite salvo nas respostas"
+echo "== chave da OpenAI no assistente (BK-LLM44)"
+grep -q "grep -v '^POSSESSIO_OPENAI_KEY_FILE='" "$C/wizard.sh" && h_pass "caminho da chave fora das respostas reaproveitáveis" || h_failed "caminho da chave salvo nas respostas"
+awk '/não consigo ler \$POSSESSIO_OPENAI_KEY_FILE/{p=NR} /^ui_step 1 /{s=NR} END{exit !(p && s && p<s)}' "$C/wizard.sh" \
+  && h_pass "arquivo da chave ilegível para antes de mudar o host" || h_failed "arquivo da chave conferido tarde"
+# O bloco da etapa 5 e o que liga depois da pilha, rodados com advisor.sh falso que guarda o que recebeu.
+AK="$T/ak"; mkdir -p "$AK/here" "$AK/cur/deploy/container" "$AK/state"
+cat >"$AK/here/advisor.sh" <<'STUB'
+#!/bin/sh
+echo "$*" >>"$AK/calls"
+case "$1" in key) IFS= read -r k || :; [ -n "$k" ] || exit 3; [ "${#k}" -ge 20 ] || exit 1; printf '%s' "$k" >"$AK/key" ;; apply) [ -z "${STUB_APPLY_FAIL:-}" ] ;; esac
+STUB
+cp "$AK/here/advisor.sh" "$AK/cur/deploy/container/advisor.sh"
+{ sed -n '/^advisor_key() {/,/^# Guarda as respostas/p' "$C/wizard.sh"; echo "# ---- depois da pilha"
+  sed -n '/^if done_step advisor-openai/,/^fi$/p' "$C/wizard.sh"; } | sed "s|/etc/possessio/advisor/advisor.json|$AK/advisor.json|g; s|2>/dev/tty|2>/dev/null|g; s|/dev/tty|$AK/tty|g" >"$AK/block.sh"
+ak() { # ak <digitado> [VAR=valor...]: roda os dois blocos
+  rm -f "$AK/calls" "$AK/key" "$AK/log" "$AK/state/state"; printf '%b' "$1" >"$AK/tty"; shift
+  H_OUT=$(env AK="$AK" C="$C" "$@" sh -c '. "$C/lib/ui.sh"; UI_LOG=$AK/log; STATE_DIR=$AK/state; HERE=$AK/here; CUR=$AK/cur; ADV_KEY=$AK/key; ui_init
+    done_step() { grep -qx "$1" "$STATE_DIR/state" 2>/dev/null; }; mark() { echo "$1" >>"$STATE_DIR/state"; }; die() { ui_err "$1"; exit "${2:-1}"; }
+    ui_can_ask() { [ "${ASK:-1}" = 1 ]; }; . "$AK/block.sh"; exit 0' 2>&1); H_RC=$?; }
+OK_KEY="sk-falsa-$(printf 'x%.0s' 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16)"
+ak "$OK_KEY\n"; h_expect "chave digitada: gravada, conselheira liga" 0 "chave da OpenAI gravada"
+grep -q '^apply .*advisor-openai.json --yes$' "$AK/calls" && h_pass "configuração padrão aplicada depois da pilha" || h_failed "apply não chamado" "$(cat "$AK/calls")"
+! grep -q "$OK_KEY" "$AK/calls" "$AK/log" && ! printf '%s' "$H_OUT" | grep -q "$OK_KEY" && h_pass "chave fora de argumento, registro e tela" || h_failed "chave vazou"
+ak "\n"; h_expect "Enter pula sem erro" 0 "sem chave, fica desligada"
+! grep -q '^apply' "$AK/calls" && h_pass "sem chave nada é ligado" || h_failed "apply sem chave"
+ak "curta\n"; h_expect "três recusas: segue sem a conselheira" 0 "a instalação segue sem"
+ak "" ASK=0; h_expect "sem terminal e sem arquivo: nem pergunta" 0 ""
+[ ! -e "$AK/calls" ] && h_pass "advisor.sh não é chamado sem terminal" || h_failed "advisor.sh chamado sem terminal"
+printf '%s' "$OK_KEY" >"$AK/keyfile"
+ak "" ASK=0 POSSESSIO_OPENAI_KEY_FILE="$AK/keyfile"; [ "$H_RC" = 0 ] && grep -q '^apply' "$AK/calls" && h_pass "chave lida do arquivo indicado" || h_failed "chave por arquivo" "$H_OUT"
+ak "$OK_KEY\n" STUB_APPLY_FAIL=1; h_expect "falha ao ligar vira aviso, instalação segue" 0 "a proteção não depende dela"
+echo '{}' >"$AK/advisor.json"; ak "$OK_KEY\n"
+! grep -q '^apply' "$AK/calls" && h_pass "configuração que já existe não é trocada" || h_failed "apply por cima da configuração existente"
 echo "== aplicações protegidas (apps.sh)"
 cat >"$T/apps.env" <<'APPS'
 POSSESSIO_APPS=2
@@ -254,6 +287,85 @@ for c in 's/^POSSESSIO_CHALLENGE_ACTION=login$//' 's/^POSSESSIO_CHALLENGE_PROVID
 done
 if [ "$(id -u)" != 0 ]; then H_OUT=$(sh "$C/apps.sh" challenge-secret 2>&1 </dev/null); H_RC=$?; h_expect "challenge-secret exige root" 1 "rode como root"; fi
 
+echo "== aplicação no próprio host da proteção: firewall (apps.sh host-fw, BK-CD73, ST-1150)"
+FW="$T/fw"; mkdir -p "$FW/bin" "$FW/ufw" "$FW/fwd" "$FW/conf"
+{ echo 'POSSESSIO_APPS=6'; i=1
+  for a in loja:http://203.0.113.5:8080:off api:https://172.19.0.1:observe nome:http://app.local:9000:off ext:http://10.0.0.10:off lo:http://127.0.0.1:3000:off srvname:http://srv:81:off; do
+    nm=${a%%:*}; r=${a##*:}; up=${a#*:}; up=${up%:*}
+    printf 'POSSESSIO_APP_%s_NAME=%s\nPOSSESSIO_APP_%s_HOST=%s.example.com\nPOSSESSIO_APP_%s_UPSTREAM=%s\nPOSSESSIO_APP_%s_PREFIX=/%s\nPOSSESSIO_APP_%s_OWNER=sec@example.com\nPOSSESSIO_APP_%s_SET_AT=2026-12-01T00:00:00Z\nPOSSESSIO_APP_%s_EXPIRES=2026-12-15T00:00:00Z\nPOSSESSIO_APP_%s_RELAY=%s\n' \
+      "$i" "$nm" "$i" "$nm" "$i" "$up" "$i" "$nm" "$i" "$i" "$i" "$i" "$r"
+    i=$((i + 1)); done; } >"$FW/apps.env"
+cat >"$FW/bin/hostname" <<'STUB'
+#!/bin/sh
+case "${1:-}" in -I) echo "203.0.113.5 10.9.9.9 " ;; -f) echo srv.example.net ;; *) echo srv ;; esac
+STUB
+cat >"$FW/bin/getent" <<'STUB'
+#!/bin/sh
+[ "$2" = app.local ] && echo "203.0.113.5     STREAM app.local"; :
+STUB
+cat >"$FW/bin/id" <<'STUB'
+#!/bin/sh
+echo 0
+STUB
+# Redes: n1 (pública da borda, 172.18), nint (interna), n2 (saída do relay, 172.19); gateways 172.18.0.1 e 172.19.0.1.
+cat >"$FW/bin/docker" <<'STUB'
+#!/bin/sh
+case "$*" in
+  "network ls -q") echo n1; echo nint; echo n2 ;;
+  "network inspect -f {{range .IPAM.Config}}{{.Gateway}} {{end}} n1") echo "172.18.0.1 " ;;
+  "network inspect -f {{range .IPAM.Config}}{{.Gateway}} {{end}} n2") echo "172.19.0.1 " ;;
+  "network inspect -f {{range .IPAM.Config}}{{.Gateway}} {{end}} nint") echo "172.30.0.1 " ;;
+  "ps -q --filter label=possessio.component=envoy") [ -n "${STUB_NO_CT:-}" ] || echo cenvoy ;;
+  "ps -q --filter label=possessio.component=relay --filter label=possessio.app=api") [ -n "${STUB_NO_CT:-}" ] || echo crelay ;;
+  "inspect -f {{range .NetworkSettings.Networks}}{{.NetworkID}} {{end}} cenvoy") echo "n1 nint " ;;
+  "inspect -f {{range .NetworkSettings.Networks}}{{.NetworkID}} {{end}} crelay") echo "n2 " ;;
+  "network inspect -f {{if not .Internal}}{{range .IPAM.Config}}{{.Subnet}} {{end}}{{end}} n1") echo "172.18.0.0/16 " ;;
+  "network inspect -f {{if not .Internal}}{{range .IPAM.Config}}{{.Subnet}} {{end}}{{end}} n2") echo "172.19.0.0/16 fd00::/64 " ;;
+  "network inspect -f {{if not .Internal}}{{range .IPAM.Config}}{{.Subnet}} {{end}}{{end}} nint") echo "" ;;
+esac
+STUB
+cat >"$FW/ufw/ufw" <<'STUB'
+#!/bin/sh
+case "$1" in
+  status) [ -n "${STUB_UFW_OFF:-}" ] && echo "Status: inactive" || echo "Status: active" ;;
+  *) echo "$*" >>"$FWLOG"; [ -z "${STUB_FW_FAIL:-}" ] ;;
+esac
+STUB
+cat >"$FW/fwd/firewall-cmd" <<'STUB'
+#!/bin/sh
+case "$1" in
+  --state) echo running ;;
+  *) echo "$*" >>"$FWLOG"; [ -z "${STUB_FW_FAIL:-}" ] ;;
+esac
+STUB
+chmod +x "$FW"/bin/* "$FW/ufw/ufw" "$FW/fwd/firewall-cmd"
+hf() { # hf <dir do firewall> [--apply] [VAR=valor...]
+  d=$1; shift; ap=""; [ "${1:-}" = --apply ] && { ap=--apply; shift; }; rm -f "$FW/log"
+  H_OUT=$(env PATH="$FW/bin:$d:$PATH" FWLOG="$FW/log" POSSESSIO_CONFIG_DIR="$FW/conf" "$@" sh "$C/apps.sh" host-fw "$FW/apps.env" $ap 2>&1); H_RC=$?; }
+hf "$FW/ufw"; h_expect "mostra a regra da aplicação no host (IP da interface, borda sem relay)" 0 "sudo ufw allow proto tcp from 172.18.0.0/16 to any port 8080 comment possessio-app-loja"
+for w in "from 172.19.0.0/16 to any port 443 comment possessio-app-api" "from 172.18.0.0/16 to any port 9000 comment possessio-app-nome" \
+  "from 172.18.0.0/16 to any port 81 comment possessio-app-srvname" "lo aponta para 127.0.0.1, que dentro do contêiner é o próprio contêiner"; do
+  case "$H_OUT" in *"$w"*) h_pass "aviso: $w" ;; *) h_failed "faltou: $w" "$H_OUT" ;; esac
+done
+case "$H_OUT" in *possessio-app-ext*|*fd00*|*172.30*|*"port 3000"*) h_failed "regra demais (destino externo, IPv6, rede interna ou loopback)" "$H_OUT" ;; *) h_pass "só os destinos deste host, só a rede IPv4 por onde a aplicação sai" ;; esac
+[ ! -e "$FW/log" ] && h_pass "sem --apply o firewall não muda" || h_failed "show mexeu no firewall" "$(cat "$FW/log")"
+hf "$FW/ufw" --apply; h_expect "apply libera e diz o que fez" 0 "liberei no ufw só a rede dos contêineres 172.18.0.0/16 para a porta 8080/tcp"
+[ "$(grep -c '^allow proto tcp from 172.1[89].0.0/16 to any port [0-9]* comment possessio-app-' "$FW/log")" = 4 ] && h_pass "quatro regras, cada uma restrita à origem e à porta" || h_failed "regras aplicadas" "$(cat "$FW/log")"
+hf "$FW/ufw" --apply POSSESSIO_HOST_FW=off; h_expect "POSSESSIO_HOST_FW=off: só mostra" 0 "sudo ufw allow proto tcp from 172.18.0.0/16"
+[ ! -e "$FW/log" ] && h_pass "desligado pelo ambiente não mexe no firewall" || h_failed "mexeu com off"
+echo POSSESSIO_HOST_FW=off >"$FW/conf/host.env"; hf "$FW/ufw" --apply; rm -f "$FW/conf/host.env"
+[ ! -e "$FW/log" ] && case "$H_OUT" in *"sudo ufw allow"*) true ;; *) false ;; esac && h_pass "desligado em host.env, sem deploy" || h_failed "host.env off ignorado" "$H_OUT"
+hf "$FW/ufw" --apply STUB_FW_FAIL=1; h_expect "firewall recusou: avisa com a regra, apply não falha" 0 "o ufw recusou a regra; aplique à mão"
+hf "$FW/ufw" STUB_UFW_OFF=1; case "$H_OUT" in *ufw*) h_failed "aviso de firewall com ufw inativo" "$H_OUT" ;; *127.0.0.1*) h_pass "ufw inativo: só o aviso do loopback" ;; *) h_failed "loopback sem aviso" "$H_OUT" ;; esac
+hf "$FW/ufw" STUB_NO_CT=1; h_expect "sem os contêineres: diz que não achou a rede" 0 "não achei a rede dos contêineres"
+case "$H_OUT" in *"sudo ufw"*) h_failed "regra sem a rede de origem" "$H_OUT" ;; *) h_pass "nunca libera sem a origem" ;; esac
+hf "$FW/fwd" --apply; h_expect "firewalld: libera" 0 "liberei no firewalld"
+grep -q '^--permanent --add-rich-rule=rule family="ipv4" source address="172.19.0.0/16" port port="443" protocol="tcp" accept$' "$FW/log" && grep -q '^--reload$' "$FW/log" \
+  && h_pass "firewalld: regra rica restrita à origem e à porta, recarregada" || h_failed "firewalld" "$(cat "$FW/log")"
+hf "$FW/fwd"; h_expect "firewalld: mostra a regra exata" 0 "sudo firewall-cmd --permanent --add-rich-rule='rule family=\"ipv4\" source address=\"172.18.0.0/16\" port port=\"8080\" protocol=\"tcp\" accept' && firewall-cmd --reload"
+if [ "$(id -u)" != 0 ]; then H_OUT=$(sh "$C/apps.sh" host-fw "$FW/apps.env" --apply 2>&1); H_RC=$?; h_expect "host-fw --apply exige root" 1 "rode como root"; fi
+awk '/echo "apps: aplicado; anterior guardada/{a=NR} /^    host_fw apply$/{h=NR} END{exit !(a && h == a + 1)}' "$C/apps.sh" && h_pass "apps.sh apply confere o firewall depois de subir" || h_failed "apply sem host_fw"
+awk '/^mark started$/{m=NR} /apps.sh" host-fw \/etc\/possessio\/apps.env --apply/{h=NR} END{exit !(m && h > m)}' "$C/wizard.sh" && h_pass "o assistente confere depois da pilha de pé" || h_failed "assistente sem host-fw"
 echo "== idiomas da base falsa (apps.sh deceive-langs, BK-Z89)"
 mkdir -p "$T/conf"; printf 'POSSESSIO_RUNTIME=docker\nPOSSESSIO_DECEIVE_LANGS=auto\n' >"$T/conf/host.env"; chmod 0640 "$T/conf/host.env"
 # id falso só aqui: a configuração é uma pasta temporária e deceive-langs não sobe nem recria nada
@@ -280,6 +392,39 @@ grep -q "value: \"%DOWNSTREAM_REMOTE_ADDRESS_WITHOUT_PORT%\" }" "$T/envoy-trap.y
 grep -q "expression: \"xds.virtual_host_name == 'possessio_trap'\"  # possessio:trap-log" "$T/envoy-trap.yaml" && ! grep -q 'staging.example.com' "$T/gate-trap.json" \
   && h_pass "isca: linha da isca no log de recusas; o nome nunca entra nas rotas do gate" || h_failed "log da isca"
 "$H_ROOT/deploy/hardening/check-edge-tls.sh" - <"$T/envoy-trap.yaml" >/dev/null 2>&1 && h_pass "borda com isca passa no check-edge-tls" || h_failed "check-edge-tls com isca"
+sed -n '/- name: dvwa$/,/cluster: app_dvwa/p' "$T/envoy-trap.yaml" | grep -q 'route: { cluster: possessio_trap' && [ "$(grep -c '^    - name: possessio_trap$' "$T/envoy-trap.yaml")" = 1 ] \
+  && h_pass "isca em jail: .env e .git das aplicações também vão à jaula, um cluster só (BK-TRAP24, ST-1187)" || h_failed "arquivos sensíveis com a isca"
+for v in off notfound; do
+  { cat "$T/trap.env"; echo "POSSESSIO_EDGE_SECRET_FILES=$v"; } >"$T/trap-sec.env"
+  H_OUT=$(sh "$C/apps.sh" render "$T/trap-sec.env" "$T/gate-trap.json" "$T/envoy-trap-sec.yaml" 2>&1); H_RC=$?
+  [ "$H_RC" = 0 ] && ! sed -n '/- name: dvwa$/,/cluster: app_dvwa/p' "$T/envoy-trap-sec.yaml" | grep -q 'cluster: possessio_trap' \
+    && h_pass "isca em jail com arquivos sensíveis em $v: a escolha do arquivo vence" || h_failed "arquivos sensíveis $v com a isca" "$H_OUT"
+done
+# BK-TRAP24, ST-1188: em cada aplicação, o único caminho à jaula é a expressão dos arquivos sensíveis (SQLi, scanner e
+# login forçado nunca casam: go/deceive/zone/secrets_edge_test.go), sem método, cabeçalho nem outra rota; a rota não tem
+# volta para a aplicação (nem retry, espelho, peso ou reescrita) e casa qualquer método (HEAD e OPTIONS também vão).
+SRE=$(sed -n "s/^SECRET_RE='\(.*\)'\$/\1/p" "$C/apps.sh")
+for a in dvwa api; do
+  M=$(sed -n "/- name: $a\$/,/cluster: app_$a/p" "$T/envoy-trap.yaml" | awk '/- match:/ { m = $0 } /cluster: possessio_trap/ { print m }')
+  B=$(sed -n "/- name: $a\$/,/cluster: app_$a/p" "$T/envoy-trap.yaml" | awk 'index($0, "- match: { safe_regex:") { b = 1 } b && /- match: \{ prefix/ { exit } b')
+  if [ -n "$SRE" ] && [ "$M" = "                        - match: { safe_regex: { regex: '$SRE' } }" ] && [ "$(printf '%s\n' "$B" | grep -c 'cluster:')" = 1 ] \
+    && ! printf '%s\n' "$B" | grep -Eq 'retry_policy|request_mirror|weighted_clusters|cluster_header|cluster: app_|host_rewrite|prefix_rewrite|regex_rewrite|headers: \['; then
+    h_pass "isca em jail ($a): só a expressão dos arquivos sensíveis vai à jaula, sem volta para a aplicação (ST-1188)"
+  else
+    h_failed "rota da jaula em $a" "$M
+$B"
+  fi
+done
+# BK-TRAP24: off com a isca é a borda de antes: a mesma, só sem a rota dos arquivos sensíveis; o gate não muda.
+{ cat "$T/trap.env"; echo "POSSESSIO_EDGE_SECRET_FILES=off"; } >"$T/trap-off.env"
+H_OUT=$(sh "$C/apps.sh" render "$T/trap-off.env" "$T/gate-trap-off.json" "$T/envoy-trap-off.yaml" 2>&1); H_RC=$?
+awk '/# Arquivo sensível \(S-0066, BK-TRAP13\)/ { s = 1 } s && /- match: \{ prefix: "\/" \}/ { s = 0 } !s' "$T/envoy-trap.yaml" >"$T/envoy-trap-strip.yaml"
+if [ "$H_RC" = 0 ] && cmp -s "$T/envoy-trap-strip.yaml" "$T/envoy-trap-off.yaml" && cmp -s "$T/gate-trap.json" "$T/gate-trap-off.json" \
+  && ! cmp -s "$T/envoy-trap.yaml" "$T/envoy-trap-off.yaml"; then
+  h_pass "isca em jail com off: a borda de antes, byte a byte, sem a rota dos arquivos sensíveis"
+else
+  h_failed "off com a isca não é a borda de antes" "$H_OUT$(diff "$T/envoy-trap-strip.yaml" "$T/envoy-trap-off.yaml" | head -20)"
+fi
 printf 'POSSESSIO_EDGE_TRAP_MODE=static\n' >>"$T/trap.env"
 H_OUT=$(sh "$C/apps.sh" render "$T/trap.env" "$T/gate-trap.json" "$T/envoy-trap-st.yaml" 2>&1); H_RC=$?; h_expect "isca static: gera a borda" 0 ""
 grep -q 'direct_response: { status: 404' "$T/envoy-trap-st.yaml" && ! grep -q 'cluster: possessio_trap' "$T/envoy-trap-st.yaml" \
@@ -358,6 +503,8 @@ awk '/- name: dvwa$/ { v = 1 } v && /safe_regex/ && /git/ { re = 1 } v && /route
   && h_pass "arquivo sensível vai à jaula antes da aplicação, sem WAF nem gate (ST-985)" || h_failed "desvio de arquivos" "$(grep -n 'safe_regex\|possessio_trap' "$T/envoy-sec.yaml" | head)"
 [ "$(grep -c 'route: { cluster: possessio_trap' "$T/envoy-sec.yaml")" -ge 2 ] && grep -q '^    - name: possessio_trap$' "$T/envoy-sec.yaml" \
   && h_pass "o desvio existe em cada aplicação e o cluster da jaula entra uma vez, mesmo sem subdomínio isca" || h_failed "cluster da jaula com arquivos sensíveis"
+grep -q '^    static_layer: { re2.max_program_size.error_level: 1000 }$' "$T/envoy-sec.yaml" && h_pass "a borda aceita o tamanho da expressão dos arquivos sensíveis (BK-TRAP26, ST-1189)" \
+  || h_failed "limite de RE2: o Envoy recusa a expressão e a borda não sobe"
 "$H_ROOT/deploy/hardening/check-edge-tls.sh" - <"$T/envoy-sec.yaml" >/dev/null 2>&1 && h_pass "borda com desvio de arquivos passa no check-edge-tls" || h_failed "check-edge-tls com arquivos sensíveis"
 cp "$T/apps.env" "$T/sec-nf.env"; echo 'POSSESSIO_EDGE_SECRET_FILES=notfound' >>"$T/sec-nf.env"
 H_OUT=$(sh "$C/apps.sh" render "$T/sec-nf.env" "$T/gate-nf.json" "$T/envoy-nf.yaml" 2>&1); H_RC=$?; h_expect "arquivos sensíveis notfound: gera a borda" 0 ""
@@ -514,6 +661,12 @@ if git -C "$H_ROOT" rev-parse --verify HEAD >/dev/null 2>&1; then
       grep -qx "$p" "$T/bundle.list" || grep -q "^$p/" "$T/bundle.list" || miss="$miss $p"
     done
     [ -z "$miss" ] && h_pass "pacote traz todo arquivo que o instalador lê" || h_failed "arquivos lidos pelo instalador fora do pacote:$miss"
+    # start.sh lê do pacote por $bundle/...: o SQL do cadastro ficava de fora e o banco nascia vazio (BK-CD74).
+    miss="" n=0
+    for p in $(grep -ohE '\$bundle/deploy/[A-Za-z0-9_./-]+' "$H_ROOT/deploy/hardening/compose/start.sh" | sed 's|^\$bundle/||' | sort -u); do
+      n=$((n + 1)); grep -qx "$p" "$T/bundle.list" || miss="$miss $p"
+    done
+    [ "$n" -ge 3 ] && [ -z "$miss" ] && grep -qx deploy/sql/gate-read-side.sql "$T/bundle.list" && h_pass "pacote traz o que o start.sh lê, com o SQL do cadastro" || h_failed "start.sh lê fora do pacote:$miss ($n)"
     # Simulador de operador: as unidades do install.sh rodavam /opt/possessio/current/deploy/container/waf-promote.sh e
     # support-spool.sh, e a console e o guia mandam rodar advisor.sh, que não estavam no pacote; apps.sh estava no
     # pacote sem o bit de execução. Todo caminho /opt/possessio/current/deploy/... citado nos scripts e na console
@@ -604,6 +757,8 @@ for p in $(printf '%s\n' "$con" | sed -n 's/^ *command: \[\(.*\)\]$/\1/p' | tr '
   for m in $(printf '%s\n' "$con" | sed -n 's/^ *- \${[^}]*}[^:]*:\([^:]*\)\(:ro\)\{0,1\}$/\1/p'); do
     case "$p" in "$m"|"$m"/*) ok=1 ;; esac
   done
+  # segredo do Compose: vale o que o serviço declara
+  for m in $(printf '%s\n' "$con" | sed -n 's/^ *secrets: \[\(.*\)\]$/\1/p' | tr ',' ' '); do [ "$p" = "/run/secrets/$m" ] && ok=1; done
   [ "$ok" = 1 ] || miss="$miss $p"
 done
 # Tela de limites de tráfego: a console lê a configuração da borda, a mesma do Envoy, só leitura.
@@ -670,11 +825,92 @@ lost=""
 for k in $hk; do printf '%s\n' "$k" | grep -Eqx "$re" || lost="$lost $k"; done
 [ -n "$re" ] && [ -n "$hk" ] && h_pass "start.sh tem a lista de chaves do host.env ($(printf '%s\n' "$hk" | wc -l | tr -d ' ') chaves gravadas)" || h_failed "não achei a lista do start.sh ou as chaves gravadas"
 [ -z "$lost" ] && h_pass "start.sh aceita toda chave que a instalação grava no host.env" || h_failed "start.sh ignora chaves gravadas no host.env:$lost"
-# Imagens: o compose de produção sobe console e coletor, então o build.sh precisa construí-las.
-for i in console collector; do
+# Telemetria (BK-T83, BK-T84): ligada por padrão, na console e na pilha; rede própria, sem edge, core nem kms.
+tl=$(svc telemetry)
+printf '%s\n' "$con" | grep -qF '"-telemetry-url", "${POSSESSIO_TELEMETRY_URL-https://telemetry:9300}"' && h_pass "console recebe o endereço da telemetria" || h_failed "console sem -telemetry-url"
+printf '%s\n' "$con" | grep -q 'networks: \[console, telemetry\]' && printf '%s\n' "$tl" | grep -q 'networks: \[telemetry, siem\]' \
+  && grep -q '^  telemetry: { internal: true }' "$CP" && [ "$(grep -v '^ *#' "$CP" | grep -c 'networks: .*siem')" = 1 ] \
+  && h_pass "API da telemetria só na rede interna com a console; saída do SIEM só dela" || h_failed "redes da telemetria"
+printf '%s\n' "$tl" | grep 'var/log' | grep -v ':ro$' | grep -q . && h_failed "telemetria com log gravável" || h_pass "telemetria lê os logs só leitura"
+printf '%s\n' "$tl" | grep -q 'ports:' && h_failed "telemetria publica porta" || h_pass "telemetria não publica porta no host"
+printf '%s\n' "$con" | grep -q 'depends_on: \[collector\]' && ! grep -v '^ *#' "$CP" | grep 'depends_on' | grep -q telemetry && h_pass "nada depende da telemetria para subir" || h_failed "serviço depende da telemetria"
+grep -q 'telemetry-setup.sh" prepare' "$C/wizard.sh" && grep -q '^svcs=.*telemetry' "$C/wizard.sh" && h_pass "assistente prepara e sobe a telemetria" || h_failed "assistente sem telemetria"
+# História do aparelho (BK-DH21, ST-1151): lê todos os logs, então não fala com ninguém; a console a lê só leitura.
+hs=$(svc history)
+printf '%s\n' "$hs" | grep -q 'network_mode: none' && ! printf '%s\n' "$hs" | grep -Eq 'ports:|networks:' && h_pass "história do aparelho sem rede" || h_failed "história com rede"
+printf '%s\n' "$hs" | grep 'var/log' | grep -v ':ro$' | grep -v 'history-events:' | grep -q . && h_failed "história com log gravável" || h_pass "história lê os logs só leitura"
+printf '%s\n' "$con" | grep -qF '"-history-dir", "${POSSESSIO_HISTORY_DIR-/var/lib/possessio-history}"' && printf '%s\n' "$con" | grep -q '/history:/var/lib/possessio-history:ro' && h_pass "console lê a trilha só leitura" || h_failed "console sem a trilha"
+! grep -v '^ *#' "$CP" | grep 'depends_on' | grep -q history && grep -q '^svcs=.*history' "$C/wizard.sh" && h_pass "nada depende da história para subir, e o assistente a sobe" || h_failed "história no assistente"
+grep -q 'possessio-history' "$C/images/go-service.Dockerfile" && h_pass "imagem da telemetria leva o possessio-history" || h_failed "imagem sem possessio-history"
+# Política do navegador (S-0054, ST-1161, ST-1162): serviço só na rede da borda, política só leitura, e nada espera por ele.
+cs=$(svc csp); ca=$(svc csp-auto)
+printf '%s\n' "$cs" | grep -q 'networks: \[edge\]' && ! printf '%s\n' "$cs" | grep -q 'ports:' && printf '%s\n' "$cs" | grep -q 'csp-policy:/etc/possessio/csp:ro' && h_pass "CSP só na rede da borda e só lê a política" || h_failed "serviço csp"
+printf '%s\n' "$ca" | grep -q 'network_mode: none' && printf '%s\n' "$ca" | grep -q 'POSSESSIO_CSP_POLICY_MODE:-ro' && printf '%s\n' "$ca" | grep -q 'PROPOSE:-true' && h_pass "csp-auto sem rede e, por padrão, só propõe" || h_failed "serviço csp-auto"
+! grep -v '^ *#' "$CP" | grep 'depends_on' | grep -q csp && grep -q '^svcs=.* csp csp-auto' "$C/wizard.sh" && grep -q 'possessio-csp' "$C/images/go-service.Dockerfile" && h_pass "nada depende da CSP, o assistente a sobe e a imagem a leva" || h_failed "CSP no assistente"
+mkdir -p "$T/cspc"; for k in off open closed; do
+  cp "$T/envoy.yaml" "$T/cspc/envoy.yaml"
+  if [ "$k" != off ]; then POSSESSIO_HOST_ROOT=1 POSSESSIO_CONFIG_DIR=$T/cspc sh "$C/apps.sh" csp-edge "$k" >/dev/null 2>&1; [ $? = 10 ] || h_failed "csp-edge $k"; fi
+  [ "$(grep -c 'name: possessio[.]csp$' "$T/cspc/envoy.yaml")" = "$([ "$k" = off ] && echo 0 || echo 1)" ] && [ "$(grep -c 'path: "/__possessio/csp-report"' "$T/cspc/envoy.yaml")" = "$([ "$k" = off ] && echo 0 || grep -c 'possessio-l7:end early-routes' "$T/envoy.yaml")" ] && h_pass "borda $k: um filtro e um endereço de relatórios por host virtual" || h_failed "borda $k"
+done
+awk '/http_filters:/ { f = 1 } f && /^ *- name: / { print $3 }' "$T/cspc/envoy.yaml" | grep -A1 '^possessio[.]csp$' | tail -1 | grep -qx envoy.filters.http.ext_authz && h_pass "CSP logo antes do gate" || h_failed "ordem dos filtros"
+# BK-CP73: cada aplicação no host virtual dela (um mapa typed_per_filter_config só, mesmo quando o host já tinha um)
+ce() { POSSESSIO_HOST_ROOT=1 POSSESSIO_CONFIG_DIR=$T/cspc sh "$C/apps.sh" csp-edge "$@" >/dev/null 2>&1; }
+cp "$T/envoy.yaml" "$T/cspc/envoy.yaml"; rm -f "$T/cspc/envoy-recreate.pending"
+ce --check closed dvwa=open api=closed; [ $? = 10 ] && cmp -s "$T/cspc/envoy.yaml" "$T/envoy.yaml" && [ ! -e "$T/cspc/envoy-recreate.pending" ] && h_pass "--check diz que mudaria e não escreve" || h_failed "--check"
+ce closed dvwa=open api=closed; [ $? = 10 ] && [ -e "$T/cspc/envoy-recreate.pending" ] && h_pass "borda trocada com a marca de recriação" || h_failed "csp-edge por aplicação"
+vh=$(awk '/^ *- name: / { n = $3 } /^ *domains: / { v = n; d = match($0, /[^ ]/) } v != "" && /^ *typed_per_filter_config:/ && match($0, /[^ ]/) == d { c[v]++ }
+  /possessio-csp:begin vhost/ { print $4, $5 } /failure_mode_allow: (true|false) }/ && v != "" { print v, $(NF - 1) } END { for (k in c) if (c[k] > 1) print "dup", k }' "$T/cspc/envoy.yaml" | sort | tr '\n' ' ')
+[ "$vh" = "api closed api false dvwa open dvwa true " ] && h_pass "dvwa deixa passar, api recusa, sem chave repetida" || h_failed "modo por host virtual" "$vh"
+ce closed dvwa=open api=closed; [ $? = 0 ] && h_pass "mesmo modo: sem mudança" || h_failed "csp-edge não idempotente"
+ce closed 'api=closed;x'; [ $? = 1 ] && h_pass "aplicação fora do formato recusada" || h_failed "formato da aplicação"
+grep -q 'csp_edge "$m" "$1" "$(csp_apps "$CONF/envoy.yaml")"' "$C/apps.sh" && h_pass "apply e refresh mantêm o modo de cada aplicação" || h_failed "keep_csp perde o modo por aplicação"
+POSSESSIO_HOST_ROOT=1 POSSESSIO_CONFIG_DIR=$T/cspc sh "$C/apps.sh" csp-edge off >/dev/null 2>&1; cmp -s "$T/cspc/envoy.yaml" "$T/envoy.yaml" && h_pass "tirar o filtro devolve a borda byte a byte" || h_failed "borda não voltou"
+grep -c 'keep_csp "$tmp/envoy.yaml"' "$C/apps.sh" | grep -qx 2 && h_pass "apply e refresh mantêm o filtro como está" || h_failed "apply ou refresh perde o filtro"
+# Suporte remoto (BK-RSUP19, ST-1154): a console tem o pacote assinado e a pasta do soquete, só leitura; a pilha não
+# instala nem sobe a ponte, que é root. O update.sh só roda o instalador com --upgrade, que recusa sem ponte (BK-RSUP20).
+printf '%s\n' "$con" | grep -q 'remote-support}:/opt/possessio/remote-support:ro' && printf '%s\n' "$con" | grep -q ':/run/possessio:ro' && h_pass "console com o pacote da ponte e o soquete só leitura" || h_failed "console sem o suporte remoto"
+! grep -rn 'possessio-remote-support-install.sh' "$C"/*.sh "$H_ROOT/deploy/hardening/compose" | grep -v '/bundle.sh:' | grep -v '/update.sh:' | grep -q . \
+  && [ "$(grep -c 'sh "$bi"' "$C/update.sh")" = 1 ] && grep -q 'sh "$bi" --upgrade ' "$C/update.sh" && h_pass "nenhum script da pilha instala a ponte" || h_failed "a pilha instala a ponte"
+rs="$T/rs"; mkdir -p "$rs"; for f in possessio-remote-support-0.0.0-test.tar.gz possessio-remote-support-install.sh; do echo x >"$rs/$f"; echo '{}' >"$rs/$f.sigstore.json"; done
+rsb() { (cd "$H_ROOT" && bash deploy/container/bundle.sh --release-env "$T/release.env" --out "$T/dist-rs" --remote-support "$rs" 2>&1); }
+if git -C "$H_ROOT" rev-parse --verify HEAD >/dev/null 2>&1; then
+  rsb >/dev/null; [ "$(tar -tzf "$T/dist-rs/possessio-stack-0.0.0-test.tar.gz" | grep -c '/remote-support/possessio-')" = 4 ] && h_pass "pacote do operador leva a ponte assinada" || h_failed "pacote sem a ponte"
+  # A cópia instalada em /opt/possessio/<versão> (install.sh apply_bundle e update.sh) leva a ponte: o compose monta
+  # ../../../remote-support da versão em vigor, e sem a pasta a tela só dizia no_package.
+  rsx="$T/rsx"; mkdir -p "$rsx" && tar -xzf "$T/dist-rs/possessio-stack-0.0.0-test.tar.gz" -C "$rsx" --strip-components=1
+  for s in install.sh update.sh; do
+    l=$(grep -o 'for p in deploy/hardening [^;]*;' "$C/$s" | head -1 | sed 's/^for p in //; s/;$//')
+    d="$T/inst-$s"; mkdir -p "$d"
+    for p in $l; do [ -e "$rsx/$p" ] && mkdir -p "$d/$(dirname "$p")" && cp -R "$rsx/$p" "$d/$p"; done
+    [ -f "$d/remote-support/possessio-remote-support-install.sh" ] && [ -f "$d/remote-support/possessio-remote-support-0.0.0-test.tar.gz.sigstore.json" ] \
+      && h_pass "$s copia a ponte para a versão instalada" || h_failed "$s não copia remote-support" "$l"
+  done
+  rm "$rs/possessio-remote-support-install.sh.sigstore.json"; rsb | grep -q 'falta .*install.sh.sigstore.json' && h_pass "sem uma das assinaturas o pacote não sai" || h_failed "pacote sem assinatura da ponte"
+fi
+# Imagens: o compose de produção sobe console, coletor e telemetria, então o build.sh precisa construí-las.
+for i in console collector telemetry enroll; do
   grep -q "^$i|deploy/container/images/go-service.Dockerfile|$i|POSSESSIO_$(printf '%s' "$i" | tr a-z A-Z)_IMAGE" "$C/build.sh" \
     && h_pass "build.sh constrói $i" || h_failed "build.sh sem $i"
 done
+# Matrícula de aparelhos (compose-enroll fase A, BK-CD75, BK-CD77, BK-CD79; ST-1178): imagem com o binário, assistente
+# desligado por padrão, entradas do cliente conferidas antes de mexer no host e sem valor padrão, pacote com o SQL.
+D="$H_ROOT/deploy/container/images/go-service.Dockerfile"
+grep -q -- '-o /out/possessio-enroll ./cmd/possessio-enroll' "$D" && grep -q '^FROM ${BASE} AS enroll$' "$D" \
+  && awk '/AS enroll$/{f=1} f && /^USER 65532:65532$/{u=1} f && /^ENTRYPOINT \["\/possessio-enroll"\]$/{e=1} f && /^$/{exit} END{exit !(u && e)}' "$D" \
+  && h_pass "imagem do possessio-enroll: binário próprio, 65532" || h_failed "imagem do possessio-enroll"
+grep -q 'ui_choose POSSESSIO_ENROLL_DEVICES "[^"]*" off ' "$C/wizard.sh" && h_pass "assistente: matrícula de aparelhos desligada por padrão" || h_failed "assistente liga a matrícula por padrão"
+for k in DEVICES_HOST TOKEN_ISSUER TOKEN_AUDIENCE JWKS_URI APPATTEST_TEAM_ID STEP_UP_VALUES; do
+  grep -Eq "ui_ask POSSESSIO_ENROLL_$k \"[^\"]*\" \"\" " "$C/wizard.sh" || h_failed "assistente com padrão em POSSESSIO_ENROLL_$k"
+done
+h_pass "assistente: IdP, Team ID e passo a mais sem valor padrão"
+pre=$(awk '/^if \[ "\$UI_INTERACTIVE" != 1 \]; then$/{f=1} f; f && /^fi$/{exit}' "$C/wizard.sh")
+printf '%s\n' "$pre" | grep -q 'ui_check_choice POSSESSIO_ENROLL_DEVICES off on' && printf '%s\n' "$pre" | grep -q 'devices.sh" check' \
+  && h_pass "arquivo de respostas: matrícula conferida antes de mexer no host" || h_failed "arquivo de respostas sem conferência da matrícula" "$pre"
+awk '/devices.sh" setup/{d=NR} /apps.sh" render/{r=NR} END{exit !(d && r && d < r)}' "$C/wizard.sh" && grep -q '^\[ "${POSSESSIO_ENROLL_DEVICES:-off}" = on \] && svcs="$svcs enroll"$' "$C/wizard.sh" \
+  && h_pass "assistente prepara a matrícula antes da borda e sobe o possessio-enroll" || h_failed "ordem do assistente na matrícula"
+grep -q 'deploy/sql/enroll-write-side.sql deploy/sql/maintenance.sql deploy/container/devices.sh' "$C/bundle.sh" && h_pass "pacote com o SQL do enroll, da manutenção e o devices.sh" || h_failed "pacote sem o SQL da matrícula"
+grep -q 'enroll|$PKI/enroll/enroll.crt|$SEC/enroll-tls.key' "$C/certs.sh" && grep -q 'for s in postgres vault redis collector keycloak enroll waf csp gate envoy; do' "$C/certs.sh" \
+  && h_pass "certs.sh renova e reinicia o possessio-enroll" || h_failed "certs.sh sem o possessio-enroll"
 
 rm -rf "$T"
 printf '%s: %d/%d\n' "$(basename "$0")" $((H_COUNT - H_FAILS)) "$H_COUNT"

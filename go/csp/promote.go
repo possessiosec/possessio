@@ -18,6 +18,7 @@ const (
 	StateWaiting  = "waiting"  // the clean window is not over yet
 	StateBlocked  = "blocked"  // enforcing would break something the operator has to look at
 	StatePromoted = "promoted" // promoted in this round
+	StateReady    = "ready"    // would be promoted, and automatic promotion is off (BK-CP86)
 )
 
 // RouteState is where one route stands in automatic promotion, for the console and the status command.
@@ -35,6 +36,17 @@ type Promotion struct {
 	Next   *Policy      `json:"-"`
 	Reason string       `json:"reason,omitempty"`
 	States []RouteState `json:"states"`
+}
+
+// Hold turns a promotion into a proposal: nothing is stored and the routes that would have been promoted show as
+// ready (BK-CP86).
+func (p *Promotion) Hold(why string) {
+	p.Next, p.Reason = nil, ""
+	for i := range p.States {
+		if s := &p.States[i]; s.State == StatePromoted {
+			s.State, s.Reason = StateReady, s.Reason+"; "+why
+		}
+	}
 }
 
 // pending reports whether automatic promotion still has work on the route.

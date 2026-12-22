@@ -572,3 +572,65 @@ func TestSensorEgressBlockFreezesRecentForwardedSessions(t *testing.T) {
 		t.Fatal("gatilho fora da trilha")
 	}
 }
+
+// BK-DH09: o teto de memória vale também ao subir, e a contagem diz quanto ficou de fora; a trilha no disco segue inteira.
+func TestReopenKeepsMemoryCeiling(t *testing.T) {
+	dir := t.TempDir()
+	clk := &clock{t0}
+	ring, _ := history.NewKeyring(map[string][]byte{"k1": seed(1)}, "k1")
+	key, _ := pqc.NewPrivateKey(append(seed(2), seed(3)...))
+	cfg := history.Config{Dir: dir, Keyring: ring, SignKID: "hist-1", SignKey: key, Clock: clk.now, MaxMemory: 2}
+	s, err := history.Open(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	in := history.NewIngestor(s, "")
+	for _, l := range decisions(rec("c-1", "d1", t0, ""), rec("c-2", "d2", t0, ""), rec("c-3", "d3", t0, ""), rec("c-4", "d4", t0, ""), rec("c-5", "d5", t0, "")) {
+		in.Decision(l)
+	}
+	clk.t = clk.t.Add(11 * time.Second)
+	s.Flush()
+	if err := s.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if s, err = history.Open(cfg); err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = s.Close() }()
+	if c := s.Counts(); c.MemoryDropped != 3 {
+		t.Fatalf("contagem ao subir: %+v", c)
+	}
+	if len(s.Timeline(ring.Pseudonym("device", "d1"), time.Time{}, 10)) != 0 || len(s.Timeline(ring.Pseudonym("device", "d5"), time.Time{}, 10)) != 1 {
+		t.Fatal("ficou o mais antigo em vez do mais novo")
+	}
+	if rep := s.Verify(); rep.BrokenAt != 0 {
+		t.Fatalf("trilha: %+v", rep)
+	}
+}
+
+// O resumo dos pacotes fica em memória, e um arquivo trocado é relido: o expurgo a cada minuto não relê max_hold_bytes.
+func TestHoldsSummaryFollowsTheFile(t *testing.T) {
+	r := newRig(t, nil)
+	for i, d := range []string{"a", "b", "c"} {
+		r.in.Decision(decisions(rec("s-"+d, "dev-"+d, r.clk.t, ""))[0])
+		r.clk.t = r.clk.t.Add(11 * time.Second)
+		r.store.Flush()
+		if _, err := r.store.Freeze(r.ring.Pseudonym("device", "dev-"+d), "manual", "x", "ana"); err != nil {
+			t.Fatal(i, err)
+		}
+	}
+	all, err := r.store.Holds().List()
+	if err != nil || len(all) != 3 {
+		t.Fatalf("%v %v", all, err)
+	}
+	if last, _ := r.store.Holds().Latest(1); len(last) != 1 || last[0].ID != all[2].ID || last[0].Subject != r.ring.Pseudonym("device", "dev-c") {
+		t.Fatalf("mais novo: %+v", last)
+	}
+	p := filepath.Join(r.dir, "h", "holds", all[0].ID+".json")
+	if err := os.WriteFile(p, []byte("{"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if hs, _ := r.store.Holds().List(); len(hs) != 2 {
+		t.Fatalf("arquivo trocado não foi relido: %d", len(hs))
+	}
+}

@@ -138,14 +138,16 @@ jobs:
             (cd go && CGO_ENABLED=0 GOOS=linux GOARCH=$a go build -trimpath -ldflags='-s -w -buildid=' \
               -o "../dist/bin/possessio-ops-linux-$a" ./cmd/possessio-ops)
           done
-          deploy/container/bundle.sh --release-env release.env --out dist --bin dist/bin
           cp deploy/container/bootstrap.sh dist/possessio-install.sh
           (cd dist && sha256sum possessio-install.sh > possessio-install.sh.sha256)
           cosign="$HOME/.cache/possessio-ci/bin/cosign"
           # Ponte do suporte remoto (S-0069, BK-RSUP14): a console a entrega com o token da instância por link de uso único.
           deploy/remote-support/bundle.sh --version "$V" --out dist
-          for f in dist/possessio-install.sh "dist/possessio-stack-$V.tar.gz" dist/possessio-remote-support-install.sh \
-                   "dist/possessio-remote-support-$V.tar.gz"; do
+          # Assinada antes do pacote do operador, que a leva dentro: a console da instalação padrão já a tem para entregar.
+          for f in dist/possessio-remote-support-install.sh "dist/possessio-remote-support-$V.tar.gz" dist/possessio-install.sh \
+                   "dist/possessio-stack-$V.tar.gz"; do
+            [ "$f" != "dist/possessio-stack-$V.tar.gz" ] \
+              || deploy/container/bundle.sh --release-env release.env --out dist --bin dist/bin --remote-support dist
             "$cosign" sign-blob --yes --bundle "$f.sigstore.json" "$f"
             # Ensaio do que o operador roda: a assinatura tem de casar com a identidade publicada no README.
             "$cosign" verify-blob --bundle "$f.sigstore.json" --certificate-identity-regexp "$IDENTITY" \

@@ -10,7 +10,9 @@ Remote support lets the Possessio support team open an SSH session on the protec
 
 The console hands the bridge to the server once, through a single-use link:
 
-1. Put the release's signed files in a folder the console reads (`-remote-support-pkg-dir`): `possessio-remote-support-<version>.tar.gz`, `possessio-remote-support-install.sh` and their `.sigstore.json`. Give the console a state folder (`-remote-support-state`):
+In the default installation the console is ready: the signed package comes inside the release and step 1 is done. The bridge is never installed by itself, because it runs as root: until you do steps 2 and 3 there is no way in. The server also needs `cloudflared` (Cloudflare's official package) for the tunnel; the installer warns when it is missing. To remove the screen and stop a bridge already installed, add `POSSESSIO_REMOTE_SUPPORT=off` to `/etc/possessio/host.env` and run `sudo /opt/possessio/current/deploy/hardening/compose/start.sh`. An automatic update of the suite also updates a bridge already installed, after checking its signature; it never installs or turns one on, and an open session ends when the bridge restarts.
+
+1. Only outside the default installation: put the release's signed files in a folder the console reads (`-remote-support-pkg-dir`): `possessio-remote-support-<version>.tar.gz`, `possessio-remote-support-install.sh` and their `.sigstore.json`. Give the console a state folder (`-remote-support-state`):
 
    ```bash
    possessio-console ... -remote-support-socket /run/possessio/remote-support.sock -remote-support-dir /var/lib/possessio-support \
@@ -18,7 +20,7 @@ The console hands the bridge to the server once, through a single-use link:
    ```
 
 2. In **Audit and integration → Remote support**, under "Bridge package (download once)", pick how long the link lives (5, 15 or 60 minutes) and press **Make a single-use download link**. The console asks for your passkey if your sign-in is older than 10 minutes.
-3. Run the command shown on the server. It downloads the package once, and the installer checks the cosign signature of the release before it installs anything (`--identity`/`--issuer` of the release, or `--key` on an isolated network). It installs the bridge, writes this server's installation token in `/etc/possessio-support/install.json` (0600) and starts the `possessio-support-bridge` service.
+3. Run the command shown on the server. It downloads the package once, and the installer checks the cosign signature of the release before it installs anything (`--identity`/`--issuer` of the release; on a server installed with a pinned key the command carries neither and the installer uses that key). It installs the bridge, writes this server's installation token in `/etc/possessio-support/install.json` (0600) and starts the `possessio-support-bridge` service.
 
 The link works once and the screen shows who made it and who downloaded it, from which IP and when. **Revoke installation** makes the bridge refuse every session from then on; a new download is a new installation.
 
@@ -26,6 +28,7 @@ Bridge options (in the service unit):
 
 - `-tunnel quick` (default) starts `cloudflared` only while a session lasts and uses its `trycloudflare.com` address; it needs `cloudflared` on the server and outbound HTTPS, no account.
 - `-tunnel edge -edge-base https://support.example.com -listen 127.0.0.1:7443` uses a route on your own Possessio edge to a fixed local port instead.
+- On a server with SELinux in enforcing mode the container policy may refuse the console's access to the bridge's socket (not tested yet); the screen then says the bridge does not answer.
 - `-ctl` names the command allowed in the "adjust" level (default `/usr/local/sbin/possessioctl`); `-log-groups` the groups whose logs the account may read.
 - `-remote-support-dir` (console) adds the session history and recordings to the support package.
 

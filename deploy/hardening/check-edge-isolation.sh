@@ -5,7 +5,7 @@
 # BK-EX37: reprova se a borda (Envoy, possessio-waf) tiver caminho de rede até CA (step-ca, pki), KMS/Vault, PostgreSQL
 # ou Redis. Sem rede, sem kubectl: awk sobre o YAML achatado (lib/yamlflat.awk). Saída 0 = ok, 1 = recusa.
 #
-#   deploy/hardening/check-edge-isolation.sh            # compose/compose.{production,trap}.yaml e k8s/base/networkpolicies*.yaml
+#   deploy/hardening/check-edge-isolation.sh            # compose/compose.{production,trap,devices}.yaml e k8s/base/networkpolicies*.yaml
 #   deploy/hardening/check-edge-isolation.sh arquivo ... # Compose (services:) e NetworkPolicy (kind:), juntos ou não
 #
 # Compose (BK-EX34): serviço de borda não divide rede com serviço sensível (nem a default), não fica nas redes
@@ -26,7 +26,7 @@ for a in "$@"; do
     *) targets+=("$a") ;;
   esac
 done
-[ ${#targets[@]} -gt 0 ] || targets=("$HARDENING_DIR/compose/compose.production.yaml" "$HARDENING_DIR/compose/compose.trap.yaml" \
+[ ${#targets[@]} -gt 0 ] || targets=("$HARDENING_DIR/compose/compose.production.yaml" "$HARDENING_DIR/compose/compose.trap.yaml" "$HARDENING_DIR/compose/compose.devices.yaml" \
   "$HARDENING_DIR/k8s/base/networkpolicies.yaml" "$HARDENING_DIR/k8s/base/networkpolicies-data.yaml")
 
 TMP=$(mktemp -d "${TMPDIR:-/tmp}/check-edge-isolation.XXXXXX")
@@ -46,7 +46,7 @@ done
 # shellcheck disable=SC2016
 out=$(awk '
 function refuse(where, msg) { printf "recusado: %s: %s\n", where, msg; nbad++ }
-function isedge(c) { return c == "envoy" || c == "waf" }
+function isedge(c) { return c == "envoy" || c == "waf" || c == "csp" }
 function issens(c) { return c ~ /^(redis|postgres|postgresql|step-ca|ca|pki|vault|kms|spire-server)$/ }
 function ip2n(s,    a) { split(s, a, "."); return ((a[1] * 256 + a[2]) * 256 + a[3]) * 256 + a[4] }
 function plen(c) { return index(c, "/") ? substr(c, index(c, "/") + 1) + 0 : 32 }
@@ -82,7 +82,9 @@ END {
     for (j = 1; j <= KN[i]; j++) if (KD[i, j] ~ /^services\|/) { compose = 1; break }
     if (!compose) continue
     ncomp++
-    delete SV; delete SN; delete NETS; nsv = 0
+    # Redes por arquivo: um overlay que redefine o PostgreSQL não herda as do arquivo anterior. As redes sensíveis
+    # (SENSNET) seguem somadas: a borda de um overlay não entra numa rede de dados de outro arquivo.
+    delete SV; delete SN; delete NETS; delete SNETS; nsv = 0
     for (j = 1; j <= KN[i]; j++) {
       k = KD[i, j]
       if (k !~ /^services\|/) continue
@@ -254,7 +256,8 @@ bad=$missing
 done=0
 while IFS= read -r line; do
   case "$line" in
-    "@ "*) set -- $line; ncomp=$2; nnp=$3; bad=$((bad + $4)); done=1 ;;
+    "@ "*) # shellcheck disable=SC2086  # line é "@ n m k": quebra de propósito
+      set -- $line; ncomp=$2; nnp=$3; bad=$((bad + $4)); done=1 ;;
     *) [ -n "$line" ] && printf '%s\n' "$line" ;;
   esac
 done <<EOF

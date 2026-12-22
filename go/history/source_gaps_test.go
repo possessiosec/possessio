@@ -146,6 +146,10 @@ func TestSourceGapDurationClampedSilently(t *testing.T) {
 func TestSourceGapRegressionPeerCertDash(t *testing.T) {
 	r := newRig(t, nil)
 	r.in.Access(`{"request_id":"p-1","code":403,"flags":"","upstream":"-","source":"192.0.2.47","duration":3,"peer_cert":"-"}`)
+	// o json_format do Envoy escreve null no pedido sem certificado de cliente: é o caso comum, nunca linha recusada
+	if a, err := history.ParseAccess(`{"request_id":"p-2","code":200,"flags":"-","upstream":null,"source":"192.0.2.47","duration":3,"peer_cert":null}`); err != nil || a.PeerCert != "" || a.Source != "192.0.2.47" {
+		t.Fatalf("peer_cert null: %+v %v", a, err)
+	}
 	if r.in.Refused["access"] != 0 {
 		t.Errorf("REGRESSION: access log com peer_cert \"-\" recusado inteiro (base aceitava e só ignorava o certificado)")
 	}

@@ -47,6 +47,11 @@ H_OUT=$(printf '%0513d\n' 0 | sh "$C/advisor.sh" key 2>&1); H_RC=$?; h_expect "c
 H_OUT=$(printf 'abcdefghijklmnopqrstu;vwxyz\n' | sh "$C/advisor.sh" key 2>&1); H_RC=$?; h_expect "chave com caractere fora do alfabeto é recusada" 1 "formato inesperado"
 [ "$(cat "$T/etc/secrets/advisor-api-key")" = "$K" ] && h_pass "as recusas de tamanho e alfabeto não mexem na chave" || h_failed "chave trocada na recusa de tamanho ou alfabeto"
 
+H_OUT=$(printf '\n' | sh "$C/advisor.sh" key --optional 2>&1); H_RC=$?; h_expect "key --optional vazio sai com 3" 3 ""
+H_OUT=$(printf '\n' | sh "$C/advisor.sh" key 2>&1); H_RC=$?; h_expect "key vazio sem --optional é erro" 1 "nada lido"
+[ "$(cat "$T/etc/secrets/advisor-api-key")" = "$K" ] && h_pass "vazio não mexe na chave gravada" || h_failed "chave trocada por vazio"
+H_OUT=$(printf '%s' "$K" | sh "$C/advisor.sh" key --optional 2>&1); H_RC=$?; h_expect "chave de arquivo sem quebra de linha no fim é aceita" 0 "chave gravada"
+[ "$(cat "$T/etc/secrets/advisor-api-key")" = "$K" ] && h_pass "chave inteira sem a quebra de linha" || h_failed "chave cortada"
 cat >"$T/advisor.json" <<'JSON'
 {
   "format": "possessio-advisor/1",

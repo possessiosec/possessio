@@ -30,17 +30,35 @@ const (
 
 // NewPostgresEnrollmentStore abre o pool. url é postgres://possessio_enroll@host/db?sslmode=verify-full.
 func NewPostgresEnrollmentStore(url string) (*PostgresEnrollmentStore, error) {
+	return NewPostgresEnrollmentStoreWithPassword(url, "")
+}
+
+// NewPostgresEnrollmentStoreWithPassword é NewPostgresEnrollmentStore com a senha à parte, lida de um arquivo do
+// operador (compose.devices.yaml): a senha não entra na URL, que aparece em variável de ambiente. Vazia, vale a da URL.
+func NewPostgresEnrollmentStoreWithPassword(url, password string) (*PostgresEnrollmentStore, error) {
+	cfg, err := pgConfig(url, password)
+	if err != nil {
+		return nil, err
+	}
+	pool, err := pgxpool.NewWithConfig(context.Background(), cfg)
+	if err != nil {
+		return nil, err
+	}
+	return &PostgresEnrollmentStore{pool}, nil
+}
+
+// pgConfig lê a URL e põe a senha, quando dada, por cima da que a URL trouxer.
+func pgConfig(url, password string) (*pgxpool.Config, error) {
 	cfg, err := pgxpool.ParseConfig(url)
 	if err != nil {
 		return nil, err
 	}
 	cfg.MaxConns = 8
 	cfg.ConnConfig.ConnectTimeout = 2 * time.Second
-	pool, err := pgxpool.NewWithConfig(context.Background(), cfg)
-	if err != nil {
-		return nil, err
+	if password != "" {
+		cfg.ConnConfig.Password = password
 	}
-	return &PostgresEnrollmentStore{pool}, nil
+	return cfg, nil
 }
 
 // Close fecha o pool.

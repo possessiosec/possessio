@@ -14,7 +14,9 @@
 package main
 
 import (
+	"bytes"
 	"context"
+	"crypto/sha256"
 	"crypto/tls"
 	"crypto/x509"
 	"errors"
@@ -29,6 +31,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 
@@ -47,14 +50,14 @@ type options struct {
 	gateLog, wafLog, syncBundle, appsFile, banFile, providersDir   string
 	historyDir, historyPub, historyRequests                        string
 	cspDir, cspEvents, cspState                                    string
-	keysRisk, keysDir                                              string
+	keysRisk, keysDir, internalCA                                  string
 	opsStatus                                                      string
 	oidcIssuer, oidcClient, oidcSecretFile, oidcACR, oidcLabel     string
 	heartbeat, poll                                                time.Duration
 	learnWindow, learnQuiet                                        int
 	tracerConfig                                                   string
 	advisorDir, advisorState                                       string
-	suiteVersion, edgeLog, supportSpool, supportLogs               string
+	suiteVersion, edgeLog, supportSpool, supportLogs, backupDir    string
 	rsSocket, rsDir, rsState, rsPkgDir                             string
 }
 
@@ -100,12 +103,14 @@ func parse(args []string, stderr io.Writer) (options, error) {
 	fs.StringVar(&o.historyDir, "history-dir", "", "possessio-history directory (read-only trail; freeze requests go to its requests/): device history screen (S-0043)")
 	fs.StringVar(&o.historyPub, "history-pub", "", "possessio-history signing public key (PEM): the trail's checkpoints are verified with it")
 	fs.StringVar(&o.historyRequests, "history-requests", "", "where freeze requests are written (default <history-dir>/requests)")
+	fs.StringVar(&o.internalCA, "internal-ca", "", "the stack's internal CA certificate, read-only: warns from 90 days before it expires")
 	fs.StringVar(&o.keysRisk, "keys-risk", "", "software-key risk acceptance (possessio-keys accept-risk), read-only: banner and Keys screen (S-0045)")
 	fs.StringVar(&o.keysDir, "keys-dir", "", "folder of .softkms key files, read-only headers only (optional)")
 	fs.StringVar(&o.opsStatus, "ops-status", "", "possessio-ops ops-status.json (read-only): start page, storage and updates (S-0047)")
 	fs.StringVar(&o.suiteVersion, "suite-version", os.Getenv("POSSESSIO_VERSION"), "the suite's version (release.env POSSESSIO_VERSION), used in the support package name")
 	fs.StringVar(&o.edgeLog, "edge-log", "", "the edge's refusal log (Envoy 403/413, refused.log), read-only: support package")
 	fs.StringVar(&o.supportSpool, "support-spool", "", "folder where the server's support-spool copies each container's output, read-only: support package")
+	fs.StringVar(&o.backupDir, "backup-dir", "", "folder where the server's backup.sh keeps the encrypted copies of the configuration and their status, read-only: backup screen (S-0072)")
 	fs.StringVar(&o.rsSocket, "remote-support-socket", "", "possessio-support-bridge's Unix socket: remote support screen (S-0069); empty = not configured")
 	fs.StringVar(&o.rsState, "remote-support-state", "", "the console's remote support state (0700): download links, installations, access-code signing key")
 	fs.StringVar(&o.rsPkgDir, "remote-support-pkg-dir", "", "folder with the release's signed bridge package (possessio-remote-support-*.tar.gz, installer, .sigstore.json)")
@@ -196,11 +201,12 @@ func main() {
 		AuditDirs: splitList(o.auditDirs), Telemetry: tel, PostureRoot: o.postureRoot, EdgeConfig: o.edgeConfig,
 		SyncBundle: o.syncBundle, AppsFile: o.appsFile, BanFile: o.banFile, ProvidersDir: o.providersDir, AdvisorConfigDir: o.advisorDir, AdvisorStateDir: o.advisorState, GateConfig: o.gateConfig, GateSources: prefixes(o.gateSources),
 		Traffic: tr, EnrollDir: o.enrollDir, CollectorURL: o.collectorURL, CollectorPin: strings.ToLower(o.collectorPin), InstallURL: o.installURL, PackagesDir: o.packagesDir, OIDC: oidc,
-		HistoryDir: o.historyDir, HistoryRequests: o.historyRequests, HistoryPub: hpub, KeysRisk: o.keysRisk, KeysDir: o.keysDir, OpsStatus: o.opsStatus,
+		HistoryDir: o.historyDir, HistoryRequests: o.historyRequests, HistoryPub: hpub, InternalCA: o.internalCA, KeysRisk: o.keysRisk, KeysDir: o.keysDir, OpsStatus: o.opsStatus,
 		LearnWindowDays: o.learnWindow, LearnQuietDays: o.learnQuiet, TracerConfig: o.tracerConfig,
 		CSPDir: o.cspDir, CSPEvents: o.cspEvents, CSPState: o.cspState,
-		SuiteVersion: o.suiteVersion, GateLog: o.gateLog, WAFLog: o.wafLog, EdgeLog: o.edgeLog, SupportSpool: o.supportSpool, SupportLogs: slogs,
-		RemoteSupportSocket: o.rsSocket, RemoteSupportDir: o.rsDir, RemoteSupportState: o.rsState, RemoteSupportPkgDir: o.rsPkgDir})
+		SuiteVersion: o.suiteVersion, GateLog: o.gateLog, WAFLog: o.wafLog, EdgeLog: o.edgeLog, SupportSpool: o.supportSpool, SupportLogs: slogs, BackupDir: o.backupDir,
+		RemoteSupportSocket: o.rsSocket, RemoteSupportDir: o.rsDir, RemoteSupportState: o.rsState, RemoteSupportPkgDir: o.rsPkgDir,
+		RemoteSupportIdentity: os.Getenv("POSSESSIO_SIGNER_IDENTITY"), RemoteSupportIssuer: os.Getenv("POSSESSIO_SIGNER_ISSUER")})
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "possessio-console:", err)
 		os.Exit(1)
@@ -297,21 +303,78 @@ func telemetryClient(o options) (*console.Telemetry, error) {
 	if o.telURL == "" {
 		return nil, nil
 	}
-	pair, err := tls.LoadX509KeyPair(o.telCert, o.telKey)
+	if o.telCert == "" || o.telKey == "" || o.telCA == "" {
+		return nil, errors.New("-telemetry-url needs -telemetry-cert, -telemetry-key and -telemetry-ca")
+	}
+	tr := &telemetryTransport{cert: o.telCert, key: o.telKey, ca: o.telCA}
+	if _, err := tr.current(); err != nil {
+		// A console sobe sem a telemetria e lê os arquivos de novo a cada pedido (BK-T84: falha degrada, não derruba).
+		fmt.Fprintln(os.Stderr, "possessio-console: telemetry certificate not usable yet, telemetry pages unavailable:", err)
+	}
+	return &console.Telemetry{BaseURL: o.telURL, Client: &http.Client{Transport: tr, Timeout: 15 * time.Second}}, nil
+}
+
+// telemetryTransport reads the client certificate again when its files change (BK-T87), so a renewal needs no restart.
+// Files that do not load, as in the middle of a renewal, keep the pair in use.
+type telemetryTransport struct {
+	cert, key, ca string
+	mu            sync.Mutex
+	sum           [sha256.Size]byte
+	tr            *http.Transport
+}
+
+func (t *telemetryTransport) RoundTrip(r *http.Request) (*http.Response, error) {
+	tr, err := t.current()
 	if err != nil {
 		return nil, err
 	}
-	ca, err := os.ReadFile(filepath.Clean(o.telCA))
+	return tr.RoundTrip(r)
+}
+
+func (t *telemetryTransport) current() (*http.Transport, error) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	tr, sum, err := t.load()
 	if err != nil {
+		if t.tr != nil {
+			return t.tr, nil
+		}
 		return nil, err
+	}
+	if tr != nil {
+		if t.tr != nil {
+			t.tr.CloseIdleConnections()
+		}
+		t.tr, t.sum = tr, sum
+	}
+	return t.tr, nil
+}
+
+// load returns a nil transport when the files are the ones in use.
+func (t *telemetryTransport) load() (*http.Transport, [sha256.Size]byte, error) {
+	var none, sum [sha256.Size]byte
+	var bs [3][]byte
+	for i, p := range []string{t.cert, t.key, t.ca} {
+		b, err := os.ReadFile(filepath.Clean(p))
+		if err != nil {
+			return nil, none, err
+		}
+		bs[i] = b
+	}
+	sum = sha256.Sum256(bytes.Join(bs[:], []byte{0}))
+	if t.tr != nil && sum == t.sum {
+		return nil, sum, nil
+	}
+	pair, err := tls.X509KeyPair(bs[0], bs[1])
+	if err != nil {
+		return nil, none, err
 	}
 	pool := x509.NewCertPool()
-	if !pool.AppendCertsFromPEM(ca) {
-		return nil, errors.New("-telemetry-ca holds no certificate")
+	if !pool.AppendCertsFromPEM(bs[2]) {
+		return nil, none, errors.New("-telemetry-ca holds no certificate")
 	}
-	tr := &http.Transport{TLSClientConfig: pqc.Strict(&tls.Config{RootCAs: pool, Certificates: []tls.Certificate{pair}}),
-		Proxy: nil, ResponseHeaderTimeout: 10 * time.Second}
-	return &console.Telemetry{BaseURL: o.telURL, Client: &http.Client{Transport: tr, Timeout: 15 * time.Second}}, nil
+	return &http.Transport{TLSClientConfig: pqc.Strict(&tls.Config{RootCAs: pool, Certificates: []tls.Certificate{pair}}),
+		Proxy: nil, ResponseHeaderTimeout: 10 * time.Second}, sum, nil
 }
 
 func prefixes(s string) []netip.Prefix {

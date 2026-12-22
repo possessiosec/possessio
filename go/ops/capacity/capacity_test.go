@@ -40,17 +40,17 @@ func realProfile(t *testing.T) (Profile, []Service) {
 // numbers the installer test also checks hold here.
 func TestRealProfileInstall(t *testing.T) {
 	p, svcs := realProfile(t)
-	if len(svcs) != 7 {
-		t.Fatalf("serviços = %d, quero 7: %+v", len(svcs), svcs)
+	if len(svcs) != 11 {
+		t.Fatalf("serviços = %d, quero 11: %+v", len(svcs), svcs)
 	}
 	big := Host{CPUs: 8, Mem: 16 * GiB, DiskFree: 200 * GiB}
 	r := Install(p, svcs, big)
 	if !r.OK {
 		t.Fatalf("host grande recusado: %+v", r.Shortfalls)
 	}
-	// 3,75 GiB em execução + 1,25 GiB de canário (sem redis/postgres) + 2 GiB do sistema.
-	if r.Need.Mem != 7*GiB {
-		t.Fatalf("memória = %s, quero 7 GiB", Human(r.Need.Mem))
+	// 4,25 GiB em execução + 1,25 GiB de canário (sem redis, postgres, telemetria, história e CSP) + 2 GiB do sistema.
+	if r.Need.Mem != 7*GiB+512*MiB {
+		t.Fatalf("memória = %s, quero 7,5 GiB", Human(r.Need.Mem))
 	}
 	// 4 versões de imagem (6 GiB) + cotas sem o engano (63 GiB) + reserva (4 GiB).
 	if r.Need.Disk != 73*GiB {
@@ -70,7 +70,7 @@ func TestInstallShortfallExact(t *testing.T) {
 	}
 	want := map[string]string{
 		"cpu":    "faltam 1 núcleo(s) de CPU: tem 2, precisa 3",
-		"memory": "faltam 1 GiB de memória: tem 6 GiB, precisa 7 GiB (limites da versão em execução 3,75 GiB + limites do canário (sem o estado compartilhado) 1,25 GiB + reserva do sistema 2 GiB)",
+		"memory": "faltam 1,5 GiB de memória: tem 6 GiB, precisa 7,5 GiB (limites da versão em execução 4,25 GiB + limites do canário (sem o estado compartilhado) 1,25 GiB + reserva do sistema 2 GiB)",
 		"disk":   "faltam 23 GiB de disco livre: tem 50 GiB, precisa 73 GiB (imagens (4 versões) 6 GiB + cotas de dados 63 GiB + reserva final 4 GiB)",
 	}
 	for _, s := range r.Shortfalls {
@@ -194,7 +194,7 @@ func TestDeceiveFit(t *testing.T) {
 	if !r.OK || r.Deceive == nil || !r.Deceive.Fits {
 		t.Fatalf("host grande sem engano: %+v", r.Deceive)
 	}
-	if r.Deceive.Need != (Need{CPUs: 4, Mem: 8 * GiB, Disk: 75 * GiB}) || r.Deceive.Extra != (Need{CPUs: 1, Mem: GiB, Disk: 2 * GiB}) {
+	if r.Deceive.Need != (Need{CPUs: 4, Mem: 8*GiB + 512*MiB, Disk: 75 * GiB}) || r.Deceive.Extra != (Need{CPUs: 1, Mem: GiB, Disk: 2 * GiB}) {
 		t.Fatalf("contas do engano: %+v", r.Deceive)
 	}
 	r = Install(p, svcs, Host{CPUs: 3, Mem: 7*GiB + 512*MiB, DiskFree: 74 * GiB})
@@ -203,7 +203,7 @@ func TestDeceiveFit(t *testing.T) {
 	}
 	want := []string{
 		"faltam 1 núcleo(s) de CPU para o engano ativo: tem 3, precisa 4 (pilha 3 + engano 1)",
-		"faltam 512 MiB de memória para o engano ativo: tem 7,5 GiB, precisa 8 GiB (pilha 7 GiB + engano 1 GiB)",
+		"faltam 1 GiB de memória para o engano ativo: tem 7,5 GiB, precisa 8,5 GiB (pilha 7,5 GiB + engano 1 GiB)",
 		"faltam 1 GiB de disco livre para o engano ativo: tem 74 GiB, precisa 75 GiB (pilha 73 GiB + engano 2 GiB)",
 	}
 	for i, s := range r.Deceive.Shortfalls {

@@ -15,6 +15,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strings"
 	"sync"
@@ -78,7 +79,8 @@ type MailStatus struct {
 type Status struct {
 	At      time.Time        `json:"at"`
 	Host    string           `json:"host"`
-	Health  string           `json:"health"` // ok | warn | critical
+	Version string           `json:"version,omitempty"` // release running, with or without the update guard
+	Health  string           `json:"health"`            // ok | warn | critical
 	Machine Machine          `json:"machine"`
 	Latency Latency          `json:"latency"`
 	Probes  []rollout.Stats  `json:"probes"`
@@ -99,6 +101,11 @@ type Agent struct {
 	prober   *rollout.Prober
 	guard    *rollout.Guard
 	notifier *alert.Notifier
+	// StatusDir, when set, gets a second copy of the status, readable by the
+	// group of the process: the console sees it and never the state directory,
+	// which holds the audit key.
+	StatusDir string
+
 	mail     *alert.SMTPConfig
 	sendMail func(context.Context, alert.Message) error
 	trail    *audit.Trail
@@ -134,7 +141,7 @@ func New(cfg *Config) (*Agent, error) {
 			continue // kind not stored on this host (for example postgres in an external database)
 		}
 		m.Kinds = append(m.Kinds, quota.Kind{Name: q.Kind, Dir: d.Dir, Pattern: d.Pattern, Quota: q.Bytes,
-			MinRetention: time.Duration(q.MinRetentionDays) * quota.Day, WarnDays: d.WarnDays, MeasureOnly: a.prof.MeasureOnly[q.Kind]})
+			MinRetention: time.Duration(q.MinRetentionDays) * quota.Day, WarnDays: d.WarnDays, MeasureOnly: cfg.MeasureOnly || a.prof.MeasureOnly[q.Kind]})
 	}
 	for k := range cfg.Kinds {
 		if _, ok := a.prof.Quota(k); !ok {
@@ -267,7 +274,7 @@ func (a *Agent) Run(ctx context.Context) error {
 // console must see that something is wrong rather than an old good status.
 func (a *Agent) Round(ctx context.Context) (Status, error) {
 	now := a.now().UTC()
-	st := Status{At: now, Host: a.cfg.HostName}
+	st := Status{At: now, Host: a.cfg.HostName, Version: releaseVersion(a.cfg.ReleaseEnv)}
 	var errs []string
 
 	host, err := capacity.Probe(a.cfg.DataDir)
@@ -318,13 +325,35 @@ func (a *Agent) Round(ctx context.Context) (Status, error) {
 	a.mu.Lock()
 	st.Mail = a.mailSt
 	a.mu.Unlock()
-	if err := writeStatus(filepath.Join(a.cfg.StateDir, StatusFile), st); err != nil {
+	if err := writeStatus(filepath.Join(a.cfg.StateDir, StatusFile), st, 0o600); err != nil {
 		errs = append(errs, err.Error())
+	}
+	if a.StatusDir != "" {
+		if err := writeStatus(filepath.Join(a.StatusDir, StatusFile), st, 0o640); err != nil {
+			errs = append(errs, err.Error())
+		}
 	}
 	if len(errs) > 0 {
 		return st, errors.New(strings.Join(errs, "; "))
 	}
 	return st, nil
+}
+
+var versionRe = regexp.MustCompile(`(?m)^POSSESSIO_VERSION=([A-Za-z0-9._-]{1,64})\r?$`)
+
+// releaseVersion reads the running version; anything unexpected is "".
+func releaseVersion(path string) string {
+	if path == "" {
+		return ""
+	}
+	b, err := os.ReadFile(filepath.Clean(path))
+	if err != nil || len(b) > 64<<10 {
+		return ""
+	}
+	if m := versionRe.FindSubmatch(b); m != nil {
+		return string(m[1])
+	}
+	return ""
 }
 
 func latencyOf(stats []rollout.Stats) Latency {
@@ -655,9 +684,8 @@ func Report(st Status) alert.Message {
 	return alert.Message{Subject: fmt.Sprintf("[Possessio %s] relatório diário: %s", st.Host, st.Health), Body: b.String()}
 }
 
-// writeStatus replaces the status atomically, mode 0600 (the console runs
-// with the same uid and only reads it).
-func writeStatus(path string, st Status) error {
+// writeStatus replaces the status atomically.
+func writeStatus(path string, st Status, mode os.FileMode) error {
 	b, err := json.Marshal(st)
 	if err != nil {
 		return err
@@ -668,7 +696,7 @@ func writeStatus(path string, st Status) error {
 	}
 	name := tmp.Name()
 	defer func() { _ = os.Remove(name) }()
-	if err := tmp.Chmod(0o600); err != nil {
+	if err := tmp.Chmod(mode); err != nil {
 		_ = tmp.Close()
 		return err
 	}

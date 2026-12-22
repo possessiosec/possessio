@@ -34,6 +34,8 @@ Active testing (lab only, with a signed scope) and the review of the suite's own
 
 ## Set it up
 
+**During the installation.** The installer asks for the OpenAI key in step 5, on the server's terminal, without echo (Enter skips it). When the stack is up it turns the advisor on with a default configuration: expensive routes and attack summary, shapes only, model `gpt-6-luna`, 100 thousand tokens a day per feature and US$ 10 a month. The console's setup assistant offers the same and gives the commands. To choose anything else, or to turn it on later, use the steps below.
+
 The console prepares the configuration and an admin applies it on the server. **The API key never passes through the console.**
 
 1. In the console, open **AI advisor** (control group). Choose the provider (OpenAI, a server on your network, or another compatible service), the model, the reasoning level, the prices per million tokens, the server ceilings and the features. Click **Prepare advisor.json** and download the file.

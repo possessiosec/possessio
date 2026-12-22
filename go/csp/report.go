@@ -211,7 +211,7 @@ func minimize(doc, dir, blocked, source, disp string, line, col int, sample bool
 	if col < 0 || col > 1<<24 {
 		col = 0
 	}
-	path := du.EscapedPath()
+	path := RedactPath(du.EscapedPath())
 	if path == "" {
 		path = "/"
 	}
@@ -225,6 +225,44 @@ func minimize(doc, dir, blocked, source, disp string, line, col int, sample bool
 		Disposition: disp,
 		HadSample:   sample,
 	}, true
+}
+
+// TokenSegment replaces a path segment that looks like a secret or an identifier in a kept path.
+const TokenSegment = ":token"
+
+// RedactPath is a same-origin path as it is kept in the log (BK-CP22): cut at the first ';' (path parameters such
+// as jsessionid), and each segment that looks like a token (24 characters or more, or 16 or more that are hex, or
+// base64 with digits) replaced by ":token". Session ids, reset links and object ids in the path never reach the log.
+func RedactPath(p string) string {
+	p, _, _ = strings.Cut(p, ";")
+	seg := strings.Split(p, "/")
+	for i, s := range seg {
+		if tokenLike(s) {
+			seg[i] = TokenSegment
+		}
+	}
+	return strings.Join(seg, "/")
+}
+
+func tokenLike(s string) bool {
+	if len(s) >= 24 {
+		return true
+	}
+	if len(s) < 16 {
+		return false
+	}
+	hex, b64, digits := true, true, 0
+	for _, c := range s {
+		isDigit := c >= '0' && c <= '9'
+		isHex := isDigit || c >= 'a' && c <= 'f' || c >= 'A' && c <= 'F' || c == '-'
+		isB64 := isDigit || c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c == '-' || c == '_' || c == '+' || c == '=' || c == '%'
+		if isDigit {
+			digits++
+		}
+		hex = hex && isHex
+		b64 = b64 && isB64
+	}
+	return hex && digits > 0 || b64 && digits >= 2
 }
 
 // where reduces a blocked URL: keywords as they are, data:/blob: as the scheme, same-origin URLs as their path,
@@ -250,7 +288,7 @@ func where(blocked, docHost string) string {
 		return strings.ToLower(u.Scheme) + ":"
 	}
 	if strings.EqualFold(u.Host, docHost) {
-		p := u.EscapedPath()
+		p := RedactPath(u.EscapedPath())
 		if p == "" {
 			p = "/"
 		}

@@ -80,6 +80,7 @@ New families, so they never collide with the library's (`BK-K`, `BK-J`, `BK-P`, 
 | `BK-FP` | Financial-grade resource server profile: FAPI 2.0 and Open Finance Brasil ([fapi-profile.md](fapi-profile.md)) |
 | `BK-RV`, `BK-PD`, `BK-SC` | Identity provider signals (OpenID SSF, CAEP, RISC), problem details (RFC 9457) and VEX in the release ([ssf-signals.md](ssf-signals.md)) |
 | `BK-CK` | Legacy cookie hardening at the edge, RFC 6265bis ([cookie-flags.md](cookie-flags.md)) |
+| `BK-BKP` | Encrypted backup and restore of configuration, database, Vault, audit trail and logs ([config-backup.md](config-backup.md)) |
 | `BK-OS` | Open standards: edge certificate source (RFC 9440), cloud WAF ([open-standards.md](open-standards.md)) |
 | `ST-nn` | Suite threats ([threat-model.md](threat-model.md)) |
 | `S-nnnn` | Suite ADRs ([adr/](adr/)) |

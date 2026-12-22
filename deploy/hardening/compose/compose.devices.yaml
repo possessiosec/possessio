@@ -1,0 +1,95 @@
+# Copyright 2026 Under Protection
+# SPDX-License-Identifier: AGPL-3.0-only
+#
+# Matrícula de aparelhos em produção (compose-enroll fase A, BK-CD75..CD79, spec/suite/enroll.md): o possessio-enroll,
+# único escritor do cadastro que o gate só lê. Não faz parte do padrão: o start.sh só soma este arquivo ao
+# compose.production.yaml quando POSSESSIO_ENROLL_DEVICES=on no host.env (deploy/container/devices.sh setup, ou o
+# assistente). Não confundir com o compose.enroll.yaml (POSSESSIO_ENROLL=1), que é a matrícula de servidores legados.
+#
+#   POSSESSIO_ENROLL_IMAGE=registry.example.com/possessio/enroll@sha256:... (assinada, como as outras)
+#
+# - CA de aparelhos em arquivo (POSSESSIO_ENROLL_CA=file): certificado em $PKI/enroll/device-ca.crt, chave só no segredo
+#   enroll-device-ca-key (0400, dono 65532, fora da imagem e do Compose), ambos do devices.sh. A revogação é o estado do
+#   aparelho no cadastro, que o gate confere a cada chamada; não há CRL nesta fase (step-ca com CRL é a fase B).
+# - Redes: devices (interna) só com a borda, que encaminha o nome público da matrícula (apps.sh render, rota
+#   possessio_enroll); registry (interna) só com o PostgreSQL; enroll-egress só dele, para buscar o JWKS do IdP do
+#   cliente. Nunca em core, edge, kms nem ops: não alcança o Redis, o gate, o WAF nem o KMS.
+# - Listener público só para a borda: TLS 1.3 com o certificado de cliente da CA interna e o SPIFFE ID do Envoy; o
+#   certificado do aparelho chega no cabeçalho que a borda reescreve e é conferido de novo aqui.
+# - Listener do operador (suspender, retomar, revogar) sem autenticação própria: só no loopback do contêiner e sem porta
+#   publicada; chega-se a ele por docker exec ou um sidecar autenticado.
+# - Banco: papel possessio_enroll (deploy/sql/enroll-write-side.sql) com a senha do segredo postgres-enroll-password,
+#   aplicado pelo start.sh a cada subida, e mTLS com o certificado do serviço.
+
+x-hardening: &hardening
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true", "${POSSESSIO_SECOPT_DEFAULT:-apparmor=possessio-default}"]
+  restart: unless-stopped
+  logging: { driver: json-file, options: { max-size: "10m", max-file: "5" } }
+
+services:
+  # A borda ganha a rede devices. O endurecimento se repete porque o check-runtime julga cada arquivo Compose sozinho (o
+  # Compose une as listas, sem afrouxar nada).
+  envoy:
+    read_only: true
+    cap_drop: [ALL]
+    user: "65532:65532"
+    security_opt: ["no-new-privileges:true", "seccomp=${POSSESSIO_SECCOMP_DIR:-/etc/possessio/seccomp}/envoy.json", "${POSSESSIO_SECOPT_ENVOY:-apparmor=possessio-envoy}"]
+    networks: [devices]
+
+  # O PostgreSQL ganha a rede registry, dividida só com o possessio-enroll.
+  postgres:
+    read_only: true
+    cap_drop: [ALL]
+    user: "70:70"
+    security_opt: ["no-new-privileges:true", "${POSSESSIO_SECOPT_DEFAULT:-apparmor=possessio-default}"]
+    networks: [registry]
+
+  enroll:
+    <<: *hardening
+    image: ${POSSESSIO_ENROLL_IMAGE:?referência registry/possessio/enroll@sha256:... assinada}
+    user: "65532:65532"
+    labels: { possessio.component: enroll }
+    networks: [devices, registry, enroll-egress]
+    environment:
+      POSSESSIO_ENROLL_CA: file
+      POSSESSIO_ENROLL_DEVICE_CA_CERT_FILE: /etc/possessio/tls/device-ca.crt
+      POSSESSIO_ENROLL_DEVICE_CA_KEY_FILE: /run/secrets/enroll-device-ca-key
+      POSSESSIO_ENROLL_PUBLIC_ORIGIN: https://${POSSESSIO_ENROLL_DEVICES_HOST:?nome público da matrícula (devices.sh setup)}
+      POSSESSIO_ENROLL_LISTEN: 0.0.0.0:9443
+      POSSESSIO_ENROLL_OPERATOR_LISTEN: 127.0.0.1:9444
+      POSSESSIO_ENROLL_TLS_CERT_FILE: /etc/possessio/tls/enroll.crt
+      POSSESSIO_ENROLL_TLS_KEY_FILE: /run/secrets/enroll-tls-key
+      POSSESSIO_ENROLL_EDGE_CA_FILE: /etc/possessio/tls/ca.crt
+      POSSESSIO_ENROLL_EDGE_CALLER: spiffe://example.org/possessio/envoy
+      # IdP do cliente e plataformas: entradas da instalação (devices.sh setup), nunca valor do repositório.
+      POSSESSIO_ENROLL_TOKEN_ISSUER: ${POSSESSIO_ENROLL_TOKEN_ISSUER:?emissor do token do IdP do cliente (devices.sh setup)}
+      POSSESSIO_ENROLL_TOKEN_AUDIENCE: ${POSSESSIO_ENROLL_TOKEN_AUDIENCE:?audiência do token (devices.sh setup)}
+      POSSESSIO_ENROLL_JWKS_URI: ${POSSESSIO_ENROLL_JWKS_URI:?JWKS https do IdP do cliente (devices.sh setup)}
+      POSSESSIO_ENROLL_STEP_UP_CLAIM: ${POSSESSIO_ENROLL_STEP_UP_CLAIM:-acr}
+      POSSESSIO_ENROLL_STEP_UP_VALUES: ${POSSESSIO_ENROLL_STEP_UP_VALUES:-}
+      POSSESSIO_ENROLL_APPATTEST_TEAM_ID: ${POSSESSIO_ENROLL_APPATTEST_TEAM_ID:-}
+      POSSESSIO_ENROLL_APPATTEST_BUNDLE_ID: ${POSSESSIO_ENROLL_APPATTEST_BUNDLE_ID:-}
+      POSSESSIO_ENROLL_ANDROID_KEY: ${POSSESSIO_ENROLL_ANDROID_KEY:-false}
+      POSSESSIO_REGISTRY: postgres
+      POSSESSIO_REGISTRY_URL: postgres://possessio_enroll@postgres:5432/possessio?sslmode=verify-full&sslrootcert=/etc/possessio/tls/ca.crt&sslcert=/etc/possessio/tls/enroll.crt&sslkey=/run/secrets/enroll-tls-key
+      POSSESSIO_REGISTRY_PASSWORD_FILE: /run/secrets/postgres-enroll-password
+    secrets: [enroll-device-ca-key, enroll-tls-key, postgres-enroll-password]
+    volumes:
+      # device-ca.crt, enroll.crt e ca.crt (CA interna), só leitura.
+      - ${POSSESSIO_PKI_DIR:-/etc/possessio/pki}/enroll:/etc/possessio/tls:ro
+    deploy: { resources: { limits: { cpus: "1", memory: 128M, pids: 128 } } }
+    depends_on:
+      postgres: { condition: service_healthy }
+
+networks:
+  devices: { internal: true }
+  registry: { internal: true }
+  # Só a saída para o JWKS do IdP do cliente (https); nada mais entra por aqui.
+  enroll-egress: {}
+
+secrets:
+  enroll-device-ca-key: { file: "${POSSESSIO_SECRETS_DIR:-/run/possessio-secrets}/enroll-device-ca.key" }
+  enroll-tls-key: { file: "${POSSESSIO_SECRETS_DIR:-/run/possessio-secrets}/enroll-tls.key" }
+  postgres-enroll-password: { file: "${POSSESSIO_SECRETS_DIR:-/run/possessio-secrets}/postgres-enroll-password" }

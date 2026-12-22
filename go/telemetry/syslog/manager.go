@@ -113,6 +113,17 @@ func (m *Manager) Tick() {
 	}
 }
 
+// Pending é quantos eventos ainda estão só na memória dos destinos: nem enviados nem no spool.
+func (m *Manager) Pending() int64 {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	var n int64
+	for _, s := range m.senders {
+		n += s.pending.Load()
+	}
+	return n
+}
+
 // Stats devolve os contadores por destino.
 func (m *Manager) Stats() map[string]Stats {
 	m.mu.Lock()

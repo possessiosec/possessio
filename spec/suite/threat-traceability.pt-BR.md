@@ -6,12 +6,12 @@
 
 A tabela é uma busca por identificadores. **Atacada pela bateria**: um caso da bateria cita a ameaça. **Citada por testes**: algum teste cita a ameaça. **Testes das regras dela**: algum teste cita ao menos uma das regras que a mitigam. **Só no modelo formal**: só o Lean a cita. **Sem teste automatizado**: nada a cita; é lacuna de cobertura, não falha conhecida. Um teste que cita uma ameaça mostra que alguém escreveu um teste com ela em mente, não que o teste basta. Parte das ameaças foi escrita depois do caso de bateria que as cita.
 
-**783 ameaças** definidas em tabela, 383 delas com nota de risco antes da mitigação.
+**841 ameaças** definidas em tabela, 403 delas com nota de risco antes da mitigação.
 
 | | atacada pela bateria | citada por testes | testes das regras dela | só no modelo formal | sem teste automatizado |
 |---|---|---|---|---|---|
-| Todas | 69 | 323 | 236 | 4 | 151 |
-| Com nota de risco | 61 | 140 | 138 | 4 | 40 |
+| Todas | 69 | 377 | 240 | 4 | 151 |
+| Com nota de risco | 61 | 156 | 142 | 4 | 40 |
 
 | ST | Ameaça | Risco | Regras | Bateria | Testes que citam | Regras com teste | Lean | Estado |
 |---|---|---|---|---|---|---|---|---|
@@ -169,7 +169,7 @@ A tabela é uma busca por identificadores. **Atacada pela bateria**: um caso da 
 | ST-152 | Uma linha forjada num log do Coraza, do Tetragon ou do coletor ataca o ingestor (linha enorme, aninhamento fundo, defeito de parser) | Medium | 1 | BAT-TEL-23, BAT-TEL-24 | 1 | 0/1 | — | atacada pela bateria |
 | ST-153 | O spool em disco vaza eventos ou é editado enquanto o SIEM está fora | Low | 2 | — | — | 1/2 | ✓ | testes das regras dela |
 | ST-154 | Um plano de controle ou uma credencial do painel comprometidos desviam a exportação do SIEM para um host do atacante, com uma assinatura | High | 5 | — | — | 3/5 | — | testes das regras dela |
-| ST-155 | Um intruso apaga segmentos antigos da auditoria e acrescenta um registro `audit.retention` forjado, para a trilha parecer podada de forma legítima | Medium | 2 | BAT-TEL-08 | — | 1/2 | ✓ | atacada pela bateria |
+| ST-155 | Um intruso apaga segmentos antigos da auditoria e acrescenta um registro `audit.retention` forjado, para a trilha parecer podada de forma legítima | Medium | 2 | BAT-TEL-08 | 1 | 1/2 | ✓ | atacada pela bateria |
 | ST-160 | Um chamador que não é a borda manda o próprio `x-forwarded-client-cert` (ou o cabeçalho de certificado da borda) e o gate liga o pedido a um aparel… | High | 3 | BAT-ADP-01 | — | 1/3 | ✓ | atacada pela bateria |
 | ST-161 | O adaptador decide: erro do gate, pânico, gate ausente ou plugin do gateway vira permissão, ou uma recusa vira 2xx | High | 3 | BAT-ADP-03, BAT-ADP-04, BAT-ADP-05 (+2) | — | 0/3 | — | atacada pela bateria |
 | ST-162 | Com TLS nos listeners de decisão, um endereço (loopback, IP de pod) ou um certificado não verificado ou fora do mapa é tomado como a borda | Medium | 3 | BAT-ADP-10, BAT-ADP-12, BAT-ADP-13 (+2) | — | 2/3 | — | atacada pela bateria |
@@ -514,7 +514,7 @@ A tabela é uma busca por identificadores. **Atacada pela bateria**: um caso da 
 | ST-644 | Enxurrada de relatórios enche o disco ou esconde relatórios reais | — | 3 | — | 2 | 2/3 | — | citada por testes |
 | ST-645 | Relatórios forjados empurram uma fonte para a política | — | 2 | — | 1 | 2/2 | — | citada por testes |
 | ST-646 | Relatórios vazam dado pessoal (token em URL, amostra de script) | — | 1 | — | 1 | 1/1 | — | citada por testes |
-| ST-647 | Uma política quebra a aplicação | — | 2 | — | 1 | 2/2 | — | citada por testes |
+| ST-647 | Uma política quebra a aplicação | — | 2 | — | 2 | 2/2 | — | citada por testes |
 | ST-648 | Arquivo de política editado no lugar, ou `current` apontando para outra versão, enfraquece a proteção em silêncio | — | 1 | — | 1 | 1/1 | — | citada por testes |
 | ST-649 | A borda deixa de repassar scripts (codificação não verificável, tamanho, falha) | — | 3 | — | 2 | 3/3 | — | citada por testes |
 | ST-650 | O tokenizador vira alvo de HTML forjado | — | 2 | — | 1 | 2/2 | — | citada por testes |
@@ -742,7 +742,7 @@ A tabela é uma busca por identificadores. **Atacada pela bateria**: um caso da 
 | ST-1010 | Conselheiro invadido usado para sair para a rede. | — | 0 | — | 1 | 0/0 | — | citada por testes |
 | ST-1011 | Admin passa a aprovar tudo que vem da IA (viés de automação). | — | 0 | — | 1 | 0/0 | — | citada por testes |
 | ST-1012 | Teste ativo dirigido pela IA atinge produção. | — | 0 | — | 2 | 0/0 | — | citada por testes |
-| ST-1013 | Vaza a chave da API do provedor: digitada num formulário web que uma console invadida lê, passada como argumento (visível na lista de processos), g… | — | 0 | — | 2 | 0/0 | — | citada por testes |
+| ST-1013 | Vaza a chave da API do provedor: digitada num formulário web que uma console invadida lê, passada como argumento (visível na lista de processos), g… | — | 0 | — | 3 | 0/0 | — | citada por testes |
 | ST-1040 | Um segredo num log (token, prova DPoP, cookie, chave, senha) sai no pacote de suporte e é reaproveitado por quem recebe o arquivo | — | 3 | — | 1 | 3/3 | — | citada por testes |
 | ST-1041 | Dados pessoais dos clientes (e-mail, CPF, IP, aparelho) entregues ao suporte ou a uma IA de fora | — | 1 | — | 1 | 1/1 | — | citada por testes |
 | ST-1042 | Alguém sem sessão na console, ou uma página de outro site, baixa os logs | — | 1 | — | 1 | 1/1 | — | citada por testes |
@@ -798,3 +798,61 @@ A tabela é uma busca por identificadores. **Atacada pela bateria**: um caso da 
 | ST-1121 | Um corpo acima do limite de uma aplicação chega a uma camada que guarda ou inspeciona mais do que essa aplicação permite, ou uma camada o recusa de… | Medium | 5 | — | 3 | 5/5 | — | citada por testes |
 | ST-1122 | Um limite de corpo maior deixa o atacante mandar corpos montados para a busca de token do gate gastar mais CPU por pedido | Medium | 2 | — | 2 | 2/2 | — | citada por testes |
 | ST-1123 | Um limite maior numa aplicação aumenta a memória que cada conexão de cliente pode segurar na borda, para todas as aplicações (buffer do ouvinte, ja… | Medium | 3 | — | 2 | 3/3 | — | citada por testes |
+| ST-1130 | Uma cópia que vaza (segunda pasta, download, disco roubado) entrega certificados, chaves e senhas da suíte | — | 1 | — | 1 | 1/1 | — | citada por testes |
+| ST-1131 | Quem escreve nas cópias altera uma, ou fabrica outra com a chave pública, para plantar configuração na próxima restauração | — | 1 | — | 2 | 1/1 | — | citada por testes |
+| ST-1132 | Uma cópia forjada grava fora da configuração durante a restauração | — | 1 | — | 1 | 1/1 | — | citada por testes |
+| ST-1133 | Uma console tomada planta um link na pasta dela para a execução de root copiar outro arquivo do servidor | — | 1 | — | 1 | 1/1 | — | citada por testes |
+| ST-1134 | A chave de recuperação fica no servidor: um invasor abre todas as cópias, ou o servidor se perde junto e nenhuma abre | — | 2 | — | 3 | 2/2 | — | citada por testes |
+| ST-1135 | Relógio errado, disco cheio ou falhas repetidas fazem a rotação apagar as cópias boas | — | 3 | — | 1 | 3/3 | — | citada por testes |
+| ST-1136 | A segunda pasta é um compartilhamento desmontado: as cópias vão para o mesmo disco e se perdem com o servidor | — | 1 | — | 1 | 1/1 | — | citada por testes |
+| ST-1137 | Uma restauração deixa a proteção quebrada ou fora do ar | — | 4 | — | 3 | 4/4 | — | citada por testes |
+| ST-1138 | Depois de uma atualização o timer roda um programa antigo ou ausente e as cópias param sem ninguém notar | — | 2 | — | 1 | 2/2 | — | citada por testes |
+| ST-1139 | Uma conta de operador tomada baixa cópias, ou pede outro arquivo do servidor | — | 1 | — | 1 | 1/1 | — | citada por testes |
+| ST-1140 | Uma referência de segredo é desviada para outro arquivo: `secret:../x`, um link na pasta de segredos, ou um destino SIEM criado na console que apon… | — | 2 | — | 6 | 2/2 | — | citada por testes |
+| ST-1141 | O serviço de telemetria, ligado por padrão e o único que lê todos os logs e ainda tem saída para o SIEM do cliente, é comprometido e usado para exf… | — | 2 | — | 3 | 2/2 | — | citada por testes |
+| ST-1142 | A telemetria sobe num servidor com logs já grandes, carrega um arquivo inteiro de uma vez, é morta por memória e recomeça, e nada chega ao SIEM | — | 2 | — | 2 | 2/2 | — | citada por testes |
+| ST-1143 | A atualização de uma instalação existente não acha chave ou certificado da telemetria: a pilha inteira não sobe, ou sobe sem telemetria e ninguém p… | — | 2 | — | 3 | 2/2 | — | citada por testes |
+| ST-1144 | Um reinício da telemetria reenvia eventos antigos, escondendo um real entre repetidos, ou pula o que foi escrito, girado ou removido enquanto ela e… | — | 1 | — | 3 | 1/1 | — | citada por testes |
+| ST-1145 | Os certificados da telemetria e da console vencem um ano depois da instalação: a tela SIEM para e ninguém consegue mudar ou testar destinos | Medium | 1 | — | — | 1/1 | — | testes das regras dela |
+| ST-1146 | O export do Tetragon, com a linha de comando de todo processo do servidor (senhas inclusive), chega ao contêiner da telemetria, que tem saída para … | Medium | 2 | — | 1 | 1/2 | — | citada por testes |
+| ST-1147 | Os certificados do mTLS interno ou a CA interna vencem: os serviços se recusam entre si e todas as aplicações protegidas caem de uma vez | High | 3 | — | 2 | 3/3 | — | citada por testes |
+| ST-1148 | Uma renovação troca a chave do coletor ou para no meio: os sensores recusam o pin ou os serviços se recusam entre si | Medium | 2 | — | — | 2/2 | — | testes das regras dela |
+| ST-1149 | A chave da CA interna vaza e quem a tem se passa por qualquer serviço na rede interna | Medium | 2 | — | 1 | 2/2 | — | citada por testes |
+| ST-1150 | Uma aplicação protegida roda no próprio host da proteção: o firewall do host que o instalador liga descarta o que vem dos contêineres, a borda resp… | Medium | 1 | — | 1 | 1/1 | — | citada por testes |
+| ST-1151 | O serviço da história, ligado por padrão e que lê todos os logs, é comprometido por uma linha que o atacante controla e usado para exfiltrar ou par… | Medium | 1 | — | 3 | 1/1 | — | citada por testes |
+| ST-1152 | O preparo da história falha (segredos em memória, imagem não verificada, disco cheio) e a pilha não sobe, ou sobe com uma história que não assina nada | Medium | 1 | — | 2 | 1/1 | — | citada por testes |
+| ST-1153 | A cópia da linha da borda guarda endereços de clientes no disco depois de a história ser desligada ou parar | Medium | 1 | — | 1 | 1/1 | — | citada por testes |
+| ST-1154 | O suporte remoto pronto em toda instalação vira uma entrada que ninguém pediu: uma console tomada encontra um serviço root à espera em cada servidor | — | 1 | — | 2 | 1/1 | — | citada por testes |
+| ST-1155 | O pacote da ponte guardado na pasta da pilha é trocado no servidor, e a console entrega outro binário | — | 2 | — | 2 | 2/2 | — | citada por testes |
+| ST-1156 | A primeira política da instalação padrão bloqueia uma aplicação que ninguém revisou | — | 1 | — | 2 | 1/1 | — | citada por testes |
+| ST-1157 | A promoção automática volta logo depois de o operador desfazê-la, e a aplicação continua quebrada | — | 1 | — | 1 | 1/1 | — | citada por testes |
+| ST-1158 | Duas escritas simultâneas no repositório perdem uma aprovação ou quebram a cadeia do histórico | — | 1 | — | 1 | 1/1 | — | citada por testes |
+| ST-1159 | Páginas grandes pedidas ao mesmo tempo esgotam a memória do serviço | — | 2 | — | 1 | 2/2 | — | citada por testes |
+| ST-1160 | Uma pilha ainda subindo parece sob ataque e aplica sem nada aprendido | — | 1 | — | 1 | 1/1 | — | citada por testes |
+| ST-1161 | O serviço fora do ar derruba as páginas junto, ou uma política aplicada deixa de ser enviada em silêncio | — | 2 | — | 5 | 2/2 | — | citada por testes |
+| ST-1162 | Um contêiner `csp` comprometido lê ou muda páginas de todas as aplicações | — | 2 | — | 1 | 0/2 | — | citada por testes |
+| ST-1170 | A instalação em contêineres sobe o banco `possessio` vazio: o gate não entra como `possessio_gate` e recusa todo pedido em `enforce`; o operador qu… | High | 3 | — | — | 3/3 | ✓ | testes das regras dela |
+| ST-1171 | A CA de aparelhos em arquivo emite certificado fora do perfil da matrícula, ou o serviço sobe em produção no modo de laboratório e emite por uma CA… | Medium | 2 | — | 1 | 2/2 | — | citada por testes |
+| ST-1172 | A chave da CA de aparelhos vaza do host (segredo legível, link para outro arquivo, cópia no pacote) e quem a tem cunha certificados que a borda aceita | High | 1 | — | 4 | 1/1 | — | citada por testes |
+| ST-1173 | Um cliente manda o próprio `X-Possessio-Device-Cert` (ou chega direto ao `possessio-enroll`) para matricular ou girar com um certificado que não tem | High | 1 | — | 2 | 1/1 | — | citada por testes |
+| ST-1174 | Um certificado de aparelho revogado no cadastro segue aceito porque a fase A não publica CRL | Medium | 1 | — | — | 1/1 | — | testes das regras dela |
+| ST-1175 | O listener do operador (revogação, chamadas administrativas) é alcançável pela rede da borda ou pelo host | Medium | 1 | — | 2 | 1/1 | — | citada por testes |
+| ST-1176 | Ligar a matrícula dá a um papel mais do que ele precisa, ou deixa o papel e a senha no banco com a matrícula desligada | Medium | 2 | — | 1 | 2/2 | — | citada por testes |
+| ST-1177 | Uma borda comprometida chega ao PostgreSQL ou à chave da CA pelo serviço de matrícula | High | 1 | — | 1 | 1/1 | — | citada por testes |
+| ST-1178 | Uma configuração adulterada ou descuidada aponta o emissor ou o JWKS do token para http ou para um host do atacante, ou leva o Team ID de outro app… | Medium | 1 | — | 2 | 1/1 | — | citada por testes |
+| ST-1180 | O agente passa a rodar em todo host, perto do root, e lê toda pasta de dados: quem o toma lê logs e a trilha assinada | — | 0 | — | 1 | 0/0 | — | citada por testes |
+| ST-1181 | Um serviço ligado por uma atualização apaga registros que o operador guardava | — | 0 | — | 1 | 0/0 | — | citada por testes |
+| ST-1182 | A pasta do status entrega à console mais que o status: a chave da trilha do agente ou o estado da atualização | — | 0 | — | 2 | 0/0 | — | citada por testes |
+| ST-1183 | A sonda dá alarme falso em toda instalação (rota em enforce, certificado do operador, servidor que não alcança o próprio endereço público), e o ala… | — | 0 | — | 1 | 0/0 | — | citada por testes |
+| ST-1184 | Uma atualização reinicia a guarda enquanto ela espera a troca que pediu, e a volta automática se perde | — | 0 | — | 1 | 0/0 | — | citada por testes |
+| ST-1185 | Ligar a atualização automática depois, rodando o instalador de novo, apagava do `host.env` a pasta dos segredos e a borda gerada, e a pilha voltava… | — | 0 | — | 2 | 0/0 | — | citada por testes |
+| ST-1186 | Uma tela da console que reescreve o apps.env perde a linha dos arquivos sensíveis, e o próximo `apply` manda `.env` e `.git` à aplicação sem ningué… | — | 1 | — | 1 | 1/1 | — | citada por testes |
+| ST-1187 | A jaula está de pé e o operador acredita que a varredura cai nela, mas só o nome isca era desviado | — | 2 | — | 3 | 2/2 | — | citada por testes |
+| ST-1188 | O operador acredita que injeção de SQL e login forçado são desviados, e deixa a rota em observação | — | 1 | — | 2 | 1/1 | — | citada por testes |
+| ST-1189 | Ligar o desvio derruba a borda: o Envoy recusa a expressão e todas as aplicações saem do ar | — | 1 | — | 2 | 1/1 | — | citada por testes |
+| ST-1190 | Num servidor com assinatura por chave o comando mostra texto de exemplo na identidade, e o operador põe uma que aceita qualquer assinante | — | 1 | — | 2 | 0/1 | — | citada por testes |
+| ST-1191 | A ponte, que roda como root, fica numa versão velha com falha conhecida enquanto a pilha se atualiza, ou uma atualização liga uma ponte que o opera… | — | 1 | — | 2 | 1/1 | — | citada por testes |
+| ST-1192 | Alguém com acesso ao host apaga o segmento mais novo ou corta as últimas linhas, e o que sobra da cadeia ainda confere | High | 3 | — | 1 | 3/3 | ✓ | citada por testes |
+| ST-1193 | Depois de um rollback, um serviço que só a versão recusada tinha continua no ar, com o acesso dele a logs e segredos, fora de qualquer versão em uso | — | 0 | — | 1 | 0/0 | — | citada por testes |
+| ST-1200 | O desvio em observação esconde um arquivo legítimo da aplicação porque a expressão pega um caminho real (`/static/.env.js`, `/datasets/data.zip`) | — | 2 | — | 1 | 2/2 | — | citada por testes |
+| ST-1201 | Quem escreve a trilha (o contêiner da história, que tem a chave de assinatura, ou quem grava só na pasta dele) corta o fim e apaga a âncora, ou põe… | High | 2 | — | 4 | 2/2 | — | citada por testes |

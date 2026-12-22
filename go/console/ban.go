@@ -219,6 +219,7 @@ func (s *Server) banPreview(w http.ResponseWriter, r *http.Request, op string) {
 		return
 	}
 	cur, curErr := s.currentEdge()
+	edge.SecretFiles = cur.SecretFiles
 	if trap.Set {
 		edge.TrapHost, edge.TrapMode = strings.ToLower(trap.Host), trap.Mode
 		if edge.TrapMode == "jail" {

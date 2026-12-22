@@ -6,12 +6,12 @@
 
 The table is a search for identifiers. **Attacked by the battery**: a battery case cites the threat. **Cited by tests**: some test cites the threat. **Tests of its rules**: some test cites at least one of the rules that mitigate it. **Formal model only**: only the Lean development cites it. **No automated test**: nothing cites it; a coverage gap, not a known flaw. A test that cites a threat shows that someone wrote a test with it in mind, not that the test is sufficient. Some threats were written after the battery case that cites them.
 
-**783 threats** defined in a table, 383 of them rated for risk before mitigation.
+**841 threats** defined in a table, 403 of them rated for risk before mitigation.
 
 | | attacked by the battery | cited by tests | tests of its rules | formal model only | no automated test |
 |---|---|---|---|---|---|
-| All | 69 | 323 | 236 | 4 | 151 |
-| Rated | 61 | 140 | 138 | 4 | 40 |
+| All | 69 | 377 | 240 | 4 | 151 |
+| Rated | 61 | 156 | 142 | 4 | 40 |
 
 | ST | Threat | Risk | Rules | Battery | Tests citing it | Rules with tests | Lean | Status |
 |---|---|---|---|---|---|---|---|---|
@@ -169,7 +169,7 @@ The table is a search for identifiers. **Attacked by the battery**: a battery ca
 | ST-152 | A crafted line in a Coraza, Tetragon or collector log attacks the ingestor (huge line, deep nesting, parser defect) | Medium | 1 | BAT-TEL-23, BAT-TEL-24 | 1 | 0/1 | — | attacked by the battery |
 | ST-153 | The disk spool leaks events or is edited while the SIEM is down | Low | 2 | — | — | 1/2 | ✓ | tests of its rules |
 | ST-154 | A compromised control plane or panel credential redirects the SIEM export to a host the attacker controls, with one signature | High | 5 | — | — | 3/5 | — | tests of its rules |
-| ST-155 | An intruder deletes old audit segments and appends a forged `audit.retention` record so the trail looks legitimately pruned | Medium | 2 | BAT-TEL-08 | — | 1/2 | ✓ | attacked by the battery |
+| ST-155 | An intruder deletes old audit segments and appends a forged `audit.retention` record so the trail looks legitimately pruned | Medium | 2 | BAT-TEL-08 | 1 | 1/2 | ✓ | attacked by the battery |
 | ST-160 | A caller that is not the edge sends its own `x-forwarded-client-cert` (or the edge certificate header) and the gate binds the request to a device i… | High | 3 | BAT-ADP-01 | — | 1/3 | ✓ | attacked by the battery |
 | ST-161 | The adapter decides: a gate error, a panic, a missing gate or a gateway plugin turns into allow, or a deny into a 2xx | High | 3 | BAT-ADP-03, BAT-ADP-04, BAT-ADP-05 (+2) | — | 0/3 | — | attacked by the battery |
 | ST-162 | With TLS on the decision listeners, an address (loopback, a pod IP) or an unverified or unmapped certificate is taken as the edge | Medium | 3 | BAT-ADP-10, BAT-ADP-12, BAT-ADP-13 (+2) | — | 2/3 | — | attacked by the battery |
@@ -514,7 +514,7 @@ The table is a search for identifiers. **Attacked by the battery**: a battery ca
 | ST-644 | Report flood fills the disk or hides real reports | — | 3 | — | 2 | 2/3 | — | cited by tests |
 | ST-645 | Forged reports push a source into the policy | — | 2 | — | 1 | 2/2 | — | cited by tests |
 | ST-646 | Reports leak personal data (tokens in URLs, script samples) | — | 1 | — | 1 | 1/1 | — | cited by tests |
-| ST-647 | A policy breaks the application | — | 2 | — | 1 | 2/2 | — | cited by tests |
+| ST-647 | A policy breaks the application | — | 2 | — | 2 | 2/2 | — | cited by tests |
 | ST-648 | A policy file edited in place, or a `current` pointing elsewhere, weakens protection silently | — | 1 | — | 1 | 1/1 | — | cited by tests |
 | ST-649 | The edge stops forwarding scripts (unverifiable encoding, size, failure) | — | 3 | — | 2 | 3/3 | — | cited by tests |
 | ST-650 | The tokenizer becomes a target for crafted HTML | — | 2 | — | 1 | 2/2 | — | cited by tests |
@@ -742,7 +742,7 @@ The table is a search for identifiers. **Attacked by the battery**: a battery ca
 | ST-1010 | A compromised advisor is used to reach the network. | — | 0 | — | 1 | 0/0 | — | cited by tests |
 | ST-1011 | The admin starts approving everything from the AI (automation bias). | — | 0 | — | 1 | 0/0 | — | cited by tests |
 | ST-1012 | AI-driven active testing hits production. | — | 0 | — | 2 | 0/0 | — | cited by tests |
-| ST-1013 | The provider's API key leaks: typed in a web form that a compromised console reads, passed as an argument (visible in the process list), written to… | — | 0 | — | 2 | 0/0 | — | cited by tests |
+| ST-1013 | The provider's API key leaks: typed in a web form that a compromised console reads, passed as an argument (visible in the process list), written to… | — | 0 | — | 3 | 0/0 | — | cited by tests |
 | ST-1040 | A secret in a log (token, DPoP proof, cookie, key, password) leaves in the support package and is replayed by whoever gets the file | — | 3 | — | 1 | 3/3 | — | cited by tests |
 | ST-1041 | Customers' personal data (e-mail, CPF, IP, device) handed to support or to an outside AI | — | 1 | — | 1 | 1/1 | — | cited by tests |
 | ST-1042 | Someone without a console session, or a page on another site, downloads the logs | — | 1 | — | 1 | 1/1 | — | cited by tests |
@@ -798,3 +798,61 @@ The table is a search for identifiers. **Attacked by the battery**: a battery ca
 | ST-1121 | A body above an application's limit reaches a layer that holds or inspects more than that application allows, or one layer refuses it differently f… | Medium | 5 | — | 3 | 5/5 | — | cited by tests |
 | ST-1122 | A higher body limit lets an attacker send bodies built to make the gate's token search cost more CPU per request | Medium | 2 | — | 2 | 2/2 | — | cited by tests |
 | ST-1123 | A higher limit on one application raises the memory each client connection can hold at the edge for every application (listener buffer, HTTP/2 window) | Medium | 3 | — | 2 | 3/3 | — | cited by tests |
+| ST-1130 | A copy that leaks (second folder, download, stolen disk) gives away certificates, keys and passwords of the suite | — | 1 | — | 1 | 1/1 | — | cited by tests |
+| ST-1131 | Someone who writes to the copies changes one, or makes one with the public key, to plant configuration at the next restore | — | 1 | — | 2 | 1/1 | — | cited by tests |
+| ST-1132 | A crafted copy writes outside the configuration during a restore | — | 1 | — | 1 | 1/1 | — | cited by tests |
+| ST-1133 | A taken-over console plants a link in its folder so the root run copies another file of the server | — | 1 | — | 1 | 1/1 | — | cited by tests |
+| ST-1134 | The recovery key stays on the server: an intruder opens every copy, or the server is lost with it and none opens | — | 2 | — | 3 | 2/2 | — | cited by tests |
+| ST-1135 | A wrong clock, a full disk or repeated failures make rotation delete the good copies | — | 3 | — | 1 | 3/3 | — | cited by tests |
+| ST-1136 | The second folder is an unmounted share: copies go to the same disk and are lost with the server | — | 1 | — | 1 | 1/1 | — | cited by tests |
+| ST-1137 | A restore leaves the protection broken or down | — | 4 | — | 3 | 4/4 | — | cited by tests |
+| ST-1138 | After an update the timer runs an older or missing program and copies stop without anyone noticing | — | 2 | — | 1 | 2/2 | — | cited by tests |
+| ST-1139 | A taken-over operator account downloads copies, or asks for another file of the server | — | 1 | — | 1 | 1/1 | — | cited by tests |
+| ST-1140 | Restoring an old database brings a revoked device back, or erases devices enrolled later | — | 2 | — | 6 | 2/2 | — | cited by tests |
+| ST-1141 | The database stops being copied and nobody notices, or its failure also stops the copy of the configuration | — | 2 | — | 3 | 2/2 | — | cited by tests |
+| ST-1142 | Whoever took the server removes or alters pieces of the copied trail, or a restore erases the evidence in use | — | 2 | — | 2 | 2/2 | — | cited by tests |
+| ST-1143 | A flood of attacks grows the logs until the disk is full and the copies or the database stop | — | 2 | — | 3 | 2/2 | — | cited by tests |
+| ST-1144 | A clock far in the future makes the retention erase the whole trail | — | 1 | — | 3 | 1/1 | — | cited by tests |
+| ST-1145 | The telemetry and console certificates expire a year after installation: the SIEM screen stops and nobody can change or test destinations | Medium | 1 | — | — | 1/1 | — | tests of its rules |
+| ST-1146 | The Tetragon export, with the command line of every process of the host (passwords included), reaches the telemetry container, which has a way out … | Medium | 2 | — | 1 | 1/2 | — | cited by tests |
+| ST-1147 | The certificates of the internal mTLS or the internal CA expire: the services refuse each other and every protected application goes down at once | High | 3 | — | 2 | 3/3 | — | cited by tests |
+| ST-1148 | A renewal changes the key of the collector or stops halfway: the sensors refuse the pin or the services refuse each other | Medium | 2 | — | — | 2/2 | — | tests of its rules |
+| ST-1149 | The key of the internal CA leaks and whoever has it passes as any service on the internal network | Medium | 2 | — | 1 | 2/2 | — | cited by tests |
+| ST-1150 | A protected application runs on the protection host itself: the host firewall the installer turns on drops what the containers send, the edge answe… | Medium | 1 | — | 1 | 1/1 | — | cited by tests |
+| ST-1151 | The history service, on by default and reading every log, is compromised by a line the attacker controls and used to exfiltrate or to change a log | Medium | 1 | — | 3 | 1/1 | — | cited by tests |
+| ST-1152 | Preparing the history fails (secrets in memory, image not verified, disk full) and the stack does not start, or starts with a history that signs no… | Medium | 1 | — | 2 | 1/1 | — | cited by tests |
+| ST-1153 | The copy of the edge line keeps client addresses on disk after the history is turned off or stops | Medium | 1 | — | 1 | 1/1 | — | cited by tests |
+| ST-1154 | Remote support ready on every installation becomes a way in nobody asked for: a taken-over console finds a root service waiting on every server | — | 1 | — | 2 | 1/1 | — | cited by tests |
+| ST-1155 | The bridge package kept in the stack's folder is replaced on the server, and the console hands out another binary | — | 2 | — | 2 | 2/2 | — | cited by tests |
+| ST-1156 | The first policy of the default installation blocks an application nobody reviewed | — | 1 | — | 2 | 1/1 | — | cited by tests |
+| ST-1157 | The automatic promotion comes back right after the operator rolled it back, and the application stays broken | — | 1 | — | 1 | 1/1 | — | cited by tests |
+| ST-1158 | Two writers of the store at once lose an approval or break the history chain | — | 1 | — | 1 | 1/1 | — | cited by tests |
+| ST-1159 | Large pages requested at once exhaust the memory of the service | — | 2 | — | 1 | 2/2 | — | cited by tests |
+| ST-1160 | A stack still starting reads as under attack and enforces with nothing learned | — | 1 | — | 1 | 1/1 | — | cited by tests |
+| ST-1161 | The service down takes the pages down with it, or an enforced policy silently stops being sent | — | 2 | — | 5 | 2/2 | — | cited by tests |
+| ST-1162 | A compromised `csp` container reads or changes pages of every application | — | 2 | — | 1 | 0/2 | — | cited by tests |
+| ST-1170 | The container install starts the `possessio` database empty: the gate cannot log in as `possessio_gate` and refuses every request in `enforce`; an … | High | 3 | — | — | 3/3 | ✓ | tests of its rules |
+| ST-1171 | The device CA in a file issues certificates outside the enrollment profile, or the service starts in lab mode in production and issues from a throw… | Medium | 2 | — | 1 | 2/2 | — | cited by tests |
+| ST-1172 | The device CA key leaks from the host (readable secret, link to another file, copy left in the bundle) and whoever has it mints device certificates… | High | 1 | — | 4 | 1/1 | — | cited by tests |
+| ST-1173 | A client sends its own `X-Possessio-Device-Cert` (or reaches `possessio-enroll` directly) to enroll or rotate with a certificate it does not hold | High | 1 | — | 2 | 1/1 | — | cited by tests |
+| ST-1174 | A device certificate revoked in the registry is still accepted because no CRL is published in phase A | Medium | 1 | — | — | 1/1 | — | tests of its rules |
+| ST-1175 | The operator listener (revocation, administrative calls) is reachable from the edge network or the host | Medium | 1 | — | 2 | 1/1 | — | cited by tests |
+| ST-1176 | Turning enrollment on gives a role more than it needs, or leaves the role and its password in the database with enrollment off | Medium | 2 | — | 1 | 2/2 | — | cited by tests |
+| ST-1177 | A compromised edge reaches PostgreSQL or the CA key through the enrollment service | High | 1 | — | 1 | 1/1 | — | cited by tests |
+| ST-1178 | A tampered or careless configuration points the token issuer or JWKS to plain http or to a host the attacker controls, or ships a Team ID of anothe… | Medium | 1 | — | 2 | 1/1 | — | cited by tests |
+| ST-1180 | The agent now runs on every host, close to root, and reads every data directory: whoever takes it over reads logs and the signed trail | — | 0 | — | 1 | 0/0 | — | cited by tests |
+| ST-1181 | A service switched on by an update deletes records the operator kept | — | 0 | — | 1 | 0/0 | — | cited by tests |
+| ST-1182 | The status directory gives the console more than the status: the key of the agent's audit trail or the update state | — | 0 | — | 2 | 0/0 | — | cited by tests |
+| ST-1183 | The probe raises a false alarm on every installation (route in enforce, certificate of the operator, server that cannot reach its own public addres… | — | 0 | — | 1 | 0/0 | — | cited by tests |
+| ST-1184 | An update restarts the guard while it waits for the switch it asked for, and the rollback is lost | — | 0 | — | 1 | 0/0 | — | cited by tests |
+| ST-1185 | Turning automatic updates on afterwards by running the installer again erased the secrets directory and the generated edge from `host.env`, and the… | — | 0 | — | 2 | 0/0 | — | cited by tests |
+| ST-1186 | A console screen that writes apps.env again drops the sensitive-files line, and the next `apply` sends `.env` and `.git` to the application without… | — | 1 | — | 1 | 1/1 | — | cited by tests |
+| ST-1187 | The cage is up and the operator believes the scan falls into it, but only the decoy name was diverted | — | 2 | — | 3 | 2/2 | — | cited by tests |
+| ST-1188 | The operator believes SQL injection and forced sign-in are diverted, and leaves the route in observation | — | 1 | — | 2 | 1/1 | — | cited by tests |
+| ST-1189 | Turning the diversion on takes the edge down: Envoy refuses the expression and every application goes offline | — | 1 | — | 2 | 1/1 | — | cited by tests |
+| ST-1190 | On a key-signed server the command shows example text for the identity, and the operator fills in one that accepts any signer | — | 1 | — | 2 | 0/1 | — | cited by tests |
+| ST-1191 | The bridge, which runs as root, stays on an old version with a known flaw while the stack updates itself, or an update turns on a bridge the operat… | — | 1 | — | 2 | 1/1 | — | cited by tests |
+| ST-1192 | Someone with access to the host deletes the newest segment or cuts the last lines, and what is left of the chain still verifies | High | 3 | — | 1 | 3/3 | ✓ | cited by tests |
+| ST-1193 | After a rollback a service only the rejected version had keeps running, with its access to logs and secrets, outside any version in use | — | 0 | — | 1 | 0/0 | — | cited by tests |
+| ST-1200 | The diversion in observation hides a legitimate file of the application because the expression takes a real path (`/static/.env.js`, `/datasets/dat… | — | 2 | — | 1 | 2/2 | — | cited by tests |
+| ST-1201 | Whoever writes the trail (the history container, which holds the signing key, or someone who writes only in its folder) cuts the end and deletes th… | High | 2 | — | 4 | 2/2 | — | cited by tests |

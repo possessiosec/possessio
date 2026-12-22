@@ -14,12 +14,51 @@ Nunca se envían: tokens, pruebas DPoP, claves, cookies, `Authorization`, cuerpo
 
 El gate nunca espera al SIEM. Si un SIEM está lento o caído, los eventos esperan en una cola acotada y en un spool en disco por destino; lo que se pierde se contabiliza y se informa (`telemetry.dropped`), y los eventos de auditoría permanecen en la pista local.
 
-## Despliegue
+## Instalación predeterminada: activada desde el inicio
+
+El instalador inicia `possessio-telemetry` junto con el resto de la pila: crea sus claves y certificados, lee los logs del gate, del WAF y del recolector de sensores (solo lectura) y guarda la pista de auditoría firmada en `/srv/possessio/telemetry`. **Nada sale del servidor hasta que usted agregue un destino.** Una instalación más antigua recibe lo mismo en su próxima actualización, sin ejecutar ningún comando.
+
+Para apuntar a su SIEM:
+
+1. Permita en el firewall la salida del servidor de protección hacia la dirección y el puerto del SIEM ([reglas de salida](../network-egress.md)).
+2. Si el certificado del SIEM viene de una CA privada, ponga esa CA (PEM) en el archivo vacío que dejó el instalador y reinicie solo la telemetría:
+
+```bash
+sudo install -m 0400 -o 65532 -g 65532 siem-ca.pem /etc/possessio/secrets/siem-ca
+```
+
+```bash
+sudo docker restart $(sudo docker ps -q --filter label=possessio.component=telemetry)
+```
+
+   Para un SIEM que pide certificado de cliente, haga lo mismo con `siem-client-cert` y `siem-client-key`.
+3. En la consola, abra **SIEM**, **Agregar destino**, y complete transporte (`tls`, salvo que el SIEM no tenga TLS), host, puerto y formato. Con CA privada, escriba `secret:siem-ca` en la referencia de la CA; el certificado de cliente va como `secret:siem-client-cert` y `secret:siem-client-key`. Un certificado de una CA pública no necesita nada de esto.
+4. Use **Validar** (se conecta y completa el handshake) y **Enviar prueba**, y busque el evento `telemetry.test` en el SIEM.
+
+Conviene saber:
+
+- Para limitar los hosts que un destino puede usar, complete `allowed_hosts` en `/etc/possessio/telemetry.json` (por ejemplo `[".siem.example.com"]`) y reinicie la telemetría. Viene vacío: el operador elige en la consola.
+- Para desactivarla, agregue `POSSESSIO_TELEMETRY=off` a `/etc/possessio/host.env` y ejecute `sudo /opt/possessio/current/deploy/hardening/compose/start.sh`. La protección sigue funcionando sin ella, y la pantalla SIEM dice que no está conectada. Quite la línea para volver a activarla; las claves, los destinos y la pista se conservan.
+- Si no se pueden crear las claves o los certificados (por ejemplo, certificados internos de SPIRE en lugar de la CA del instalador), la pila arranca sin la telemetría y `start.sh` dice qué falta.
+- Después de un reinicio la telemetría continúa cada log desde donde se detuvo, aunque el archivo se haya rotado mientras tanto. Solo una caída puede repetir los últimos segundos.
+- Las alertas del Tetragon instalado en el servidor también van al SIEM, con el servicio tomado del nombre del binario. Solo los eventos de las políticas de Possessio, y de programas ejecutados por sus servicios, se copian a la telemetría; las líneas de comando del resto del servidor se quedan donde están.
+- Los certificados entre la consola y la telemetría se renuevan solos, junto con los de los demás servicios ([certificados internos](self-install.md#certificados-internos)).
+
+Para verificar la pista de auditoría de la instalación predeterminada:
+
+```bash
+sudo sh -c 'docker run --rm --network none --user 65532:65532 --entrypoint /possessio-telemetry \
+  -v /srv/possessio/telemetry/audit:/audit:ro -v /etc/possessio/telemetry/audit.pub.pem:/audit.pub.pem:ro \
+  "$(docker inspect -f "{{.Config.Image}}" "$(docker ps -q --filter label=possessio.component=telemetry)")" \
+  verify-audit -dir /audit -id telemetry -key "$(sed -n "s/.*\"key_id\": \"\([^\"]*\)\".*/\1/p" /etc/possessio/telemetry.json)=/audit.pub.pem"'
+```
+
+## Despliegue fuera de la instalación predeterminada
 
 1. Haga que el gate escriba su registro de decisiones en un archivo que el servicio pueda leer: `POSSESSIO_DECISION_LOG_FILE=/var/log/possessio/gate-decisions.log` (el valor predeterminado es stdout).
 2. Mantenga la exportación JSON de Tetragon en su ruta predeterminada `/var/run/cilium/tetragon/tetragon.log`; las políticas de BK-H31 están en `deploy/hardening/tetragon/`, y los pods llevan la etiqueta `possessio.component`.
 3. Envíe la salida estándar de `possessio-waf serve` (S-0021) y la salida del recolector de referencia a archivos. Otro filtro Coraza puede escribir su registro de auditoría JSON en su lugar (entrada `coraza`).
-4. Escriba la configuración local. Los secretos son referencias: `vault:<path>#<field>` y `kms:<id>` en producción, `file:<absolute path>` solo con `"lab": true`.
+4. Escriba la configuración local. Los secretos son referencias: `secret:<name>` (el archivo `/run/secrets/<name>` del contenedor, no legible por grupo ni por otros), `vault:<path>#<field>` y `kms:<id>` en producción, `file:<absolute path>` solo con `"lab": true`.
 
 ```json
 {

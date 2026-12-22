@@ -103,8 +103,10 @@ func codeOf(s string) string {
 
 // ---------------------------------------------------------------- Tetragon (BK-T75)
 
-// Tetragon lê o export JSON (GetEventsResponse por linha). Só process_exec e process_kprobe de pods com o rótulo
-// possessio.component; kprobe só de política possessio-*. Nunca argumentos, ambiente ou cwd.
+// Tetragon lê o export JSON (GetEventsResponse por linha): process_exec e process_kprobe; kprobe só de política
+// possessio-*. Em Kubernetes, só pods com o rótulo possessio.component. Instalado no servidor, sem pod, o componente é o
+// nome do binário; process_exec só conta quando um serviço da suíte executa outro programa, senão todo processo do
+// servidor e cada healthcheck iriam ao SIEM. Nunca argumentos, ambiente ou cwd.
 type Tetragon struct{ Ignored int }
 
 // Parse implementa Parser.
@@ -117,6 +119,17 @@ func (t *Tetragon) Parse(line string) ([]telemetry.Raw, error) {
 	if ev := obj(m, "process_exec"); ev != nil {
 		p := obj(ev, "process")
 		comp, attrs, ok := podAttrs(p, node)
+		if p != nil && obj(p, "pod") == nil {
+			parent := str(obj(ev, "parent"), "binary")
+			// Filho e pai no mesmo contêiner: um postgres do próprio cliente no servidor, ou um binário copiado para
+			// /tmp/possessio-x por qualquer usuário, não vira evento da suíte (ST-1146).
+			box := str(p, "docker")
+			if comp, ok = serviceName(parent); ok && parent != str(p, "binary") && box != "" && str(obj(ev, "parent"), "docker") == box {
+				attrs = hostAttrs(p, node)
+			} else {
+				ok = false
+			}
+		}
 		if !ok {
 			t.Ignored++
 			return nil, nil
@@ -126,7 +139,11 @@ func (t *Tetragon) Parse(line string) ([]telemetry.Raw, error) {
 	}
 	if ev := obj(m, "process_kprobe"); ev != nil {
 		policy := str(ev, "policy_name")
-		comp, attrs, ok := podAttrs(obj(ev, "process"), node)
+		p := obj(ev, "process")
+		comp, attrs, ok := podAttrs(p, node)
+		if p != nil && obj(p, "pod") == nil {
+			comp, attrs, ok = binaryName(str(p, "binary")), hostAttrs(p, node), true
+		}
 		rest, isOurs := strings.CutPrefix(policy, "possessio-")
 		if !ok || !isOurs || rest == "" {
 			t.Ignored++
@@ -152,6 +169,45 @@ func (t *Tetragon) Parse(line string) ([]telemetry.Raw, error) {
 	}
 	t.Ignored++
 	return nil, nil
+}
+
+// binaryName é o componente de um processo sem pod: o nome do binário, sem o prefixo possessio- (como no rótulo).
+func binaryName(path string) string {
+	n := strings.ToLower(path[strings.LastIndexByte(path, '/')+1:])
+	n = strings.TrimPrefix(n, "possessio-")
+	if len(n) > 48 {
+		n = n[:48]
+	}
+	n = strings.Map(func(r rune) rune {
+		if r >= 'a' && r <= 'z' || r >= '0' && r <= '9' || r == '-' {
+			return r
+		}
+		return '-'
+	}, n)
+	if n == "" || n[0] < 'a' || n[0] > 'z' {
+		return "unknown"
+	}
+	return n
+}
+
+// serviceName diz se o binário é o de um serviço da pilha padrão, e qual.
+func serviceName(path string) (string, bool) {
+	base := path[strings.LastIndexByte(path, '/')+1:]
+	switch {
+	case strings.HasPrefix(base, "possessio-"), base == "envoy", base == "postgres", base == "redis-server":
+		return binaryName(path), true
+	}
+	return "", false
+}
+
+func hostAttrs(p map[string]any, node string) map[string]any {
+	attrs := map[string]any{"binary": str(p, "binary"), "container": str(p, "docker"), "node": node}
+	for k, v := range attrs {
+		if v == "" {
+			delete(attrs, k)
+		}
+	}
+	return attrs
 }
 
 func podAttrs(p map[string]any, node string) (string, map[string]any, bool) {
@@ -409,7 +465,8 @@ func (g *GateLog) Parse(line string) ([]telemetry.Raw, error) {
 // ---------------------------------------------------------------- tail
 
 // Tail segue um arquivo através de rotação (outro inode no caminho) e truncamento, devolvendo só linhas completas.
-// Linhas acima de MaxLine são puladas e contadas. Poll não bloqueia.
+// Linhas acima de MaxLine são puladas e contadas. Poll não bloqueia e lê no máximo cerca de MaxPoll bytes por vez: a
+// primeira leitura de um log já grande sai em partes, sem carregar o arquivo inteiro na memória (ST-1142).
 type Tail struct {
 	path        string
 	f           *os.File
@@ -417,13 +474,21 @@ type Tail struct {
 	buf         []byte
 	skipping    bool
 	atEnd       bool
+	mark        int64 // onde começa a primeira linha ainda não devolvida: é o que o Cursor guarda
+	resume      *Cursor
+	maxPoll     int64
 	Truncations int
 	Oversized   int
 	Rotations   int
 }
 
 // NewTail cria o seguidor; fromEnd começa no fim do arquivo atual (padrão para o Tetragon).
-func NewTail(path string, fromEnd bool) *Tail { return &Tail{path: path, atEnd: fromEnd} }
+func NewTail(path string, fromEnd bool) *Tail {
+	return &Tail{path: path, atEnd: fromEnd, maxPoll: MaxPoll}
+}
+
+// MaxPoll é o teto de bytes lidos por Poll; o resto fica para o próximo.
+const MaxPoll = 4 << 20
 
 // Poll lê o que houver e devolve as linhas completas.
 func (t *Tail) Poll() []string {
@@ -431,12 +496,17 @@ func (t *Tail) Poll() []string {
 	if t.f == nil {
 		f, err := os.Open(t.path)
 		if err != nil {
+			t.atEnd = false // não existia na partida: tudo o que aparecer nele é novo
 			return nil
 		}
-		t.f, t.off = f, 0
+		t.f, t.off, t.mark = f, 0, 0
+		if t.resume != nil {
+			t.resumeFrom(*t.resume)
+			t.resume, t.atEnd = nil, false
+		}
 		if t.atEnd {
 			if st, err := f.Stat(); err == nil {
-				t.off = st.Size()
+				t.off, t.mark = st.Size(), st.Size()
 			}
 			t.atEnd = false
 		}
@@ -444,12 +514,20 @@ func (t *Tail) Poll() []string {
 	st, err := t.f.Stat()
 	if err == nil && st.Size() < t.off {
 		t.Truncations++
-		t.off, t.buf, t.skipping = 0, nil, false
+		t.off, t.mark, t.buf, t.skipping = 0, 0, nil, false
 	}
-	out = append(out, t.read()...)
+	lines, drained := t.read()
+	out = append(out, lines...)
+	if !drained {
+		return out // ainda há o que ler neste arquivo; a rotação espera o próximo Poll
+	}
 	if cur, err := os.Stat(t.path); err == nil && st != nil && !os.SameFile(cur, st) {
-		out = append(out, t.read()...) // o resto do arquivo antigo
-		_ = t.f.Close()                // arquivo seguido só para leitura
+		lines, drained = t.read() // o resto do arquivo antigo
+		out = append(out, lines...)
+		if !drained {
+			return out
+		}
+		_ = t.f.Close() // arquivo seguido só para leitura
 		t.f, t.buf, t.skipping = nil, nil, false
 		t.Rotations++
 		out = append(out, t.Poll()...)
@@ -457,10 +535,14 @@ func (t *Tail) Poll() []string {
 	return out
 }
 
-func (t *Tail) read() []string {
+// read devolve as linhas completas e se chegou ao fim do arquivo (false: parou no teto).
+func (t *Tail) read() ([]string, bool) {
 	var out []string
 	chunk := make([]byte, 64<<10)
-	for {
+	for start := t.off; ; {
+		if t.off-start >= t.maxPoll {
+			return out, false
+		}
 		n, err := t.f.ReadAt(chunk, t.off)
 		if n > 0 {
 			t.off += int64(n)
@@ -487,10 +569,11 @@ func (t *Tail) read() []string {
 				}
 				t.buf, t.skipping = nil, false
 				data = data[i+1:]
+				t.mark = t.off - int64(len(data))
 			}
 		}
 		if err != nil || n == 0 {
-			return out
+			return out, true
 		}
 	}
 }

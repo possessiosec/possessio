@@ -14,6 +14,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/ed25519"
+	"crypto/sha256"
 	"crypto/tls"
 	"crypto/x509"
 	"encoding/base64"
@@ -31,6 +32,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"syscall"
 	"time"
 	"unicode"
@@ -191,8 +193,12 @@ func loadConfig(path string) (*Config, error) {
 	return &c, nil
 }
 
+// secretsDir é o diretório dos segredos do contêiner; variável só para o teste apontar para um temporário.
+var secretsDir = secretref.DefaultSecretsDir
+
 func resolver(c *Config) secretref.Resolver {
-	m := secretref.Mux{}
+	// secret: vale sempre (BK-T82): são os segredos do contêiner, montados só para leitura pelo Compose
+	m := secretref.Mux{"secret": secretref.Secrets{Dir: secretsDir}}
 	if c.Lab {
 		m["file"] = secretref.Files{}
 	}
@@ -220,6 +226,12 @@ func signer(c *Config, sec secretref.Resolver) (audit.Signer, error) {
 	}
 	return audit.NewEd25519Signer(c.Audit.KeyID, ek), nil
 }
+
+// De quanto em quanto tempo a posição dos logs é gravada, e a partir de quando a leitura espera a fila esvaziar.
+const (
+	cursorEvery = 5 * time.Second
+	cursorMax   = 30 * time.Second
+)
 
 func run(ctx context.Context, c *Config) error {
 	sec := resolver(c)
@@ -264,7 +276,7 @@ func run(ctx context.Context, c *Config) error {
 	}
 	apply(current)
 
-	srv, err := panelServer(c, sec, store, bus, mgr, apply, drops)
+	srv, reloadTLS, err := panelServer(c, sec, store, bus, mgr, apply, drops)
 	if err != nil {
 		return err
 	}
@@ -290,12 +302,48 @@ func run(ctx context.Context, c *Config) error {
 		t    *ingest.Tail
 		p    ingest.Parser
 	}
+	// Posição de cada log entre reinícios (BK-T85), ao lado da configuração dos destinos. Arquivo ilegível segue cada
+	// log do fim: reler do começo mandaria de novo até 14 dias de eventos ao SIEM.
+	cursorFile := filepath.Join(filepath.Dir(c.Store), "cursors.json")
+	cursors, cerr := ingest.LoadCursors(cursorFile)
+	if cerr != nil {
+		log.Printf("cursors: %v; following each log from its end", cerr)
+	}
 	var fs []follower
 	for _, in := range inputs {
 		if in.path != "" {
-			fs = append(fs, follower{in.name, ingest.NewTail(in.path, in.fromEnd), in.p})
+			fs = append(fs, follower{in.name, ingest.NewTail(in.path, in.fromEnd || cerr != nil), in.p})
 		}
 	}
+	for _, f := range fs {
+		cur, ok := cursors[f.name]
+		if !ok {
+			continue
+		}
+		f.t.Resume(cur)
+		if s, ok := f.p.(ingest.Stateful); ok {
+			s.Restore(cur.State)
+		}
+	}
+	positions := func() {
+		for _, f := range fs {
+			if cur, ok := f.t.Cursor(); ok {
+				if s, ok := f.p.(ingest.Stateful); ok {
+					cur.State = s.State()
+				}
+				cursors[f.name] = cur
+			}
+		}
+	}
+	saveFailed := false
+	save := func() {
+		err := ingest.SaveCursors(cursorFile, cursors)
+		if err != nil && !saveFailed {
+			log.Printf("cursors: %v", err)
+		}
+		saveFailed = err != nil
+	}
+	saved := time.Now()
 	poll := time.NewTicker(time.Duration(c.PollMS) * time.Millisecond)
 	minute := time.NewTicker(time.Minute)
 	day := time.NewTicker(24 * time.Hour)
@@ -308,14 +356,27 @@ func run(ctx context.Context, c *Config) error {
 			sctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 			_ = srv.Shutdown(sctx)
 			cancel()
+			positions()
 			for _, f := range fs {
 				f.t.Close()
 			}
 			err := trail.Close() // checkpoint final, anunciado ao SIEM
 			bus.Close()
-			mgr.Close()
+			mgr.Close() // o que estava na fila foi enviado ou está no spool
+			save()
 			return err
 		case <-poll.C:
+			// Só grava a posição quando tudo o que foi lido já saiu da memória: morto no meio, repete em vez de perder. Se
+			// isso demora, para de ler um pouco; o log espera no disco.
+			if since := time.Since(saved); since >= cursorEvery {
+				if bus.Pending() == 0 && mgr.Pending() == 0 {
+					positions()
+					save()
+					saved = time.Now()
+				} else if since >= cursorMax {
+					continue
+				}
+			}
 			for _, f := range fs {
 				bad := 0
 				for _, ln := range f.t.Poll() {
@@ -336,6 +397,7 @@ func run(ctx context.Context, c *Config) error {
 		case <-minute.C:
 			bus.Tick()
 			mgr.Tick()
+			reloadTLS()
 		case <-day.C:
 			if _, err := trail.Retain(time.Duration(c.Audit.RetentionDays) * 24 * time.Hour); err != nil {
 				log.Printf("retention: %v", err)
@@ -345,20 +407,18 @@ func run(ctx context.Context, c *Config) error {
 }
 
 func panelServer(c *Config, sec secretref.Resolver, store *panel.Store, bus *telemetry.Bus, mgr *syslog.Manager,
-	apply func([]syslog.Destination), drops *telemetry.Drops) (*http.Server, error) {
-	cert, err1 := sec.Resolve(c.Panel.CertRef)
-	key, err2 := sec.Resolve(c.Panel.KeyRef)
-	ca, err3 := sec.Resolve(c.Panel.ClientCARef)
-	if err1 != nil || err2 != nil || err3 != nil {
-		return nil, errors.New("panel: certificate, key and client CA are required (mTLS, BK-T64)")
-	}
-	pair, err := tls.X509KeyPair(cert, key)
-	if err != nil {
-		return nil, errors.New("panel: certificate and key do not match")
-	}
-	pool := x509.NewCertPool()
-	if !pool.AppendCertsFromPEM(ca) {
-		return nil, errors.New("panel: client CA holds no certificate")
+	apply func([]syslog.Destination), drops *telemetry.Drops) (*http.Server, func(), error) {
+	tc := &panelTLS{load: func() (cert, key, ca []byte, err error) {
+		cert, err1 := sec.Resolve(c.Panel.CertRef)
+		key, err2 := sec.Resolve(c.Panel.KeyRef)
+		ca, err3 := sec.Resolve(c.Panel.ClientCARef)
+		if err1 != nil || err2 != nil || err3 != nil {
+			return nil, nil, nil, errors.New("panel: certificate, key and client CA are required (mTLS, BK-T64)")
+		}
+		return cert, key, ca, nil
+	}}
+	if _, err := tc.reload(); err != nil {
+		return nil, nil, err
 	}
 	h := panel.Handler(panel.Options{Store: store, Emit: bus.Emit, Lab: c.Lab, AllowedHosts: c.Panel.AllowedHosts,
 		Actor:    panel.ActorDelegatedBy(c.Panel.DelegatingClients),
@@ -376,9 +436,49 @@ func panelServer(c *Config, sec secretref.Resolver, store *panel.Store, bus *tel
 		w.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(w).Encode(map[string]any{"drops": drops.Snapshot(), "destinations": mgr.Stats()})
 	})
+	reload := func() {
+		switch changed, err := tc.reload(); {
+		case err != nil:
+			log.Printf("%s; keeping the certificate in use", logSafe(err.Error()))
+		case changed:
+			log.Printf("panel: certificate reloaded")
+		}
+	}
 	return &http.Server{Handler: mux, ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 10 * time.Second, WriteTimeout: 15 * time.Second,
-		TLSConfig: pqc.Strict(&tls.Config{Certificates: []tls.Certificate{pair}, ClientCAs: pool,
-			ClientAuth: tls.RequireAndVerifyClientCert})}, nil
+		TLSConfig: pqc.Strict(&tls.Config{GetConfigForClient: func(*tls.ClientHelloInfo) (*tls.Config, error) {
+			return tc.cur.Load(), nil
+		}})}, reload, nil
+}
+
+// panelTLS troca o certificado e a CA do painel sem reiniciar (BK-T87). Material ilegível ou par que não casa, como no
+// meio da troca dos arquivos, mantém o que está em uso.
+type panelTLS struct {
+	load func() (cert, key, ca []byte, err error)
+	sum  [sha256.Size]byte
+	cur  atomic.Pointer[tls.Config]
+}
+
+func (p *panelTLS) reload() (bool, error) {
+	cert, key, ca, err := p.load()
+	if err != nil {
+		return false, err
+	}
+	sum := sha256.Sum256(bytes.Join([][]byte{cert, key, ca}, []byte{0}))
+	if p.cur.Load() != nil && sum == p.sum {
+		return false, nil
+	}
+	pair, err := tls.X509KeyPair(cert, key)
+	if err != nil {
+		return false, errors.New("panel: certificate and key do not match")
+	}
+	pool := x509.NewCertPool()
+	if !pool.AppendCertsFromPEM(ca) {
+		return false, errors.New("panel: client CA holds no certificate")
+	}
+	p.sum = sum
+	p.cur.Store(pqc.Strict(&tls.Config{Certificates: []tls.Certificate{pair}, ClientCAs: pool, ClientAuth: tls.RequireAndVerifyClientCert,
+		NextProtos: []string{"h2", "http/1.1"}}))
+	return true, nil
 }
 
 func b64url(b []byte) string { return base64.RawURLEncoding.EncodeToString(b) }

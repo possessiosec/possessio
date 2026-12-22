@@ -41,17 +41,17 @@ Example configuration: [`deploy/hardening/ops/ops.example.json`](../../deploy/ha
 
 ## 3. Capacity
 
-The profile is [`deploy/hardening/capacity.conf`](../../deploy/hardening/capacity.conf). Memory and CPU per service come from the compose limits; the profile states only what compose does not: the system reserve, minimum cores and the extra during the canary, the shared-state services (Redis and Postgres, which the canary uses without copying, BK-U20), the size of one image version and how many stay on disk (N, N-1, N-2 and the canary), the final disk reserve and the per-kind quotas.
+The profile is [`deploy/hardening/capacity.conf`](../../deploy/hardening/capacity.conf). Memory and CPU per service come from the compose limits; the profile states only what compose does not: the system reserve, minimum cores and the extra during the canary, the shared-state services (Redis, Postgres, telemetry, device history and CSP, which the canary uses without copying, BK-U20), the size of one image version and how many stay on disk (N, N-1, N-2 and the canary), the final disk reserve and the per-kind quotas.
 
 Installation arithmetic with the default profile:
 
 | Resource | Needs | Made of |
 |---|---|---|
-| Memory | 7 GiB (11 GiB with Keycloak) | limits of the running version 3.75 GiB + canary limits without shared state 1.25 GiB + system reserve 2 GiB |
+| Memory | 7.5 GiB (11.5 GiB with Keycloak) | limits of the running version 4.25 GiB + canary limits without shared state (Redis, PostgreSQL, telemetry, device history, CSP) 1.25 GiB + system reserve 2 GiB |
 | CPU | 3 cores | stack minimum 2 + 1 during the canary |
 | Free disk | 73 GiB | images of 4 versions 6 GiB + data quotas 63 GiB + final reserve 4 GiB |
 
-With active deception, which is on by default when it fits (BK-OP06), the arithmetic goes up to 4 cores, 8 GiB of memory (deception asks for 512 MiB, counted twice because of the canary) and 75 GiB of disk (its 2 GiB quota). Below the minimum in the table above, installation is refused. Between the minimum and the arithmetic with deception, the stack installs without it and the installer says what is missing to turn it on. The deception service (`possessio-deceive`) does not ship in the stack yet: until it does, `POSSESSIO_DECEIVE` only records the decision, turns nothing on, and the installer and `possessio-ops capacity` say so.
+With active deception, which is on by default when it fits (BK-OP06), the arithmetic goes up to 4 cores, 8.5 GiB of memory (deception asks for 512 MiB, counted twice because of the canary) and 75 GiB of disk (its 2 GiB quota). Below the minimum in the table above, installation is refused. Between the minimum and the arithmetic with deception, the stack installs without it and the installer says what is missing to turn it on. The deception service (`possessio-deceive`) does not ship in the stack yet: until it does, `POSSESSIO_DECEIVE` only records the decision, turns nothing on, and the installer and `possessio-ops capacity` say so.
 
 Before each canary the arithmetic changes: memory available now against the limits of only the services the release changes, plus the reserve; free disk against one image version, plus what each quota may still grow, plus the final reserve.
 
@@ -156,12 +156,24 @@ flowchart LR
 | ST-524 | A local process writes `offer.json` with an unverified release | BK-OP30 checks shape, anti-downgrade and the bad list; the guard's directory is 0700 of the agent user | accepted: the signature is checked by whoever fetches the release (S-0012); the guard trusts that component |
 | ST-525 | A compromised operations agent commands containers | BK-OP35: it only writes requests; the executor holds runtime access and validates each request | low |
 | ST-526 | Active deception turned on in a host without room competes for memory and CPU with the gate and takes the legacy's protection down | BK-OP06, OP07: it only turns on with room for itself and its canary; without room, the stack installs without it | low |
+| ST-1193 | After a rollback a service only the rejected version had keeps running, with its access to logs and secrets, outside any version in use | BK-OP60 | low: a failed removal is written in the executor's output and the container stays |
 
 ST-527 to ST-529 stay reserved for this work.
 
+The agent in the default installation (§12):
+
+| ID | Threat | Mitigation | Residual risk |
+|---|---|---|---|
+| ST-1180 | The agent now runs on every host, close to root, and reads every data directory: whoever takes it over reads logs and the signed trail | BK-OP55: no network listener, only `CAP_DAC_READ_SEARCH`, IP sockets only, no devices, no privileged system calls, file system read-only except its own directories, 128 MiB; binary from the signed bundle; it reads names, sizes, dates and the time field of the first record | low |
+| ST-1181 | A service switched on by an update deletes records the operator kept | BK-OP56: measures only; besides the configuration, the unit has no write access to the data | low |
+| ST-1182 | The status directory gives the console more than the status: the key of the agent's audit trail or the update state | BK-OP55: separate directory, owned by root, with that single file; the state directory is 0700 and is not mounted | low |
+| ST-1183 | The probe raises a false alarm on every installation (route in enforce, certificate of the operator, server that cannot reach its own public address), and the real one is ignored | BK-OP57: 401 and 403 with the gate's JSON body are the gate alive, any other refusal is down; direct mode probes the local edge trusting its certificate | medium: behind a CDN the probe depends on the public path, and an answer of the CDN itself can hide the origin; a probe without proof cannot tell a gate that refuses everyone, or an upstream behind a route in enforce that is down |
+| ST-1184 | An update restarts the guard while it waits for the switch it asked for, and the rollback is lost | BK-OP58: with a request pending the restart waits for the next start | low |
+| ST-1185 | Turning automatic updates on afterwards by running the installer again erased the secrets directory and the generated edge from `host.env`, and the stack came back without them | BK-OP59: its own command, which touches only its units and `ops.json`; BK-CD80: the installer keeps what is not its own, also its earlier login and signer choices; applying twice gives the same file | low |
+
 ## 9. Acceptance criteria
 
-1. On a host with 6 GiB, 2 cores and 50 GiB free, `install.sh check` refuses and says: 1 core missing, 1 GiB of memory missing, 23 GiB of disk missing, with the terms (BK-OP02). With 16 GB, 4 cores and 200 GiB it passes with active deception on (BK-OP06). With 7.5 GiB it passes without deception and says 512 MiB are missing to turn it on; with `--deceive on` it refuses (BK-OP07, OP08).
+1. On a host with 6 GiB, 2 cores and 50 GiB free, `install.sh check` refuses and says: 1 core missing, 1.5 GiB of memory missing, 23 GiB of disk missing, with the terms (BK-OP02). With 16 GB, 4 cores and 200 GiB it passes with active deception on (BK-OP06). With 7.5 GiB it passes without deception and says 1 GiB are missing to turn it on; with `--deceive on` it refuses (BK-OP07, OP08).
 2. A gate canary with full quotas fits; with empty quotas and little disk it is deferred with the exact shortfall (BK-OP03).
 3. A trail of 3 segments up to 399 days old, over its quota and with the disk below the reserve, stays whole; pcap and logs give way; with nothing left to give, pcap pauses and the critical alarm fires; with 10% headroom it resumes (BK-OP13..OP15).
 4. A symbolic link in a kind's directory does not get its target removed (BK-OP16).
@@ -173,7 +185,8 @@ ST-527 to ST-529 stay reserved for this work.
 ## 10. Still to do
 
 - A side-by-side canary for compose (starts the new version alongside and sets Envoy weights). Today the executor is in-place (below).
-- `possessio-ops` running on the protection host through the installer (binary in the signed bundle, service and `ops.json` written by the wizard).
+- Rotation by quota in the default installation: the agent there only measures (BK-OP56).
+- Probes of the gate and of the edge on their own; today one probe per application crosses both.
 
 ## 11. Release fetch and switch executor (`deploy/container/update.sh`)
 
@@ -184,6 +197,21 @@ ST-527 to ST-529 stay reserved for this work.
 | BK-OP52 | The approved version goes to `/opt/possessio/<version>` with `.release-digest` (SHA-256 of the signed bundle); the offer to the guard is `offer.json` with version and that digest, written atomically, 0600, owned by the guard directory's owner. |
 | BK-OP53 | `update.sh exec` (systemd path on the switch directory) serves the guard's requests. In-place strategy: `canary` points `current` at the new version and starts it with its own `start.sh` (which only starts signed and attested images); if it fails, it restores the link, starts the previous one and answers failure. `rollback` does the same for the requested version. It only switches to a stored version with the checked digest; `weight` only accepts 100 %. |
 | BK-OP54 | With `update.strategy: in-place` the guard uses a single 100 % stage and judges the new version on the stable-side probes against the reference measured before the switch; a rollback during the canary really switches the stack back. |
+| BK-OP60 | After going back to a version (rollback, or a new version that did not start), the executor stops and removes the containers the other version created for services this one does not declare. It decides by the Compose labels: the container was created from the other version's folder and no compose file of the version that stays declares its service. Data directories are not touched. It is not `--remove-orphans`: the project name is the folder's, `compose`, and the option would take containers of any other stack on the host with the same name. |
 
 End-to-end rehearsal without publishing anything: `deploy/container/test/update.e2e.sh` (local HTTPS fake GitHub, `bundle.sh` packages signed with a test key, real `update.sh` and `possessio-ops`): N → N+1 on its own, signature from another key refused, tampered package refused, a version that takes the application down rolls back on its own and is marked bad, the same version offered again is refused, an older version is not offered.
 - The pcap writer does not exist in the stack yet; when it does, it must honour the pause file.
+
+## 12. Default installation (BK-OP55 to BK-OP59)
+
+The agent runs on the host, not in the stack: it has to say that the stack is down, and it takes nothing from the memory of the containers. `units.sh` installs it on every start, so a host that only updates gets it too.
+
+| ID | Rule |
+|---|---|
+| BK-OP55 | `units.sh` copies `possessio-ops` from the signed bundle, writes `ops.json` and the `possessio-ops` unit, and starts it, with or without automatic updates. The unit reads the data directories with `CAP_DAC_READ_SEARCH` alone and writes only to its own directories (the update directory only once the guard is on). It runs with uid root because the state and switch directories are root's and the executor trusts them for that; besides reading it holds no root power: IP sockets only (no local socket), no devices, `@system-service` system calls without `@privileged` and `@resources`, kernel, clock and hostname protected. The console mounts read-only a directory with nothing but the status copy (0640, group of the console): `${POSSESSIO_DATA_DIR}/ops`, with the data directory taken as the Compose takes it (environment, then `host.env` or `POSSESSIO_HOST_ENV`; only a clean absolute path). The unit's `-status-dir` and `ReadWritePaths` and the measured kinds and `data_dir` of a new `ops.json` use that same directory. It needs systemd and `install.sh apply --systemd`; without them, or with `POSSESSIO_OPS=off` in `host.env`, the stack starts and the screens say how to turn it on. |
+| BK-OP56 | In the installer's `ops.json`, `measure_only` is on: each kind is measured and alarmed, none is removed. Each log already rotates by logrotate or by its own service. |
+| BK-OP57 | One probe per application of `apps.env`. With visitors arriving directly, it goes to `127.0.0.1:8443` with the application's name and trusts only the edge's certificate, read at each probe; behind a CDN or proxy, where the edge refuses anyone else, it takes the public path. 401 and 403 count as alive only with the gate's JSON body (`{"error":"<code>"}`): they are the gate refusing a request without proof. A bare 401/403, the WAF's or the edge's plain-text refusal, a 5xx, a refused connection or a timeout count as down. The probe is a `GET /` per minute with the agent `possessio-ops-probe`, and it appears in the gate's log. |
+| BK-OP58 | An existing `ops.json` stays the operator's: only the probe line and the empty kinds that the installer wrote are refreshed. A new binary or configuration restarts the agent, never with a switch request pending. |
+| BK-OP59 | `sudo /opt/possessio/current/deploy/container/units.sh auto-update` turns automatic updates on in an existing installation: signed fetch, executor and guard. Without the guard (no `possessio-ops` in the bundle, or `POSSESSIO_OPS=off`) it refuses and writes no unit. The Updates screen shows the running version and this command while they are off. To turn them off: `sudo systemctl disable --now possessio-update-fetch.timer`. |
+
+Checked with the real binary in a container with only that capability, over directories of another owner, and in the update rehearsal. Not checked: the unit under a real systemd, and the probe through a Docker port with `userland-proxy` off.

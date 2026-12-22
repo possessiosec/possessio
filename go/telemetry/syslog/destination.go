@@ -103,6 +103,10 @@ var (
 		"tetragon": true, "panel": true, "audit": true, "telemetry": true, "bundle": true}
 )
 
+// destSecret é o único começo de secret: que um destino pode usar (BK-T82): quem edita destinos pela console não
+// alcança os segredos da própria telemetria (chave da trilha, do pseudônimo, do TLS), que moram no mesmo diretório.
+const destSecret = "secret:siem-"
+
 // Validate confere a configuração; lab libera referências file:.
 func (d Destination) Validate(lab bool) []Problem {
 	var ps []Problem
@@ -151,7 +155,7 @@ func (d Destination) Validate(lab bool) []Problem {
 		}
 		if secretref.LooksInline(ref) {
 			add("siem.INLINE_SECRET", f)
-		} else if secretref.Check(ref, lab) != nil {
+		} else if secretref.Check(ref, lab) != nil || (strings.HasPrefix(ref, "secret:") && !strings.HasPrefix(ref, destSecret)) {
 			add("siem.SECRET_REF", f)
 		}
 	}

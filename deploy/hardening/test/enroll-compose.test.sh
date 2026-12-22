@@ -18,7 +18,7 @@ bk=$(cmd "$B" console) ok=$(cmd "$O" console)
 [ -n "$bk" ] && case "$ok" in "$bk, \"-enroll-dir\""*) true ;; *) false ;; esac && h_pass "console: mesmo comando da produção + matrícula" \
   || h_failed "console: comando divergiu da produção" "$bk
 $ok"
-grep -q 'collector-enroll-ca-key: { file:' "$O" && ! grep -A3 '^  console:' "$O" | grep -q secrets && h_pass "chave da CA mínima só no coletor" || h_failed "chave da CA mínima"
+grep -q 'collector-enroll-ca-key: { file:' "$O" && ! grep -A3 '^  console:' "$O" | grep -q collector-enroll-ca-key && h_pass "chave da CA mínima só no coletor" || h_failed "chave da CA mínima"
 h_run "$H_DIR/check-runtime.sh" "$O"; h_expect "compose.enroll.yaml endurecido" 0
 
 # enroll.sh setup em diretórios de teste

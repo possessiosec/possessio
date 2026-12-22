@@ -314,6 +314,7 @@ func main() {
 		if err != nil {
 			fatal("feed de histórico", err)
 		}
+		f.Keep = 1 // o possessio-history segue o arquivo ao vivo: um giro anterior basta (BK-DH19)
 		feed := gate.NewHistoryFeed(f, 65536)
 		defer func() {
 			feed.Close()

@@ -34,6 +34,8 @@ O teste ativo (só em laboratório, com escopo assinado) e a revisão do código
 
 ## Como ligar
 
+**Na instalação.** O instalador pede a chave da OpenAI na etapa 5, no terminal do servidor, sem eco (Enter pula). Com a pilha de pé, ele liga a conselheira com uma configuração padrão: rotas caras e resumo de ataques, só formas, modelo `gpt-6-luna`, 100 mil tokens por dia por funcionalidade e US$ 10 por mês. O assistente de configuração da console oferece o mesmo e entrega os comandos. Para escolher outra coisa, ou ligar depois, use os passos abaixo.
+
 A console prepara a configuração e um admin aplica no servidor. **A chave da API nunca passa pela console.**
 
 1. Na console, abra **Conselheira de IA** (grupo controle). Escolha o provedor (OpenAI, servidor na sua rede ou outro serviço compatível), o modelo, o nível de raciocínio, os preços por milhão de tokens, os tetos do servidor e as funcionalidades. Clique em **Preparar advisor.json** e baixe o arquivo.

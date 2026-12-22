@@ -5,11 +5,12 @@
 // (S-0047).
 //
 //	possessio-ops capacity -conf capacity.conf -compose a.yaml[,b.yaml] -data-dir DIR [-mode install|canary] [-json]
-//	possessio-ops run       -config ops.json
+//	possessio-ops run       -config ops.json [-status-dir DIR]
 //	possessio-ops once      -config ops.json
 //	possessio-ops mail-test -config ops.json
 //	possessio-ops report    -config ops.json
 //	possessio-ops resume    -config ops.json -version V -digest sha256:...
+//	possessio-ops backup    init|run|status|key-saved|verify|restore (S-0072; deploy/container/backup.sh)
 //
 // Exit codes: 0 ok; 1 refused or failed; 2 usage.
 package main
@@ -33,7 +34,7 @@ import (
 func main() { os.Exit(run(os.Args[1:])) }
 
 func usage() int {
-	fmt.Fprintln(os.Stderr, "uso: possessio-ops capacity|run|once|mail-test|report|resume ...")
+	fmt.Fprintln(os.Stderr, "uso: possessio-ops capacity|run|once|mail-test|report|resume|backup ...")
 	return 2
 }
 
@@ -44,6 +45,8 @@ func run(args []string) int {
 	switch args[0] {
 	case "capacity":
 		return capacityCmd(args[1:])
+	case "backup":
+		return backupCmd(args[1:], os.Stdin, os.Stdout, os.Stderr)
 	case "run", "once", "mail-test", "report", "resume":
 		return agentCmd(args[0], args[1:])
 	}
@@ -111,6 +114,7 @@ func capacityCmd(args []string) int {
 func agentCmd(cmd string, args []string) int {
 	fs := flag.NewFlagSet(cmd, flag.ContinueOnError)
 	path := fs.String("config", "/etc/possessio/ops.json", "ops.json")
+	statusDir := fs.String("status-dir", "", "run, once: second copy of the status, for the console")
 	version := fs.String("version", "", "resume: release running now")
 	digest := fs.String("digest", "", "resume: its digest")
 	if fs.Parse(args) != nil {
@@ -131,6 +135,7 @@ func agentCmd(cmd string, args []string) int {
 		return 1
 	}
 	defer func() { _ = a.Close() }()
+	a.StatusDir = *statusDir
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	switch cmd {

@@ -41,17 +41,17 @@ Exemplo de configuração: [`deploy/hardening/ops/ops.example.json`](../../deplo
 
 ## 3. Capacidade
 
-O perfil é [`deploy/hardening/capacity.conf`](../../deploy/hardening/capacity.conf). Memória e CPU de cada serviço vêm dos limites do compose; o perfil diz só o que o compose não diz: a reserva do sistema, os núcleos mínimos e a mais durante o canário, os serviços de estado compartilhado (Redis e Postgres, que o canário usa sem copiar, BK-U20), o tamanho de uma versão das imagens e quantas ficam no disco (N, N-1, N-2 e o canário), a reserva final do disco e as cotas por tipo.
+O perfil é [`deploy/hardening/capacity.conf`](../../deploy/hardening/capacity.conf). Memória e CPU de cada serviço vêm dos limites do compose; o perfil diz só o que o compose não diz: a reserva do sistema, os núcleos mínimos e a mais durante o canário, os serviços de estado compartilhado (Redis, Postgres, telemetria, história do aparelho e CSP, que o canário usa sem copiar, BK-U20), o tamanho de uma versão das imagens e quantas ficam no disco (N, N-1, N-2 e o canário), a reserva final do disco e as cotas por tipo.
 
 Contas da instalação, com o perfil padrão:
 
 | Recurso | Precisa | De onde vem |
 |---|---|---|
-| Memória | 7 GiB (11 GiB com o Keycloak) | limites da versão em execução 3,75 GiB + limites do canário sem o estado compartilhado 1,25 GiB + reserva do sistema 2 GiB |
+| Memória | 7,5 GiB (11,5 GiB com o Keycloak) | limites da versão em execução 4,25 GiB + limites do canário sem o estado compartilhado (Redis, PostgreSQL, telemetria, história do aparelho, CSP) 1,25 GiB + reserva do sistema 2 GiB |
 | CPU | 3 núcleos | mínimo da pilha 2 + 1 durante o canário |
 | Disco livre | 73 GiB | imagens de 4 versões 6 GiB + cotas de dados 63 GiB + reserva final 4 GiB |
 
-Com o engano ativo, que liga por padrão quando cabe (BK-OP06), a conta sobe para 4 núcleos, 8 GiB de memória (o engano pede 512 MiB, contados duas vezes por causa do canário) e 75 GiB de disco (a cota de 2 GiB do engano). Abaixo do mínimo da tabela acima, a instalação é recusada. Entre o mínimo e a conta com o engano, a pilha instala sem ele e o instalador diz quanto falta para ligá-lo. O serviço do engano (`possessio-deceive`) ainda não vem na pilha: até vir, `POSSESSIO_DECEIVE` só guarda a decisão, não liga nada, e o instalador e o `possessio-ops capacity` dizem isso.
+Com o engano ativo, que liga por padrão quando cabe (BK-OP06), a conta sobe para 4 núcleos, 8,5 GiB de memória (o engano pede 512 MiB, contados duas vezes por causa do canário) e 75 GiB de disco (a cota de 2 GiB do engano). Abaixo do mínimo da tabela acima, a instalação é recusada. Entre o mínimo e a conta com o engano, a pilha instala sem ele e o instalador diz quanto falta para ligá-lo. O serviço do engano (`possessio-deceive`) ainda não vem na pilha: até vir, `POSSESSIO_DECEIVE` só guarda a decisão, não liga nada, e o instalador e o `possessio-ops capacity` dizem isso.
 
 Antes de cada canário a conta muda: memória disponível agora contra os limites só dos serviços que a versão altera, mais a reserva; disco livre contra uma versão de imagens, mais o que cada cota ainda pode crescer, mais a reserva final.
 
@@ -156,12 +156,24 @@ flowchart LR
 | ST-524 | Processo local escreve `offer.json` com uma versão não verificada | BK-OP30 confere forma, antidowngrade e lista de ruins; o diretório da guarda é 0700 do usuário do agente | aceito: a assinatura é conferida por quem busca a versão (S-0012); a guarda confia nesse componente |
 | ST-525 | O agente de operação, se comprometido, comanda contêineres | BK-OP35: ele só escreve pedidos; quem tem acesso ao runtime é o executor, que valida cada pedido | baixo |
 | ST-526 | O engano ativo ligado numa máquina sem folga disputa memória e CPU com o gate e derruba a proteção do legado | BK-OP06, OP07: ele só liga com folga para ele e para o canário dele; sem folga, a pilha instala sem ele | baixo |
+| ST-1193 | Depois de um rollback, um serviço que só a versão recusada tinha continua no ar, com o acesso dele a logs e segredos, fora de qualquer versão em uso | BK-OP60 | baixo: remoção que falha sai na saída do executor e o contêiner fica |
 
 ST-527 a ST-529 ficam reservadas para esta frente.
 
+O agente na instalação padrão (§12):
+
+| ID | Ameaça | Mitigação | Risco residual |
+|---|---|---|---|
+| ST-1180 | O agente passa a rodar em todo host, perto do root, e lê toda pasta de dados: quem o toma lê logs e a trilha assinada | BK-OP55: nenhuma porta aberta, só `CAP_DAC_READ_SEARCH`, só soquete IP, nenhum dispositivo, nenhuma chamada de sistema privilegiada, sistema de arquivos só leitura fora das pastas dele, 128 MiB; binário do pacote assinado; ele lê nomes, tamanhos, datas e o campo de tempo do primeiro registro | baixo |
+| ST-1181 | Um serviço ligado por uma atualização apaga registros que o operador guardava | BK-OP56: só mede; além da configuração, a unidade não tem escrita nos dados | baixo |
+| ST-1182 | A pasta do status entrega à console mais que o status: a chave da trilha do agente ou o estado da atualização | BK-OP55: pasta própria, do root, com esse único arquivo; a de estado é 0700 e não é montada | baixo |
+| ST-1183 | A sonda dá alarme falso em toda instalação (rota em enforce, certificado do operador, servidor que não alcança o próprio endereço público), e o alarme de verdade é ignorado | BK-OP57: 401 e 403 com o corpo JSON do gate são o gate de pé, outra recusa é fora do ar; com visitante direto a sonda vai à borda local e confia no certificado dela | médio: atrás de CDN a sonda depende do caminho público, e uma resposta da própria CDN pode esconder a origem; uma sonda sem prova não distingue um gate que recusa todos, nem um destino fora do ar atrás de rota em enforce |
+| ST-1184 | Uma atualização reinicia a guarda enquanto ela espera a troca que pediu, e a volta automática se perde | BK-OP58: com pedido pendente o reinício espera a próxima subida | baixo |
+| ST-1185 | Ligar a atualização automática depois, rodando o instalador de novo, apagava do `host.env` a pasta dos segredos e a borda gerada, e a pilha voltava sem elas | BK-OP59: comando próprio, que só mexe nas unidades dele e no `ops.json`; BK-CD80: o instalador conserva o que não é dele, e também o login e o assinante escolhidos antes; duas rodadas dão o mesmo arquivo | baixo |
+
 ## 9. Critérios de aceite
 
-1. Num host de 6 GiB, 2 núcleos e 50 GiB livres, `install.sh check` recusa e diz: falta 1 núcleo, falta 1 GiB de memória, faltam 23 GiB de disco, com as parcelas (BK-OP02). Com 16 GB, 4 núcleos e 200 GiB, passa com o engano ativo ligado (BK-OP06). Com 7,5 GiB, passa sem o engano e diz que faltam 512 MiB para ligá-lo; com `--deceive on`, recusa (BK-OP07, OP08).
+1. Num host de 6 GiB, 2 núcleos e 50 GiB livres, `install.sh check` recusa e diz: falta 1 núcleo, faltam 1,5 GiB de memória, faltam 23 GiB de disco, com as parcelas (BK-OP02). Com 16 GB, 4 núcleos e 200 GiB, passa com o engano ativo ligado (BK-OP06). Com 7,5 GiB, passa sem o engano e diz que faltam 1 GiB para ligá-lo; com `--deceive on`, recusa (BK-OP07, OP08).
 2. Um canário do gate com as cotas cheias cabe; com as cotas vazias e pouco disco, é adiado com a falta exata (BK-OP03).
 3. A trilha com 3 segmentos de até 399 dias, acima da cota e com o disco abaixo da reserva, fica inteira; pcap e logs cedem; sem mais o que ceder, o pcap pausa e o alarme crítico sai; com 10 % de folga, volta (BK-OP13..OP15).
 4. Um link simbólico no diretório de um tipo não leva à remoção do alvo (BK-OP16).
@@ -173,7 +185,8 @@ ST-527 a ST-529 ficam reservadas para esta frente.
 ## 10. O que ainda falta
 
 - O canário lado a lado no compose (sobe a versão nova ao lado e ajusta os pesos no Envoy). Hoje o executor é in-place (abaixo).
-- O `possessio-ops` rodando na máquina da proteção pelo instalador (binário no pacote assinado, serviço e `ops.json` gerados pelo assistente).
+- O giro por cota na instalação padrão: lá o agente só mede (BK-OP56).
+- Sondas próprias do gate e da borda; hoje uma sonda por aplicação atravessa os dois.
 
 ## 11. Busca da versão e executor das trocas (`deploy/container/update.sh`)
 
@@ -184,6 +197,21 @@ ST-527 a ST-529 ficam reservadas para esta frente.
 | BK-OP52 | A versão aprovada fica em `/opt/possessio/<versão>` com `.release-digest` (o SHA-256 do pacote assinado); a oferta à guarda é `offer.json` com versão e esse digest, gravado de forma atômica, 0600, com o dono do diretório da guarda. |
 | BK-OP53 | `update.sh exec` (path do systemd no diretório de trocas) atende os pedidos da guarda. Estratégia in-place: `canary` aponta `current` para a versão nova e sobe pelo `start.sh` dela (que só sobe imagem assinada e atestada); se não subir, volta o link e sobe a anterior e responde falha. `rollback` faz o mesmo para a versão pedida. Só troca para versão guardada com o digest conferido; `weight` só aceita 100 %. |
 | BK-OP54 | Com `update.strategy: in-place` a guarda usa um degrau de 100 % e julga a versão nova nas sondas do lado estável contra a referência medida antes da troca; a volta durante o canário troca a pilha de volta de verdade. |
+| BK-OP60 | Depois de voltar para uma versão (rollback, ou versão nova que não subiu), o executor para e remove os contêineres que a outra versão criou para serviços que esta não declara. Ele decide pelos rótulos do Compose: o contêiner foi criado a partir da pasta da outra versão e nenhum compose da versão que fica declara o serviço. Os diretórios de dados ficam. Não é `--remove-orphans`: o nome do projeto é o da pasta, `compose`, e a opção levaria contêineres de qualquer outra pilha do servidor com o mesmo nome. |
 
 Ensaio de ponta a ponta sem publicar nada: `deploy/container/test/update.e2e.sh` (GitHub simulado por HTTPS local, pacotes do `bundle.sh` assinados com chave de teste, `update.sh` e `possessio-ops` reais): N → N+1 sozinho, assinatura de outra chave recusada, pacote adulterado recusado, versão que derruba a aplicação volta sozinha e fica marcada ruim, a mesma versão oferecida de novo é recusada, versão velha não é oferecida.
 - O gravador de pcap ainda não existe na pilha; quando existir, precisa respeitar o arquivo de pausa.
+
+## 12. Instalação padrão (BK-OP55 a BK-OP59)
+
+O agente roda no host, fora da pilha: ele precisa dizer que a pilha caiu, e não tira nada da memória dos contêineres. O `units.sh` o instala a cada subida, então quem só atualiza também o recebe.
+
+| ID | Regra |
+|---|---|
+| BK-OP55 | O `units.sh` copia o `possessio-ops` do pacote assinado, escreve o `ops.json` e a unidade `possessio-ops` e a liga, com ou sem atualização automática. A unidade lê as pastas de dados só com `CAP_DAC_READ_SEARCH` e só escreve nas pastas dela (na das trocas só com a guarda ligada). Roda com uid root porque as pastas de estado e de troca são do root e o executor confia nelas por isso; além de ler, não tem poder de root: só soquete IP (nenhum local), nenhum dispositivo, chamadas de sistema de `@system-service` sem `@privileged` e `@resources`, kernel, relógio e nome do host protegidos. A console monta, só leitura, uma pasta que tem apenas a cópia do status (0640, grupo da console): `${POSSESSIO_DATA_DIR}/ops`, com a pasta de dados lida como o Compose a lê (ambiente, depois `host.env` ou `POSSESSIO_HOST_ENV`; só caminho absoluto limpo). O `-status-dir` e o `ReadWritePaths` da unidade e os tipos medidos e o `data_dir` de um `ops.json` novo usam essa mesma pasta. Precisa do systemd e do `install.sh apply --systemd`; sem eles, ou com `POSSESSIO_OPS=off` no `host.env`, a pilha sobe e as telas dizem como ligar. |
+| BK-OP56 | No `ops.json` do instalador, `measure_only` vem ligado: cada tipo é medido e tem alarme, nenhum é apagado. Cada log já gira pelo logrotate ou pelo próprio serviço. |
+| BK-OP57 | Uma sonda por aplicação do `apps.env`. Com o visitante chegando direto, ela vai a `127.0.0.1:8443` com o nome da aplicação e só confia no certificado da borda, lido a cada sonda; atrás de CDN ou proxy, onde a borda recusa qualquer outro, faz o caminho público. 401 e 403 contam como de pé só com o corpo JSON do gate (`{"error":"<código>"}`): são o gate recusando um pedido sem prova. 401/403 sem corpo, a recusa em texto do WAF ou da borda, 5xx, conexão recusada e tempo esgotado contam como fora do ar. A sonda é um `GET /` por minuto com o agente `possessio-ops-probe`, e aparece no log do gate. |
+| BK-OP58 | Um `ops.json` que já existe é do operador: só a linha de sondas e os tipos vazios que o instalador escreveu são refrescados. Binário ou configuração nova reinicia o agente, nunca com um pedido de troca pendente. |
+| BK-OP59 | `sudo /opt/possessio/current/deploy/container/units.sh auto-update` liga a atualização automática numa instalação que já existe: busca assinada, executor e guarda. Sem a guarda (pacote sem `possessio-ops`, ou `POSSESSIO_OPS=off`) recusa e não escreve unidade. A tela Atualizações mostra a versão em execução e esse comando enquanto ela está desligada. Para desligar: `sudo systemctl disable --now possessio-update-fetch.timer`. |
+
+Conferido com o binário de verdade num contêiner só com essa capability, sobre pastas de outro dono, e no ensaio da atualização. Não conferido: a unidade num systemd de verdade e a sonda por uma porta do Docker com o `userland-proxy` desligado.

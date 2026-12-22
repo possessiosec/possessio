@@ -237,7 +237,12 @@ func ParseAccess(line string) (Access, error) {
 		return Access{}, err
 	}
 	// Campo presente fora do tipo ou da faixa recusa a linha; ausente ou null fica desconhecido (-1, ""). O código 0
-	// é o que o Envoy escreve quando não houve resposta.
+	// é o que o Envoy escreve quando não houve resposta; null, no json_format, é valor ausente (pedido sem certificado).
+	for _, k := range []string{"source", "peer_cert"} {
+		if v, present := m[k]; present && v == nil {
+			delete(m, k)
+		}
+	}
 	if strFields(m, "request_id", "source", "peer_cert") != nil {
 		return Access{}, ErrLine
 	}

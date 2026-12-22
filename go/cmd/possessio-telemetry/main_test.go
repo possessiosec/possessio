@@ -212,3 +212,27 @@ func tamperFile(t *testing.T, dir, name, old, new string) {
 		t.Fatal(err)
 	}
 }
+
+// BK-T82: fora do laboratório a telemetria lê os segredos do contêiner (secret:) e continua recusando file:.
+func TestProductionProfileReadsContainerSecretsOnly(t *testing.T) {
+	dir := t.TempDir()
+	old := secretsDir
+	secretsDir = dir
+	t.Cleanup(func() { secretsDir = old })
+	write(t, dir, "telemetry-pseudonym-key", bytes.Repeat([]byte("k"), 32))
+	c, err := loadConfig(write(t, dir, "ok.json", []byte(`{"tenant":"t","pseudonym_key_ref":"secret:telemetry-pseudonym-key"}`)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if b, err := resolver(c).Resolve(c.PseudonymKeyRef); err != nil || len(b) != 32 {
+		t.Fatalf("%d %v", len(b), err)
+	}
+	if _, err := resolver(c).Resolve("file:" + filepath.Join(dir, "telemetry-pseudonym-key")); err == nil {
+		t.Fatal("file: resolvido fora do laboratório")
+	}
+	for _, ref := range []string{"file:/run/secrets/telemetry-pseudonym-key", "secret:../telemetry", "secret:/etc/passwd"} {
+		if _, err := loadConfig(write(t, dir, "bad.json", []byte(`{"tenant":"t","pseudonym_key_ref":"`+ref+`"}`))); err == nil {
+			t.Fatalf("aceitou %s", ref)
+		}
+	}
+}

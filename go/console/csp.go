@@ -111,6 +111,19 @@ func (s *Server) cspView(w http.ResponseWriter, r *http.Request, _ string) {
 				}
 			}
 			out["routes"] = routes
+			if s.cfg.EdgeConfig != "" {
+				// Without the service the edge lets each application through or answers 503 as start.sh last decided;
+				// an automatic version since then may ask otherwise (BK-CP73).
+				if raw, err := readCapped(s.cfg.EdgeConfig, 4<<20); err == nil {
+					st := edgecsp.ReadEdge(string(raw))
+					diff := p.EdgeDiff(st)
+					if diff == nil {
+						diff = []string{}
+					}
+					out["edge"] = map[string]interface{}{"mode": st.Mode, "hosts": st.Hosts, "differs": diff,
+						"fix": "sudo /opt/possessio/current/deploy/container/csp.sh edge"}
+				}
+			}
 		}
 	}
 	if s.cfg.CSPState != "" {

@@ -285,6 +285,7 @@ var (
 	ErrRevoked  = errors.New("revoked")
 	ErrTicket   = errors.New("ticket")
 	ErrCodeMin  = errors.New("code_minutes")
+	ErrTunnel   = errors.New("tunnel")
 )
 
 func allowedMinutes(m int) bool {
@@ -408,7 +409,8 @@ func (b *Bridge) open(s *session, req StartRequest, pk ssh.PublicKey, sid string
 		cancel()
 		_ = s.srv.Close()
 		undo()
-		return SessionInfo{}, fmt.Errorf("tunnel: %w", err)
+		b.cfg.Logf("tunnel: %v", err)
+		return SessionInfo{}, fmt.Errorf("%w: %w", ErrTunnel, err)
 	}
 	u := strings.TrimRight(public, "/") + "/s/" + s.secret
 	info := SessionInfo{SID: sid, Ticket: req.Ticket, ConnectBy: now.Add(time.Duration(req.CodeMinutes) * b.cfg.MinuteUnit).UTC(), Level: req.Level, Reason: req.Reason, Operator: req.Operator, Started: now.UTC(),

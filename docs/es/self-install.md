@@ -28,7 +28,7 @@ Use la imagen mínima oficial del proveedor o del hipervisor, sin paneles de con
 | Disco | 80 GB SSD | **120 GB SSD** |
 | Red | 1 IP pública alcanzable solo por la CDN, o detrás del balanceador | igual, IPv4 fija |
 
-Por qué el disco es grande: el instalador reserva espacio para cuatro versiones de las imágenes (la actual, dos anteriores y el canario de actualización), cuotas para la pista de auditoría (retención mínima de 400 días), transacciones, logs del WAF, capturas, base de datos y colector, y una reserva final para que el disco nunca se llene. Para la memoria suma el límite de cada servicio, la copia que corre durante el canario y 2 GB para el sistema. El Keycloak opcional necesita 2 GB más. `install.sh check` muestra los números exactos y cuánto falta.
+Por qué el disco es grande: el instalador reserva espacio para cuatro versiones de las imágenes (la actual, dos anteriores y el canario de actualización), cuotas para la pista de auditoría (retención mínima de 400 días), transacciones, logs del WAF, capturas, base de datos y colector, y una reserva final para que el disco nunca se llene. Para la memoria suma el límite de cada servicio, la copia que corre durante el canario y 2 GB para el sistema. El Keycloak opcional necesita 4 GiB más. `install.sh check` muestra los números exactos y cuánto falta.
 
 ## 2. Qué preparar
 
@@ -47,6 +47,7 @@ Por qué el disco es grande: el instalador reserva espacio para cuatro versiones
 3. **Salida de red** de la VM hacia: los repositorios del sistema, `download.docker.com`, la URL de la release de Possessio, el registro de imágenes de Possessio, `cgr.dev` (Redis, PostgreSQL), `registry-1.docker.io` (Envoy), `quay.io` (solo con el Keycloak opcional), `github.com` (cosign y Tetragon) y los servicios públicos de Sigstore (`fulcio.sigstore.dev`, `rekor.sigstore.dev`, `tuf-repo-cdn.sigstore.dev`) para verificar las firmas. La instalación sin internet todavía no está soportada en esta versión.
 4. **Entrada de red**: el borde escucha en **8443** (apunte el origen de la CDN al puerto 8443; Cloudflare lo admite) y los sensores de los servidores heredados se conectan en **9443**. El instalador activa el firewall de la VM permitiendo solo SSH, 8443 y 9443. Restrinja 8443 a los rangos de la CDN en el firewall de la nube y SSH a la red de administración.
    **Indique el puerto SSH real** cuando el asistente lo pregunte (sugiere el puerto en el que `sshd` escucha ahora): el firewall niega todo lo demás y usted pierde el acceso si el puerto está mal.
+   **¿Aplicación en este mismo servidor?** El firewall también descarta lo que los contenedores le envían, y el borde respondería 502. El asistente y `apps.sh apply` detectan ese caso y abren solo ese puerto, solo desde la red de los contenedores, e indican qué regla aplicaron (`ufw` o `firewalld`). `POSSESSIO_HOST_FW=off` en `/etc/possessio/host.env` solo muestra la regla; `sudo deploy/container/apps.sh host-fw /etc/possessio/apps.env` la muestra en cualquier momento. Un destino `127.0.0.1` apunta al propio contenedor: use la dirección de este servidor en la red de los contenedores.
    **Entre con un usuario que tenga sudo y clave SSH**, no como root: el endurecimiento desactiva el inicio de sesión SSH como root. Si ninguna cuenta con sudo pudiera entrar después (con clave propia siempre que alguna cuenta de la máquina tenga clave, porque entonces también se desactiva la contraseña), el asistente se detiene antes de cambiar nada y lo dice.
 5. **Reloj sincronizado** (chrony o systemd-timesyncd).
 6. **Del servidor de la aplicación**: dirección interna y puerto de cada aplicación, y su plataforma (use `iis-aspnet` para IIS/ASP.NET). Una vez en producción, el servidor de la aplicación debe aceptar HTTP **solo** desde la VM de protección.
@@ -88,6 +89,8 @@ Sin terminal, o con `--answers ARCH` (pasado al asistente después de `--`: `sud
 
 Antes de cambiar nada en el host, el asistente revisa el archivo: un valor fuera de las opciones de `POSSESSIO_TLS`, `POSSESSIO_KMS`, `POSSESSIO_IDP` o `POSSESSIO_EDGE_CLIENT_IP` muestra un aviso, y con el Vault local (el valor por defecto `POSSESSIO_KMS=local`) la instalación se detiene de inmediato, con salida 2, si faltan `POSSESSIO_ACCEPT_SOFTWARE_KEY=DE_ACORDO` o `POSSESSIO_RISK_BY` (o la misma aceptación ya registrada en esta máquina).
 
+Con `POSSESSIO_ENROLL_DEVICES=on`, también ejecuta `devices.sh check` sobre las respuestas de la matrícula de dispositivos de abajo (emisor y JWKS en https, formato del Team ID, al menos una plataforma) y se detiene, con salida 2, antes de tocar el host si alguna no es válida; un valor distinto de `on` u `off` se rechaza.
+
 | Clave | Valores aceptados | Por defecto |
 |---|---|---|
 | `POSSESSIO_SSH_PORT` | puerto en el que escuchará `sshd`; el firewall cierra todos los demás | el puerto en el que `sshd` escucha ahora (`sshd -T`), si no 22 |
@@ -114,6 +117,15 @@ Antes de cambiar nada en el host, el asistente revisa el archivo: un valor fuera
 | `POSSESSIO_TRUST_POLICY` | ruta de una política propia de confianza en las imágenes | el `trust-policy.txt` del paquete |
 | `POSSESSIO_ACCEPT_NO_LSM` | cualquier valor no vacío acepta un host sin AppArmor ni SELinux aplicado por Docker (queda en `host.env`) | vacío: se rechaza |
 | `POSSESSIO_COLLECTOR_URL` | dirección del colector vista desde los servidores heredados, `https://...` | la IP de esta máquina en el puerto 9443 |
+| `POSSESSIO_OPENAI_KEY_FILE` | ruta de un archivo que contiene solo la clave de la API de OpenAI, para activar la consejera de IA opcional; la clave nunca va en el archivo de respuestas (borre el archivo después de la instalación; la ruta no se guarda en las respuestas reutilizables) | vacío: consejera desactivada |
+| `POSSESSIO_ENROLL_DEVICES` | `off` u `on`: matrícula de dispositivos (app móvil con la clave atada al dispositivo); vea Matrícula de dispositivos abajo | `off` |
+| `POSSESSIO_ENROLL_DEVICES_HOST` | con `on`: nombre DNS público de la matrícula, distinto de toda aplicación y del subdominio señuelo | ninguno (obligatorio) |
+| `POSSESSIO_ENROLL_TOKEN_ISSUER` | con `on`: `iss` del token de su proveedor de identidad, `https://...` | ninguno (obligatorio) |
+| `POSSESSIO_ENROLL_TOKEN_AUDIENCE` | con `on`: `aud` que el token debe traer | ninguno (obligatorio) |
+| `POSSESSIO_ENROLL_JWKS_URI` | con `on`: JWKS de su proveedor de identidad, `https://...` | ninguno (obligatorio) |
+| `POSSESSIO_ENROLL_APPATTEST_TEAM_ID`, `POSSESSIO_ENROLL_APPATTEST_BUNDLE_ID` | con `on` y app iOS: Team ID de Apple (`[A-Z0-9]{10}`) y bundle id de su app, los dos o ninguno | vacío: sin iOS |
+| `POSSESSIO_ENROLL_ANDROID_KEY` | con `on`: `true` acepta la Key Attestation de Android | `false` |
+| `POSSESSIO_ENROLL_STEP_UP_VALUES` | con `on`: valores de `acr` que cuentan como paso adicional, separados por comas; vacío rechaza el primer dispositivo de cada usuario | vacío |
 
 Ejemplo completo, certificado autofirmado y Vault local:
 
@@ -154,6 +166,18 @@ Todo empieza en **observación**, excepto lo que siempre se rechaza (solicitudes
 | Cualquier ruta en observación | La observación tiene dueño y vence en 30 días como máximo. Al vencer pasa a bloqueo, con avisos 7 días y 1 día antes. |
 | Firma del navegador (cookie ligada al navegador) | Cuando el operador lo decide, después de ver que los navegadores de los usuarios registran su clave. |
 
+**SIEM.** La telemetría está activa desde el primer arranque y no envía nada hasta que usted agregue un destino en la consola ([cómo hacerlo](telemetry.md)).
+
+**Historial del dispositivo.** La pantalla "Device history" de la consola funciona desde el primer arranque: lo que hizo cada dispositivo en las últimas 24 horas, con seudónimo, en una cadena firmada que la propia pantalla verifica. Para desactivarlo, agregue `POSSESSIO_HISTORY=off` a `/etc/possessio/host.env` y ejecute `sudo /opt/possessio/current/deploy/hardening/compose/start.sh`. Por encima de unas 45.000 peticiones al día, las más antiguas salen antes; [device-history.md §8.1](../../spec/suite/device-history.md#81-default-installation) explica cómo subir el límite.
+
+**Política del navegador (CSP).** La pantalla "Browser policy (CSP)" empieza en observación: el borde agrega dos cabeceras que solo informan (`Content-Security-Policy-Report-Only` y `Reporting-Endpoints`, con los informes del navegador enviados a `/__possessio/csp-report` en el mismo host), aprende lo que carga cada aplicación y no bloquea nada. Después cada ruta pasa a bloquear sola (`POSSESSIO_CSP_PROMOTE=attack`, el valor por defecto): tras la ventana limpia (14 días de aprendizaje, los últimos 7 sin cambios) y, mientras el borde esté bajo ataque, en el acto. Para aprobar a mano, ponga `POSSESSIO_CSP_PROMOTE=off` en `/etc/possessio/host.env`: la ruta aparece como "ready" y espera que usted la revise y la apruebe con `/opt/possessio/current/deploy/container/csp.sh`, como explica [csp.md §12](../../spec/suite/csp.md#12-default-installation-bk-cp55-bk-cp57-bk-cp73-bk-cp74); `csp.sh rollback` deshace una versión automática, y esa ruta pasa a esperarle. `POSSESSIO_CSP=off` lo desactiva todo. Después de cualquier cambio, ejecute `sudo /opt/possessio/current/deploy/hardening/compose/start.sh`.
+
+**Operación.** Las pantallas Start, Storage y Updates se alimentan de `possessio-ops`, que corre en el servidor como servicio de systemd y solo mide: no borra nada. Para activar la actualización automática después, ejecute `sudo /opt/possessio/current/deploy/container/units.sh auto-update`. `POSSESSIO_OPS=off` en `/etc/possessio/host.env`, seguido de `start.sh`, detiene el agente y también la guardia que cambia de versión. Detalles en [operations.md §12](../../spec/suite/operations.md#12-default-installation-bk-op55-to-bk-op59).
+
+**Engaño activo.** Con un nombre señuelo definido en "Attacker blocking", la búsqueda de `.env`, `.git`, copias de seguridad y volcados de la base en sus aplicaciones también va a un servicio aislado que responde despacio con archivos falsos, incluso en observación. Solo van nombres que ninguna página real usa: un `/static/.env.js` o un `/datasets/data.zip` siguen con su aplicación. Usa hasta 512 MiB de memoria. La pantalla "Active deception" muestra qué va allí y prepara el cambio; `POSSESSIO_EDGE_SECRET_FILES=off` en `apps.env` lo desactiva y `notfound` responde 404 sin el servicio. Una instalación que ya tiene un nombre señuelo lo recibe en el próximo `apps.sh apply`. La inyección de SQL y el inicio de sesión forzado no se desvían: de ellos se ocupan el WAF y los límites. Detalles en [edge-secret-files.md](../../spec/suite/edge-secret-files.md).
+
+**Soporte remoto.** La pantalla "Remote support" de la consola está lista y no hay nada abierto: el puente se ejecuta como root, así que solo se instala cuando un administrador genera el enlace en la pantalla y ejecuta el comando ([cómo hacerlo](../remote-support.md)). `POSSESSIO_REMOTE_SUPPORT=off` en `host.env` lo quita.
+
 **Durante un incidente**, antes de activar el bloqueo de la firma del navegador, invalide todas las sesiones de la aplicación y rote sus secretos (en IIS/ASP.NET, la `machineKey`). En modo de bloqueo, el primer navegador que presenta una cookie se queda con ella.
 
 ## 5. Cómo deshacer
@@ -167,10 +191,24 @@ No hay comando de desinstalación. Para empezar de cero, cree una VM nueva.
 
 ### Copia de seguridad
 
-Antes de una actualización a mano, antes de volver a ejecutar el asistente y de forma periódica, copie el estado de la máquina. Detenga la pila primero para que PostgreSQL se copie de forma consistente:
+La máquina hace copia de la configuración, la base de datos (dispositivos registrados), el Vault local, el registro de auditoría y los registros: cada hora, sin detener nada, guarda copias cifradas en `/srv/possessio/backup` si algo cambió o si pasaron 24 horas. La instalación crea las claves, y el asistente muestra la clave de recuperación al final. Si la dejó para después, sáquela del servidor, porque sin ella ninguna copia se abre:
 
 ```bash
-sudo systemctl stop possessio-stack.service possessio-waf-log.service
+sudo cat /root/possessio-recovery.key                                     # guárdela en un gestor de contraseñas, fuera de aquí
+sudo /opt/possessio/current/deploy/container/backup.sh key-saved          # pegue la clave: la comprueba y borra el archivo
+sudo /opt/possessio/current/deploy/container/backup.sh settings COPY_DIR=/mnt/backup   # opcional: segunda carpeta, en otro disco
+sudo /opt/possessio/current/deploy/container/backup.sh restore ARCHIVO_DE_CLAVE ARCHIVO_DE_COPIA   # muestra qué cambia y pregunta
+sudo /opt/possessio/current/deploy/container/backup.sh restore ARCHIVO_DE_CLAVE ARCHIVO_DE_COPIA --with-data   # también la base de datos y el Vault, en este mismo servidor
+sudo /opt/possessio/current/deploy/container/backup.sh logs ARCHIVO_DE_CLAVE /root/audit audit   # une el registro de auditoría copiado en una carpeta nueva
+sudo /opt/possessio/current/deploy/container/backup.sh settings LOGS_DAYS=30 LOGS_MAX_MB=2048 AUDIT_DAYS=400   # cuánto se guardan los registros y la auditoría (valores por defecto); DATABASE, VAULT, AUDIT y LOGS aceptan on u off
+```
+
+La pantalla Backup de la consola muestra la situación de cada parte y descarga copias. En este mismo servidor la restauración mantiene la base de datos y el Vault en uso, porque los antiguos deshacen registros de dispositivos y revocaciones; en un servidor nuevo vuelven junto con la configuración. Tenga una segunda carpeta en otro disco o descargue copias: un disco perdido se lleva las copias que contiene.
+
+Para guardar también una imagen de todas las carpetas, por ejemplo antes de volver a ejecutar el asistente, copie el estado de la máquina. Detenga la pila primero para que PostgreSQL se copie de forma consistente:
+
+```bash
+sudo systemctl stop possessio-stack.service possessio-waf-log.service possessio-tetragon-log.service
 sudo test -d /srv/possessio/vault && sudo docker stop possessio-vault   # solo con el Vault local
 sudo sh -c 'umask 077; set --
   for d in /etc/possessio /srv/possessio /var/lib/possessio /var/lib/possessio-install; do
@@ -178,15 +216,15 @@ sudo sh -c 'umask 077; set --
   done
   exec tar -czf possessio-backup-$(date -u +%Y%m%d).tar.gz "$@"'
 sudo test -d /srv/possessio/vault && sudo /opt/possessio/current/deploy/container/vault-local.sh up   # solo con el Vault local: lo arranca y lo abre
-sudo systemctl start possessio-stack.service possessio-waf-log.service
+sudo systemctl start possessio-stack.service possessio-waf-log.service possessio-tetragon-log.service
 sudo test -d /srv/possessio/vault && sudo /opt/possessio/current/deploy/container/vault-local.sh connect   # solo con el Vault local
 ```
 
 | Ruta | Qué guarda |
 |---|---|
 | `/etc/possessio` | configuración (`host.env`, `apps.env`, WAF, gate), PKI interna y CA, secretos |
-| `/srv/possessio` | datos: PostgreSQL, log de decisiones del gate (pista de auditoría), colector, consola, log del WAF; con el Vault local, sus datos y la clave de apertura |
-| `/var/lib/possessio` | estado de actualización y operación; solo existe cuando se instala con actualización automática (`--auto-update`) |
+| `/srv/possessio` | datos: PostgreSQL, log de decisiones del gate (pista de auditoría), colector, consola, log del WAF, historial del dispositivo, telemetría (pista de auditoría firmada y destinos SIEM); con el Vault local, sus datos y la clave de apertura |
+| `/var/lib/possessio` | estado de actualización y operación |
 | `/var/lib/possessio-install` | respuestas guardadas del asistente y estado de la instalación |
 
 El comando copia solo las rutas que existen en la máquina.
@@ -213,6 +251,31 @@ Códigos de salida: `0` bien, `1` algo bloquea o una acción falló, `2` uso inc
 | reloj no sincronizado | Active chrony o systemd-timesyncd y ejecute de nuevo. |
 
 Para pedir ayuda sin dar acceso a la máquina, envíe la salida de `sudo deploy/container/install.sh check --json`. Describe el host (sistema, kernel, runtime, LSM, capacidad) y no lleva secretos; revísela antes de enviarla.
+
+### Matrícula de dispositivos (opcional)
+
+Desactivada por defecto. Con `POSSESSIO_ENROLL_DEVICES=on` (paso 5 del asistente, archivo de respuestas, o después `sudo /opt/possessio/current/deploy/container/devices.sh setup --host ... --issuer https://... --audience ... --jwks https://... [--team-id ... --bundle-id ...] [--android yes]`), la pila también levanta `possessio-enroll`, único escritor del registro de dispositivos: verifica el token de su proveedor de identidad, la prueba DPoP y la atestación de la plataforma, y emite el certificado del dispositivo que el borde pasa a exigir. Nada de su proveedor de identidad ni de sus apps tiene valor por defecto: el asistente pregunta, `devices.sh check` valida.
+
+- **CA de dispositivos en archivo:** una CA P-384 de esta máquina en `/etc/possessio/ca/devices/`; la clave llega al servicio solo como secreto 0400, y el servicio la rechaza si es un enlace, si la pueden leer el grupo u otros, o si no corresponde al certificado. Dura 5 años y se extiende con la misma clave al arrancar cuando faltan menos de 30 días. El borde deja de aceptar la CA interna como CA de dispositivos y confía en esta; una CA de dispositivos propia ya presente en `/etc/possessio/pki/envoy/device-ca.crt` se deja como está, con un aviso.
+- **Red:** los clientes llegan solo por el borde, en `https://<POSSESSIO_ENROLL_DEVICES_HOST>/v1/`, con el WAF y los límites de tasa, sin el gate. El borde borra el `X-Possessio-Device-Cert` que envíe el cliente y escribe el certificado que él mismo validó; el servicio solo acepta esa cabecera del certificado interno del borde. El listener del operador (revocación) queda en loopback dentro del contenedor y nunca se publica. El servicio habla con PostgreSQL por mTLS en una red interna en la que el borde no está, como el rol `possessio_enroll`, cuya contraseña va a `psql` por la entrada estándar, nunca en la línea de comandos.
+- **Certificado público:** con `POSSESSIO_TLS=files`, su certificado debe cubrir también el nombre de la matrícula.
+- **Todavía no:** sin lista de revocación (CRL) de los certificados de dispositivo; un dispositivo revocado se rechaza porque el gate lee el registro, no por el certificado. step-ca como CA de dispositivos es la próxima fase.
+
+`devices.sh status` muestra el estado; `devices.sh off` la desactiva (después `apps.sh apply` para quitar la ruta).
+
+### Certificados internos
+
+Los servicios de la pila se comunican con certificados de una CA interna, creada por el asistente. Cada día a las 04:00 y en cada arranque, los que tienen menos de 30 días se renuevan por 365 días con la misma clave, por lo que los sensores siguen reconociendo el colector. PostgreSQL y el Vault local recargan; Redis, el colector, Keycloak, el gate y el borde se reinician, el borde al final. Ocurre cerca de una vez al año y deja la aplicación fuera de servicio unos segundos; el reinicio de Redis cierra las sesiones de aplicación abiertas.
+
+La CA de una instalación nueva dura 10 años. Desde 90 días antes del fin, la consola y `install.sh check` avisan. Por debajo de 30 días se extiende sola, con la misma clave, para que la pila no se detenga.
+
+```sh
+sudo /opt/possessio/current/deploy/container/certs.sh check                   # hasta cuándo vale cada uno
+sudo /opt/possessio/current/deploy/container/certs.sh renew                   # renueva y aplica ahora
+sudo /opt/possessio/current/deploy/container/certs.sh rotate-ca --yes         # CA nueva, con clave nueva, y todos los certificados emitidos de nuevo
+```
+
+Ejecute `rotate-ca` en una ventana de mantenimiento: todos los servicios se reinician. Si alguno no vuelve, la CA anterior regresa sola; queda en `/etc/possessio/ca/old-<fecha>`. Los sensores inscritos por la consola no necesitan nada. Si la clave de la CA se filtró, use `rotate-ca --yes --drop-old`: el colector también rechaza los sensores con certificado emitido a mano por la CA antigua. Los certificados de SPIRE o de la CA de su empresa no se tocan.
 
 ## 7. Límites conocidos
 

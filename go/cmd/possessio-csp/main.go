@@ -12,7 +12,9 @@
 //	possessio-csp approve   -dir d -file policy.json -by "name" -reason "why"
 //	possessio-csp rollback  -dir d -by "name" -reason "why"
 //	possessio-csp status    -dir d
-//	possessio-csp auto      -dir d -events f -state s [-posture-root r] [-license-file l -central-url u -central-… -feed f]
+//	possessio-csp seed      -dir d -app id=host[,host] [-app …]
+//	possessio-csp edge      -dir d
+//	possessio-csp auto      -dir d -events f -state s [-propose] [-posture-root r] [-license-file l -central-url u -central-… -feed f]
 package main
 
 import (
@@ -46,6 +48,7 @@ func main() {
 		maxBytes := fs.Int64("events-max-bytes", 256<<20, "rotate the event log to <file>.1 past this size")
 		listen := fs.String("listen", "127.0.0.1:9193", "ext_proc gRPC address")
 		health := fs.String("health", "127.0.0.1:9005", "readiness HTTP address (/readyz)")
+		learn := fs.Int64("learn-max-bytes", csp.DefaultLearnBytes, "pages and scripts held at once to learn from; past it they pass unread")
 		tf := tlsFlags{}
 		fs.StringVar(&tf.cert, "tls-cert", "", "server certificate (SPIFFE SVID)")
 		fs.StringVar(&tf.key, "tls-key", "", "server key")
@@ -58,7 +61,7 @@ func main() {
 		if err := planListen(*listen, tf); err != nil {
 			fail(err)
 		}
-		serve(*dir, *events, *maxBytes, *listen, *health, tf)
+		serve(*dir, *events, *maxBytes, *learn, *listen, *health, tf)
 	case "candidate":
 		fs := flag.NewFlagSet("candidate", flag.ExitOnError)
 		events := fs.String("events", "", "comma-separated event logs (oldest first)")
@@ -125,6 +128,7 @@ func main() {
 		fs.StringVar(&c.events, "events", "", "event log of serve (JSONL; <file>.1 is read too)")
 		fs.StringVar(&c.state, "state", "/var/lib/possessio/csp", "state directory (auto-status.json, pending indicators)")
 		fs.StringVar(&c.postureRoot, "posture-root", "", "runtime layer of possessio-l7 (paranoia = under attack); empty: no promotion under attack")
+		fs.BoolVar(&c.propose, "propose", false, "never promote: only report which routes are ready")
 		fs.DurationVar(&c.every, "every", 10*time.Second, "interval between rounds")
 		fs.StringVar(&c.licenseFile, "license-file", "", "license token (subscription): turns on indicators and the central's list")
 		fs.StringVar(&c.centralURL, "central-url", "", "https URL of the subscribers' central that receives indicators")
@@ -140,6 +144,39 @@ func main() {
 			fail(errors.New("-every must be 1s or more"))
 		}
 		runAuto(c)
+	case "seed":
+		fs := flag.NewFlagSet("seed", flag.ExitOnError)
+		dir := fs.String("dir", "/etc/possessio/csp", "policy store")
+		var apps []csp.App
+		fs.Func("app", "id=host[,host]: application of the edge to observe (repeat)", func(v string) error {
+			id, hosts, ok := strings.Cut(v, "=")
+			if !ok || id == "" || hosts == "" {
+				return errors.New("want id=host[,host]")
+			}
+			apps = append(apps, csp.App{ID: id, Hosts: strings.Split(hosts, ",")})
+			return nil
+		})
+		_ = fs.Parse(args)
+		if len(apps) == 0 {
+			fail(errors.New("-app is required"))
+		}
+		v, added, err := csp.Store{Dir: *dir}.Seed(apps, time.Now())
+		if err != nil {
+			fail(err)
+		}
+		if added {
+			fmt.Printf("version %d in force: new applications under observation\n", v)
+		}
+	case "edge":
+		// What the edge must do without the service under the version in force (BK-CP73), as apps.sh csp-edge takes it.
+		fs := flag.NewFlagSet("edge", flag.ExitOnError)
+		dir := fs.String("dir", "/etc/possessio/csp", "policy store")
+		_ = fs.Parse(args)
+		p, err := csp.Store{Dir: *dir}.Current()
+		if err != nil {
+			fail(err)
+		}
+		fmt.Println(p.EdgeLine())
 	case "status":
 		fs := flag.NewFlagSet("status", flag.ExitOnError)
 		dir := fs.String("dir", "/etc/possessio/csp", "policy store")
@@ -167,7 +204,7 @@ func main() {
 }
 
 func usage() {
-	fmt.Fprintln(os.Stderr, "usage: possessio-csp serve -dir d -events f | candidate -events f [-app id] [-as-policy -dir d] | check -file f | approve -dir d -file f -by who -reason why | rollback -dir d -by who -reason why | status -dir d | auto -dir d -events f -state s [-posture-root r] [-license-file l] [-central-url u] [-feed f]")
+	fmt.Fprintln(os.Stderr, "usage: possessio-csp serve -dir d -events f | candidate -events f [-app id] [-as-policy -dir d] | check -file f | approve -dir d -file f -by who -reason why | rollback -dir d -by who -reason why | status -dir d | seed -dir d -app id=host | edge -dir d | auto -dir d -events f -state s [-propose] [-posture-root r] [-license-file l] [-central-url u] [-feed f]")
 	os.Exit(2)
 }
 
@@ -245,7 +282,7 @@ func draft(p *csp.Policy, cs []csp.Candidate) *csp.Policy {
 	return &out
 }
 
-func serve(dir, events string, maxBytes int64, listen, health string, tf tlsFlags) {
+func serve(dir, events string, maxBytes, learn int64, listen, health string, tf tlsFlags) {
 	logger := log.New(os.Stdout, "", log.LstdFlags|log.LUTC)
 	store := csp.Store{Dir: dir}
 	p, err := store.Current()
@@ -257,6 +294,7 @@ func serve(dir, events string, maxBytes int64, listen, health string, tf tlsFlag
 		fail(err)
 	}
 	s := csp.NewExtProc(p, sink)
+	s.LearnBytes = learn
 	logger.Printf("possessio-csp: version %d, %d apps", p.Version, len(p.Apps))
 	go func() {
 		tick := time.NewTicker(5 * time.Second)

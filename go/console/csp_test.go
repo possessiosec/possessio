@@ -68,6 +68,23 @@ func TestCSPScreen(t *testing.T) {
 	if res := r.do("GET", "/api/csp", nil, c, nil); !strings.Contains(string(res.body), `"underAttack":true`) || !strings.Contains(string(res.body), `"state":"promoted"`) {
 		t.Fatalf("auto: %s", res.body)
 	}
+	// ST-1161, BK-CP73: the edge still open after a version that enforces (automatic promotion) is flagged
+	edge := filepath.Join(dir, "envoy.yaml")
+	cfg := "    - name: intranet\n      domains: [\"app.example.com\"]\n      # possessio-csp:begin vhost intranet open\n      # possessio-csp:end vhost\n" +
+		"  # possessio-csp:begin filter\n  failure_mode_allow: true\n  # possessio-csp:end filter\n"
+	if err := os.WriteFile(edge, []byte(cfg), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	r.srv.cfg.EdgeConfig = edge
+	if res := r.do("GET", "/api/csp", nil, c, nil); !strings.Contains(string(res.body), `"differs":["*","intranet"]`) || !strings.Contains(string(res.body), "csp.sh edge") {
+		t.Fatalf("edge differs: %s", res.body)
+	}
+	if err := os.WriteFile(edge, []byte(strings.ReplaceAll(strings.Replace(cfg, "true", "false", 1), "intranet open", "intranet closed")), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if res := r.do("GET", "/api/csp", nil, c, nil); !strings.Contains(string(res.body), `"differs":[]`) {
+		t.Fatalf("edge matches: %s", res.body)
+	}
 	// a store edited by hand shows as an error, not as a policy
 	root, err := os.OpenRoot(store.Dir)
 	if err != nil {

@@ -29,6 +29,22 @@ const OpenAIBaseURL = "https://api.openai.com/v1"
 // ConsoleFeatures são as funcionalidades que a console de produção liga.
 var ConsoleFeatures = []string{FeatRoutes, FeatSummary, FeatVPatch, FeatPositive, FeatFlow, FeatDeceive, FeatVulns}
 
+// DefaultOpenAIModel é o modelo que os assistentes sugerem.
+const DefaultOpenAIModel = "gpt-6-luna"
+
+// DefaultOpenAIForm é a escolha dos assistentes quando o admin só informa a chave da OpenAI (BK-LLM44): rotas caras e
+// resumo, só formas (nenhum valor), 100 mil tokens por dia cada e teto do servidor de US$ 10 por mês, com os preços
+// publicados do modelo. Patches virtuais, que mandam trechos redigidos, ficam para a tela da conselheira. O
+// deploy/container/advisor-openai.json é a saída disto em pt-BR; um teste confere os dois.
+func DefaultOpenAIForm(language string) Form {
+	return Form{Preset: PresetOpenAI, Model: DefaultOpenAIModel, Language: language, Currency: "USD",
+		InPerMTok: 0.10, OutPerMTok: 0.50, MonthCap: 10,
+		Features: map[string]FormFeature{
+			FeatRoutes:  {Enabled: true, Data: DataShape, TokensPerDay: 100000},
+			FeatSummary: {Enabled: true, Data: DataShape, TokensPerDay: 100000},
+		}}
+}
+
 // FormFeature é a escolha de uma funcionalidade.
 type FormFeature struct {
 	Enabled       bool

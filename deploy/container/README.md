@@ -6,7 +6,7 @@
 Reference implementation of [spec/suite/container-delivery.md](../../spec/suite/container-delivery.md) (`BK-CD*`). The
 stack (Envoy, WAF, gate, Redis, PostgreSQL) runs on its own machine in front of the web server. Keycloak is optional:
 `install.sh apply --idp keycloak` records `POSSESSIO_IDP=keycloak` and `start.sh` then adds `compose.keycloak.yaml`
-(+2 GiB; 8 GiB recommended instead of 6 GiB). By default the gate verifies the passkey and the token comes from the
+(+4 GiB of memory; `install.sh check` shows the total). By default the gate verifies the passkey and the token comes from the
 customer's IdP. The legacy
 server only gets `possessio-sensor` (and optionally the fence), from the packages in `go/sensor`.
 
@@ -20,7 +20,14 @@ server only gets `possessio-sensor` (and optionally the fence), from the package
 | `images/go-service.Dockerfile` | Go services for `linux/amd64` and `linux/arm64` by cross-compilation; targets `gate`, `waf`, `telemetry`, `console`, `collector` |
 | `build.sh` | `--check-bases` (every base has both CPUs), multi-platform build and push, `release.env` with digests |
 | `enroll.sh` | Server enrollment from the console: `setup` creates the minimal enrollment CA (key only in the collector's secret), the directory shared by collector and console and the collector address in `host.env`; `start.sh` then adds `compose.enroll.yaml`. `status` prints the address and pin the console shows. The wizard runs `setup`. |
-| `update.sh` | Automatic update: `fetch` finds the newest release, checks the signature and offers it to the `possessio-ops` guard; `exec` runs the switches the guard asks for (in-place, with rollback); `status`. systemd timer and path with `install.sh apply --auto-update` |
+| `telemetry-setup.sh` | Telemetry of the default installation (BK-T83, BK-T84): `ensure` (called by `start.sh` after the images are verified) creates once the certificates, the pseudonym key, the audit key (with the image itself) and `telemetry.json`; if it cannot, the stack starts without telemetry and says why. |
+| `certs.sh` | Internal certificates (BK-CR01 to BK-CR07): `renew` (daily timer, and at each start by `start.sh`) signs again those under 30 days with the same key and reloads or restarts only the services that need it; `check` shows the validity; `rotate-ca --yes` replaces the internal CA and goes back by itself if a service does not return |
+| `devices.sh` | Device enrollment, compose-enroll phase A (BK-CD75 to BK-CD79), off by default: `setup` validates the client inputs (identity provider issuer, audience and JWKS in https, Apple Team ID and bundle id, Android Key Attestation), writes them to `host.env` with `POSSESSIO_ENROLL_DEVICES=on` and runs `ensure`; `ensure` (called by `start.sh` when on) creates once the device CA in a file, the 0400 secrets, the `possessio-enroll` certificate and the `possessio_enroll` password; `check`, `status`, `off`. `start.sh` then adds `compose.devices.yaml`, and `apps.sh render` adds the edge route. No CRL; step-ca is phase B. |
+| `units.sh` | systemd units that must also reach installations that only update: Tetragon copy, daily renewal and the operations agent. Called by `install.sh` and by `start.sh` (BK-CR05, BK-OP55). `units.sh auto-update` turns automatic updates on |
+| `service-setup.sh` | Services of the default installation that feed console screens: `ensure history` (called by `start.sh`) creates once the keys, `history.json` and the directories of the device history (BK-DH21); `placeholders history` only lets the stack start without it. `ensure csp` issues the certificate of the browser policy service and adds each application of `apps.env` in observation (BK-CP55) |
+| `csp.sh` | Browser policy in the container installation (BK-CP57): `status`, `draft`, `approve FILE WHO WHY`, `rollback WHO WHY` and `edge` (puts the edge in the mode the version in force asks, BK-CP73; approve and rollback do it too), run in a throwaway container of the verified image |
+| `tetragon-log.sh` | Unit `possessio-tetragon-log`: copies only the suite's events from the Tetragon export of the host to the telemetry (BK-T86) |
+| `update.sh` | Automatic update: `fetch` finds the newest release, checks the signature and offers it to the `possessio-ops` guard; `exec` runs the switches the guard asks for (in-place, with rollback); `status`. systemd timer and path with `install.sh apply --auto-update` or, afterwards, `units.sh auto-update` |
 | `bundle.sh` | Deterministic operator bundle from a commit, with `SHA256SUMS`; signed with `cosign sign-blob` in the release |
 | `test/` | `run.sh`: cases against fake hosts (root in a directory, stubs), in `sh` and `dash`, plus shellcheck |
 
@@ -78,6 +85,8 @@ What the installer decides per host:
 ## Support package (S-0068)
 
 In the console, **Support package** downloads a `.zip` (`YYYY-MM-DD_HH-MM_Possessio_vN.N.zip`) with the main logs of the application and of Possessio, secrets removed and personal data pseudonymised, a `resumo.json` with refusals grouped by route and reason and a `LEIA-ME.md` with a prompt ready for an AI. Container output reaches the console through `support-spool.sh` (timer `possessio-support-spool.timer`, every 5 minutes, enabled by `apply --systemd`; without systemd, `sudo deploy/container/support-spool.sh enable` or schedule `run`). To include the application's containers, list their names in `POSSESSIO_SUPPORT_CONTAINERS` in `/etc/possessio/host.env`; for application log files, mount them read-only in the console and pass `-support-log name=/path`.
+
+The configuration, the database, the local Vault, the audit trail and the logs are backed up by `backup.sh` ([config-backup.md](../../spec/suite/config-backup.md)): `apply` creates the keys and `apply --systemd` also enables `possessio-backup.timer`, which checks every hour and writes encrypted copies to `/srv/possessio/backup`. Take the recovery key off the server with `sudo deploy/container/backup.sh key-saved`; restore with `backup.sh restore KEY COPY`. On the same server the database and the Vault come back only with `--with-data`.
 
 ## Homologation (2026-11-29)
 

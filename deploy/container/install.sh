@@ -59,7 +59,7 @@ if [ "$cmd" = prepare ]; then
   exit 0
 fi
 json=0 dry=0 want_runtime="" accept_no_lsm=0 aa_mode=enforce install_cosign=0 tetragon="" systemd=0 egress_allow="" auto_update=0
-signer_issuer=${POSSESSIO_SIGNER_ISSUER:-} signer_identity=${POSSESSIO_SIGNER_IDENTITY:-} trust_policy="" idp=${POSSESSIO_IDP:-none}
+signer_issuer=${POSSESSIO_SIGNER_ISSUER:-} signer_identity=${POSSESSIO_SIGNER_IDENTITY:-} trust_policy="" idp=${POSSESSIO_IDP:-}
 deceive=${POSSESSIO_DECEIVE_MODE:-auto} DECEIVE=off
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -92,7 +92,20 @@ for c in $(printf '%s' "$egress_allow" | tr ',' ' '); do
   printf '%s\n' "$c" | grep -Eqx '([0-9]{1,3}\.){3}[0-9]{1,3}/[0-9]{1,2}' || { echo "install: --egress-allow só aceita CIDR IPv4 (a.b.c.d/n): $c" >&2; exit 2; }
   [ "${c#*/}" -ge 8 ] || { echo "install: --egress-allow $c abre a saída para a internet; use o endereço do backend ou do proxy" >&2; exit 2; }
 done
+# Escolhas de uma rodada anterior (BK-CD80): sem a opção nem a variável agora, rodar o apply de novo mantém o login e a
+# identidade do assinante do host.env, em vez de voltar ao padrão (Keycloak sumiria da pilha; um fork passaria a
+# conferir as atualizações contra a identidade oficial). Lido sem executar o arquivo; valor fora do esperado é ignorado.
+prev_env() { sed -n "s/^$1=//p" "$ROOT/etc/possessio/host.env" 2>/dev/null | tail -1; }
+if [ -z "$idp" ]; then
+  idp=$(prev_env POSSESSIO_IDP); case "$idp" in none|keycloak) ;; *) idp=none ;; esac
+fi
+[ -n "$signer_issuer" ] || signer_issuer=$(prev_env POSSESSIO_SIGNER_ISSUER)
+[ -n "$signer_identity" ] || signer_identity=$(prev_env POSSESSIO_SIGNER_IDENTITY)
 case "$idp" in none|keycloak) ;; *) echo "install: --idp none|keycloak" >&2; exit 2 ;; esac
+# Uma linha por chave no host.env: valor com quebra de linha ou outro controle acrescentaria chaves (BK-CD80).
+for v in "$signer_issuer" "$signer_identity" "${DOCKER_HOST:-}"; do
+  [ "$(printf '%s' "$v" | LC_ALL=C tr -d '[:cntrl:]')" = "$v" ] || { echo "install: assinante ou DOCKER_HOST com caractere de controle" >&2; exit 2; }
+done
 case "$deceive" in auto|on|off) ;; *) echo "install: --deceive auto|on|off" >&2; exit 2 ;; esac
 
 # Testes sob POSSESSIO_HOST_ROOT sem root não trocam dono (chown exigiria privilégio).
@@ -100,7 +113,7 @@ OWN="chown"
 [ -n "$ROOT" ] && [ "$(id -u)" != 0 ] && OWN="true"
 
 FIND=$(mktemp "${TMPDIR:-/tmp}/possessio-install.XXXXXX") || exit 1
-trap 'rm -f "$FIND"' EXIT INT TERM
+trap 'rm -f "$FIND" "$FIND.env"' EXIT INT TERM
 
 # ------------------------------------------------------------------ achados
 
@@ -542,7 +555,7 @@ detect_capacity() {
 detect_bundle() { # o que o perfil precisa e vem do operador ou do Vault Agent (BK-CD26)
   c="$HARD/compose/compose.production.yaml"
   kc=""; [ "$idp" = keycloak ] && kc="$HARD/compose/compose.keycloak.yaml"
-  for f in "$c" ${kc:+"$kc"} "$HARD/compose/start.sh" "$HARD/verify.sh" "$HARD/trust-policy.txt" "$HARD/seccomp/envoy.json" \
+  for f in "$c" ${kc:+"$kc"} "$HARD/compose/start.sh" "$HERE/telemetry-setup.sh" "$HERE/service-setup.sh" "$HERE/csp.sh" "$HERE/tetragon-log.sh" "$HERE/certs.sh" "$HERE/units.sh" "$HARD/verify.sh" "$HARD/trust-policy.txt" "$HARD/seccomp/envoy.json" \
            "$HARD/seccomp/possessio-waf.json" "$HARD/seccomp/possessio-relay.json" "$HARD/apparmor/possessio-default" \
            "$HARD/apparmor/possessio-envoy" "$HARD/apparmor/possessio-waf" "$HARD/apparmor/possessio-relay" \
            "$BUNDLE/tools/ci/versions.env"; do
@@ -564,6 +577,12 @@ detect_bundle() { # o que o perfil precisa e vem do operador ou do Vault Agent (
   for z in $zs; do
     [ -f "$ROOT$pdir/$z/ca.crt" ] || { add warn pki "certificados internos ausentes em $pdir/<componente> (SPIRE ou mtls/lab-ca.sh)"; break; }
   done
+  # Validade da CA (aviso com 90 dias) e dos certificados internos (BK-CR04).
+  [ -s "$ROOT$cdir/ca/ca.crt" ] || return 0
+  # pasta não declarada aqui: o certs.sh lê a do host.env
+  if msg=$(POSSESSIO_CONFIG_DIR="$ROOT$cdir" POSSESSIO_PKI_DIR="$ROOT$pdir" \
+    POSSESSIO_SECRETS_DIR="${POSSESSIO_SECRETS_DIR:+$ROOT$POSSESSIO_SECRETS_DIR}" sh "$HERE/certs.sh" check 2>&1); then add ok certs "$msg"
+  else add warn certs "$(printf '%s' "$msg" | tr '\n|' '; ')"; fi
 }
 
 detect_host_baseline() { # BK-CD40: atualizações, reinício e linha de base vêm do host-prepare.sh status
@@ -624,13 +643,13 @@ apply_dirs() { # BK-CD21, BK-CD26
   mkd 0755 0:0 /etc/possessio
   mkd 0755 0:0 /etc/possessio/seccomp
   mkd 0755 0:0 /etc/possessio/pki
-  zs="envoy waf gate redis collector"; [ "$idp" = keycloak ] && zs="$zs keycloak"
+  zs="envoy waf gate redis collector console"; [ "$idp" = keycloak ] && zs="$zs keycloak"
   for z in $zs; do mkd 0750 0:65532 "/etc/possessio/pki/$z"; done
   mkd 0750 0:70 /etc/possessio/pki/postgres
   mkd 0755 0:0 /srv/possessio
   mkd 0700 70:70 /srv/possessio/postgres
   # Coletor e console (65532): o JSONL do coletor (0600) só é lido pela console com o mesmo usuário.
-  for d in collector console fence-commands gate-log waf-log advisor; do mkd 0700 65532:65532 "/srv/possessio/$d"; done
+  for d in collector console fence-commands gate-log waf-log advisor telemetry; do mkd 0700 65532:65532 "/srv/possessio/$d"; done
   # Log do WAF para a console (-waf-log, BK-CO22): o WAF grava só na saída padrão (journal, etiqueta possessio-waf) e a
   # unidade possessio-waf-log (root) acrescenta aqui; a console (65532) lê só leitura. Giro diário, 14 dias.
   act "arquivo /srv/possessio/waf-log/waf.log (0600, escrito pela unidade possessio-waf-log)" sh -c 'touch "$1" && chmod 0600 "$1" && "$2" 65532:65532 "$1"' _ "$ROOT/srv/possessio/waf-log/waf.log" "$OWN"
@@ -639,6 +658,8 @@ apply_dirs() { # BK-CD21, BK-CD26
     | write 0644 /etc/logrotate.d/possessio-waf
   # Pacote de suporte (S-0068): support-spool.sh (root) copia a saída dos contêineres; a console (65532) só lê.
   mkd 0750 0:65532 /srv/possessio/support-spool
+  # Backup da configuração (S-0072): backup.sh (root) grava as cópias cifradas; a console (65532) só lista e envia.
+  mkd 0750 0:65532 /srv/possessio/backup
   # Camada de runtime do L7 (BK-L7-22): dono o escritor (gate, 65532), grupo possessio-l7 (1729) que o Envoy recebe
   # por group_add, 2750 com setgid para cada versão herdar o grupo (pastas 0750, arquivos 0640 pelo escritor).
   mkd 2750 65532:1729 /srv/possessio/envoy-runtime
@@ -696,7 +717,7 @@ apply_bundle() { # cópia do pacote em /opt/possessio/<versão> e o link current
   case "$ver" in *[!A-Za-z0-9._-]*) echo "install: POSSESSIO_VERSION inválida em release.env" >&2; FAILED=1; return ;; esac
   dst="/opt/possessio/$ver"
   if [ "$(cd "$BUNDLE" && pwd -P)" != "$(cd "$ROOT$dst" 2>/dev/null && pwd -P)" ]; then
-    act "copia o pacote para $dst" sh -c 'rm -rf "$2.tmp" && mkdir -p "$2.tmp" && cd "$1" && for p in deploy/hardening deploy/container tools/ci/versions.env release.env bin; do [ -e "$p" ] && mkdir -p "$2.tmp/$(dirname "$p")" && cp -R "$p" "$2.tmp/$p"; done; "$3" -R 0:0 "$2.tmp" && chmod -R go-w "$2.tmp" && rm -rf "$2" && mv "$2.tmp" "$2"' _ "$BUNDLE" "$ROOT$dst" "$OWN"
+    act "copia o pacote para $dst" sh -c 'rm -rf "$2.tmp" && mkdir -p "$2.tmp" && cd "$1" && for p in deploy/hardening deploy/container tools/ci/versions.env release.env bin remote-support; do [ -e "$p" ] && mkdir -p "$2.tmp/$(dirname "$p")" && cp -R "$p" "$2.tmp/$p"; done; "$3" -R 0:0 "$2.tmp" && chmod -R go-w "$2.tmp" && rm -rf "$2" && mv "$2.tmp" "$2"' _ "$BUNDLE" "$ROOT$dst" "$OWN"
   fi
   # Digest do pacote conferido pelo comando de entrada (bootstrap.sh): a guarda e o executor das trocas (update.sh)
   # só voltam para uma versão guardada com o digest que a assinatura cobriu.
@@ -713,7 +734,7 @@ apply_host_env() { # BK-CD25
     *) d=no-new-privileges:true e=no-new-privileges:true w=no-new-privileges:true r=no-new-privileges:true ;;
   esac
   {
-    echo "# Gerado por deploy/container/install.sh (S-0040) em $(date -u +%Y-%m-%dT%H:%M:%SZ). Sem segredos."
+    echo "# Gerado por deploy/container/install.sh (S-0040). Sem segredos. Chaves de outros e linhas à mão ficam (BK-CD80)."
     echo "POSSESSIO_HOST_ENV_VERSION=1"
     echo "POSSESSIO_ARCH=$ARCH"
     echo "POSSESSIO_RUNTIME=$RUNTIME"
@@ -726,7 +747,8 @@ apply_host_env() { # BK-CD25
     echo "POSSESSIO_SECOPT_WAF=$w"
     echo "POSSESSIO_SECOPT_RELAY=$r"
     echo "POSSESSIO_SECCOMP_DIR=/etc/possessio/seccomp"
-    [ "$LSM" = none ] && echo "POSSESSIO_ACCEPT_NO_LSM=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+    # O aceite guarda a data da primeira vez: rodar de novo não a troca.
+    [ "$LSM" = none ] && echo "POSSESSIO_ACCEPT_NO_LSM=$(prev_env POSSESSIO_ACCEPT_NO_LSM | grep -Ex '[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:]{8}Z' || date -u +%Y-%m-%dT%H:%M:%SZ)"
     [ -n "$tetragon" ] && echo "POSSESSIO_TETRAGON=$tetragon"
     echo "POSSESSIO_BASE=$BASE"
     [ "$BASE" = provisoria ] && echo "POSSESSIO_BASE_MODE=$BASE_MODE"
@@ -735,7 +757,28 @@ apply_host_env() { # BK-CD25
     [ -n "$signer_issuer" ] && echo "POSSESSIO_SIGNER_ISSUER=$signer_issuer"
     [ -n "$signer_identity" ] && echo "POSSESSIO_SIGNER_IDENTITY=$signer_identity"
     [ -n "$trust_policy" ] && echo "POSSESSIO_TRUST_POLICY=/etc/possessio/trust-policy.txt"
+  } >"$FIND.env"
+  # O que o assistente, a console e o operador puseram fica (BK-CD80): pasta dos segredos e da PKI, borda gerada, Vault,
+  # serviço desligado, DOCKER_HOST, comentários, na ordem em que estavam. Uma chave escrita acima nesta rodada não volta
+  # do arquivo antigo; as que dependem do que esta rodada detectou (LSM, base, Tetragon, engano) também não, mesmo
+  # quando ela não as escreve. Linha que não é comentário nem CHAVE=valor sai.
+  {
+    cat "$FIND.env"
+    sed -n 's/^\([A-Za-z_][A-Za-z0-9_]*\)=.*/\1/p' "$FIND.env" | awk -v f="$ROOT/etc/possessio/host.env" '
+      { mine[$0] = 1 }
+      END {
+        while ((getline l < f) > 0) {
+          if (l ~ /^# Gerado por deploy\/container\/install\.sh /) continue
+          if (l ~ /^#/) { print l; continue }
+          if (l !~ /^[A-Za-z_][A-Za-z0-9_]*=/) continue
+          k = substr(l, 1, index(l, "=") - 1)
+          if (k in mine) continue
+          if (k ~ /^POSSESSIO_(HOST_ENV_VERSION|ARCH|RUNTIME|COMPOSE|LSM|APPARMOR_MODE|SECOPT_[A-Z]+|SECCOMP_DIR|ACCEPT_NO_LSM|TETRAGON|BASE|BASE_MODE|IDP|DECEIVE)$/) continue
+          print l
+        }
+      }'
   } | write 0644 /etc/possessio/host.env
+  rm -f "$FIND.env"
 }
 
 apply_cosign() { # BK-CD17
@@ -881,6 +924,9 @@ ReadWritePaths=/srv/possessio/waf-log
 WantedBy=multi-user.target
 UNIT
   act "systemctl enable --now possessio-waf-log.service" sh -c 'systemctl daemon-reload && systemctl enable --now possessio-waf-log.service'
+  # Cópia do Tetragon e renovação dos certificados (BK-T86, BK-CR05): o start.sh também chama a cada subida, para chegar a
+  # quem só atualiza.
+  act "unidades da cópia do Tetragon e da renovação dos certificados" env POSSESSIO_HOST_ROOT="$ROOT" sh "$HERE/units.sh" ensure --install
   # Promoção agendada do WAF (S-0021, BK-WAF30..WAF37): de hora em hora, possessio-waf evaluate sobre o journal desde o
   # início do monitor; promove escrevendo o arquivo de modo só quando a decisão é promote, nunca rebaixa. Root porque
   # lê o journal, fala com o motor de contêineres e escreve o arquivo de modo. Sem PrivateTmp: o temporário que o
@@ -923,92 +969,21 @@ UNIT
   act "systemctl enable --now possessio-waf-promote.timer" sh -c 'systemctl daemon-reload && systemctl enable --now possessio-waf-promote.timer'
 }
 
+apply_backup() { # S-0072, BK-BKP30: as chaves do backup nascem aqui, com ou sem systemd; com ele, o timer também
+  sub=init; what="chaves do backup (a de recuperação fica em /root/possessio-recovery.key até ser guardada fora)"
+  [ "$systemd" = 1 ] && { sub=enable; what="$what e timer possessio-backup, de hora em hora"; }
+  if [ ! -x "$BUNDLE/bin/possessio-ops-linux-$ARCH" ]; then
+    echo "install: aviso, pacote sem bin/possessio-ops-linux-$ARCH: sem chaves nem backup automático" >&2; return 0
+  fi
+  act "$what" env ${ROOT:+POSSESSIO_BACKUP_TEST=1} \
+    POSSESSIO_HOST_ENV="$ROOT/etc/possessio/host.env" POSSESSIO_CONFIG_DIR="$ROOT/etc/possessio" POSSESSIO_DATA_DIR="$ROOT/srv/possessio" \
+    POSSESSIO_SYSTEMD_DIR="$ROOT/etc/systemd/system" POSSESSIO_INSTALL_STATE="$ROOT/var/lib/possessio-install" \
+    POSSESSIO_BACKUP_RECOVERY_OUT="$ROOT/root/possessio-recovery.key" sh "$ROOT/opt/possessio/current/deploy/container/backup.sh" "$sub"
+}
+
 apply_auto_update() { # S-0012, S-0047 §5: busca assinada + executor das trocas; quem decide é a guarda do possessio-ops
   [ "$auto_update" = 1 ] || return 0
-  mkd 0700 0:0 /var/lib/possessio/update
-  mkd 0700 0:0 /var/lib/possessio/ops
-  # Guarda de saúde (possessio-ops run): binário do pacote assinado; configuração gerada uma vez do apps.env.
-  opsbin="$BUNDLE/bin/possessio-ops-linux-$ARCH"
-  if [ -f "$opsbin" ]; then
-    put 0755 "$opsbin" /usr/local/bin/possessio-ops
-  else
-    echo "install: aviso, pacote sem bin/possessio-ops-linux-$ARCH: a guarda não roda e nenhuma versão é trocada" >&2
-  fi
-  act "configuração da guarda em /etc/possessio/ops.json (só se não existir)" \
-    sh -c 'POSSESSIO_INSTALL_ROOT="$1/opt/possessio" sh "$2/deploy/container/update.sh" ops-config "$1/etc/possessio/ops.json"' _ "$ROOT" "$BUNDLE"
-  write 0644 /etc/systemd/system/possessio-ops.service <<'UNIT'
-# Gerado por deploy/container/install.sh (S-0047). Guarda de saúde e de atualização: decide, o executor troca.
-[Unit]
-Description=Possessio: guarda de saúde, capacidade e atualização
-ConditionPathExists=/etc/possessio/ops.json
-ConditionPathExists=/usr/local/bin/possessio-ops
-After=possessio-stack.service
-
-[Service]
-ExecStart=/usr/local/bin/possessio-ops run -config /etc/possessio/ops.json
-Restart=on-failure
-RestartSec=30
-NoNewPrivileges=yes
-CapabilityBoundingSet=
-ProtectSystem=strict
-ProtectHome=yes
-PrivateTmp=yes
-ReadWritePaths=/var/lib/possessio/update /var/lib/possessio/ops
-
-[Install]
-WantedBy=multi-user.target
-UNIT
-  write 0644 /etc/systemd/system/possessio-update-fetch.service <<'UNIT'
-# Gerado por deploy/container/install.sh (S-0012). Busca a release mais nova, confere a assinatura e oferece à guarda.
-[Unit]
-Description=Possessio: busca e verifica a release mais nova
-Wants=network-online.target
-After=network-online.target
-
-[Service]
-Type=oneshot
-Environment=POSSESSIO_HOST_ENV=/etc/possessio/host.env
-ExecStart=/opt/possessio/current/deploy/container/update.sh fetch
-UNIT
-  write 0644 /etc/systemd/system/possessio-update-fetch.timer <<'UNIT'
-# Gerado por deploy/container/install.sh (S-0012).
-[Unit]
-Description=Possessio: procura versão nova a cada 6 horas
-
-[Timer]
-OnBootSec=15min
-OnUnitActiveSec=6h
-RandomizedDelaySec=30min
-Persistent=true
-
-[Install]
-WantedBy=timers.target
-UNIT
-  write 0644 /etc/systemd/system/possessio-update-exec.service <<'UNIT'
-# Gerado por deploy/container/install.sh (S-0047 BK-OP35). Executa as trocas pedidas pela guarda e responde.
-[Unit]
-Description=Possessio: executor das trocas de versão
-
-[Service]
-Type=oneshot
-Environment=POSSESSIO_HOST_ENV=/etc/possessio/host.env
-ExecStart=/opt/possessio/current/deploy/container/update.sh exec
-TimeoutStartSec=900
-UNIT
-  write 0644 /etc/systemd/system/possessio-update-exec.path <<'UNIT'
-# Gerado por deploy/container/install.sh (S-0047 BK-OP35).
-[Unit]
-Description=Possessio: pedidos de troca da guarda
-
-[Path]
-DirectoryNotEmpty=/var/lib/possessio/update/switch
-MakeDirectory=yes
-DirectoryMode=0700
-
-[Install]
-WantedBy=paths.target
-UNIT
-  act "systemctl enable possessio-update-fetch.timer e possessio-update-exec.path" sh -c 'systemctl daemon-reload && systemctl enable --now possessio-update-fetch.timer possessio-update-exec.path && systemctl enable possessio-ops.service'
+  act "busca assinada, executor das trocas e guarda (units.sh auto-update)" env POSSESSIO_HOST_ROOT="$ROOT" sh "$HERE/units.sh" auto-update
 }
 
 # ------------------------------------------------------------------ principal
@@ -1038,6 +1013,7 @@ apply_cosign
 apply_tetragon
 apply_fail2ban
 apply_systemd
+apply_backup
 apply_auto_update
 if [ "$FAILED" = 1 ]; then echo "install: terminou com falhas" >&2; exit 1; fi
 [ "$dry" = 1 ] && echo "dry-run: nada foi alterado" || echo "pronto: suba com /opt/possessio/current/deploy/hardening/compose/start.sh"

@@ -15,6 +15,7 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 
 	"possessiosec.com/possessio/go/audit"
@@ -221,8 +222,10 @@ func VerifyAgainstTrail(p *Package, trailDir string, keys audit.Keys) string {
 // TrailID é o id da trilha da história.
 const TrailID = "history"
 
-// ReadTrail lê todos os segmentos da trilha em ordem e confere cadeia e checkpoints (audit.VerifyFiles).
+// ReadTrail lê todos os segmentos da trilha em ordem, confere cadeia e checkpoints (audit.VerifyFiles) e, com a âncora
+// ao lado da pasta, que o fim não foi cortado (BK-DH23).
 func ReadTrail(dir string, keys audit.Keys) ([]string, audit.Report, error) {
+	anchor, anchored, aerr := readAnchor(dir) // antes da trilha: com o serviço escrevendo, ela só pode estar atrás
 	paths, err := filepath.Glob(filepath.Join(dir, TrailID+"-*.log"))
 	if err != nil {
 		return nil, audit.Report{}, err
@@ -243,6 +246,12 @@ func ReadTrail(dir string, keys audit.Keys) ([]string, audit.Report, error) {
 				out = append(out, l)
 			}
 		}
+	}
+	if anchored && rep.BrokenAt == 0 {
+		if k, known := keys[anchor.Key]; aerr != nil || !known || !anchor.VerifyKey(k) {
+			rep.BrokenAt, rep.Err = len(out)+1, errAnchor
+		}
+		checkTail(&rep, out, anchor)
 	}
 	return out, rep, nil
 }
@@ -324,20 +333,67 @@ func (h *Holds) Get(id string) (*Package, error) {
 	return nil, os.ErrNotExist
 }
 
+// holdCache guarda o resumo de cada pacote já lido: pacote não muda depois de gravado, e reler todos a cada minuto (o
+// expurgo) ou a cada tela aberta custaria a leitura de até max_hold_bytes. Tamanho ou data diferente relê.
+var holdCache = struct {
+	sync.Mutex
+	m map[string]cachedHold
+}{m: map[string]cachedHold{}}
+
+type cachedHold struct {
+	size int64
+	mod  time.Time
+	info HoldInfo
+}
+
+// info devolve o resumo de um pacote listado em ids.
+func (h *Holds) info(id string) (HoldInfo, error) {
+	path := filepath.Join(h.dir, id+".json")
+	st, err := StatAt(path)
+	if err != nil {
+		return HoldInfo{}, err
+	}
+	holdCache.Lock()
+	c, ok := holdCache.m[path]
+	holdCache.Unlock()
+	if ok && c.size == st.Size() && c.mod.Equal(st.ModTime()) {
+		return c.info, nil
+	}
+	b, err := ReadFileAt(path) // nome achado na listagem do diretório dos pacotes
+	if err != nil {
+		return HoldInfo{}, err
+	}
+	p, err := ParsePackage(b)
+	if err != nil {
+		return HoldInfo{}, err
+	}
+	in := HoldInfo{ID: strings.Clone(p.ID), Created: strings.Clone(p.Created), Trigger: strings.Clone(p.Trigger.Kind), By: strings.Clone(p.Trigger.By),
+		Subject: strings.Clone(p.Subject), Session: strings.Clone(p.Session), HoldUntil: strings.Clone(p.HoldUntil), Lines: len(p.Lines)}
+	holdCache.Lock()
+	holdCache.m[path] = cachedHold{size: st.Size(), mod: st.ModTime(), info: in}
+	holdCache.Unlock()
+	return in, nil
+}
+
 // List lista os pacotes.
-func (h *Holds) List() ([]HoldInfo, error) {
+func (h *Holds) List() ([]HoldInfo, error) { return h.Latest(0) }
+
+// Latest lista os max pacotes mais novos (o id começa pela hora), em ordem; 0 = todos.
+func (h *Holds) Latest(max int) ([]HoldInfo, error) {
 	ids, err := h.ids()
 	if err != nil {
 		return nil, err
 	}
+	if max > 0 && len(ids) > max {
+		ids = ids[len(ids)-max:]
+	}
 	out := make([]HoldInfo, 0, len(ids))
 	for _, id := range ids {
-		p, err := h.Get(id)
+		in, err := h.info(id)
 		if err != nil {
 			continue
 		}
-		out = append(out, HoldInfo{ID: p.ID, Created: p.Created, Trigger: p.Trigger.Kind, By: p.Trigger.By, Subject: p.Subject,
-			Session: p.Session, HoldUntil: p.HoldUntil, Lines: len(p.Lines)})
+		out = append(out, in)
 	}
 	return out, nil
 }
@@ -364,20 +420,24 @@ func (h *Holds) Purge(now time.Time) (removed []string, unreadable int, err erro
 		return nil, 0, err
 	}
 	for _, id := range ids {
-		p, err := h.Get(id)
+		in, err := h.info(id)
 		if err != nil {
 			unreadable++
 			continue
 		}
-		until, err := time.Parse(time.RFC3339Nano, p.HoldUntil)
+		until, err := time.Parse(time.RFC3339Nano, in.HoldUntil)
 		if err != nil {
 			unreadable++
 			continue
 		}
 		if HoldExpired(until, now) {
-			if err := os.Remove(filepath.Join(h.dir, id+".json")); err != nil {
+			path := filepath.Join(h.dir, id+".json")
+			if err := os.Remove(path); err != nil {
 				return removed, unreadable, err
 			}
+			holdCache.Lock()
+			delete(holdCache.m, path)
+			holdCache.Unlock()
 			removed = append(removed, id)
 		}
 	}

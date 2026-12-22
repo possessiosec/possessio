@@ -197,6 +197,7 @@
     if (s.id === 'apps' && s.available) return appsView();
     if (s.id === 'ban' && s.available) return banView();
     if (s.id === 'front' && s.available) return frontView();
+    if (s.id === 'deception' && s.available) return deceptionView();
     if (s.id === 'advisor' && s.available) return advisorView();
     if (s.id === 'overview' && s.available) return overviewView();
     if (s.id === 'routes' && s.available) return routesView();
@@ -205,6 +206,7 @@
     if (s.id === 'enroll' && s.available) return agentsView();
     if (s.id === 'fence' && s.available) return fenceView();
     if (s.id === 'audit' && s.available) return auditView();
+    if (s.id === 'backup' && s.available) return backupView();
     if (s.id === 'siem' && s.available) return siemView();
     if (s.id === 'operators' && s.available) return operatorsView();
     if (s.id === 'support' && s.available) return supportView();
@@ -683,6 +685,85 @@
     load();
   }
 
+  // ---- configuration backup (S-0072): situation, encrypted copies, commands; nothing is written from here ----
+  function backupView() {
+    var root = el('div', null, el('h2', { text: t('screen.backup') }), el('span', { 'class': 'sub', text: t('bkp.sub') }));
+    var msg = el('p', { 'class': 'msg', role: 'status' });
+    var body = el('div', null, el('p', { 'class': 'loading', text: t('loading') }));
+    root.appendChild(msg); root.appendChild(body);
+    show(root);
+    var sh = 'sudo /opt/possessio/current/deploy/container/backup.sh ';
+    function cmd(title, note, line) { return el('div', null, el('h4', { text: title }), note ? el('p', { 'class': 'note', text: note }) : null, el('pre', { 'class': 'cmd', text: line })); }
+    function draw(d) {
+      clear(body);
+      if (!d.configured) { body.appendChild(el('div', { 'class': 'box unavail' }, el('p', { text: t('bkp.notconf') }))); return; }
+      var st = d.status, set = st.settings || {}, items = st.items || [], copy = st.copy || {}, ok = d.health === 'ok';
+      var fix = { never: 'enable', stale: 'enable', failed: 'status', copy: 'status', part: 'status', key_on_server: 'key-saved' }[d.health];
+      body.appendChild(el('div', { 'class': 'box' + (ok ? '' : ' warnbox') }, el('h3', { text: t('bkp.state') }),
+        el('p', null, el('span', { 'class': 'st ' + (ok ? 'ok' : d.health === 'failed' || d.health === 'never' || d.health === 'stale' ? 'bad' : 'warn'), text: t('bkp.s.' + d.health) }), ' ', t('bkp.h.' + d.health)),
+        d.health === 'failed' ? el('p', { text: t('bkp.e.' + st.error) === 'bkp.e.' + st.error ? String(st.error || '') : t('bkp.e.' + st.error) }) : null,
+        d.health === 'part' ? el('p', { text: (st.parts || []).filter(function (p) { return p.error; }).map(function (p) { return t('bkp.p.' + p.name) + ': ' + t('bkp.pe.' + p.error); }).join('; ') }) : null,
+        d.health === 'copy' ? el('p', { text: t('bkp.c.' + copy.error) }) : null,
+        d.health === 'key_on_server' ? el('p', { text: t('bkp.keyhow') }) : null,
+        fix ? el('pre', { 'class': 'cmd', text: d.health === 'key_on_server' ? 'sudo cat /root/possessio-recovery.key\n' + sh + fix : sh + fix }) : null));
+      if (items.length) {
+        body.appendChild(el('div', { 'class': 'box' }, el('dl', { 'class': 'kv' },
+          el('dt', { text: t('bkp.last') }), el('dd', { text: when(items[0].created) }),
+          el('dt', { text: t('bkp.checked') }), el('dd', { text: when(st.checked) }),
+          el('dt', { text: t('bkp.sched') }), el('dd', { text: t('bkp.sched.v', { h: set.every_hours, r: set.recent, d: set.daily, m: set.monthly }) }),
+          el('dt', { text: t('bkp.second') }), el('dd', { text: set.copy_dir ? set.copy_dir + ' · ' + (copy.error ? t('bkp.c.' + copy.error) : when(copy.ok)) : t('bkp.second.none') }),
+          el('dt', { text: t('bkp.key') }), el('dd', null, el('code', { text: st.key_id || '' })))));
+      }
+      body.appendChild(el('div', { 'class': 'box' }, el('h3', { text: t('bkp.what') }), partsTable(st, set), el('p', { 'class': 'note', text: t('bkp.out') }),
+        el('p', { 'class': 'note', text: t('bkp.data.n') }),
+        st.skipped && st.skipped.length ? el('p', { 'class': 'note', text: t('bkp.skipped') + ' ' + st.skipped.map(function (k) { return k.path + ' (' + k.reason + ')'; }).join(', ') }) : null));
+      var tb = el('tbody', null, items.map(function (i) {
+        var b = d.admin ? el('button', { type: 'button', 'class': 'btn', text: t('bkp.download') }) : null;
+        if (b) b.addEventListener('click', function () { take(b, i.name); });
+        return el('tr', null, el('td', { text: when(i.created) }), el('td', { text: t('bkp.r.' + i.reason) }), el('td', { text: (i.parts || []).filter(function (p) { return p === 'db' || p === 'vault'; }).map(function (p) { return t('bkp.p.' + p); }).join(', ') || t('bkp.p.only') }), el('td', { text: i.version }),
+          el('td', { 'class': 'mono', text: bytes(i.bytes) }), el('td', null, el('code', { text: i.name })), el('td', null, el('code', { text: i.key_id })), el('td', null, b));
+      }));
+      body.appendChild(el('div', { 'class': 'box' }, el('h3', { text: t('bkp.copies', { n: items.length }) }), el('p', { 'class': 'note', text: d.admin ? t('bkp.off') : t('bkp.adminonly') }),
+        items.length ? el('div', { 'class': 'tbl' }, el('table', null, el('thead', null, el('tr', null, ['bkp.t.when', 'bkp.t.why', 'bkp.t.data', 'bkp.t.version', 'bkp.t.size', 'bkp.t.file', 'bkp.t.key', 'bkp.t.get'].map(function (x) { return el('th', { text: t(x) }); }))), tb)) : el('p', { 'class': 'empty', text: t('bkp.none') })));
+      var f = '/srv/possessio/backup/' + (items.length ? items[0].name : 'possessio-config-….pbk');
+      body.appendChild(el('div', { 'class': 'box' }, el('h3', { text: t('bkp.do') }), el('p', { 'class': 'note', text: t('bkp.do.note') }),
+        cmd(t('bkp.do.now'), '', sh + 'run'), cmd(t('bkp.do.second'), t('bkp.do.second.n'), sh + 'settings COPY_DIR=/mnt/backup'),
+        cmd(t('bkp.do.verify'), '', sh + 'verify /root/recovery.key ' + f), cmd(t('bkp.do.restore'), t('bkp.do.restore.n'), sh + 'restore /root/recovery.key ' + f),
+        cmd(t('bkp.do.data'), t('bkp.do.data.n'), sh + 'restore /root/recovery.key ' + f + ' --with-data'),
+        cmd(t('bkp.do.logs'), t('bkp.do.logs.n'), sh + 'logs /root/recovery.key /root/trilha audit'),
+        cmd(t('bkp.do.parts'), t('bkp.do.parts.n'), sh + 'settings LOGS=on LOGS_DAYS=30 LOGS_MAX_MB=2048 AUDIT_DAYS=400')));
+    }
+    function partsTable(st, set) {
+      var rows = [el('tr', null, el('td', { text: t('bkp.p.config') }), el('td', { text: t('bkp.in') }), el('td', null, el('span', { 'class': 'st ok', text: t('bkp.ps.on') })), el('td', { text: t('bkp.keep.same') }))];
+      (st.parts || []).forEach(function (p) {
+        var seg = p.name === 'audit' || p.name === 'logs';
+        var s = !p.on ? ['warn', 'bkp.ps.off'] : p.error ? ['bad', 'bkp.ps.err'] : p.absent ? ['ok', 'bkp.ps.absent'] : ['ok', 'bkp.ps.on'];
+        rows.push(el('tr', null, el('td', { text: t('bkp.p.' + p.name) }), el('td', { text: t('bkp.pd.' + p.name) }),
+          el('td', null, el('span', { 'class': 'st ' + s[0], text: t(s[1]) }), p.error ? ' ' + t('bkp.pe.' + p.error) : ''),
+          el('td', { text: !p.on ? '' : seg ? t(p.name === 'logs' ? 'bkp.keep.logs' : 'bkp.keep.audit', { d: p.name === 'logs' ? set.logs_days : set.audit_days, m: set.logs_max_mb, b: bytes(p.bytes || 0) }) : t('bkp.keep.same') })));
+      });
+      return el('div', { 'class': 'tbl' }, el('table', null, el('thead', null, el('tr', null, ['bkp.t.part', 'bkp.t.holds', 'bkp.state', 'bkp.t.keep'].map(function (x) { return el('th', { text: t(x) }); }))), el('tbody', null, rows)));
+    }
+    function take(btn, name) {
+      btn.disabled = true; msg.className = 'msg'; msg.textContent = '';
+      fetch('/api/backup/file', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: name }) }).then(function (r) {
+        if (r.status === 401) { state.op = null; route(); return null; }
+        if (!r.ok) throw new Error(t('bkp.err'));
+        var sha = r.headers.get('X-Possessio-Backup-SHA256') || '';
+        return r.blob().then(function (b) {
+          var url = URL.createObjectURL(b), a = el('a', { href: url, download: name, hidden: 'hidden' });
+          document.body.appendChild(a); a.click(); document.body.removeChild(a);
+          setTimeout(function () { URL.revokeObjectURL(url); }, 10000);
+          msg.className = 'msg ok'; msg.textContent = t('bkp.done', { name: name, sha: sha.slice(0, 16) });
+        });
+      }).catch(function () { msg.className = 'msg err'; msg.textContent = t('bkp.err'); }).then(function () { btn.disabled = false; });
+    }
+    api('/api/backup').then(function (r) {
+      if (r.status === 401) { state.op = null; return route(); }
+      draw(r.body);
+    });
+  }
+
   // ---- remote support (S-0069): the support team over SSH inside HTTPS, for a bounded time, recorded and shown live ----
   var rsKeyRe = /^ssh-ed25519 AAAAC3NzaC1lZDI1NTE5[0-9A-Za-z+/]+={0,2}( possessio-[a-z0-9][a-z0-9-]{3,39})?$/;
   function remoteSupportView() {
@@ -813,7 +894,7 @@
     function draw(d) {
       clear(body);
       if (!d.configured) { body.appendChild(el('div', { 'class': 'box unavail' }, el('p', { text: t('rs.notconf') }))); return; }
-      if (d.bridge !== 'up') { body.appendChild(el('div', { 'class': 'box warnbox' }, el('p', { text: t('rs.down') }))); body.appendChild(packageBox(d)); return; }
+      if (d.bridge !== 'up') { body.appendChild(el('div', { 'class': 'box warnbox' }, el('p', { text: t((d.installs || []).some(function (i) { return !i.revoked && (d.links || []).some(function (l) { return l.iid === i.iid && l.used_at; }); }) ? 'rs.down' : 'rs.nobridge') }))); body.appendChild(packageBox(d)); return; }
       var s = d.status.active ? d.status.session : null;
       if (s) body.appendChild(activeBox(d, s));
       else if (d.admin) body.appendChild(form(d));
@@ -1512,6 +1593,11 @@
       (d.alarms || []).concat(d.policyError ? [{ reason: d.policyError }] : []).forEach(function (a) {
         body.appendChild(el('div', { 'class': 'box unavail' }, el('p', { text: t('csp.alarm') + ' ' + (a.reason || '') })));
       });
+      // BK-CP73: without the service the edge does what start.sh last decided; a version approved since may ask otherwise
+      var ed = d.edge;
+      if (ed && (ed.differs || []).length) {
+        body.appendChild(el('div', { 'class': 'box unavail' }, el('p', { text: t('csp.edge.differs', { apps: ed.differs.map(function (x) { return x === '*' ? t('csp.edge.filter') : x; }).join(', ') }) }), el('code', { text: ed.fix || '' })));
+      }
       body.appendChild(el('div', { 'class': 'kpis' },
         kpi(d.version ? String(d.version) : '—', t('csp.k.version'), d.version ? 'good' : 'warn'),
         kpi(String(enforcing) + '/' + String(routes.length), t('csp.k.enforce'), enforcing ? 'good' : 'warn'),
@@ -1526,7 +1612,7 @@
         if (au.lastError) body.appendChild(el('div', { 'class': 'box unavail' }, el('p', { text: au.lastError })));
         body.appendChild(el('div', { 'class': 'tbl' }, el('table', null, el('thead', null, el('tr', null, [t('csp.app'), t('csp.prefix'), t('csp.auto.state'), t('csp.auto.reason'), t('csp.auto.ready')].map(function (x) { return el('th', { text: x }); }))),
           el('tbody', null, (au.routes || []).map(function (r) {
-            var cls = { promoted: 'good', enforced: 'good', waiting: 'mon', blocked: 'bad', manual: 'off' }[r.state] || 'off';
+            var cls = { promoted: 'good', enforced: 'good', waiting: 'mon', ready: 'warn', blocked: 'bad', manual: 'off' }[r.state] || 'off';
             return el('tr', null, el('td', { text: r.app }), el('td', null, el('code', { text: r.route })),
               el('td', null, el('span', { 'class': 'st ' + cls, text: t('csp.auto.st.' + r.state) })), el('td', { text: r.reason || '' }),
               el('td', { text: r.state === 'waiting' && r.readyAt && r.readyAt.indexOf('0001') !== 0 ? when(r.readyAt) : '—' }));
@@ -1631,7 +1717,7 @@
         kpi(ms(l.p99_ns), t('op.k.p99'), l.p99_ns >= 5e8 ? 'warn' : 'good'),
         kpi(ms(l.p50_ns), t('op.k.p50'), ''),
         kpi(l.samples ? (100 * l.error_rate).toFixed(1) + '%' : '—', t('op.k.err'), l.error_rate > 0.05 ? 'bad' : 'good'),
-        kpi(u ? u.current.version : '—', t('op.k.version'), u && u.phase === 'held' ? 'bad' : ''),
+        kpi(u ? u.current.version : st.version || '—', t('op.k.version'), u && u.phase === 'held' ? 'bad' : ''),
         kpi(u && u.candidate ? u.candidate.version + ' · ' + u.percent + '%' : '—', t('op.k.canary'), u && u.candidate ? 'warn' : ''),
         kpi(String((st.alarms || []).length), t('op.k.alarms'), (st.alarms || []).length ? hc : 'good'),
         kpi(diskPct == null ? '—' : diskPct.toFixed(1) + '% · ' + bytes(m.disk_free_bytes), t('op.k.disk'), diskPct != null && diskPct < 15 ? 'warn' : ''),
@@ -1687,6 +1773,7 @@
           if (k.min_retention_days) flags.push(t('op.st.min', { n: k.min_retention_days }));
           if (k.low_retention) flags.push(t('op.st.low'));
           if (k.over_quota) flags.push(t('op.st.over'));
+          if (k.measure_only) flags.push(t('op.st.measure'));
           return el('tr', null, el('td', null, el('code', { text: k.kind })),
             el('td', null, k.missing ? el('span', { 'class': 'note', text: t('op.st.missing') }) : el('div', { 'class': 'hb' }, el('div', { 'class': 'bar' }, fill), el('span', { 'class': 'mono', text: bytes(k.bytes) + ' / ' + bytes(k.quota) }))),
             el('td', { text: k.files ? when(k.oldest) + (k.oldest_exact ? '' : ' ' + t('op.st.approx')) : '—' }),
@@ -1739,7 +1826,11 @@
   function updatesView() {
     opsPage('op.up.title', 'op.up.sub', function (body, st) {
       var u = st.update;
-      if (!u) { body.appendChild(el('div', { 'class': 'box unavail' }, el('p', { text: t('op.up.none') }))); return; }
+      if (!u) {
+        body.appendChild(el('div', { 'class': 'box' }, el('dl', { 'class': 'kv' }, el('dt', { text: t('op.up.current') }), el('dd', { text: st.version || '—' }))));
+        body.appendChild(el('div', { 'class': 'box unavail' }, el('p', { text: t('op.up.none') }), el('pre', null, el('code', { text: 'sudo /opt/possessio/current/deploy/container/units.sh auto-update' }))));
+        return;
+      }
       var phase = u.phase === 'canary' ? t('op.up.phase.canary', { p: u.percent }) : u.phase === 'observing' ? t('op.up.phase.observing', { t: when(u.observe_until) }) : t('op.up.phase.' + u.phase);
       var dl = el('dl', { 'class': 'kv' });
       [[t('op.up.current'), u.current.version + ' · ' + u.current.digest.slice(0, 19) + '…'], [t('op.up.phase'), phase],
@@ -1774,7 +1865,7 @@
     verify.addEventListener('click', function () {
       api('/api/history/verify').then(function (v) {
         var b = v.body || {};
-        msg.textContent = b.broken_at === 0 ? t('hi.chain.ok', { n: String(b.lines), c: String(b.checkpoints) }) : t('hi.chain.bad', { n: String(b.broken_at), e: b.error || '' });
+        msg.textContent = b.broken_at === 0 ? t('hi.chain.ok', { n: String(b.lines), c: String(b.checkpoints) }) + (b.capacity_drops ? ' ' + historyCapacity(b) : '') : t('hi.chain.bad', { n: String(b.broken_at), e: b.error || '' });
       });
     });
     api('/api/history' + (subject ? '?subject=' + encodeURIComponent(subject) : '')).then(function (r) {
@@ -1787,21 +1878,20 @@
       historyTimeline(body, d, verify, msg);
     });
   }
+  // Segments removed early by the 32 MiB disk cap (audit.retention cause=capacity), apart from the 24-hour retention.
+  function historyCapacity(d) { return t('hi.capacity', { n: String(d.capacity_segments || 0), at: when(d.capacity_last) }); }
   function historyList(body, d, verify) {
-    var subs = d.subjects || [], holds = d.holds || [];
+    var subs = d.subjects || [], recent = d.recent || [], holds = d.holds || [];
+    if (d.capacity_drops) body.appendChild(el('div', { 'class': 'box unavail' }, el('p', { text: historyCapacity(d) })));
     body.appendChild(el('div', { 'class': 'kpis' }, kpi(String(d.entries || 0), t('hi.k.entries'), ''), kpi(String(subs.length), t('hi.k.alerts'), subs.length ? 'warn' : 'good'),
       kpi(String(holds.length), t('hi.k.holds'), '')));
     body.appendChild(el('div', { 'class': 'row' }, verify));
     body.appendChild(el('h3', { text: t('hi.subjects') }));
     if (!subs.length) body.appendChild(el('p', { 'class': 'empty', text: t('hi.nosubjects') }));
-    else body.appendChild(el('div', { 'class': 'tbl' }, el('table', null, el('thead', null, el('tr', null,
-      [t('hi.subject'), t('hi.last'), t('hi.entries'), t('hi.triggers'), ''].map(function (x) { return el('th', { text: x }); }))),
-      el('tbody', null, subs.map(function (s) {
-        var open = el('button', { type: 'button', 'class': 'btn', text: t('hi.open') });
-        open.addEventListener('click', function () { state.historySubject = s.subject; route(); });
-        return el('tr', null, el('td', null, el('code', { title: s.subject, text: shortP(s.subject) })), el('td', { text: when(s.last) }), el('td', { 'class': 'mono', text: String(s.entries) }),
-          el('td', null, (s.triggers || []).map(function (k) { return el('span', { 'class': 'st bad', text: t('hi.trig.' + k) }); })), el('td', null, open));
-      })))));
+    else body.appendChild(historySubjects(subs));
+    body.appendChild(el('h3', { text: t('hi.recent') }));
+    if (!recent.length) body.appendChild(el('p', { 'class': 'empty', text: t('hi.norecent') }));
+    else body.appendChild(historySubjects(recent));
     body.appendChild(el('h3', { text: t('hi.holds') }));
     if (!holds.length) body.appendChild(el('p', { 'class': 'empty', text: t('hi.noholds') }));
     else body.appendChild(el('div', { 'class': 'tbl' }, el('table', null, el('thead', null, el('tr', null,
@@ -1811,6 +1901,16 @@
           el('td', null, el('code', { title: h.subject, text: shortP(h.subject) })), el('td', { 'class': 'mono', text: String(h.lines) }), el('td', { text: when(h.hold_until) }));
       })))));
     body.appendChild(el('p', { 'class': 'note', text: t('hi.privacy') }));
+  }
+  function historySubjects(subs) {
+    return el('div', { 'class': 'tbl' }, el('table', null, el('thead', null, el('tr', null,
+      [t('hi.subject'), t('hi.last'), t('hi.entries'), t('hi.triggers'), ''].map(function (x) { return el('th', { text: x }); }))),
+      el('tbody', null, subs.map(function (s) {
+        var open = el('button', { type: 'button', 'class': 'btn', text: t('hi.open') });
+        open.addEventListener('click', function () { state.historySubject = s.subject; route(); });
+        return el('tr', null, el('td', null, el('code', { title: s.subject, text: shortP(s.subject) })), el('td', { text: when(s.last) }), el('td', { 'class': 'mono', text: String(s.entries) }),
+          el('td', null, (s.triggers || []).map(function (k) { return el('span', { 'class': 'st bad', text: t('hi.trig.' + k) }); })), el('td', null, open));
+      }))));
   }
   function historyTimeline(body, d, verify, msg) {
     var back = el('button', { type: 'button', 'class': 'btn', text: t('hi.back') });
@@ -1847,7 +1947,7 @@
     body.appendChild(el('p', { 'class': 'note', text: t('hi.privacy') }));
   }
 
-  // ---- first-run assistant: application, protection in front, anti-robot challenge; prepared here, applied on the server ----
+  // ---- first-run assistant: application, protection in front, anti-robot challenge, OpenAI key of the AI advisor; prepared here, applied on the server ----
   function setupView() {
     var root = el('div', null, el('h2', { text: t('setup.title') }), el('span', { 'class': 'sub', text: t('setup.sub') }));
     var msg = el('p', { 'class': 'msg', role: 'status' });
@@ -1903,17 +2003,26 @@
         el('div', { 'class': 'langs' }, langBoxes.map(function (b) { return el('label', { 'class': 'chk' }, b, ' ' + t('lang.' + b.value)); })));
       var s3 = el('div', null, el('div', { 'class': 'box' }, el('h3', { text: t('setup.s3') }), el('p', { 'class': 'note', text: t('setup.s3.note') }),
         el('div', { 'class': 'grid2' }, field(t('setup.cprov'), cp), field(t('setup.cwhen'), cw, t('setup.cwhen.note'))), keyBox, actBox, secNote), langs);
-      // 4. steps on the server
-      var s4 = el('div');
-      var panels = [s1, s2, s3, s4], step = 0;
-      var dots = el('ol', { 'class': 'wsteps' }, [t('setup.s1'), t('setup.s2'), t('setup.s3'), t('setup.s4')].map(function (x) { return el('li', { text: x }); }));
+      // 4. OpenAI key of the optional AI advisor: asked for here, typed on the server (no field for it on this page)
+      var ai = r.body.advisor || null, aiOn = sel('none', ['none', 'openai'], 'setup.ai.');
+      var aiNote = el('div', null, el('p', { 'class': 'note', text: t('setup.ai.key.note') }), el('p', { 'class': 'note', text: t('setup.ai.data') }));
+      function tg4() { aiNote.hidden = aiOn.value !== 'openai'; }
+      aiOn.addEventListener('change', tg4); tg4();
+      var aiReady = !!ai && ai.applied && ai.key === 'set';
+      var s4 = el('div', { 'class': 'box' }, el('h3', { text: t('setup.ai') }), el('p', { 'class': 'note', text: t('setup.ai.note') }),
+        !ai ? el('p', { 'class': 'note', text: t('ai.noconfig') }) : aiReady ? el('p', { 'class': 'msg ok', text: t('setup.ai.ready') })
+          : el('div', null, el('div', { 'class': 'grid2' }, field(t('setup.ai.use'), aiOn)), aiNote));
+      // 5. steps on the server
+      var s5 = el('div');
+      var panels = [s1, s2, s3, s4, s5], last = panels.length - 1, step = 0;
+      var dots = el('ol', { 'class': 'wsteps' }, [t('setup.s1'), t('setup.s2'), t('setup.s3'), t('setup.ai'), t('setup.s4')].map(function (x) { return el('li', { text: x }); }));
       var back = el('button', { type: 'button', 'class': 'btn', text: t('setup.back') });
       var next = el('button', { type: 'button', 'class': 'btn pri', text: t('setup.next') });
       function paint() {
         panels.forEach(function (p, i) { p.hidden = i !== step; });
         Array.prototype.forEach.call(dots.children, function (li, i) { li.className = i === step ? 'on' : i < step ? 'done' : ''; });
-        back.hidden = step === 0; next.hidden = step === 3;
-        next.textContent = step === 2 ? t('setup.prepare') : t('setup.next');
+        back.hidden = step === 0; next.hidden = step === last;
+        next.textContent = step === last - 1 ? t('setup.prepare') : t('setup.next');
         msg.className = 'msg'; msg.textContent = '';
       }
       function request() {
@@ -1926,7 +2035,8 @@
         var c = { provider: cp.value, when: cw.value };
         if (cp.value !== 'native') { c.site_key = key.value.trim(); if (chost.value.trim()) c.hostname = chost.value.trim(); }
         if (cp.value === 'recaptcha-v3') c.action = act.value.trim();
-        return { apps: list, front: front, challenge: c, deceive_langs: langBoxes.filter(function (b) { return b.checked; }).map(function (b) { return b.value; }) };
+        return { apps: list, front: front, challenge: c, deceive_langs: langBoxes.filter(function (b) { return b.checked; }).map(function (b) { return b.value; }),
+          advisor: { provider: ai && !aiReady ? aiOn.value : 'none', language: lang === 'pt-BR' ? 'pt-BR' : 'en' } };
       }
       function check1() {
         if (!/^[a-z][a-z0-9-]{0,30}$/.test(aName.value.trim())) return t('apps.err.name');
@@ -1945,15 +2055,15 @@
             var em = e === 'body' ? t('setup.err.body') : who === 'challenge' ? t('setup.err.' + f) : e.indexOf('front:') === 0 ? t('setup.err.front') : t('apps.err.' + f, { name: who });
             msg.className = 'msg err'; msg.textContent = /^(apps|setup)\.err\./.test(em) ? t('apps.invalid') : em; return;
           }
-          clear(s4);
-          s4.appendChild(el('div', { 'class': 'box' }, el('h3', { text: t('setup.s4') }), el('p', { 'class': 'note', text: t('setup.s4.note') }),
+          clear(s5);
+          s5.appendChild(el('div', { 'class': 'box' }, el('h3', { text: t('setup.s4') }), el('p', { 'class': 'note', text: t('setup.s4.note') }),
             el('ol', { 'class': 'srvsteps' }, (x.body.steps || []).map(function (st) {
               var li = el('li', null, el('p', null, el('b', { text: t('setup.step.' + st.id) })), el('p', { 'class': 'note', text: t('setup.step.' + st.id + '.note') }));
               if (st.file) li.appendChild(el('div', { 'class': 'row' }, el('a', { 'class': 'btn', href: URL.createObjectURL(new Blob([st.file], { type: 'text/plain' })), download: st.name, text: t('setup.download', { f: st.name }) })));
               if (st.command) li.appendChild(el('pre', { 'class': 'cmd', text: st.command }));
               return li;
             })),
-            (x.body.warnings || []).length ? el('div', null, x.body.warnings.map(function (w) { return el('p', { 'class': 'msg warn', text: /^challenge_/.test(w) ? t('setup.warn.' + w) : t('front.warn.' + w) }); })) : null));
+            (x.body.warnings || []).length ? el('div', null, x.body.warnings.map(function (w) { return el('p', { 'class': 'msg warn', text: /^(challenge|advisor)_/.test(w) ? t('setup.warn.' + w) : t('front.warn.' + w) }); })) : null));
           if (r.body.admin) {
             var done = el('button', { type: 'button', 'class': 'btn pri', text: t('setup.done') });
             done.addEventListener('click', function () {
@@ -1962,15 +2072,15 @@
                 if (d.status === 200) { state.setupPending = false; done.disabled = true; }
               });
             });
-            s4.appendChild(el('div', { 'class': 'row' }, done, el('span', { 'class': 'note', text: t('setup.done.note') })));
+            s5.appendChild(el('div', { 'class': 'row' }, done, el('span', { 'class': 'note', text: t('setup.done.note') })));
           }
-          step = 3; paint();
+          step = last; paint();
         });
       }
       back.addEventListener('click', function () { if (step > 0) { step--; paint(); } });
       next.addEventListener('click', function () {
         if (step === 0) { var e = check1(); if (e) { msg.className = 'msg err'; msg.textContent = e; return; } }
-        if (step === 2) return preview();
+        if (step === last - 1) return preview();
         step++; paint();
       });
       body.appendChild(dots);
@@ -2218,6 +2328,50 @@
           box.appendChild(el('p', { 'class': 'note', text: t('ban.step2') }));
           (x.body.files || []).forEach(function (f) { box.appendChild(el('details', null, el('summary', null, el('code', { text: f.path })), el('pre', { 'class': 'cmd', text: f.content }))); });
           out.appendChild(box);
+        });
+      });
+    });
+  }
+
+  // ---- active deception: what the edge sends to the jail (S-0066, BK-TRAP24), prepared here, applied on the server ----
+  function deceptionView() {
+    var root = el('div', null, el('h2', { text: t('screen.deception') }), el('span', { 'class': 'sub', text: t('de.sub') }));
+    var msg = el('p', { 'class': 'msg', role: 'status' });
+    var body = el('div', null, el('p', { 'class': 'loading', text: t('loading') })), out = el('div');
+    root.appendChild(msg); root.appendChild(body); root.appendChild(out);
+    show(root);
+    api('/api/deception').then(function (r) {
+      if (r.status === 401) { state.op = null; return route(); }
+      clear(body);
+      function field(label, input, note) { return el('label', { 'class': 'fl' }, label, input, el('span', { 'class': 'note', text: note })); }
+      var d = r.body;
+      if (!d.configured) { body.appendChild(el('div', { 'class': 'box unavail' }, el('p', { text: t('front.noconfig') }))); return; }
+      if (d.error) { body.appendChild(el('p', { 'class': 'msg err', text: t('de.unreadable') })); return; }
+      function row(name, on, text) {
+        return el('tr', null, el('td', { text: name }), el('td', null, el('span', { 'class': 'st ' + (on ? 'ok' : 'off'), text: t(on ? 'de.yes' : 'de.no') })), el('td', { text: text }));
+      }
+      var host = d.trap_host ? d.trap_host + ' · ' + t('ban.opt.' + (d.trap_mode || 'jail')) : t('de.host.none');
+      body.appendChild(el('div', { 'class': 'box' }, el('h3', { text: t('de.what') }),
+        el('table', null, el('thead', null, el('tr', null, el('th', { text: t('de.col.traffic') }), el('th', { text: t('de.col.jail') }), el('th', { text: t('de.col.how') }))),
+          el('tbody', null, row(t('de.host'), !!d.trap_host && d.trap_mode !== 'static', host),
+            row(t('de.files'), d.secret_files === 'jail', t('de.files.' + d.secret_files)),
+            row(t('de.attacks'), false, t('de.attacks.how')))),
+        el('p', { 'class': 'note' }, t('de.host.change'), ' ', el('a', { href: '#/ban', text: t('screen.ban') })),
+        d.jail ? el('p', { 'class': 'note', text: t('de.log') }) : null, d.jail ? el('pre', { 'class': 'cmd', text: d.log_command }) : null));
+      var pick = el('select', null, ['', 'jail', 'notfound', 'off'].map(function (o) {
+        var x = el('option', { value: o, text: t('de.opt.' + (o || 'auto')) }); if (o === (d.secret_files_set || '')) x.selected = true; return x;
+      }));
+      var prep = el('button', { type: 'button', 'class': 'btn pri', text: t('front.prepare') });
+      body.appendChild(el('div', { 'class': 'box' }, el('h3', { text: t('de.change') }), field(t('de.files'), pick, t('de.pick.note')), el('div', { 'class': 'row' }, prep)));
+      prep.addEventListener('click', function () {
+        api('/api/deception/preview', { secret_files: pick.value }).then(function (x) {
+          clear(out);
+          if (x.status !== 200) { msg.className = 'msg err'; msg.textContent = t(x.body && x.body.error === 'apps_file' ? 'front.noapps' : 'front.invalid'); return; }
+          msg.className = 'msg ok'; msg.textContent = t(x.body.unchanged ? 'de.same' : 'front.ready');
+          if (x.body.unchanged) return;
+          out.appendChild(el('div', { 'class': 'box' }, el('p', { text: t('de.apply') }),
+            el('div', { 'class': 'row' }, el('a', { 'class': 'btn', href: URL.createObjectURL(new Blob([x.body.file], { type: 'text/plain' })), download: 'apps.env', text: t('apps.download') })),
+            el('pre', { 'class': 'cmd', text: x.body.command })));
         });
       });
     });
@@ -2634,7 +2788,14 @@
   // The banner stays on every screen while any key lives in software; it comes from /api/session.
   function loadBanner() {
     api('/api/session').then(function (r) {
-      var b = $('riskBanner');
+      var ca = $('caBanner'), days = r.status === 200 ? r.body.internal_ca_days : undefined;
+      ca.hidden = days === undefined;
+      clear(ca);
+      if (!ca.hidden) ca.appendChild(el('span', null, el('b', { text: t('ca.banner', { n: days }) }), ' ', t('ca.banner.body'), ' ',
+        el('code', { text: 'sudo /opt/possessio/current/deploy/container/certs.sh rotate-ca --yes' })));
+      var b = $('riskBanner'), bb = $('backupBanner'), h = r.status === 200 ? r.body.backup : '';
+      bb.hidden = !h || h === 'ok';
+      if (!bb.hidden) clear(bb).appendChild(el('span', null, el('b', { text: t('bkp.banner') }), ' ', t('bkp.h.' + h), ' ', el('a', { href: '#/backup', text: t('bkp.banner.link') })));
       if (r.status !== 200 || !r.body.software_keys) { b.hidden = true; return; }
       clear(b).appendChild(el('span', null, el('b', { text: t('keys.banner') }), ' ',
         r.body.software_keys_valid ? t('keys.banner.body') : t('keys.banner.invalid'), ' ',
