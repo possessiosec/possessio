@@ -18,7 +18,10 @@ permissions:
 jobs:
   # Swift e iOS só no macOS (o mesmo job do ci.yml); a liberação não sai sem ele.
   swift:
-    runs-on: macos-26
+    # macOS Intel: o pool arm64 (macos-26) ficou sem capacidade e o GitHub cancelava o job sem runner. O pacote pede
+    # swift-tools 6.0; a imagem macos-15-intel traz Xcode 16 (Swift 6.1) e o SDK de iOS. O job continua obrigatório.
+    runs-on: macos-15-intel
+    timeout-minutes: 45
     permissions:
       contents: read
     steps:

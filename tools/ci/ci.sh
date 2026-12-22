@@ -130,6 +130,7 @@ lane_policy() {
   bash "$CI_DIR/test/report.test.sh" # lane esperada que não rodou reprova o relatório
   bash "$CI_DIR/test/identidade.test.sh" # autor e Signed-off-by só da identidade do projeto
   bash "$CI_DIR/test/codeql-gate.test.sh" # portão de SARIF do CodeQL do Actions (corte em média)
+  bash "$CI_DIR/test/swift-job.test.sh" # job swift obrigatório, com timeout, num rótulo macOS, no portão
   bash "$CI_DIR/test/go-reads.test.sh" "$ROOT" # a lane go só deixa de rodar com caminhos que Go não lê
   bash "$CI_DIR/test/go-skips.test.sh" # teste que não rodou não conta como passou
   bash "$CI_DIR/test/ausencias.test.sh" # renomeação, gatilhos, rerun da jvm e scanner sem relatório

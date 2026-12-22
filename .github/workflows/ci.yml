@@ -114,7 +114,10 @@ jobs:
   swift:
     needs: plan
     if: needs.plan.outputs.macos == 'true'
-    runs-on: macos-26
+    # macOS Intel: o pool arm64 (macos-26) ficou sem capacidade e o GitHub cancelava o job sem runner. O pacote pede
+    # swift-tools 6.0; a imagem macos-15-intel traz Xcode 16 (Swift 6.1) e o SDK de iOS. O job continua obrigatório.
+    runs-on: macos-15-intel
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with: { persist-credentials: false }

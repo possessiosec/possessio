@@ -4,6 +4,10 @@ Formato [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/), versionamen
 
 ## [Unreleased]
 
+### Corrigido (CI, job swift sem runner, branch `fix/ci-swift-runner`)
+
+- O job swift do `ci.yml` e do `release.yml` roda em `macos-15-intel` (Xcode 16, Swift 6.1) com timeout de 45 minutos: no pool macOS arm64 (`macos-26`) o GitHub cancelava o job sem runner por falta de capacidade, e a CI e a liberação não fechavam. O job continua obrigatório no `ci-gate` e antes do build da liberação; `tools/ci/test/swift-job.test.sh` confere isso.
+
 ### Corrigido (certificados internos fora do Linux, branch `fix/libressl-bash32`)
 
 - Com o `openssl` do macOS (LibreSSL, sem `verify -no_check_time`), o `certs.sh` dizia que todo certificado "não é da CA interna: renove você" e nada se renovava. Agora recusa e diz qual `openssl` falta (OpenSSL 1.1 ou mais novo). O `start.sh` também aguenta o bash 3.2 sem aplicações na CSP.
