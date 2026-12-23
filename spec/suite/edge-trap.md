@@ -11,7 +11,7 @@ Nobody legitimate has a reason to reach a DNS name that no page, app or document
 With Cloudflare in front, the same integration that bans at Cloudflare (S-0052) can create the name, and the edge already decides the client address and writes the line fail2ban reads. So one request to the decoy can:
 
 - go straight to the deception zone (labyrinth, fake base, tactics), never to the protected application, the WAF or the gate;
-- put the address under a short Cloudflare **challenge** on every name of the zone, so the same scanner is slowed down when it tries the real names.
+- put the address under a short Cloudflare **challenge** on the protected names (or on every name of the zone with `POSSESSIO_BAN_CF_SCOPE=zone`, [edge-ban.md](edge-ban.md) BK-BAN33), so the same scanner is slowed down when it tries the real names.
 
 A challenge, not a block: a carrier (CGNAT), VPN or office address carries innocent people, and a person passes a managed challenge.
 

@@ -142,6 +142,7 @@ func TestApplyTrapRefusals(t *testing.T) {
 func TestTrapJail(t *testing.T) {
 	s := Defaults()
 	s.Cloudflare, s.Zone, s.Trap = true, testZone, true
+	s.CFHosts = []string{"app.example.com"} // the default scope is hosts (BK-BAN33)
 	if err := s.Validate(); err != nil {
 		t.Fatal(err)
 	}

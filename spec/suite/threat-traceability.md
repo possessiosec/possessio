@@ -6,11 +6,11 @@
 
 The table is a search for identifiers. **Attacked by the battery**: a battery case cites the threat. **Cited by tests**: some test cites the threat. **Tests of its rules**: some test cites at least one of the rules that mitigate it. **Formal model only**: only the Lean development cites it. **No automated test**: nothing cites it; a coverage gap, not a known flaw. A test that cites a threat shows that someone wrote a test with it in mind, not that the test is sufficient. Some threats were written after the battery case that cites them.
 
-**841 threats** defined in a table, 403 of them rated for risk before mitigation.
+**844 threats** defined in a table, 403 of them rated for risk before mitigation.
 
 | | attacked by the battery | cited by tests | tests of its rules | formal model only | no automated test |
 |---|---|---|---|---|---|
-| All | 69 | 377 | 240 | 4 | 151 |
+| All | 69 | 381 | 239 | 4 | 151 |
 | Rated | 61 | 156 | 142 | 4 | 40 |
 
 | ST | Threat | Risk | Rules | Battery | Tests citing it | Rules with tests | Lean | Status |
@@ -480,12 +480,12 @@ The table is a search for identifiers. **Attacked by the battery**: a battery ca
 | ST-600 | A forged X-Forwarded-For or CF-Connecting-IP makes fail2ban ban a third party | — | 2 | — | — | 2/2 | — | tests of its rules |
 | ST-601 | A ban hits Cloudflare's own address, a proxy or a private address and takes everyone down | — | 2 | — | — | 2/2 | — | tests of its rules |
 | ST-602 | The Cloudflare token leaks (process list, logs, console, ban.env, an error message) | — | 1 | — | — | 1/1 | — | tests of its rules |
-| ST-603 | A stolen token changes more than the firewall of one zone | — | 1 | — | — | 1/1 | — | tests of its rules |
+| ST-603 | A stolen token changes more than the firewall of one zone | — | 1 | — | 1 | 1/1 | — | cited by tests |
 | ST-604 | An unban leaves the rule at Cloudflare and a legitimate client stays blocked | — | 2 | — | — | 2/2 | — | tests of its rules |
 | ST-605 | A ban fails in silence (API down, token revoked) and the attacker keeps going | — | 2 | — | — | 2/2 | — | tests of its rules |
 | ST-606 | Attacker text in a log line makes a filter read someone else's address | — | 2 | — | 1 | 2/2 | — | cited by tests |
 | ST-607 | Rotating addresses (residential proxies) make the per-address ban useless, or fill the zone's rule list | — | 1 | — | — | 1/1 | — | tests of its rules |
-| ST-608 | A false positive bans a customer on every host name of the zone | — | 2 | — | — | 2/2 | — | tests of its rules |
+| ST-608 | A false positive bans a customer on every host name of the zone | — | 3 | — | — | 3/3 | — | tests of its rules |
 | ST-609 | The attacker goes straight to the origin and Cloudflare's block does not stop them | — | 1 | — | — | 1/1 | — | tests of its rules |
 | ST-610 | A console that is taken over prepares a ban.env or apps.env that trusts the attacker as a proxy, bans widely or turns blocking off | — | 3 | — | 1 | 3/3 | — | cited by tests |
 | ST-611 | Reconciliation removes a ban that is being written, or removes everything because fail2ban is down | — | 2 | — | — | 2/2 | — | tests of its rules |
@@ -856,3 +856,6 @@ The table is a search for identifiers. **Attacked by the battery**: a battery ca
 | ST-1193 | After a rollback a service only the rejected version had keeps running, with its access to logs and secrets, outside any version in use | — | 0 | — | 1 | 0/0 | — | cited by tests |
 | ST-1200 | The diversion in observation hides a legitimate file of the application because the expression takes a real path (`/static/.env.js`, `/datasets/dat… | — | 2 | — | 1 | 2/2 | — | cited by tests |
 | ST-1201 | Whoever writes the trail (the history container, which holds the signing key, or someone who writes only in its folder) cuts the end and deletes th… | High | 2 | — | 4 | 2/2 | — | cited by tests |
+| ST-1253 | A ban decided on the evidence of one application blocks the address on other names of the same zone that Possessio does not protect (another site, … | — | 4 | — | 1 | 4/4 | — | cited by tests |
+| ST-1254 | A host name written into the rule expression changes what the rule matches (a quote or brace that closes the set and adds `or true`), so a ban bloc… | — | 4 | — | 2 | 4/4 | — | cited by tests |
+| ST-1255 | Reconciliation and a fail2ban action change the same custom rule at once and one ban is lost, or a full plan stops bans | — | 3 | — | 4 | 3/3 | — | cited by tests |

@@ -6,11 +6,11 @@
 
 A tabela é uma busca por identificadores. **Atacada pela bateria**: um caso da bateria cita a ameaça. **Citada por testes**: algum teste cita a ameaça. **Testes das regras dela**: algum teste cita ao menos uma das regras que a mitigam. **Só no modelo formal**: só o Lean a cita. **Sem teste automatizado**: nada a cita; é lacuna de cobertura, não falha conhecida. Um teste que cita uma ameaça mostra que alguém escreveu um teste com ela em mente, não que o teste basta. Parte das ameaças foi escrita depois do caso de bateria que as cita.
 
-**841 ameaças** definidas em tabela, 403 delas com nota de risco antes da mitigação.
+**844 ameaças** definidas em tabela, 403 delas com nota de risco antes da mitigação.
 
 | | atacada pela bateria | citada por testes | testes das regras dela | só no modelo formal | sem teste automatizado |
 |---|---|---|---|---|---|
-| Todas | 69 | 377 | 240 | 4 | 151 |
+| Todas | 69 | 381 | 239 | 4 | 151 |
 | Com nota de risco | 61 | 156 | 142 | 4 | 40 |
 
 | ST | Ameaça | Risco | Regras | Bateria | Testes que citam | Regras com teste | Lean | Estado |
@@ -480,12 +480,12 @@ A tabela é uma busca por identificadores. **Atacada pela bateria**: um caso da 
 | ST-600 | Um X-Forwarded-For ou CF-Connecting-IP forjado faz o fail2ban bloquear um terceiro | — | 2 | — | — | 2/2 | — | testes das regras dela |
 | ST-601 | Um bloqueio atinge o endereço da própria Cloudflare, um proxy ou um endereço privado e derruba todo mundo | — | 2 | — | — | 2/2 | — | testes das regras dela |
 | ST-602 | O token da Cloudflare vaza (lista de processos, logs, console, ban.env, mensagem de erro) | — | 1 | — | — | 1/1 | — | testes das regras dela |
-| ST-603 | Um token roubado muda mais que o firewall de uma zona | — | 1 | — | — | 1/1 | — | testes das regras dela |
+| ST-603 | Um token roubado muda mais que o firewall de uma zona | — | 1 | — | 1 | 1/1 | — | citada por testes |
 | ST-604 | Um desbloqueio deixa a regra na Cloudflare e um cliente legítimo continua bloqueado | — | 2 | — | — | 2/2 | — | testes das regras dela |
 | ST-605 | Um bloqueio falha em silêncio (API fora, token revogado) e o atacante continua | — | 2 | — | — | 2/2 | — | testes das regras dela |
 | ST-606 | Texto do atacante numa linha de log faz um filtro ler o endereço de outro | — | 2 | — | 1 | 2/2 | — | citada por testes |
 | ST-607 | Endereços que giram (proxies residenciais) tornam o bloqueio por endereço inútil, ou enchem a lista de regras da zona | — | 1 | — | — | 1/1 | — | testes das regras dela |
-| ST-608 | Um falso positivo bloqueia um cliente em todos os nomes da zona | — | 2 | — | — | 2/2 | — | testes das regras dela |
+| ST-608 | Um falso positivo bloqueia um cliente em todos os nomes da zona | — | 3 | — | — | 3/3 | — | testes das regras dela |
 | ST-609 | O atacante vai direto à origem e o bloqueio da Cloudflare não o para | — | 1 | — | — | 1/1 | — | testes das regras dela |
 | ST-610 | Uma console tomada prepara um ban.env ou apps.env que confia no atacante como proxy, bloqueia demais ou desliga o bloqueio | — | 3 | — | 1 | 3/3 | — | citada por testes |
 | ST-611 | A reconciliação apaga um bloqueio que está sendo escrito, ou apaga tudo porque o fail2ban está fora | — | 2 | — | — | 2/2 | — | testes das regras dela |
@@ -856,3 +856,6 @@ A tabela é uma busca por identificadores. **Atacada pela bateria**: um caso da 
 | ST-1193 | Depois de um rollback, um serviço que só a versão recusada tinha continua no ar, com o acesso dele a logs e segredos, fora de qualquer versão em uso | — | 0 | — | 1 | 0/0 | — | citada por testes |
 | ST-1200 | O desvio em observação esconde um arquivo legítimo da aplicação porque a expressão pega um caminho real (`/static/.env.js`, `/datasets/data.zip`) | — | 2 | — | 1 | 2/2 | — | citada por testes |
 | ST-1201 | Quem escreve a trilha (o contêiner da história, que tem a chave de assinatura, ou quem grava só na pasta dele) corta o fim e apaga a âncora, ou põe… | High | 2 | — | 4 | 2/2 | — | citada por testes |
+| ST-1253 | Um ban decidido pela evidência de uma aplicação bloqueia o endereço em outros nomes da mesma zona que o Possessio não protege (outro site, outra eq… | — | 4 | — | 1 | 4/4 | — | citada por testes |
+| ST-1254 | Um nome escrito na expressão da regra muda o que ela casa (aspas ou chave que fecham o conjunto e acrescentam `or true`), e um ban bloqueia todo mu… | — | 4 | — | 2 | 4/4 | — | citada por testes |
+| ST-1255 | A reconciliação e uma ação do fail2ban mudam a mesma regra personalizada ao mesmo tempo e um ban se perde, ou um plano cheio para os bans | — | 3 | — | 4 | 3/3 | — | citada por testes |

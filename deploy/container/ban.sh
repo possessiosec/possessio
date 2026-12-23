@@ -6,6 +6,9 @@
 # ban.env, diz o que o fail2ban vigia (recusas do WAF na borda, ModSecurity de um nginx, jails que já existem) e o que
 # um ban faz (bloqueio local, bloqueio na Cloudflare). A console prepara o ban.env; quem aplica é um admin, aqui.
 # O token da Cloudflare nunca passa pela console nem pelo ban.env: fica em /etc/possessio/secrets/cloudflare.token.
+# Onde vale o ban na Cloudflare (BK-BAN33): POSSESSIO_BAN_CF_SCOPE=hosts (padrão de um ban.env novo) bloqueia só nos
+# nomes de POSSESSIO_BAN_CF_HOSTS, com uma regra personalizada do WAF da zona; zone, ou um ban.env antigo sem a chave,
+# bloqueia em todos os nomes da zona (regra de acesso por IP), como antes.
 #
 #   ban.sh check ARQ               confere o arquivo
 #   sudo ban.sh token              grava o token (lido sem eco da entrada; nunca aparece em tela, argumento ou log)
@@ -28,7 +31,7 @@ TOKEN=$CONF/secrets/cloudflare.token
 TEST_IP=192.0.2.10
 
 die() { echo "ban: $1" >&2; exit "${2:-1}"; }
-usage() { sed -n '10,16p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2; }
+usage() { sed -n '13,19p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2; }
 need_root() { [ "$(id -u)" = 0 ] || die "rode como root (sudo)"; }
 
 # shellcheck disable=SC1091  # lib/cfban.sh: install_helper, write_token
@@ -49,6 +52,9 @@ dest() { # caminho real de um item de FILES (testes trocam /etc/fail2ban e /etc/
 }
 
 cf_on() { grep -qx 'POSSESSIO_BAN_CF=on' "$1" 2>/dev/null; }
+# Escopo do ban na Cloudflare (BK-BAN33): hosts só com a chave explícita; sem ela, zona inteira (ban.env antigo).
+cf_hosts() { grep -qx 'POSSESSIO_BAN_CF_SCOPE=hosts' "$1" 2>/dev/null; }
+cf_scope_lines() { grep -E '^POSSESSIO_BAN_CF_(SCOPE|HOSTS)=' "$1" 2>/dev/null; }
 
 restore_prev() {
   for f in $FILES; do
@@ -128,6 +134,16 @@ apply() {
   if cf_on "$CONF/ban.env" && ! cf_on "$file"; then
     "$HELPER" purge -env "$CONF/ban.env" -token "$TOKEN" || die "não consegui tirar as regras da Cloudflare; nada mudou"
   fi
+  # Mudou onde o ban vale (BK-BAN33): de só os nomes para a zona inteira, tira antes as regras personalizadas (com o
+  # arquivo antigo); em qualquer mudança de escopo ou de nomes, reconcilia depois de aplicar, para os bans que o
+  # fail2ban já tem irem para o lugar novo agora, não só no próximo timer.
+  resync=0
+  if cf_on "$CONF/ban.env" && cf_on "$file" && [ "$(cf_scope_lines "$CONF/ban.env")" != "$(cf_scope_lines "$file")" ]; then
+    resync=1
+    if cf_hosts "$CONF/ban.env" && ! cf_hosts "$file"; then
+      "$HELPER" purge -env "$CONF/ban.env" -token "$TOKEN" || die "não consegui tirar as regras personalizadas da Cloudflare; nada mudou"
+    fi
+  fi
   mkdir -p "$CONF/nginx" "$F2B/jail.d" "$F2B/filter.d" "$F2B/action.d" || die "mkdir"
   for f in $FILES; do
     d=$(dest "$f")
@@ -162,6 +178,7 @@ apply() {
     rm -f "$SYSTEMD/possessio-ban-sync.timer" "$SYSTEMD/possessio-ban-sync.service"
     systemctl daemon-reload 2>/dev/null
   fi
+  if [ "$resync" = 1 ]; then sync_all || echo "ban: aviso: a reconciliação depois da mudança de escopo falhou; o timer tenta de novo em 15 min" >&2; fi
   [ "$bad" = 0 ] || die "aplicado, mas confira as jails acima"
   echo "ban: aplicado; anterior em *.prev. Inclua $CONF/nginx/realip.conf no nginx da frente, se houver."
   cf_on "$file" && echo "ban: confira de ponta a ponta com: sudo $HERE/ban.sh test <jail>"

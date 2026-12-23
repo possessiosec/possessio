@@ -29,6 +29,7 @@ type fakeCF struct {
 	dupError bool // answer a duplicate create with 400 like the real API
 	origin   fakeOrigin
 	dns      fakeDNS
+	waf      fakeWAF
 }
 
 func newID() string {
@@ -82,6 +83,9 @@ func (f *fakeCF) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if f.serveOrigin(r, reply) {
+		return
+	}
+	if f.serveWAF(w, r, reply) {
 		return
 	}
 	base := "/zones/" + f.zone + "/firewall/access_rules/rules"

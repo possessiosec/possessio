@@ -11,7 +11,7 @@ Nenhum visitante legítimo tem motivo para chegar a um nome de DNS que nenhuma p
 Com a Cloudflare na frente, a mesma integração que bloqueia na Cloudflare (S-0052) pode criar o nome, e a borda já decide o endereço do cliente e escreve a linha que o fail2ban lê. Então um pedido à isca pode:
 
 - ir direto para a zona de engano (labirinto, base falsa, táticas), nunca para a aplicação protegida, o WAF ou o gate;
-- colocar o endereço sob um **desafio** curto da Cloudflare em todos os nomes da zona, para que o mesmo robô fique mais lento quando tentar os nomes reais.
+- colocar o endereço sob um **desafio** curto da Cloudflare nos nomes protegidos (ou em todos os nomes da zona com `POSSESSIO_BAN_CF_SCOPE=zone`, [edge-ban.pt-BR.md](edge-ban.pt-BR.md) BK-BAN33), para que o mesmo robô fique mais lento quando tentar os nomes reais.
 
 Desafio, não bloqueio: endereço de operadora (CGNAT), VPN ou empresa leva gente inocente junto, e uma pessoa passa no desafio gerenciado.
 

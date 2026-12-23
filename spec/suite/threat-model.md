@@ -379,7 +379,7 @@ Threats ST-771 to ST-776 are in [relay.md §4](relay.md#4-threats-st-771st-776) 
 Threats ST-330 to ST-339 are in [host-containment.md §8](host-containment.md#8-threats) (S-0037).
 Threats ST-400 to ST-419 and ST-1151 to ST-1153, ST-1192 and ST-1201 are in [device-history.md §10](device-history.md#10-threats) (S-0043).
 
-Threats ST-600 to ST-619 (fail2ban and Cloudflare ban, real client address, proof of origin, the provider in front and its official address list) are in [edge-ban.md §5](edge-ban.md#5-threats).
+Threats ST-600 to ST-619 and ST-1253 to ST-1255 (fail2ban and Cloudflare ban, its scope limited to the protected host names, real client address, proof of origin, the provider in front and its official address list) are in [edge-ban.md §5](edge-ban.md#5-threats).
 Threats ST-470 to ST-482 are in [software-kms.md §5](software-kms.md#5-threats) (S-0045).
 
 Threats ST-640 to ST-656 are in [csp.md §10](csp.md#10-threats) (S-0054).

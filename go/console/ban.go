@@ -47,6 +47,19 @@ func (s *Server) banView(w http.ResponseWriter, r *http.Request, _ string) {
 		}
 	}
 	out["settings"] = settingsJSON(set)
+	// BK-BAN33, BK-BAN36: the ban.env in force bans on the whole zone; say so on the screen, not only in the helper's
+	// output. A file written before the scope existed gets its own line (it stays on the zone until it is prepared
+	// again). The fallback of a hosts ban (no room, a failing custom rule) happens at ban time on the server; the
+	// console never talks to Cloudflare, so the scope note says where it shows (fail2ban's log, ban.sh sync).
+	var warnings []string
+	if out["exists"] == true && set.Cloudflare && set.Scope == ban.ScopeZone {
+		if set.ScopeImplicit {
+			warnings = append(warnings, "zone_implicit")
+		} else {
+			warnings = append(warnings, "zone_wide")
+		}
+	}
+	out["warnings"] = warnings
 	edge, err := s.currentEdge()
 	out["apps_configured"] = !errors.Is(err, errNotConfigured)
 	out["edge_client"] = edge
@@ -97,7 +110,8 @@ func settingsJSON(s ban.Settings) map[string]any {
 	return map[string]any{"edge": s.Edge, "nginx": s.Nginx, "nginx_log": s.NginxLog, "jails": append([]string{}, s.Jails...),
 		"maxretry": s.MaxRetry, "findtime": s.FindTime, "bantime": s.BanTime, "local": s.Local, "cloudflare": s.Cloudflare, "app_api": s.AppAPI,
 		"zone": s.Zone, "mode": s.Mode, "ignore": prefixStrings(s.Ignore), "nginx_client_ip": s.NginxClientIP,
-		"nginx_header": s.NginxHeader, "nginx_proxies": prefixStrings(s.NginxProxies), "trap": s.Trap, "trap_bantime": s.TrapBanTime}
+		"nginx_header": s.NginxHeader, "nginx_proxies": prefixStrings(s.NginxProxies), "trap": s.Trap, "trap_bantime": s.TrapBanTime,
+		"cf_scope": s.Scope, "cf_hosts": append([]string{}, s.CFHosts...), "cf_scope_implicit": s.ScopeImplicit}
 }
 
 // trapInput is the decoy subdomain part of the ban preview (S-0066): the name, how the edge answers it and the
@@ -110,7 +124,7 @@ type trapInput struct {
 
 // parseBanInput reads the preview body strictly (go/jsonstrict): every field of settingsJSON plus edge_client_ip,
 // edge_proxies, edge_hops and the decoy (trap_host, trap_mode, trap_target); an unknown field (a "token", for one)
-// is refused.
+// is refused. Without cf_scope a new preparation limits the Cloudflare ban to host names (BK-BAN33).
 func parseBanInput(text string) (ban.Settings, EdgeClient, trapInput, error) {
 	var s ban.Settings
 	var e EdgeClient
@@ -123,9 +137,9 @@ func parseBanInput(text string) (ban.Settings, EdgeClient, trapInput, error) {
 	bools := map[string]*bool{"edge": &s.Edge, "nginx": &s.Nginx, "local": &s.Local, "cloudflare": &s.Cloudflare, "app_api": &s.AppAPI, "trap": &s.Trap}
 	strs := map[string]*string{"nginx_log": &s.NginxLog, "zone": &s.Zone, "mode": &s.Mode, "nginx_client_ip": &s.NginxClientIP,
 		"nginx_header": &s.NginxHeader, "edge_client_ip": &e.Mode, "edge_origin_proof": &e.Proof, "trap_host": &t.Host, "trap_mode": &t.Mode,
-		"trap_target": &t.Target}
+		"trap_target": &t.Target, "cf_scope": &s.Scope}
 	ints := map[string]*int{"maxretry": &s.MaxRetry, "findtime": &s.FindTime, "bantime": &s.BanTime, "edge_hops": &e.Hops, "trap_bantime": &s.TrapBanTime}
-	lists := map[string]bool{"jails": true, "ignore": true, "nginx_proxies": true, "edge_proxies": true}
+	lists := map[string]int{"jails": 64, "ignore": 64, "nginx_proxies": 64, "edge_proxies": 64, "cf_hosts": 253} // longest item
 	got := map[string][]string{}
 	for k, v := range root {
 		switch {
@@ -147,14 +161,14 @@ func parseBanInput(text string) (ban.Settings, EdgeClient, trapInput, error) {
 				return s, e, t, errors.New("ban: " + k)
 			}
 			*ints[k] = int(n)
-		case lists[k]:
+		case lists[k] > 0:
 			arr, ok := v.([]any)
 			if !ok || len(arr) > 32 {
 				return s, e, t, errors.New("ban: " + k)
 			}
 			for _, it := range arr {
 				x, ok := it.(string)
-				if !ok || len(x) > 64 {
+				if !ok || len(x) > lists[k] {
 					return s, e, t, errors.New("ban: " + k)
 				}
 				got[k] = append(got[k], x)
@@ -169,6 +183,10 @@ func parseBanInput(text string) (ban.Settings, EdgeClient, trapInput, error) {
 		}
 	}
 	s.Jails = got["jails"]
+	s.CFHosts = got["cf_hosts"]
+	if s.Scope == "" {
+		s.Scope = ban.ScopeHosts
+	}
 	e.CIDRs = got["edge_proxies"]
 	if s.Ignore, err = ban.ParsePrefixList(strings.Join(got["ignore"], ","), ","); err != nil {
 		return s, e, t, errors.New("ban: ignore")
@@ -209,6 +227,18 @@ func (s *Server) banPreview(w http.ResponseWriter, r *http.Request, op string) {
 		fail(w, http.StatusBadRequest, "body")
 		return
 	}
+	// Hosts scope (BK-BAN33): without names typed in, the ban covers the public names of the protected applications.
+	if set.Cloudflare && set.Scope == ban.ScopeHosts && len(set.CFHosts) == 0 {
+		if apps, aerr := s.currentApps(); aerr == nil {
+			seen := map[string]bool{}
+			for _, a := range apps {
+				if h := strings.ToLower(a.Host); !seen[h] {
+					seen[h] = true
+					set.CFHosts = append(set.CFHosts, h)
+				}
+			}
+		}
+	}
 	if err := set.Validate(); err != nil {
 		var se *ban.ErrSettings
 		reason := "invalid"
@@ -245,7 +275,7 @@ func (s *Server) banPreview(w http.ResponseWriter, r *http.Request, op string) {
 	if set.Cloudflare && set.Nginx && set.NginxClientIP == "cloudflare" {
 		warnings = append(warnings, "origin_open") // the nginx origin must only accept Cloudflare
 	}
-	if set.Cloudflare && set.Mode == "block" && len(set.Jails) > 0 {
+	if set.Cloudflare && set.Scope == ban.ScopeZone {
 		warnings = append(warnings, "zone_wide") // a ban blocks every host name of the zone
 	}
 	if edge.Mode == "cloudflare" && edge.Proof == "" {
@@ -311,7 +341,7 @@ func (s *Server) banPreview(w http.ResponseWriter, r *http.Request, op string) {
 		fail(w, http.StatusConflict, "apps_file")
 		return
 	}
-	s.audit("ban_prepared", op, "ok", "cloudflare="+strconv.FormatBool(set.Cloudflare)+" edge_client="+edge.Mode+" origin_proof="+orOff(edge.Proof)+" trap="+strconv.FormatBool(edge.TrapHost != ""))
+	s.audit("ban_prepared", op, "ok", "cloudflare="+strconv.FormatBool(set.Cloudflare)+" cf_scope="+set.Scope+" edge_client="+edge.Mode+" origin_proof="+orOff(edge.Proof)+" trap="+strconv.FormatBool(edge.TrapHost != ""))
 	writeJSON(w, http.StatusOK, out)
 }
 

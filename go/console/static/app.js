@@ -2239,6 +2239,8 @@
       clear(body);
       if (!r.body.configured) { body.appendChild(el('div', { 'class': 'box unavail' }, el('p', { text: t('ban.noconfig') }))); return; }
       if (r.body.error) body.appendChild(el('p', { 'class': 'msg err', text: t('ban.unreadable') }));
+      // BK-BAN33: the ban.env in force bans on the whole zone (explicitly, or a file from before the scope existed)
+      (r.body.warnings || []).forEach(function (w) { body.appendChild(el('p', { 'class': 'msg warn', text: t('ban.warn.' + w) })); });
       var s = r.body.settings || {}, ec = r.body.edge_client || { mode: 'direct' };
       function field(label, input, note) { return el('label', { 'class': 'fl' }, label, input, note ? el('span', { 'class': 'note', text: note }) : null); }
       function check(v) { var c = el('input', { type: 'checkbox' }); c.checked = !!v; return c; }
@@ -2250,6 +2252,8 @@
       var edge = check(s.edge), nginx = check(s.nginx), nlog = text(s.nginx_log, '/var/log/nginx/error.log', 200), jails = list(s.jails);
       var maxretry = num(s.maxretry || 3, 1, 50), findtime = num(Math.round((s.findtime || 600) / 60), 1, 1440), bantime = num(Math.round((s.bantime || 3600) / 60), 1, 43200);
       var local = check(s.local !== false), cf = check(s.cloudflare), appapi = check(s.app_api), zone = text(s.zone, '0123456789abcdef0123456789abcdef', 32), mode = sel(s.mode || 'block', ['block', 'managed_challenge']);
+      // BK-BAN33: a ban limited to the host names (default) or on the whole zone; empty names = the applications' names
+      var scope = sel(s.cf_scope || 'hosts', ['hosts', 'zone']), cfhosts = list(s.cf_hosts);
       var ignore = list(s.ignore);
       // decoy subdomain (S-0066): the name, how the edge answers it, the edge's public IPv4 and the challenge time
       var trapOn = check(s.trap), trapHost = text(ec.trap_host, 'admin.example.com', 253), trapMode = sel(ec.trap_mode || 'jail', ['jail', 'static']);
@@ -2274,7 +2278,8 @@
           field(t('ban.maxretry'), maxretry), field(t('ban.findtime'), findtime), field(t('ban.bantime'), bantime))));
       body.appendChild(el('div', { 'class': 'box' }, el('h3', { text: t('ban.action') }),
         el('div', { 'class': 'grid2' }, field(t('ban.local'), local, t('ban.local.note')), field(t('ban.appapi'), appapi, t('ban.appapi.note')), field(t('ban.cf'), cf, t('ban.cf.note')),
-          field(t('ban.zone'), zone, t('ban.zone.note')), field(t('ban.mode'), mode), field(t('ban.ignore'), ignore, t('ban.ignore.note'))),
+          field(t('ban.zone'), zone, t('ban.zone.note')), field(t('ban.mode'), mode), field(t('ban.scope'), scope, t('ban.scope.note')),
+          field(t('ban.cfhosts'), cfhosts, t('ban.cfhosts.note')), field(t('ban.ignore'), ignore, t('ban.ignore.note'))),
         el('p', { 'class': 'note', text: t('ban.token.note') }), el('pre', { 'class': 'cmd', text: r.body.token_command }),
         el('p', { 'class': 'note', text: t('ban.token.scope') })));
       body.appendChild(el('div', { 'class': 'box' }, el('h3', { text: t('ban.trap') }), el('p', { 'class': 'note', text: t('ban.trap.note') }),
@@ -2290,6 +2295,7 @@
         var req = { edge: edge.checked, nginx: nginx.checked, nginx_log: nlog.value.trim(), jails: split(jails),
           maxretry: parseInt(maxretry.value, 10) || 0, findtime: (parseInt(findtime.value, 10) || 0) * 60, bantime: (parseInt(bantime.value, 10) || 0) * 60,
           local: local.checked, cloudflare: cf.checked, app_api: appapi.checked, zone: zone.value.trim().toLowerCase(), mode: mode.value, ignore: split(ignore),
+          cf_scope: scope.value, cf_hosts: scope.value === 'hosts' ? split(cfhosts).map(function (h) { return h.toLowerCase(); }) : [],
           nginx_client_ip: nci.value, nginx_header: nhdr.value, nginx_proxies: split(nprox),
           // the edge client address is changed in "Protection in front"; here it is sent as it is
           edge_client_ip: ec.mode || 'direct', edge_proxies: ec.mode === 'proxies' ? (ec.cidrs || []) : [], edge_hops: ec.mode === 'proxies' ? (ec.hops || 1) : 0,

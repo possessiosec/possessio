@@ -22,7 +22,7 @@ Valem para todas as etapas as regras que já valem para a console (a console con
 | Etapa | O que resolve | Permissão do token | No plano Pro | Estado |
 | --- | --- | --- | --- | --- |
 | 1. IP real e origem fechada | A borda e o nginx enxergam o IP do atacante e só aceitam a Cloudflare | nenhuma | sim | feita (lista oficial atualizada todo dia; prova na etapa 3) |
-| 2. Bloqueio sincronizado | Quem o WAF recusa várias vezes é bloqueado na Cloudflare e desbloqueado junto com o fail2ban | Zone · Firewall Services · Read e Edit | sim | feita |
+| 2. Bloqueio sincronizado | Quem o WAF recusa várias vezes é bloqueado na Cloudflare e desbloqueado junto com o fail2ban | Zone · Firewall Services · Read e Edit; e também Zone · Zone WAF · Read e Edit quando o ban vale só para os nomes (edge-ban BK-BAN33) | sim | feita |
 | 3. Prova de que é a Cloudflare (Authenticated Origin Pulls) | Fecha a origem também para outros clientes da Cloudflare | Zone · SSL and Certificates · Edit | sim | feita |
 | 4. Regras na borda da Cloudflare | Patches virtuais, limites de taxa e lista de bloqueados aplicados antes de chegar à origem | Zone · WAF · Edit, Account · Account Filter Lists · Edit | sim, com limites (abaixo) | plano |
 | 5. Eventos da Cloudflare na telemetria | O que a Cloudflare bloqueou entra na linha do tempo do aparelho | Zone · Analytics · Read | sim, pela API GraphQL (Logpush é Enterprise) | plano |

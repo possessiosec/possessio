@@ -101,7 +101,10 @@ n=$(copies); b restore "$T/cofre.key" "$good" --yes; h_expect "restaura" 0 "rest
 undo=$(newest); b restore "$T/cofre.key" "$undo" --yes; h_expect "desfaz a restauração (ST-1137)" 0
 [ "$(cat "$T/etc/apps.env")" = estragado ] && h_pass "voltou ao estado de antes" || h_failed "desfazer"
 
-cp "$good" "$T/mexido.pbk"; printf 'X' | dd of="$T/mexido.pbk" bs=1 seek=900 conv=notrunc 2>/dev/null; : >"$STUB_LOG"
+# Inverte os bits do byte 900: gravar um byte fixo deixava a cópia igual quando ele já era esse (1 em 256).
+cp "$good" "$T/mexido.pbk"; o=$(od -An -tu1 -j900 -N1 "$good" | tr -d ' ')
+printf '%b' "\\0$(printf '%03o' $((o ^ 255)))" | dd of="$T/mexido.pbk" bs=1 seek=900 conv=notrunc 2>/dev/null; : >"$STUB_LOG"
+cmp -s "$good" "$T/mexido.pbk" && h_failed "a adulteração não mudou a cópia" || h_pass "cópia adulterada difere da original"
 b restore "$T/cofre.key" "$T/mexido.pbk" --yes; h_expect "cópia adulterada: nada gravado" 1 "nada foi gravado"
 grep -q '^stack' "$STUB_LOG" && h_failed "parou a pilha por uma cópia adulterada" || h_pass "pilha não é tocada"
 : >"$STUB_LOG.fail-down"; b restore "$T/cofre.key" "$good" --yes; h_expect "pilha que não para: nada gravado" 1 "nada foi gravado"

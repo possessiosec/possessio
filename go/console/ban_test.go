@@ -83,8 +83,12 @@ func TestBanViewAndPreview(t *testing.T) {
 	if apps, err := parseApps(out.AppsFile); err != nil || len(apps) != 2 {
 		t.Fatalf("the applications must stay: %v %v", apps, err)
 	}
-	if strings.Join(out.Warnings, ",") != "zone_wide,origin_shared" {
+	if strings.Join(out.Warnings, ",") != "origin_shared" {
 		t.Fatalf("warnings %v", out.Warnings)
+	}
+	// BK-BAN33: a new preparation limits the Cloudflare ban to the applications' public names
+	if !strings.Contains(out.File, "POSSESSIO_BAN_CF_SCOPE=hosts\nPOSSESSIO_BAN_CF_HOSTS=dvwa.example.com,api.example.com\n") {
+		t.Fatalf("ban.env without the hosts scope: %s", out.File)
 	}
 	if b, _ := os.ReadFile(filepath.Clean(filepath.Join(dir, "apps.env"))); string(b) != appsEnv {
 		t.Fatal("the console must never write apps.env")
@@ -304,5 +308,58 @@ func TestBanTrap(t *testing.T) {
 	m["trap"], m["trap_host"] = true, ""
 	if p := r.do("POST", "/api/ban/preview", m, ck, nil); p.code != 200 || !strings.Contains(string(p.body), "trap_no_host") {
 		t.Fatalf("decoy jail without a name: %d %s", p.code, p.body)
+	}
+}
+
+// BK-BAN33, BK-BAN34: the scope of the Cloudflare ban. Zone is still possible and warns; names typed in replace the
+// applications' names and go through the same check, so nothing can be injected into the rule expression.
+func TestBanPreviewScope(t *testing.T) {
+	r, ck, _ := newBanRig(t, "")
+	b := banBody()
+	b["cf_scope"] = "zone"
+	p := r.do("POST", "/api/ban/preview", b, ck, nil)
+	if p.code != 200 || !strings.Contains(string(p.body), `"zone_wide"`) || !strings.Contains(string(p.body), `POSSESSIO_BAN_CF_SCOPE=zone\n`) ||
+		strings.Contains(string(p.body), "CF_HOSTS") {
+		t.Fatalf("zone scope: %d %s", p.code, p.body)
+	}
+	b = banBody()
+	b["cf_hosts"] = []string{"ctf-a.example.com"}
+	p = r.do("POST", "/api/ban/preview", b, ck, nil)
+	if p.code != 200 || !strings.Contains(string(p.body), `POSSESSIO_BAN_CF_HOSTS=ctf-a.example.com\n`) {
+		t.Fatalf("typed hosts: %d %s", p.code, p.body)
+	}
+	for _, h := range []string{`a.example.com" or ip.src ne 1.1.1.1 or "`, "A.example.com", "a.example.com}", "a b.example.com", "*.example.com", "a.example.com:443"} {
+		b = banBody()
+		b["cf_hosts"] = []string{h}
+		if p = r.do("POST", "/api/ban/preview", b, ck, nil); p.code == 200 {
+			t.Errorf("host %q accepted: %s", h, p.body)
+		}
+	}
+	b = banBody()
+	b["cf_scope"] = "everything"
+	if p = r.do("POST", "/api/ban/preview", b, ck, nil); p.code != 422 {
+		t.Errorf("unknown scope: %d %s", p.code, p.body)
+	}
+}
+
+// BK-BAN33, BK-BAN36: the screen says when the ban.env in force bans on the whole zone: a file from before the scope
+// existed (its own warning) or the zone chosen explicitly. A hosts ban.env and a missing file warn nothing.
+func TestBanViewWarnsZoneInForce(t *testing.T) {
+	old := "POSSESSIO_BAN_EDGE=on\nPOSSESSIO_BAN_CF=on\nPOSSESSIO_BAN_CF_ZONE=0123456789abcdef0123456789abcdef\n"
+	for _, tc := range []struct{ env, want string }{
+		{old, `"warnings":["zone_implicit"]`},
+		{old + "POSSESSIO_BAN_CF_SCOPE=zone\n", `"warnings":["zone_wide"]`},
+		{old + "POSSESSIO_BAN_CF_SCOPE=hosts\nPOSSESSIO_BAN_CF_HOSTS=dvwa.example.com\n", `"warnings":null`},
+		{"", `"warnings":null`},
+	} {
+		r, ck, _ := newBanRig(t, tc.env)
+		v := r.do("GET", "/api/ban", nil, ck, nil)
+		if v.code != 200 || !strings.Contains(string(v.body), tc.want) {
+			t.Errorf("%q: %d %s", tc.env, v.code, v.body)
+		}
+	}
+	js, err := os.ReadFile("static/i18n.js")
+	if err != nil || strings.Count(string(js), "'ban.warn.zone_implicit'") != 2 {
+		t.Fatal("ban.warn.zone_implicit must exist in both languages")
 	}
 }

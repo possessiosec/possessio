@@ -28,6 +28,13 @@ type Settings struct {
 	AppAPI bool
 	Zone   string
 	Mode   string
+	// Scope is where a Cloudflare ban applies (BK-BAN33): hosts (a custom rule limited to CFHosts, the default of a
+	// new ban.env) or zone (an IP Access rule on every host name of the zone). ScopeImplicit says ban.env had no
+	// POSSESSIO_BAN_CF_SCOPE: a file written before the scope existed keeps the zone, as it did, and the helper says
+	// so (ScopeNote) instead of narrowing it in silence.
+	Scope         string
+	CFHosts       []string
+	ScopeImplicit bool
 	// Trap turns on the jail of the decoy subdomain (S-0066, BK-TRAP06): one request to the decoy name puts the
 	// address under a Cloudflare challenge (TrapMode, never block) for TrapBanTime seconds, with no local ban.
 	Trap        bool
@@ -41,7 +48,7 @@ type Settings struct {
 
 // Defaults are what the console offers first.
 func Defaults() Settings {
-	return Settings{Edge: true, MaxRetry: 3, FindTime: 600, BanTime: 3600, Local: true, Mode: "block", TrapBanTime: TrapBanDefault,
+	return Settings{Edge: true, MaxRetry: 3, FindTime: 600, BanTime: 3600, Local: true, Mode: "block", Scope: ScopeHosts, TrapBanTime: TrapBanDefault,
 		NginxClientIP: "direct", NginxHeader: "cf-connecting-ip", NginxLog: "/var/log/nginx/error.log"}
 }
 
@@ -58,7 +65,7 @@ const (
 )
 
 var (
-	envKeyRe   = regexp.MustCompile(`^POSSESSIO_BAN_(EDGE|NGINX|NGINX_LOG|JAILS|MAXRETRY|FINDTIME|BANTIME|LOCAL|CF|CF_ZONE|CF_MODE|IGNORE|NGINX_CLIENT_IP|NGINX_HEADER|NGINX_PROXIES|APP_API|TRAP|TRAP_BANTIME)$`)
+	envKeyRe   = regexp.MustCompile(`^POSSESSIO_BAN_(EDGE|NGINX|NGINX_LOG|JAILS|MAXRETRY|FINDTIME|BANTIME|LOCAL|CF|CF_ZONE|CF_MODE|CF_SCOPE|CF_HOSTS|IGNORE|NGINX_CLIENT_IP|NGINX_HEADER|NGINX_PROXIES|APP_API|TRAP|TRAP_BANTIME)$`)
 	envValueRe = regexp.MustCompile(`^[A-Za-z0-9._/:,-]*$`)
 	logPathRe  = regexp.MustCompile(`^/[A-Za-z0-9._/-]{1,200}$`)
 )
@@ -149,6 +156,14 @@ func ParseEnv(text string) (Settings, error) {
 	str("POSSESSIO_BAN_NGINX_LOG", &s.NginxLog)
 	str("POSSESSIO_BAN_CF_ZONE", &s.Zone)
 	str("POSSESSIO_BAN_CF_MODE", &s.Mode)
+	if v, ok := kv["POSSESSIO_BAN_CF_SCOPE"]; ok {
+		s.Scope = v
+	} else {
+		s.Scope, s.ScopeImplicit = ScopeZone, true
+	}
+	if v := kv["POSSESSIO_BAN_CF_HOSTS"]; v != "" {
+		s.CFHosts = strings.Split(v, ",")
+	}
 	str("POSSESSIO_BAN_NGINX_CLIENT_IP", &s.NginxClientIP)
 	str("POSSESSIO_BAN_NGINX_HEADER", &s.NginxHeader)
 	if v := kv["POSSESSIO_BAN_JAILS"]; v != "" {
@@ -210,6 +225,18 @@ func (s Settings) Validate() error {
 		}
 		if !Modes[s.Mode] {
 			return bad("cloudflare mode")
+		}
+		switch s.Scope {
+		case ScopeHosts:
+			if err := CheckHosts(s.CFHosts); err != nil {
+				return bad("cloudflare hosts: " + err.Error())
+			}
+		case ScopeZone:
+			if len(s.CFHosts) > 0 {
+				return bad("cloudflare hosts only with scope hosts")
+			}
+		default:
+			return bad("cloudflare scope (zone or hosts)")
 		}
 	}
 	for _, p := range s.Ignore {
@@ -282,6 +309,10 @@ func (s Settings) RenderEnv() string {
 	if s.Cloudflare {
 		w("CF_ZONE", s.Zone)
 		w("CF_MODE", s.Mode)
+		w("CF_SCOPE", s.Scope)
+		if s.Scope == ScopeHosts {
+			w("CF_HOSTS", strings.Join(s.CFHosts, ","))
+		}
 	}
 	if len(s.Ignore) > 0 {
 		w("IGNORE", joinPrefixes(s.Ignore, ","))
@@ -294,6 +325,21 @@ func (s Settings) RenderEnv() string {
 		w("NGINX_PROXIES", joinPrefixes(s.NginxProxies, ","))
 	}
 	return b.String()
+}
+
+// ScopeNote is the line the helper writes about the scope of a Cloudflare ban, empty when Cloudflare is off.
+func (s Settings) ScopeNote() string {
+	switch {
+	case !s.Cloudflare:
+		return ""
+	case s.ScopeImplicit:
+		return "scope=zone: ban.env has no POSSESSIO_BAN_CF_SCOPE, so a ban still covers every host name of the zone as before; " +
+			"set POSSESSIO_BAN_CF_SCOPE=hosts and POSSESSIO_BAN_CF_HOSTS to limit it to the protected applications (BK-BAN33)"
+	case s.Scope == ScopeZone:
+		return "scope=zone: a ban covers every host name of the zone"
+	default:
+		return "scope=hosts: " + strings.Join(s.CFHosts, ",")
+	}
 }
 
 // ModeFor is what Cloudflare does to an address banned by this jail: the decoy jail always challenges (TrapMode,

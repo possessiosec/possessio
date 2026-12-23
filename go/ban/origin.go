@@ -53,7 +53,8 @@ const (
 )
 
 var (
-	hostnameRe = regexp.MustCompile(`^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$`)
+	// hostnameRe: lower-case LDH labels; the last one is letters or an IDN TLD in A-label form (xn--p1ai).
+	hostnameRe = regexp.MustCompile(`^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+([a-z]{2,63}|xn--[a-z0-9]([a-z0-9-]{0,57}[a-z0-9])?)$`)
 	certIDRe   = regexp.MustCompile(`^[A-Za-z0-9-]{1,36}$`)
 	cfKeyRe    = regexp.MustCompile(`^POSSESSIO_CF_(ZONE|ORIGIN_HOSTS)$`)
 )

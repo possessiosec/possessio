@@ -379,7 +379,7 @@ As ameaças ST-771 a ST-776 estão em [relay.pt-BR.md §4](relay.pt-BR.md#4-amea
 As ameaças ST-330 a ST-339 estão em [host-containment.pt-BR.md §8](host-containment.pt-BR.md#8-ameaças) (S-0037).
 As ameaças ST-400 a ST-419 e ST-1151 a ST-1153, ST-1192 e ST-1201 estão em [device-history.pt-BR.md §10](device-history.pt-BR.md#10-ameaças) (S-0043).
 
-As ameaças ST-600 a ST-619 (bloqueio no fail2ban e na Cloudflare, endereço real do cliente, prova de origem, o fornecedor na frente e a lista oficial de endereços dele) estão em [edge-ban.pt-BR.md §5](edge-ban.pt-BR.md#5-ameaças).
+As ameaças ST-600 a ST-619 e ST-1253 a ST-1255 (bloqueio no fail2ban e na Cloudflare, o escopo dele limitado aos nomes protegidos, endereço real do cliente, prova de origem, o fornecedor na frente e a lista oficial de endereços dele) estão em [edge-ban.pt-BR.md §5](edge-ban.pt-BR.md#5-ameaças).
 As ameaças ST-470 a ST-482 estão em [software-kms.pt-BR.md §5](software-kms.pt-BR.md#5-ameaças) (S-0045).
 
 As ameaças ST-640 a ST-656 estão em [csp.pt-BR.md §10](csp.pt-BR.md#10-ameaças) (S-0054).

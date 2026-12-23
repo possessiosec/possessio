@@ -46,14 +46,20 @@ var Modes = map[string]bool{"block": true, "managed_challenge": true}
 // Note is the note of the rules of one jail.
 func Note(jail string) string { return NotePrefix + jail }
 
-// Client talks to the IP Access rules of one zone. The token is only ever sent in the Authorization header: it is
-// never in a URL, an argument, an error or a log line (BK-BAN02).
+// Client talks to the IP Access rules of one zone and, in the hosts scope, to its custom rules. The token is only
+// ever sent in the Authorization header: it is never in a URL, an argument, an error or a log line (BK-BAN02).
 type Client struct {
 	API   string // DefaultAPI when empty
 	Zone  string
 	token string
 	HTTP  *http.Client
 	Sleep func(time.Duration) // retry pause; time.Sleep when nil
+	// Hosts, when not empty, limits a ban to these host names with a custom rule of the zone's WAF instead of an IP
+	// Access rule of the whole zone (POSSESSIO_BAN_CF_SCOPE=hosts, BK-BAN33; see scoped.go).
+	Hosts []string
+	// Spared are the ranges that are never banned besides the built-in ones; in the hosts scope an IPv6 /64 that
+	// would cover one of them shrinks to the address (BK-BAN35).
+	Spared []netip.Prefix
 }
 
 // NewClient checks the zone and the token format.
@@ -286,8 +292,10 @@ func target(a netip.Addr) string {
 	return "ip6"
 }
 
-// Ban creates the block for one address in the zone (BK-BAN07). An address that already has the rule of this jail
-// counts as banned: fail2ban bans again what it restores from its database when it starts.
+// Ban creates the block for one address (BK-BAN07): an IP Access rule of the zone or, with Hosts, the address in the
+// custom rule of the jail limited to those names (BK-BAN33). An address that already has the rule of this jail
+// counts as banned: fail2ban bans again what it restores from its database when it starts. In the hosts scope,
+// ErrZoneFallback means the address was banned on the whole zone because no custom rule had room.
 func (c *Client) Ban(ctx context.Context, a netip.Addr, mode, jail string) error {
 	if !Modes[mode] {
 		return errors.New("ban: mode must be block or managed_challenge")
@@ -295,6 +303,14 @@ func (c *Client) Ban(ctx context.Context, a netip.Addr, mode, jail string) error
 	if !jailRe.MatchString(jail) {
 		return errors.New("ban: invalid jail name")
 	}
+	if len(c.Hosts) > 0 {
+		return c.banHosts(ctx, a, mode, jail)
+	}
+	return c.banZone(ctx, a, mode, jail)
+}
+
+// banZone is the IP Access rule of the zone for one address.
+func (c *Client) banZone(ctx context.Context, a netip.Addr, mode, jail string) error {
 	body := map[string]any{"mode": mode, "configuration": map[string]string{"target": target(a), "value": a.String()}, "notes": Note(jail)}
 	_, _, err := c.do(ctx, http.MethodPost, c.rulesURL(), body)
 	if err == nil {
@@ -315,11 +331,19 @@ func (c *Client) Ban(ctx context.Context, a netip.Addr, mode, jail string) error
 }
 
 // Unban removes every rule of this jail for the address (BK-BAN09) and says how many it removed. A rule that is
-// already gone counts as removed. Rules of other jails and rules written by hand stay.
+// already gone counts as removed. Rules of other jails and rules written by hand stay. In the hosts scope the address
+// leaves the custom rules of the jail, and any IP Access rule of the jail for it goes too.
 func (c *Client) Unban(ctx context.Context, a netip.Addr, jail string) (int, error) {
 	if !jailRe.MatchString(jail) {
 		return 0, errors.New("ban: invalid jail name")
 	}
+	if len(c.Hosts) > 0 {
+		return c.unbanHosts(ctx, a, jail)
+	}
+	return c.unbanZone(ctx, a, jail)
+}
+
+func (c *Client) unbanZone(ctx context.Context, a netip.Addr, jail string) (int, error) {
 	rules, err := c.Rules(ctx, &a, jail)
 	if err != nil {
 		return 0, err
@@ -417,13 +441,19 @@ func (c *Client) Verify(ctx context.Context) error {
 	if json.Unmarshal(env.Result, &st) != nil || st.Status != "active" {
 		return errors.New("ban: token is not active")
 	}
-	_, _, err = c.do(ctx, http.MethodGet, c.rulesURL()+"?per_page=1", nil)
+	if _, _, err = c.do(ctx, http.MethodGet, c.rulesURL()+"?per_page=1", nil); err != nil || len(c.Hosts) == 0 {
+		return err
+	}
+	// Hosts scope: the custom rules must be readable too (Zone · WAF); a zone without them answers 404.
+	_, _, err = c.entrypoint(ctx)
 	return err
 }
 
-// SyncReport says what a reconciliation did.
+// SyncReport says what a reconciliation did. Zone counts, in the hosts scope, banned addresses that are still on
+// the whole zone because no custom rule had room or the custom rules failed (ErrZoneFallback); Why says why.
 type SyncReport struct {
-	Kept, Removed, Added, Young int
+	Kept, Removed, Added, Young, Zone int
+	Why                               string
 }
 
 // MinAge is how old a rule must be before reconciliation may remove it: a ban that is just being written to
@@ -433,6 +463,20 @@ const MinAge = 10 * time.Minute
 // Sync makes the rules of one jail match the addresses fail2ban says are banned (BK-BAN10): rules of addresses
 // that are no longer banned go (unless younger than MinAge), and banned addresses without a rule get one.
 func (c *Client) Sync(ctx context.Context, jail, mode string, banned []netip.Addr, now time.Time) (SyncReport, error) {
+	if !Modes[mode] {
+		return SyncReport{}, errors.New("ban: mode must be block or managed_challenge")
+	}
+	if !jailRe.MatchString(jail) {
+		return SyncReport{}, errors.New("ban: invalid jail name")
+	}
+	if len(c.Hosts) > 0 {
+		return c.syncHosts(ctx, jail, mode, banned, now)
+	}
+	return c.syncZone(ctx, jail, mode, banned, now)
+}
+
+// syncZone is Sync with IP Access rules only: the zone scope, and the hosts scope when its custom rules fail.
+func (c *Client) syncZone(ctx context.Context, jail, mode string, banned []netip.Addr, now time.Time) (SyncReport, error) {
 	var rep SyncReport
 	rules, err := c.Rules(ctx, nil, jail)
 	if err != nil {
@@ -463,7 +507,7 @@ func (c *Client) Sync(ctx context.Context, jail, mode string, banned []netip.Add
 		if have[a] {
 			continue
 		}
-		if err := c.Ban(ctx, a, mode, jail); err != nil {
+		if err := c.banZone(ctx, a, mode, jail); err != nil {
 			return rep, err
 		}
 		rep.Added++

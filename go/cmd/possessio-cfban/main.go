@@ -2,13 +2,14 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 // Command possessio-cfban is the fail2ban action of S-0052: it turns a ban into an IP Access rule of the Cloudflare
-// zone, removes it on unban, reconciles what fail2ban and Cloudflare say, and renders the fail2ban files from
+// zone or, with POSSESSIO_BAN_CF_SCOPE=hosts, into a custom rule limited to the protected host names (BK-BAN33),
+// removes it on unban, reconciles what fail2ban and Cloudflare say, and renders the fail2ban files from
 // ban.env. The token is read from a 0600 file on the server; it never goes on a command line or into a log.
 //
 //	possessio-cfban check  ban.env              check the file
 //	possessio-cfban render ban.env DIR          write the fail2ban and nginx files under DIR (DIR/etc/...)
 //	possessio-cfban jails  ban.env              jails that carry the Cloudflare action, one per line
-//	possessio-cfban ban    --jail J IP          block IP in the zone (fail2ban actionban)
+//	possessio-cfban ban    --jail J IP          block IP in the zone or on its host names (fail2ban actionban)
 //	possessio-cfban unban  --jail J IP          remove the rules of J for IP (fail2ban actionunban)
 //	possessio-cfban sync   --jail J             banned addresses on stdin; remove orphans, add missing
 //	possessio-cfban purge  [--jail J]           remove every rule of the integration (or of one jail)
@@ -18,7 +19,9 @@
 //	possessio-cfban origin check|status|prepare|enable|prune|off   proof that a connection is our Cloudflare zone
 //	                                            (Authenticated Origin Pulls; see origin.go)
 //
-// Common flags: -env (default /etc/possessio/ban.env), -token (default /etc/possessio/secrets/cloudflare.token).
+// Common flags: -env (default /etc/possessio/ban.env), -token (default /etc/possessio/secrets/cloudflare.token),
+// -lock (hosts scope: the lock that serialises changes of the custom rules; default /run/possessio-cfban.lock, in a
+// directory only root writes).
 // Exit: 0 ok, 1 failure (fail2ban logs it), 2 usage or invalid configuration.
 package main
 
@@ -42,7 +45,7 @@ func main() {
 }
 
 type opts struct {
-	env, token, api, jail, ranges string
+	env, token, api, jail, ranges, lock string
 }
 
 func run(args []string, stdin io.Reader, stdout, stderr io.Writer, now func() time.Time) int {
@@ -68,6 +71,7 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer, now func() ti
 	fs.StringVar(&o.api, "api", "", "Cloudflare API base (tests only: https://, or http://127.0.0.1)")
 	fs.StringVar(&o.jail, "jail", "", "fail2ban jail")
 	fs.StringVar(&o.ranges, "ranges", ban.RangesPath("cloudflare"), "updated Cloudflare list (embedded list when missing)")
+	fs.StringVar(&o.lock, "lock", defaultLockPath(), "lock file of the hosts scope")
 	if err := fs.Parse(args[1:]); err != nil {
 		return 2
 	}
@@ -95,6 +99,9 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer, now func() ti
 		s, err := readEnv(rest[0])
 		if err != nil {
 			return say(2, "%v", err)
+		}
+		if n := s.ScopeNote(); n != "" {
+			_, _ = fmt.Fprintf(stderr, "possessio-cfban: %s\n", n)
 		}
 		return say(0, "ok: edge=%t nginx=%t jails=%d cloudflare=%t", s.Edge, s.Nginx, len(s.Jails), s.Cloudflare)
 	case "jails":
@@ -161,6 +168,26 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer, now func() ti
 		}
 		c.API = o.api
 	}
+	c.Spared = s.Spared()
+	hosts := s.Cloudflare && s.Scope == ban.ScopeHosts
+	var lockErr error // a ban that could not get the lock: on the whole zone (BK-BAN36)
+	if hosts {
+		c.Hosts = s.CFHosts
+		switch cmd {
+		case "ban", "unban", "sync", "purge":
+			unlock, err := lockFile(o.lock)
+			switch {
+			case err == nil:
+				defer unlock()
+			case cmd == "ban" && errors.Is(err, errLockBusy):
+				// Changing a custom rule without the lock could drop another run's address; an IP Access rule is one
+				// address and needs no lock. The ban holds, wider, and the next sync moves it back.
+				lockErr, c.Hosts = err, nil
+			default:
+				return say(1, "%v", err)
+			}
+		}
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), 80*time.Second)
 	defer cancel()
 
@@ -179,8 +206,21 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer, now func() ti
 		}
 		if cmd == "ban" {
 			mode := s.ModeFor(o.jail)
-			if err := c.Ban(ctx, a, mode, o.jail); err != nil {
+			err := c.Ban(ctx, a, mode, o.jail)
+			if err == nil && lockErr != nil {
+				err = fmt.Errorf("%w (%v)", ban.ErrZoneFallback, lockErr)
+			}
+			if errors.Is(err, ban.ErrZoneFallback) {
+				// BK-BAN36: blocked, but on every host name of the zone; the line, with the reason, goes to fail2ban's
+				// log and sync moves the address back to the custom rule once there is room.
+				_, _ = fmt.Fprintf(stderr, "possessio-cfban: warning: ban %s (%s): %s on the whole zone: %v\n", a, o.jail, mode, err)
+				return say(0, "ban %s (%s): %s at Cloudflare, whole zone (fallback)", a, o.jail, mode)
+			}
+			if err != nil {
 				return say(1, "ban %s (%s) failed: %v", a, o.jail, err)
+			}
+			if hosts {
+				return say(0, "ban %s (%s): %s at Cloudflare on %d host name(s)", a, o.jail, mode, len(c.Hosts))
 			}
 			return say(0, "ban %s (%s): %s at Cloudflare", a, o.jail, mode)
 		}
@@ -209,7 +249,10 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer, now func() ti
 		if err != nil {
 			return say(1, "sync %s failed: %v (kept %d, removed %d, added %d)", o.jail, err, rep.Kept, rep.Removed, rep.Added)
 		}
-		return say(0, "sync %s: kept %d, removed %d, added %d, too recent %d", o.jail, rep.Kept, rep.Removed, rep.Added, rep.Young)
+		if rep.Zone > 0 {
+			_, _ = fmt.Fprintf(stderr, "possessio-cfban: warning: sync %s: %d address(es) still banned on the whole zone: %s\n", o.jail, rep.Zone, rep.Why)
+		}
+		return say(0, "sync %s: kept %d, removed %d, added %d, too recent %d, whole zone %d", o.jail, rep.Kept, rep.Removed, rep.Added, rep.Young, rep.Zone)
 	case "purge":
 		rules, err := c.Rules(ctx, nil, o.jail)
 		if err != nil {
@@ -220,7 +263,13 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer, now func() ti
 				return say(1, "purge: removed %d of %d: %v", i, len(rules), err)
 			}
 		}
-		return say(0, "purge: %d rule(s) removed", len(rules))
+		n := 0
+		if hosts {
+			if n, err = c.PurgeScoped(ctx, o.jail); err != nil {
+				return say(1, "purge: %d IP Access rule(s) removed, then custom rules failed after %d: %v", len(rules), n, err)
+			}
+		}
+		return say(0, "purge: %d rule(s) removed", len(rules)+n)
 	case "list":
 		rules, err := c.Rules(ctx, nil, o.jail)
 		if err != nil {
@@ -229,10 +278,38 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer, now func() ti
 		for _, r := range rules {
 			_, _ = fmt.Fprintf(stdout, "%s\t%s\t%s\t%s\n", r.Value, r.Mode, r.Notes, r.Created.UTC().Format(time.RFC3339))
 		}
+		if hosts {
+			// One line per address of the custom rules, same columns, the last one the rule's last change; a rule
+			// edited by hand (not in the integration's form) is listed as such.
+			scoped, err := c.ScopedRules(ctx, o.jail)
+			if err != nil {
+				return say(1, "list: %v", err)
+			}
+			for _, r := range scoped {
+				when := r.Updated.UTC().Format(time.RFC3339)
+				if !r.Readable {
+					_, _ = fmt.Fprintf(stdout, "(edited by hand)\t%s\t%s\t%s\n", r.Mode, ban.Note(r.Jail), when)
+					continue
+				}
+				for _, p := range r.Prefixes {
+					v := p.String()
+					if p.IsSingleIP() {
+						v = p.Addr().String()
+					}
+					_, _ = fmt.Fprintf(stdout, "%s\t%s\t%s\t%s\n", v, r.Mode, ban.Note(r.Jail), when)
+				}
+			}
+		}
 		return 0
 	case "verify":
+		if n := s.ScopeNote(); n != "" {
+			_, _ = fmt.Fprintf(stderr, "possessio-cfban: %s\n", n)
+		}
 		if err := c.Verify(ctx); err != nil {
 			return say(1, "verify: %v", err)
+		}
+		if hosts {
+			return say(0, "verify: token active, zone rules and custom rules readable")
 		}
 		return say(0, "verify: token active, zone rules readable")
 	}

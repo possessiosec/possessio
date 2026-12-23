@@ -22,7 +22,7 @@ The console's rules hold for every stage (the console checks and generates, the 
 | Stage | What it solves | Token permission | On the Pro plan | State |
 | --- | --- | --- | --- | --- |
 | 1. Real client address and closed origin | The edge and nginx see the attacker's address and accept only Cloudflare | none | yes | done (official list updated daily; proof in stage 3) |
-| 2. Synchronized ban | Who the WAF refuses repeatedly is banned at Cloudflare and unbanned with fail2ban | Zone · Firewall Services · Read and Edit | yes | done |
+| 2. Synchronized ban | Who the WAF refuses repeatedly is banned at Cloudflare and unbanned with fail2ban | Zone · Firewall Services · Read and Edit; plus Zone · Zone WAF · Read and Edit when the ban is limited to host names (edge-ban BK-BAN33) | yes | done |
 | 3. Proof that it is Cloudflare (Authenticated Origin Pulls) | Closes the origin to other Cloudflare customers too | Zone · SSL and Certificates · Edit | yes | done |
 | 4. Rules at Cloudflare's edge | Virtual patches, rate limits and the ban list applied before the origin | Zone · WAF · Edit, Account · Account Filter Lists · Edit | yes, with limits (below) | plan |
 | 5. Cloudflare events in telemetry | What Cloudflare blocked joins the device timeline | Zone · Analytics · Read | yes, through the GraphQL API (Logpush is Enterprise) | plan |
