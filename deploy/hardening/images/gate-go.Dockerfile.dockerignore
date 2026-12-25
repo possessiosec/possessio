@@ -1,4 +1,4 @@
+# Só o módulo Go entra no contexto, inteiro: o gate embute arquivos que não são .go (go:embed em bsig, license,
+# reonboard), e uma lista só de *.go os deixava de fora. Padrão simples, como o go-service.Dockerfile.dockerignore.
 *
-!go/go.mod
-!go/go.sum
-!go/**/*.go
+!go

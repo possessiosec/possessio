@@ -32,6 +32,14 @@ done
 h_run "$H_DIR/check-digests.sh" "$H_ROOT/deploy/lab" "$H_ROOT/deploy/gate-go" "$H_ROOT/deploy/container/images"
 h_expect "lab e Dockerfiles do gate por digest (S-0011)" 0
 
+# O contexto da imagem do gate leva o que o go build lê: os arquivos de go:embed das dependências do possessio-gate
+# não são .go, então o .dockerignore abre o módulo inteiro (!go), não só *.go.
+emb=$(cd "$H_ROOT/go" && go list -deps -f '{{range .EmbedFiles}}{{$.Dir}}/{{.}}{{"\n"}}{{end}}' ./cmd/possessio-gate 2>&1)
+di="$H_DIR/images/gate-go.Dockerfile.dockerignore"
+if [ -z "$emb" ]; then h_failed "gate: go list das dependências" "nenhum arquivo de go:embed (esperado bsig, license, reonboard)"
+elif grep -qx '!go' "$di"; then h_pass "gate: o contexto da imagem leva os $(printf '%s\n' "$emb" | wc -l | tr -d ' ') arquivo(s) de go:embed"
+else h_failed "gate: o contexto da imagem leva os arquivos de go:embed" "$(printf '%s\n' "$emb" | head -3)"; fi
+
 if [ "${POSSESSIO_HARDENING_DOCKER:-0}" = 1 ]; then
   docker=$(PATH=/usr/local/bin:/opt/homebrew/bin:/usr/bin:/bin command -v docker)
   img=possessio-hardening/gate-go:test
