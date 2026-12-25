@@ -124,15 +124,21 @@ if [ "${POSSESSIO_HARDENING_DOCKER:-0}" = 1 ]; then
   case "$H_OUT" in *"(1 row)"*) h_failed "PostgreSQL recusa cliente sem certificado" "$H_OUT" ;; *) h_pass "PostgreSQL recusa cliente sem certificado" ;; esac
 
   img=possessio-hardening/gate-go:test
-  "$docker" build -q -f "$H_DIR/images/gate-go.Dockerfile" -t "$img" "$H_ROOT" >/dev/null
+  # Sem -q nem >/dev/null: se a imagem não compila, o erro do go build aparece no relatório.
+  h_run "$docker" build -f "$H_DIR/images/gate-go.Dockerfile" -t "$img" "$H_ROOT"
+  H_OUT=$(printf '%s\n' "$H_OUT" | tail -40)
+  h_expect "imagem do gate compila no builder fixado (images.lock)" 0 ""
   h_run "$docker" run --rm --read-only --cap-drop ALL -u 65532:65532 -e POSSESSIO_REDIS_URL=redis://possessio-gate@redis:6379 "$img"
   h_expect "gate de produção no contêiner recusa subir sem mTLS" 2 "não subo"
   # O lab não tem CA de aparelhos: a raiz do lab faz o papel só para validar a sintaxe (BK-EX20, BK-EX23).
   [ -f "$P/envoy/device-ca.crt" ] || { chmod u+w "$P/envoy"; cp "$P/envoy/ca.crt" "$P/envoy/device-ca.crt"; }
   # Certificado público da borda (edge.crt): no lab, o mesmo par do Envoy só para validar a sintaxe.
   [ -f "$P/envoy/edge.crt" ] || { chmod u+w "$P/envoy"; cp "$P/envoy/envoy.crt" "$P/envoy/edge.crt"; cp "$P/envoy/envoy.key" "$P/envoy/edge.key"; }
-  h_run "$docker" run --rm --network none -v "$M/envoy-production.yaml:/etc/envoy/envoy.yaml:ro" -v "$P/envoy:/etc/possessio/tls:ro" "$(dg envoy)" \
-    --mode validate -c /etc/envoy/envoy.yaml
+  # Camada de runtime do L7 (disk_layer em /etc/envoy/runtime/current): o Envoy vigia a pasta já na validação, e em
+  # produção o instalador a cria antes de subir o Envoy; aqui, vazia e legível pelo usuário do Envoy.
+  mkdir -p "$H_TMP/envoy-runtime" && chmod 0755 "$H_TMP/envoy-runtime"
+  h_run "$docker" run --rm --network none -v "$M/envoy-production.yaml:/etc/envoy/envoy.yaml:ro" -v "$P/envoy:/etc/possessio/tls:ro" \
+    -v "$H_TMP/envoy-runtime:/etc/envoy/runtime:ro" "$(dg envoy)" --mode validate -c /etc/envoy/envoy.yaml
   h_expect "Envoy valida a configuração de produção (TLS de borda restrito, WAF, ext_authz em mTLS)" 0 "OK"
   [ "${POSSESSIO_HARDENING_KEEP:-0}" = 1 ] || cleanup_docker
 else
