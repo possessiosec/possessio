@@ -30,9 +30,31 @@ jobs:
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
       - run: STRICT=1 tools/ci/ci.sh lane swift
 
+  # Lane hardening à parte, no Ubuntu 24.04 (OpenSSL 3.0.13, o dos servidores, BK-CR01), como no ci.yml: no 26.04
+  # (OpenSSL 3.5) o ci.sh a reprova, e a release da v0.1.29 parou nisso. O build espera por ela.
+  hardening:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with: { persist-credentials: false }
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
+        with: { go-version: '1.27.5', cache: false }   # = GO_TOOLCHAIN de tools/ci/versions.env
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5.7.0
+        with: { distribution: temurin, java-version: "17\n21" }   # módulos pedem toolchain 17 e 21
+      - uses: gradle/actions/setup-gradle@0723195856401067f7a2779048b490ace7a47d7c # v5.0.2
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+      - name: Ferramentas fixadas (tools/ci/versions.env)
+        run: tools/ci/ci.sh tools && tools/ci/shellcheck-pin.sh
+      - name: Lane hardening
+        env:
+          POSSESSIO_IDENTITY: ${{ vars.POSSESSIO_IDENTITY }}
+        run: STRICT=1 tools/ci/ci.sh lane hardening
+
   build:
-    needs: swift
-    runs-on: ubuntu-latest
+    needs: [swift, hardening]
+    runs-on: ubuntu-26.04
     permissions:
       contents: read
       id-token: write        # identidade OIDC para cosign keyless e attestations
@@ -54,10 +76,11 @@ jobs:
       - name: CI completa antes de liberar
         env:
           POSSESSIO_IDENTITY: ${{ vars.POSSESSIO_IDENTITY }}   # a lane policy reprova sem a identidade única (ci.yml)
-        # Todas as lanes menos swift, que só roda no macOS e tem o job swift abaixo (o build espera por ele).
+        # Todas as lanes menos swift (só no macOS) e hardening (só no Ubuntu 24.04): cada uma tem o seu job acima, e o
+        # build espera pelos dois.
         run: |
-          tools/ci/ci.sh tools
-          lanes=$(sed -n 's/^ALL_LANES="\(.*\)"$/\1/p' tools/ci/ci.sh | tr ' ' '\n' | grep -vx swift | tr '\n' ' ')
+          tools/ci/ci.sh tools && tools/ci/shellcheck-pin.sh
+          lanes=$(sed -n 's/^ALL_LANES="\(.*\)"$/\1/p' tools/ci/ci.sh | tr ' ' '\n' | grep -vxE 'swift|hardening' | tr '\n' ' ')
           [ -n "$lanes" ] || { echo "lista de lanes vazia" >&2; exit 1; }
           echo "lanes: $lanes"
           # shellcheck disable=SC2086
@@ -96,7 +119,7 @@ jobs:
   stack:
     needs: build
     if: startsWith(github.ref, 'refs/tags/v')
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     permissions:
       contents: write        # gh release create
       id-token: write        # cosign keyless (imagens, pacote e comando de entrada)
@@ -175,7 +198,7 @@ jobs:
   sensor:
     needs: [build, stack]
     if: startsWith(github.ref, 'refs/tags/v')
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     # Ambiente com o mantenedor como revisor obrigatório: a chave que assina a lista de pacotes (segredo do ambiente)
     # só é usada depois da aprovação dele nesta release.
     environment: release
@@ -230,7 +253,7 @@ jobs:
   maven-central:
     needs: build
     if: github.event_name == 'workflow_dispatch'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     environment: release
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0

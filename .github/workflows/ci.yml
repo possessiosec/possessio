@@ -26,7 +26,7 @@ concurrency:
 
 jobs:
   plan:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     outputs:
       linux: ${{ steps.plan.outputs.linux }}
       macos: ${{ steps.plan.outputs.macos }}
@@ -64,7 +64,7 @@ jobs:
     needs: plan
     # hardening no Ubuntu 24.04 (OpenSSL 3.0.13, o dos servidores): com um OpenSSL mais novo, certs.test e start.test
     # passavam e a renovação falhava no servidor (BK-CR01); o ci.sh confere a versão.
-    runs-on: ${{ matrix.lane == 'hardening' && 'ubuntu-24.04' || 'ubuntu-latest' }}
+    runs-on: ${{ matrix.lane == 'hardening' && 'ubuntu-24.04' || 'ubuntu-26.04' }}
     strategy:
       fail-fast: false
       matrix:
@@ -95,6 +95,8 @@ jobs:
       - name: Ferramentas fixadas (tools/ci/versions.env)
         if: contains(fromJSON('["policy","go","sast","secrets","deps","hardening"]'), matrix.lane)   # hardening: cosign do ensaio de atualização
         run: tools/ci/ci.sh tools
+      - name: shellcheck fixo (tools/ci/versions.env; o do runner muda com a imagem)
+        run: tools/ci/shellcheck-pin.sh
       - name: Lane ${{ matrix.lane }}
         env:
           POSSESSIO_PRIVATE_TERMS_CONTENT: ${{ secrets.POSSESSIO_PRIVATE_TERMS }}
@@ -138,7 +140,7 @@ jobs:
   codeql:
     needs: plan
     if: github.event_name != 'merge_group'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     permissions:
       contents: read
       actions: read            # o analyze consulta o próprio run
@@ -190,7 +192,7 @@ jobs:
   ci-gate:
     needs: [plan, lane, swift, codeql]
     if: always()
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with: { persist-credentials: false }

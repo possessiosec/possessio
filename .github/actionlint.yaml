@@ -1,0 +1,8 @@
+# Copyright 2026 Under Protection
+# SPDX-License-Identifier: AGPL-3.0-only
+#
+# Rótulo de runner hospedado que o actionlint fixado (tools/ci/versions.env) ainda não conhece. O ubuntu-26.04 é o
+# que o ubuntu-latest aponta hoje (actions/runner-images); os workflows o fixam para a imagem não mudar sozinha.
+self-hosted-runner:
+  labels:
+    - ubuntu-26.04

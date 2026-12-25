@@ -12,6 +12,7 @@ import (
 	"crypto/x509"
 	"encoding/base64"
 	"encoding/pem"
+	"log"
 	"os"
 	"path/filepath"
 	"strings"
@@ -206,6 +207,24 @@ func TestGuardWatch(t *testing.T) {
 		t.Fatal(w.ext.Current(), why)
 	}
 	var _ gate.DecisionExtension = w.ext
+}
+
+// The line that says which contracts are in force keeps its text after the whole line went through logSafe (the
+// CodeQL go/log-injection finding of the v0.1.29 release): version, number of applications and the diff, one line.
+func TestGuardWatchLogLine(t *testing.T) {
+	var buf bytes.Buffer
+	log.SetOutput(&buf)
+	defer log.SetOutput(os.Stderr)
+	f := newGuardFolder(t)
+	w := newGuardWatch(f.dir, &events{}, func() time.Time { return time.Unix(1_800_000_000, 0) })
+	w.pause = func() {}
+	f.step("put", "-app", "shop", "-contract", f.path("shop.json"))
+	w.load()
+	out := buf.String()
+	want := "possessio-gate: contratos em vigor: versão 1, 1 aplicação(ões): shop: added in monitor\n"
+	if !strings.HasSuffix(out, want) || strings.Count(out, "\n") != 1 {
+		t.Fatalf("%q", out)
+	}
 }
 
 // Point 2 of the review (ST-1261, ST-1265): a pair caught half swapped (new content with the old signature, or the

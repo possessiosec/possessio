@@ -4,9 +4,17 @@ Formato [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/), versionamen
 
 ## [Unreleased]
 
+### Corrigido (CI da liberação: imagem dos runners e shellcheck fixos, branch `fix/ci-ubuntu2404-release`)
+
+- A liberação da v0.1.29 não saiu: o job build rodava todas as lanes no `ubuntu-latest`, que passou a ser o Ubuntu 26.04 (OpenSSL 3.5), e a lane hardening exige o OpenSSL 3.0 dos servidores (BK-CR01). A lane hardening ganha um job próprio no `ubuntu-24.04` no `release.yml`, como já era no `ci.yml`, e o build espera por ela. Nenhum workflow usa mais `ubuntu-latest`: o resto fica fixo no `ubuntu-26.04`, a imagem que já rodava (`.github/actionlint.yaml` declara o rótulo ao actionlint fixado).
+- O shellcheck da CI fica fixo em `tools/ci/versions.env` (0.11.0, o mesmo daqui), instalado por `tools/ci/shellcheck-pin.sh` com o sha256 do pacote oficial conferido antes de extrair. O do Ubuntu 24.04 é mais velho e reprovava 37 avisos SC2015 que o 0.11 aceita, o que derrubou a lane hardening do `ci.yml`.
+- `go/cmd/possessio-gate`: a linha "contratos em vigor" passa inteira pelo `logSafe`. O CodeQL (`go/log-injection`) seguia a versão, um número, desde o decodificador de JSON que também lê o corpo dos pedidos. O texto da linha não muda (`TestGuardWatchLogLine`); a consulta, rodada aqui, deixa de acusar.
+- `tools/ci/test/runner-pin.test.sh`, na lane policy, prova as três coisas: sem `ubuntu-latest`, hardening no 24.04 nos dois workflows com o build esperando por ela, e shellcheck fixo antes de cada lane.
+
 ### Corrigido (instalação parada por falta do SQL, branch `fix/pacote-sql-current`)
 
 - A instalação e a atualização copiavam o pacote para `/opt/possessio/<versão>` sem `deploy/sql`, e o `start.sh` parava com "gate-read-side.sql fora do pacote" (v0.1.26 numa máquina limpa). A cópia leva a pasta, e os testes conferem a cópia, não só o tar.
+
 ### Corrigido (promote do guard antes da carga, ST-1287, branch `fix/guard-promote-desde-carga`)
 
 - `guard.sh promote` só conta pedidos a partir da carga do contrato em vigor pelo gate. Logo depois de um `apply`, antes dessa carga, ele contava o log inteiro (ou desde o contrato anterior) e aceitava bloquear sem observação. Agora não conta nada e recusa: "o gate ainda não carregou este contrato". `--force` segue promovendo, com o aviso. `status` diz o mesmo.

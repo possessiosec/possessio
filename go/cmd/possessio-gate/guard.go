@@ -81,7 +81,9 @@ func (w *guardWatch) load() {
 	w.last = ""
 	w.audit.Event(gate.Event{At: w.clock(), Kind: "guard-loaded", Fields: map[string]string{"digest": f.Digest,
 		"version": strconv.FormatInt(f.Sequence, 10), "diff": strings.Join(lines, "; "), "loosening": strconv.FormatBool(loosens)}})
-	log.Printf("possessio-gate: contratos em vigor: versão %d, %d aplicação(ões): %s", f.Sequence, len(f.Apps), logSafe(strings.Join(lines, "; ")))
+	// A linha inteira passa pelo logSafe: a versão é um número, mas o CodeQL a segue desde o decodificador de JSON, que
+	// também lê o corpo dos pedidos (go/log-injection).
+	log.Print(logSafe(fmt.Sprintf("possessio-gate: contratos em vigor: versão %d, %d aplicação(ões): %s", f.Sequence, len(f.Apps), strings.Join(lines, "; "))))
 }
 
 var errSequence = errors.New("older than the file in force")
