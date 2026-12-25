@@ -35,6 +35,7 @@ func newEnv(t *testing.T) *env {
 	e.write("etc/seccomp/envoy.json", "{}", 0o644)
 	e.write("data/console/operators.json", `{"version":1,"operators":[{"name":"ana","credentials":[{"id":"AA","sign_count":1,"last_used":"2026-12-01T00:00:00Z"}]}]}`, 0o600)
 	e.write("data/console/audit/000001.jsonl", "trail\n", 0o600)
+	e.write("data/console/sessions.json", `{"version":1,"sessions":[]}`, 0o600)
 	e.write("install/answers.env", "A=1\n", 0o600)
 	return e
 }
@@ -133,7 +134,7 @@ func TestBackupAndRestore(t *testing.T) {
 	}
 	for name, want := range map[string]string{"config/apps.env": ActChange, "config/host.env": ActSame, "console/operators.json": ActCreate,
 		"config/secrets/postgres-gate-password": ActKeep, "config/secrets/redis-gate-password": ActChange, "config/new.env": ActExtra,
-		"config/seccomp/envoy.json": "", "console/audit/000001.jsonl": "", "config/backup/server.keys": ""} {
+		"config/seccomp/envoy.json": "", "console/audit/000001.jsonl": "", "console/sessions.json": "", "config/backup/server.keys": ""} {
 		if got := do(p, name); got != want {
 			t.Errorf("%s: %q, want %q", name, got, want)
 		}

@@ -5,7 +5,12 @@
 # Promoção agendada do possessio-waf de monitor para enforce (S-0021, spec/suite/waf.md BK-WAF30..WAF37).
 #
 #   waf-promote.sh run      # o timer possessio-waf-promote roda de hora em hora: avalia e aplica
+#   waf-promote.sh now      # promoção humana, sem esperar a janela (BK-WAF68): mostra o que a observação mediu e pergunta;
+#                           # --yes não pergunta e recusa se os falsos positivos passam do teto ou não há medida;
+#                           # --force não pergunta e promove assim mesmo
 #   waf-promote.sh demote   # rebaixamento humano: volta a monitor e segura a promoção por 7 dias
+#   waf-promote.sh undo     # desfaz o último now ou demote: o arquivo de modo e o estado de antes, byte a byte (o
+#                           # relógio da observação e a trava continuam de onde estavam), se ninguém mudou o modo depois
 #
 # run lê do journal, desde o início do monitor, o log do WAF (etiqueta possessio-waf) e a linha JSON de cada pedido
 # da borda (etiqueta possessio-edge), roda o possessio-waf evaluate na mesma imagem do WAF em execução (sem rede, sem
@@ -64,17 +69,36 @@ load_state() {
   printf '%s\n' "$rules" | grep -Eqx '[A-Za-z0-9.+_-]{0,128}' || fail "state $STATE with invalid rule_set"
 }
 
-cmd=${1:-}
-case "$cmd" in run|demote) ;; *) echo "waf-promote: use run ou demote" >&2; exit 2 ;; esac
+cmd=${1:-} opt=${2:-}
+case "$cmd:$opt" in run:|demote:|undo:|now:|now:--yes|now:--force) ;; *) echo "waf-promote: use run, now [--yes|--force], demote ou undo" >&2; exit 2 ;; esac
 mode=$(read_mode) || fail "mode file $MODE_FILE unreadable or not exactly {\"mode\":\"monitor\"|\"enforce\"}"
 load_state
+
+# A volta de now e demote: o modo e o estado de antes, e o modo que a troca escreveu (undo só vale com ele em vigor).
+UNDO="$DIR/undo"
+keep_undo() { cp -p "$MODE_FILE" "$UNDO.mode" && cp -p "$STATE" "$UNDO.state"; }
+after_undo() { cp -p "$MODE_FILE" "$UNDO.after" || { rm -f "$UNDO.mode" "$UNDO.state" "$UNDO.after"; record "ALARM cannot keep the way back"; }; }
+
+if [ "$cmd" = undo ]; then
+  if [ ! -f "$UNDO.mode" ] || [ ! -f "$UNDO.state" ] || [ ! -f "$UNDO.after" ]; then echo "waf-promote: nada a desfazer"; exit 0; fi
+  if cmp -s "$MODE_FILE" "$UNDO.mode"; then rm -f "$UNDO.mode" "$UNDO.state" "$UNDO.after"; echo "waf-promote: nada a desfazer (o modo já é o de antes)"; exit 0; fi
+  cmp -s "$MODE_FILE" "$UNDO.after" || { echo "waf-promote: o modo mudou depois do último now ou demote; nada mudou" >&2; exit 1; }
+  # No lugar, como o write_mode: o contêiner do WAF fica com o mesmo inode.
+  cat "$UNDO.mode" >"$MODE_FILE" || { cat "$UNDO.after" >"$MODE_FILE"; fail "cannot write $MODE_FILE"; }
+  { cp -p "$UNDO.state" "$STATE.tmp" && mv -f "$STATE.tmp" "$STATE"; } || record "ALARM mode restored but cannot restore $STATE"
+  rm -f "$UNDO.mode" "$UNDO.state" "$UNDO.after"
+  record "UNDO $mode -> $(read_mode) by hand: mode file and state as before"
+  exit 0
+fi
 
 if [ "$cmd" = demote ]; then
   hold=$(in7d)
   [ "$mode" = enforce ] && cp -p "$MODE_FILE" "$MODE_FILE.prev"
+  keep_undo || fail "cannot keep the way back in $DIR"
   write_mode monitor || fail "cannot write $MODE_FILE"
   write_state monitor "$(now)" "$rules" "$hold" || fail "cannot write $STATE"
-  record "DEMOTED $mode -> monitor by hand; automatic promotion held until $hold"
+  after_undo
+  record "DEMOTED $mode -> monitor by hand; automatic promotion held until $hold; undo: waf-promote.sh undo"
   exit 0
 fi
 
@@ -89,27 +113,60 @@ if [ "$s_mode" != "$mode" ]; then
   write_state "$mode" "$since" "$rules" "$hold" || fail "cannot write $STATE"
 fi
 
-id=$("$RT" ps -q --filter label=possessio.component=waf 2>/dev/null | head -1)
-[ -n "$id" ] || fail "possessio-waf container not running"
-img=$("$RT" inspect --format '{{.Image}}' "$id" 2>/dev/null)
-printf '%s\n' "$img" | grep -Eqx 'sha256:[0-9a-f]{8,64}' || fail "image of the possessio-waf container unknown"
+# evaluate: a decisão do possessio-waf evaluate em $dec e a saída dele em $rc; em falha, o motivo em $why e retorno 1.
+evaluate() {
+  id=$("$RT" ps -q --filter label=possessio.component=waf 2>/dev/null | head -1)
+  [ -n "$id" ] || { why="possessio-waf container not running"; return 1; }
+  img=$("$RT" inspect --format '{{.Image}}' "$id" 2>/dev/null)
+  printf '%s\n' "$img" | grep -Eqx 'sha256:[0-9a-f]{8,64}' || { why="image of the possessio-waf container unknown"; return 1; }
+  # Temporário no próprio diretório de estado: o daemon do contêiner monta caminhos do host, e o /tmp da unidade é privado.
+  tmp=$(mktemp -d "$DIR/run.XXXXXX") || { why="cannot create a temporary directory"; return 1; }
+  trap 'rm -rf "$tmp"' EXIT
+  jsince=$(printf '%s\n' "$since" | sed 's/T/ /; s/Z$/ UTC/')
+  journalctl --no-pager -o cat --since "$jsince" CONTAINER_TAG=possessio-waf _UID=0 >"$tmp/waf.log" || { why="cannot read the WAF journal"; return 1; }
+  cp "$STATE" "$tmp/state.json" || { why="cannot copy the state"; return 1; }
+  if [ "$(id -u)" = 0 ]; then chown -R 65532:65532 "$tmp"; fi
+  chmod 0700 "$tmp"
+  # Linhas da borda em fluxo (até 30 dias): o evaluate lê o log do WAF primeiro e conta o access log sem guardá-lo.
+  dec=$(journalctl --no-pager -o cat --since "$jsince" CONTAINER_TAG=possessio-edge _UID=0 PRIORITY=6 \
+    | "$RT" run --rm -i --network none --read-only --cap-drop ALL --security-opt no-new-privileges:true --user 65532:65532 \
+        --memory 1g --pids-limit 64 -v "$tmp:/eval:ro" --entrypoint /possessio-waf "$img" \
+        evaluate -state /eval/state.json -waf-log /eval/waf.log -access-log /dev/stdin)
+  rc=$?
+  dec=$(printf '%s\n' "$dec" | tail -1)
+  printf '%s\n' "$dec" | grep -Eq '^\{"Action":"(stay|promote|restart)"' || { why="evaluate failed (exit $rc)"; return 1; }
+}
 
-# Temporário no próprio diretório de estado: o daemon do contêiner monta caminhos do host, e o /tmp da unidade é privado.
-tmp=$(mktemp -d "$DIR/run.XXXXXX") || fail "cannot create a temporary directory"
-trap 'rm -rf "$tmp"' EXIT
-jsince=$(printf '%s\n' "$since" | sed 's/T/ /; s/Z$/ UTC/')
-journalctl --no-pager -o cat --since "$jsince" CONTAINER_TAG=possessio-waf _UID=0 >"$tmp/waf.log" || fail "cannot read the WAF journal"
-cp "$STATE" "$tmp/state.json" || fail "cannot copy the state"
-if [ "$(id -u)" = 0 ]; then chown -R 65532:65532 "$tmp"; fi
-chmod 0700 "$tmp"
-# Linhas da borda em fluxo (até 30 dias): o evaluate lê o log do WAF primeiro e conta o access log sem guardá-lo.
-dec=$(journalctl --no-pager -o cat --since "$jsince" CONTAINER_TAG=possessio-edge _UID=0 PRIORITY=6 \
-  | "$RT" run --rm -i --network none --read-only --cap-drop ALL --security-opt no-new-privileges:true --user 65532:65532 \
-      --memory 1g --pids-limit 64 -v "$tmp:/eval:ro" --entrypoint /possessio-waf "$img" \
-      evaluate -state /eval/state.json -waf-log /eval/waf.log -access-log /dev/stdin)
-rc=$?
-dec=$(printf '%s\n' "$dec" | tail -1)
-printf '%s\n' "$dec" | grep -Eq '^\{"Action":"(stay|promote|restart)"' || fail "evaluate failed (exit $rc)"
+if [ "$cmd" = now ]; then
+  if [ "$mode" = enforce ]; then echo "waf-promote: o WAF já está em bloqueio (enforce); nada mudou"; exit 0; fi
+  dn() { printf '%s\n' "$dec" | sed -n "s/.*\"$1\":\([0-9.e+-]*\).*/\1/p"; }
+  over=1 seen="no evaluation"
+  if evaluate; then
+    seen=$dec fp=$(dn FalsePositives) ceil=$(dn Ceiling)
+    echo "waf-promote: em observação desde $since: $(dn Allowed) pedidos aceitos pelo gate, de $(dn Sources) origens; $fp seriam recusados pelo WAF (o teto da promoção automática é $ceil)"
+    awk -v f="$fp" -v c="$ceil" 'BEGIN { exit !(f != "" && c != "" && f + 0 <= c + 0) }' && over=0
+    new=$(printf '%s\n' "$dec" | sed -n 's/.*"RuleSet":"\([A-Za-z0-9.+_-]\{1,128\}\)".*/\1/p'); rules=${new:-$rules}
+    [ "$over" = 0 ] || echo "waf-promote: acima do teto: pedidos legítimos podem passar a ser recusados. As regras que mais contaram estão em TopRules: $dec"
+  else
+    echo "waf-promote: não consegui medir a observação ($why)"
+  fi
+  case "$opt" in
+    --force) ;;
+    --yes) [ "$over" = 0 ] || { echo "waf-promote: nada mudou; veja os números e use --force para promover assim mesmo" >&2; exit 1; } ;;
+    *) printf 'pôr o WAF em bloqueio agora, em todas as aplicações? [s/N] ' >&2; { read -r a </dev/tty; } 2>/dev/null || a=n
+       case "$a" in s|S|y|Y) ;; *) echo "waf-promote: nada mudou" >&2; exit 1 ;; esac ;;
+  esac
+  cp -p "$MODE_FILE" "$MODE_FILE.prev" || fail "cannot keep a copy of $MODE_FILE"
+  keep_undo || fail "cannot keep the way back in $DIR"
+  write_mode enforce || { cp -p "$MODE_FILE.prev" "$MODE_FILE"; fail "cannot write $MODE_FILE"; }
+  write_state enforce "$since" "$rules" "" || record "ALARM promoted but cannot write $STATE"
+  after_undo
+  record "PROMOTED monitor -> enforce by hand ${opt:-asked} $seen; undo: waf-promote.sh undo"
+  echo "waf-promote: o WAF relê o modo em até 10 s; para voltar exatamente ao que era: sudo $0 undo"
+  exit 0
+fi
+
+evaluate || fail "$why"
 alarm=""; printf '%s\n' "$dec" | grep -q '"Alarm":true' && alarm="ALARM "
 
 case "$rc:$dec" in

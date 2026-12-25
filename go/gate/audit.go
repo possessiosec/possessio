@@ -31,8 +31,9 @@ type DecisionRecord struct {
 	JKT, DeviceID, X5t, SubHash                string
 	ProofAlg                                   string // alg do proof DPoP aceito (S-0064): mede a transição de ES256 para ES384
 	ConfigHash                                 string
-	FlowLevel, FlowReason                      string // sinal de caminho em monitor (S-0030); vazio sem sinal
-	AgentStatus, Agent, AgentReason            string // agente assinado (S-0058); vazio sem assinatura de agente
+	FlowLevel, FlowReason                      string  // sinal de caminho em monitor (S-0030); vazio sem sinal
+	AgentStatus, Agent, AgentReason            string  // agente assinado (S-0058); vazio sem assinatura de agente
+	Contract                                   Finding // contrato da aplicação (BK-G96); vazio sem violação
 }
 
 // DecisionLog recebe as decisões. Record nunca bloqueia nem falha a requisição.
@@ -66,6 +67,7 @@ func (g *Gate) record(e *eval, d Decision) {
 	if d.Agent != nil {
 		r.AgentStatus, r.Agent, r.AgentReason = d.Agent.Status, d.Agent.Agent, d.Agent.Reason
 	}
+	r.Contract = e.finding
 	g.audit.Record(r)
 }
 
@@ -84,8 +86,18 @@ type JSONDecisionLog struct {
 
 // NewJSONDecisionLog começa a cadeia com prev = genesis (por exemplo, o hash da configuração).
 func NewJSONDecisionLog(w io.Writer, queue int, genesis string) *JSONDecisionLog {
-	l := &JSONDecisionLog{ch: make(chan logItem, queue), w: bufio.NewWriter(w), prev: genesis, done: make(chan struct{})}
-	go l.loop()
+	return NewJSONDecisionLogFrom(func() (io.Writer, string) { return w, genesis }, queue)
+}
+
+// NewJSONDecisionLogFrom só pede o destino e o elo anterior na goroutine de escrita: open pode esperar o gate que
+// está saindo largar o arquivo (BK-OP62). Até lá as linhas ficam na fila, e fila cheia conta em dropped.
+func NewJSONDecisionLogFrom(open func() (w io.Writer, genesis string), queue int) *JSONDecisionLog {
+	l := &JSONDecisionLog{ch: make(chan logItem, queue), done: make(chan struct{})}
+	go func() {
+		w, genesis := open()
+		l.w, l.prev = bufio.NewWriter(w), genesis
+		l.loop()
+	}()
 	return l
 }
 
@@ -172,6 +184,11 @@ func (l *JSONDecisionLog) line(r DecisionRecord) string {
 		if r.AgentReason != "" {
 			field(&b, "agent_reason", r.AgentReason)
 		}
+	}
+	if r.Contract.Action != "" { // idem: só com violação de contrato
+		field(&b, "contract_action", r.Contract.Action)
+		field(&b, "contract_type", r.Contract.Type)
+		field(&b, "contract_field", r.Contract.Field)
 	}
 	if n := l.dropped.Swap(0); n > 0 {
 		b.WriteString(`,"dropped_before":`)

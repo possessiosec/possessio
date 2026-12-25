@@ -8,7 +8,9 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
+	"strings"
 
 	"possessiosec.com/possessio/go/audit"
 	"possessiosec.com/possessio/go/jsonstrict"
@@ -16,6 +18,9 @@ import (
 
 // tailWindow bounds what a start reads from the decision log: one line is far smaller.
 const tailWindow = 64 << 10
+
+// handoverMark names the file of a gate that never got the log (sharedLog.open). It has a chain of its own.
+const handoverMark = ".handover-"
 
 // resumeChain gives the link the gate continues the decision log from. Every start used to begin again at the
 // configuration hash, so each restart (and each new configuration) showed as audit.chain_broken in the console
@@ -28,7 +33,8 @@ func resumeChain(path, genesis string) string {
 		return h
 	}
 	rotated, _ := filepath.Glob(path + ".*") // only the operator's own path; a bad pattern gives nil
-	sort.Strings(rotated)                    // UTC timestamps sort in time order
+	rotated = slices.DeleteFunc(rotated, func(n string) bool { return strings.HasPrefix(n, path+handoverMark) })
+	sort.Strings(rotated) // UTC timestamps sort in time order
 	for i := len(rotated) - 1; i >= 0; i-- {
 		if fi, err := os.Stat(rotated[i]); err != nil || fi.Size() == 0 {
 			continue

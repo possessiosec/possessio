@@ -12,6 +12,9 @@
 #   devices.sh check               # confere a configuração (ambiente, depois host.env) sem mexer em nada
 #   sudo devices.sh ensure         # o que falta (CA de aparelhos, certificado, senha) e a conferência da chave
 #   devices.sh status
+#   sudo devices.sh revoke ID [--yes]   # revoga o aparelho de vez; pede confirmação
+#   sudo devices.sh suspend ID          # recusa o aparelho até o resume
+#   sudo devices.sh resume ID           # volta a aceitar o aparelho suspenso
 #
 # Tudo o que identifica o cliente (IdP, Team ID da Apple, app Android) é entrada da instalação: nada tem padrão aqui.
 # O ensure, chamado pelo start.sh a cada subida com a matrícula ligada, cria só o que falta:
@@ -42,7 +45,9 @@ SEC=${POSSESSIO_SECRETS_DIR:-$(hv POSSESSIO_SECRETS_DIR)}; SEC=${SEC:-/run/posse
 CA=$CONF/ca
 DCA=$CA/devices
 
-ok() { printf '%s' "$1" | grep -Eqx -- "$2"; }
+# ok <valor> <expressão>: o valor inteiro; o grep casa por linha, então valor com quebra de linha é recusado antes
+ok() { case "$1" in *"
+"*) return 1 ;; esac; printf '%s' "$1" | grep -Eqx -- "$2"; }
 FQDN='[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?(\.[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?)+'
 HTTPS='https://[A-Za-z0-9]([A-Za-z0-9.-]{0,252})(:[0-9]{1,5})?(/[A-Za-z0-9._~/-]*)?'
 
@@ -188,6 +193,49 @@ status() {
   else echo "CA de aparelhos: ainda não criada"; fi
 }
 
+# operate revoke|suspend|resume ID [--yes] (BK-CD82): pede a mudança ao possessio-enroll, pelo listener do operador no
+# loopback do contêiner. Ele segue o único escritor do cadastro: mesma transação para o estado e a linha da auditoria
+# encadeada, revogação dos certificados e aviso ao IdP. Repetir o comando não muda nada nem anexa outra linha.
+operate() {
+  op=$1 id=${2:-}; shift; [ $# -gt 0 ] && shift
+  ok "$id" '[A-Za-z0-9_-]{16,64}' || die "informe o id do aparelho, como aparece na tela Aparelhos: devices.sh $op ID" 2
+  yes=0
+  while [ $# -gt 0 ]; do
+    case "$1" in --yes) yes=1 ;; *) die "opção desconhecida: $1" 2 ;; esac
+    shift
+  done
+  [ "$(id -u)" = 0 ] || [ -n "${POSSESSIO_HOST_ROOT:-}" ] || die "rode como root (sudo)"
+  rt=$(val POSSESSIO_RUNTIME); rt=${rt:-docker}
+  case "$rt" in docker|podman) ;; *) die "POSSESSIO_RUNTIME inválido: $rt" ;; esac
+  c=$("$rt" ps --filter label=possessio.component=enroll --format '{{.Names}}') || die "$rt ps falhou"
+  case "$c" in
+    "") die "o possessio-enroll não está no ar (devices.sh status): nada mudou" ;;
+    *[!A-Za-z0-9_.-]*) die "mais de um possessio-enroll no ar: nada mudou" ;;
+  esac
+  if [ "$op" = revoke ] && [ "$yes" != 1 ]; then
+    [ -t 0 ] || die "revogar não tem volta: confirme no terminal ou use --yes"
+    printf 'Revogar o aparelho %s? Não tem volta: ele precisa ser cadastrado de novo. [s/N] ' "$id" >&2
+    read -r a || a=n
+    case "$a" in s|S|y|Y) ;; *) die "nada mudou" ;; esac
+  fi
+  by=${SUDO_USER:-root}; ok "$by" '[A-Za-z0-9._@-]{1,64}' || by=root
+  # Imagem anterior ao comando do operador: ela ignora os argumentos e subiria um segundo serviço no mesmo contêiner
+  # (banco, varredura). A origem inválida a faz parar na primeira conferência, antes de tocar em qualquer coisa; a
+  # imagem nova trata "operator" antes de ler o ambiente.
+  if out=$("$rt" exec -e POSSESSIO_ENROLL_PUBLIC_ORIGIN=operator-cli "$c" /possessio-enroll operator "$op" "-device=$id" "-by=$by" "-request=cli-$(date -u +%Y%m%dT%H%M%SZ)-$$" 2>&1) \
+    && [ "$out" = "ok $op $id" ]; then
+    case "$op" in revoke) r="revogado" ;; suspend) r="suspenso" ;; resume) r="ativo" ;; esac
+    say "aparelho $id $r, na trilha do cadastro como operator:$by (a tela Aparelhos atualiza em até 5 minutos)"
+    return 0
+  fi
+  case "$out" in
+    *POSSESSIO_ENROLL_PUBLIC_ORIGIN*) die "a imagem do possessio-enroll em uso não tem o comando do operador; atualize a instalação (update.sh) e repita: nada mudou" ;;
+    *"refused DEVICE_UNKNOWN"*) die "aparelho $id não existe no cadastro: nada mudou" ;;
+    *"refused DEVICE_NOT_ACTIVE"*) die "o estado atual do aparelho $id não permite $op (revogado não volta; sem atestação, só revoke): nada mudou" ;;
+    *) die "o possessio-enroll não confirmou; confira o estado na tela Aparelhos e repita o comando, que é seguro repetir: $(printf '%s' "$out" | tr -d '\000-\037\177' | cut -c1-200)" ;;
+  esac
+}
+
 cmd=${1:-}; [ $# -gt 0 ] && shift
 case "$cmd" in
   setup) setup "$@" ;;
@@ -196,6 +244,7 @@ case "$cmd" in
   check) check; say "configuração da matrícula de aparelhos válida" ;;
   ensure) ensure ;;
   status) status ;;
-  -h|--help|"") sed -n '5,15p' "$0" | sed 's/^# \{0,1\}//'; [ -n "$cmd" ] ;;
+  revoke|suspend|resume) operate "$cmd" "$@" ;;
+  -h|--help|"") sed -n '5,18p' "$0" | sed 's/^# \{0,1\}//'; [ -n "$cmd" ] ;;
   *) die "comando desconhecido: $cmd" 2 ;;
 esac

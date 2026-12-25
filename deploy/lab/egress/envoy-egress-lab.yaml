@@ -1,0 +1,45 @@
+# Copyright 2026 Under Protection
+# SPDX-License-Identifier: AGPL-3.0-only
+#
+# Output guard laboratory (S-0038): the smallest edge with the marks where apps.sh egress_edge puts its filter, its
+# cluster and its virtual host entries. Clear text, published on 127.0.0.1 only. Never expose it.
+static_resources:
+  listeners:
+  - name: edge
+    address: { socket_address: { address: 0.0.0.0, port_value: 8080 } }
+    per_connection_buffer_limit_bytes: 65536
+    filter_chains:
+    - filters:
+      - name: envoy.filters.network.http_connection_manager
+        typed_config:
+          "@type": type.googleapis.com/envoy.extensions.filters.network.http_connection_manager.v3.HttpConnectionManager
+          stat_prefix: edge
+          stream_idle_timeout: 15s
+          request_timeout: 30s
+          route_config:
+            name: edge
+            virtual_hosts:
+              - name: shop
+                domains: ["shop.example.com"]
+                per_request_buffer_limit_bytes: 65536
+                routes: [ { match: { prefix: "/" }, route: { cluster: backend } } ]
+              - name: other
+                domains: ["other.example.com"]
+                per_request_buffer_limit_bytes: 65536
+                routes: [ { match: { prefix: "/" }, route: { cluster: backend } } ]
+          http_filters:
+            # possessio-l7:end post-auth
+            - name: envoy.filters.http.router
+              typed_config:
+                "@type": type.googleapis.com/envoy.extensions.filters.http.router.v3.Router
+  clusters:
+    - name: possessio_waf
+      type: STATIC
+      load_assignment: { cluster_name: possessio_waf }
+    - name: backend
+      type: STRICT_DNS
+      connect_timeout: 1s
+      per_connection_buffer_limit_bytes: 32768
+      load_assignment:
+        cluster_name: backend
+        endpoints: [ { lb_endpoints: [ { endpoint: { address: { socket_address: { address: host.docker.internal, port_value: 18301 } } } } ] } ]

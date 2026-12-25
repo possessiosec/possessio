@@ -24,7 +24,7 @@ O gate, o serviço de enrollment e a PKI agora são tier-0: quem executa código
 |---|---|
 | BK-H20 | Toda imagem e todo binário são assinados com Sigstore cosign keyless (a identidade de CI do projeto), com um SBOM (SPDX ou CycloneDX) e proveniência SLSA Build Level 3 anexados como attestations. |
 | BK-H21 | Toda implantação referencia imagens por digest, nunca por tag. `init` resolve os digests e `doctor` rejeita uma referência apenas por tag. |
-| BK-H22 | O cluster ou o host verifica assinaturas e proveniência antes de executar uma imagem (admissão por Kyverno ou Sigstore policy-controller no Kubernetes, `cosign verify` no script de inicialização do Compose). Imagens sem assinatura ou não verificáveis não iniciam no perfil de produção. |
+| BK-H22 | O cluster ou o host verifica assinaturas e proveniência antes de executar uma imagem (admissão por Kyverno ou Sigstore policy-controller no Kubernetes, `cosign verify` no script de inicialização do Compose). A assinatura precisa estar no log de transparência e ter a hora provada, pela entrada do log ou por um carimbo de tempo assinado; sem nenhum dos dois é recusada. Imagens sem assinatura ou não verificáveis não iniciam no perfil de produção. |
 | BK-H23 | As imagens de terceiros que a suíte implanta (Envoy, Keycloak, step-ca, Redis, PostgreSQL) são fixadas por digest a partir de seus publicadores oficiais, analisadas com SCA bloqueante e atualizadas pelo mesmo pipeline. |
 | BK-H24 | Todo Envoy fixado (produção, Kubernetes, laboratórios, ferramentas de validação) está no piso da sua linha com as correções de falhas críticas públicas (1.36.12 para a falha do libbrotlidec CVE-2026-111497), nunca numa tag `-latest`, e nenhuma configuração liga filtro decompressor HTTP (ST-743). |
 

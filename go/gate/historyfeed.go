@@ -26,8 +26,16 @@ type HistoryFeed struct {
 
 // NewHistoryFeed começa a goroutine de escrita.
 func NewHistoryFeed(w io.Writer, queue int) *HistoryFeed {
-	f := &HistoryFeed{ch: make(chan string, queue), w: bufio.NewWriter(w), done: make(chan struct{})}
-	go f.loop()
+	return NewHistoryFeedFrom(func() io.Writer { return w }, queue)
+}
+
+// NewHistoryFeedFrom só pede o destino na goroutine de escrita, como NewJSONDecisionLogFrom (BK-OP62).
+func NewHistoryFeedFrom(open func() io.Writer, queue int) *HistoryFeed {
+	f := &HistoryFeed{ch: make(chan string, queue), done: make(chan struct{})}
+	go func() {
+		f.w = bufio.NewWriter(open())
+		f.loop()
+	}()
 	return f
 }
 

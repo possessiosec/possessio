@@ -158,7 +158,7 @@ sudo sh possessio-install.sh --version <version> --release-url https://<release>
 
 ## 4. Observation and blocking
 
-Everything starts in **observation**, except what is always refused (malformed requests, traffic limits, IIS/ASP.NET platform refusals).
+Everything starts in **observation**, except what is always refused (malformed requests, traffic limits, IIS/ASP.NET platform refusals). Traffic limits: one client address may send 200 requests at once and 100 per second after that; above it the edge answers 429, in observation too. The console's "Traffic limits" screen shows how many were refused.
 
 | Part | Starts blocking |
 |---|---|
@@ -167,11 +167,17 @@ Everything starts in **observation**, except what is always refused (malformed r
 | Any route in observation | Observation has an owner and an expiry of at most 30 days. When it expires it becomes blocking, with warnings 7 days and 1 day before. |
 | Browser signature (cookie bound to the browser) | When the operator decides, after seeing users' browsers register their key. |
 
+**Enforce now.** You do not have to wait: `sudo /opt/possessio/current/deploy/container/apps.sh promote <application>` puts an application in blocking and `sudo /opt/possessio/current/deploy/container/waf-promote.sh now` does the same for the WAF. Both first show what observation would have refused, then ask. The "Protected applications" and "WAF" screens have a button that prepares the same commands.
+
 **SIEM.** Telemetry is on from the first start and sends nothing until you add a destination in the console ([how to](telemetry.md)).
 
 **Device history.** The console's "Device history" screen works from the first start: what each device did in the last 24 hours, under a pseudonym, in a signed chain the screen checks. To turn it off, add `POSSESSIO_HISTORY=off` to `/etc/possessio/host.env` and run `sudo /opt/possessio/current/deploy/hardening/compose/start.sh`. Above about 45,000 requests a day the oldest leave earlier; [device-history.md §8.1](../spec/suite/device-history.md#81-default-installation) says how to raise the limit.
 
 **Browser policy (CSP).** The "Browser policy (CSP)" screen starts in observation: the edge adds two headers that only report (`Content-Security-Policy-Report-Only` and `Reporting-Endpoints`, with browser reports sent to `/__possessio/csp-report` on the same host), learns what each application loads, and blocks nothing. Each route then starts blocking by itself (`POSSESSIO_CSP_PROMOTE=attack`, the default): after the clean window (14 days of learning, the last 7 without change) and at once while the edge is under attack. To approve by hand, set `POSSESSIO_CSP_PROMOTE=off` in `/etc/possessio/host.env`: a route then shows "ready" and waits for you to review and approve it with `/opt/possessio/current/deploy/container/csp.sh`, as [csp.md §12](../spec/suite/csp.md#12-default-installation-bk-cp55-bk-cp57-bk-cp73-bk-cp74) explains; `csp.sh rollback` undoes an automatic version, and that route then waits for you. `POSSESSIO_CSP=off` turns everything off. After either, run `sudo /opt/possessio/current/deploy/hardening/compose/start.sh`.
+
+**Contracts per application.** The "Contracts (guard)" screen starts with no contract. A contract lists what each route of an application accepts; paste one there and the console checks it and gives the command to run on this server: `sudo /opt/possessio/current/deploy/container/guard.sh apply FILE`. It is signed with a key created at installation (`guard-operator.key`, in the secrets folder and in the configuration backup), and a file changed without that signature is refused. A contract only records what it would refuse, until `sudo /opt/possessio/current/deploy/container/guard.sh promote APP`; `demote APP` and `undo` go back, with no restart. `POSSESSIO_GUARD=off` in `/etc/possessio/host.env` turns it off, after running `sudo /opt/possessio/current/deploy/hardening/compose/start.sh`. Limits: [guard.md §17](../spec/suite/guard.md#17-installed-gate-the-signed-local-file).
+
+**Egress guard (optional).** Off by default. It reads the answers of the routes you choose and records when one carries to a customer the data of another. It recognizes decoy records you plant in the accounts and owner fields you declare in JSON answers; other data passes without a record. The "Egress guard" screen shows a sample file and the steps: `sudo /opt/possessio/current/deploy/container/egress.sh apply APP FILE`, `canary CUSTOMER`, `owners APP FILE` and `on`. It blocks nothing until `sudo /opt/possessio/current/deploy/container/egress.sh promote APP`, which shows what would be blocked and asks for 1,000 answers read; `demote APP` goes back. In blocking mode, a covered page over 64 KiB is refused. `sudo /opt/possessio/current/deploy/container/egress.sh off` turns it off. It adds under 1 ms to the median request of the covered applications and nothing to the others. The findings also go to the SIEM destinations you registered. It needs 192 MiB more memory. Limits: [output-content.md §10](../spec/suite/output-content.md#10-in-the-installation).
 
 **Operations.** The Start, Storage and Updates screens are fed by `possessio-ops`, which runs on the server as a systemd service and only measures: it deletes nothing. To turn automatic updates on afterwards, run `sudo /opt/possessio/current/deploy/container/units.sh auto-update`. `POSSESSIO_OPS=off` in `/etc/possessio/host.env`, followed by `start.sh`, stops the agent and also the guard that switches versions. Details in [operations.md §12](../spec/suite/operations.md#12-default-installation-bk-op55-to-bk-op59).
 
@@ -185,7 +191,9 @@ Everything starts in **observation**, except what is always refused (malformed r
 
 - **Take the protection out of the path:** point DNS or the CDN origin back to the old server. Takes the DNS TTL; seconds with the Cloudflare proxy.
 - **Stop the stack:** `sudo /opt/possessio/current/deploy/hardening/compose/start.sh --down`.
-- **Put an application back in observation:** edit `/etc/possessio/apps.env` (the console prepares the file) and run `sudo deploy/container/apps.sh apply` on the VM; it shows the diff and keeps the previous version.
+- **Put an application back in observation:** `sudo /opt/possessio/current/deploy/container/apps.sh demote <application>` (14 days; `--days N`, at most 30). It shows the diff and keeps the previous version.
+- **Put the WAF back in observation:** `sudo /opt/possessio/current/deploy/container/waf-promote.sh demote`; the automatic promotion waits 7 days.
+- **Undo the last promote or demote exactly:** `sudo /opt/possessio/current/deploy/container/apps.sh undo` brings `apps.env` back byte for byte (mode, owner and deadline of every application), and `sudo /opt/possessio/current/deploy/container/waf-promote.sh undo` does the same for the WAF mode and its observation clock.
 - Keep the VM logs before reinstalling.
 
 There is no uninstall command. To start over, create a new VM.
@@ -263,6 +271,8 @@ Off by default. With `POSSESSIO_ENROLL_DEVICES=on` (wizard step 5, the answers f
 - **Not yet:** no revocation list (CRL) for the device certificates; a revoked device is refused because the gate reads the registry, not because of the certificate. step-ca as the device CA is the next phase.
 
 `devices.sh status` shows the state; `devices.sh off` turns it off (then `apps.sh apply` to remove the route).
+
+To act on one device, copy its id from the Devices screen and run, on the server, `sudo devices.sh suspend ID` (refused until `resume ID`) or `sudo devices.sh revoke ID` (final, asks first). Each change stays in the registry's audit trail with your server user; repeating a command changes nothing. The gate reads the device state on every request, so from the next request a suspended or revoked device is refused on the routes that require a device. The revoke command does not end the user's sessions at the identity provider, nor access to routes that do not require a device: that happens only when Shared Signals is configured (`POSSESSIO_SSF_CONFIG`, which sends `session-revoked`); without it, end the sessions in the identity provider.
 
 ### Internal certificates
 

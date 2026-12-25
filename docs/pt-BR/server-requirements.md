@@ -109,7 +109,7 @@ Um endpoint autenticado que transforma um CSR em certificado depois de provar qu
 Com a autenticação reforçada desligada na primeira matrícula (`POSSESSIO_ENROLL_FIRST_DEVICE_STEP_UP=false`; o padrão é ligada), quem tem a senha pode cadastrar um aparelho antes do usuário. Com ela ligada, precisa também do segundo fator. Nos dois casos, o usuário passa a ser recusado com o cliente antigo, sem vínculo, em toda rota e em todo modo, e revogar o aparelho hostil não muda isso: aparelho revogado ainda conta como cadastro. Recupere nesta ordem:
 
 1. No provedor de identidade: troque a credencial e revogue as sessões e os tokens da conta. É isso que para o invasor nas rotas que exigem só token vinculado; nelas o gate não consulta o aparelho.
-2. Revogue o aparelho hostil (`POST /v1/operator/devices/{id}/revoke`). Isso o para nas rotas que exigem aparelho.
+2. Revogue o aparelho hostil (`devices.sh revoke ID` no servidor, ou `POST /v1/operator/devices/{id}/revoke`). Isso o para nas rotas que exigem aparelho.
 3. O usuário entra de novo com autenticação reforçada e cadastra o próprio aparelho. Sem ela, ninguém cadastra outro aparelho nessa conta.
 
 A sequência é exercitada por `TestRecoveryAfterHostileFirstEnrollment` (`go/gate/recovery_hostile_test.go`), com o serviço de matrícula, o cadastro de aparelhos e o gate reais.

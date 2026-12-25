@@ -111,7 +111,7 @@
 如果首次注册不要求强化认证（`POSSESSIO_ENROLL_FIRST_DEVICE_STEP_UP=false`；默认要求），掌握密码的人可以抢在用户之前注册设备。默认设置下，入侵者还需要第二因素。无论哪种情况，用户使用未绑定的旧客户端时，在所有路由和所有模式下都会被拒绝；吊销恶意设备也不会改变这一点，因为已吊销的设备仍算作已注册。请按以下顺序恢复：
 
 1. 在身份提供方：重置凭据，并撤销该账户的会话和令牌。在只要求绑定令牌的路由上，这一步才能阻止入侵者；网关在那里不查询设备。
-2. 吊销恶意设备（`POST /v1/operator/devices/{id}/revoke`）。这会在要求设备的路由上阻止它。
+2. 吊销恶意设备（在服务器上运行 `devices.sh revoke ID`，或 `POST /v1/operator/devices/{id}/revoke`）。这会在要求设备的路由上阻止它。
 3. 用户通过强化认证重新登录，并注册自己的设备。没有强化认证，任何人都无法在该账户上注册新设备。
 
 该流程由 `TestRecoveryAfterHostileFirstEnrollment` (`go/gate/recovery_hostile_test.go`) 验证，使用真实的注册服务、设备登记和网关。

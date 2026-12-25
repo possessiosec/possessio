@@ -28,8 +28,10 @@ func testCA(t *testing.T, dir string, keyMode os.FileMode) (certPath, keyPath st
 		t.Fatal(err)
 	}
 	now := time.Now()
+	// A CA dura mais que a folha de 24 h com folga: com a mesma duração, a folha emitida um segundo depois passava
+	// do fim da CA (AFTER_ISSUER), e o teste falhava sob carga.
 	tmpl := &x509.Certificate{SerialNumber: big.NewInt(time.Now().UnixNano()), Subject: pkix.Name{CommonName: "possessio device CA"},
-		NotBefore: now.Add(-time.Hour), NotAfter: now.Add(24 * time.Hour), IsCA: true, BasicConstraintsValid: true,
+		NotBefore: now.Add(-time.Hour), NotAfter: now.Add(48 * time.Hour), IsCA: true, BasicConstraintsValid: true,
 		MaxPathLen: 0, MaxPathLenZero: true, KeyUsage: x509.KeyUsageCertSign | x509.KeyUsageCRLSign, SubjectKeyId: []byte{1, 2, 3, 4}}
 	der, err := x509.CreateCertificate(rand.Reader, tmpl, tmpl, &key.PublicKey, key)
 	if err != nil {
@@ -151,7 +153,7 @@ func TestFileCARefusesMismatchedKeyAndExpiredCA(t *testing.T) {
 		t.Fatal("par trocado aceito")
 	}
 	c, k, _ := testCA(t, t.TempDir(), 0o400)
-	later := func() time.Time { return time.Now().Add(48 * time.Hour) }
+	later := func() time.Time { return time.Now().Add(72 * time.Hour) }
 	_, _, _, err = issuerFrom(false, envMap(map[string]string{"POSSESSIO_ENROLL_CA": "file",
 		"POSSESSIO_ENROLL_DEVICE_CA_CERT_FILE": c, "POSSESSIO_ENROLL_DEVICE_CA_KEY_FILE": k}), pki.DefaultDeviceProfile(), later)
 	if err == nil {

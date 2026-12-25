@@ -131,7 +131,7 @@ func wafSortedKeys[V any](m map[string]V) []string {
 func wafExtProcClient(t *testing.T, s *waf.ExtProc) extprocv3.ExternalProcessorClient {
 	t.Helper()
 	lis := bufconn.Listen(4 << 20)
-	go func() { _ = waf.Serve(lis, s) }()
+	go func() { _ = waf.Serve(nil, lis, s) }()
 	conn, err := grpc.NewClient("passthrough:///bufnet",
 		grpc.WithContextDialer(func(context.Context, string) (net.Conn, error) { return lis.Dial() }),
 		grpc.WithTransportCredentials(insecure.NewCredentials()))

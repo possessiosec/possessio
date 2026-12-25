@@ -13,14 +13,13 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
-	"github.com/jackc/pgx/v5/pgxpool"
 
 	"possessiosec.com/possessio/go/pki"
 	"possessiosec.com/possessio/go/pki/pkitest"
 )
 
 // Contador de cRLNumber no PostgreSQL (BK-A27, ST-193). Sem banco, um falso que executa as três consultas com a
-// semântica do PostgreSQL (UPDATE condicional, INSERT ON CONFLICT DO NOTHING); com POSSESSIO_TEST_PG_URL, o banco.
+// semântica do PostgreSQL (UPDATE condicional, INSERT ON CONFLICT DO NOTHING); com a tag pgint e POSSESSIO_TEST_PG_URL, o banco (postgres_test.go).
 
 type fakeCRLDB struct {
 	mu   sync.Mutex
@@ -160,26 +159,5 @@ func TestPostgresCRLNumberStoreDownPublishesNothing(t *testing.T) { // falha fec
 	b, _, err := pki.NewCRLPublisher(st).Publish(h.Current.Signer(), now, now.Add(time.Hour), nil)
 	if b != nil || !errors.Is(err, pki.ErrCRLNumberStore) {
 		t.Fatalf("banco fora: %d bytes, %v", len(b), err)
-	}
-}
-
-func TestPostgresCRLNumberStoreAgainstARealDatabase(t *testing.T) {
-	url := pgURL(t)
-	pgStore(t) // aplica deploy/sql
-	pgExec(t, url, "TRUNCATE possessio_crl_numbers")
-	pool, err := pgxpool.New(context.Background(), url)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(pool.Close)
-	checkCRLStore(t, NewPostgresCRLNumberStore(pool))
-	// o gatilho recusa voltar o número mesmo por fora do contador
-	c, err := pgx.Connect(context.Background(), url)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer func() { _ = c.Close(context.Background()) }()
-	if _, err := c.Exec(context.Background(), "UPDATE possessio_crl_numbers SET crl_number = 1"); err == nil {
-		t.Fatal("UPDATE para trás passou")
 	}
 }

@@ -75,7 +75,7 @@ func readPostureLayer(rootDir string) map[string]string {
 	return out
 }
 
-func (s *Server) l7View(w http.ResponseWriter, r *http.Request, _ string) {
+func (s *Server) l7View(w http.ResponseWriter, r *http.Request, op string) {
 	normal, paranoia := l7.Reference(l7.Normal), l7.Reference(l7.Paranoia)
 	out := map[string]interface{}{
 		"edge_config":  s.cfg.EdgeConfig != "",
@@ -127,6 +127,13 @@ func (s *Server) l7View(w http.ResponseWriter, r *http.Request, _ string) {
 			}
 			out["applied_breakers"] = applied
 		}
+	}
+	if lim := readL7Limited(s.cfg.SupportSpool); lim != nil {
+		// Client addresses are personal data: only an admin sees which ones; the counts are for everyone.
+		if s.ops.roleOf(op) != RoleAdmin {
+			lim.Top, lim.TopHidden = []l7Source{}, len(lim.Top) > 0
+		}
+		out["limited"] = lim
 	}
 	out["read_at"] = s.cfg.Now().UTC().Format(time.RFC3339)
 	writeJSON(w, http.StatusOK, out)

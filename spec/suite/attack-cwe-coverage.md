@@ -73,7 +73,7 @@ v19 split the old Defense Evasion into **Stealth** (TA0005) and **Defense Impair
 | Impact | T1498 Network DoS | Layers 3 and 4 belong to the network provider | Not covered | — | — |
 | Impact | T1565.002 Transmitted Data Manipulation | Browser signature covers `Content-Digest`, method, URL and time; mTLS | Prevents | Test | ST-493, ST-495 |
 | Impact | T1491.002 External Defacement | Frozen web root heals | Contains | Test (NT-90..NT-98) | ST-335..ST-338 |
-| Collection | T1213, T1119 (IDOR enumeration) | Owner canaries in responses (S-0038, proposed); output ceilings (S-0034, design only) | Partial / Design only | Lab: Juice Shop basket IDOR **succeeded** | ST-72, ST-300..ST-309, ST-340..ST-348 |
+| Collection | T1213, T1119 (IDOR enumeration) | Owner canaries in responses (S-0038, optional, off by default, observes first); output ceilings (S-0034, design only) | Partial / Design only | Lab: Juice Shop basket IDOR **succeeded** | ST-72, ST-300..ST-309, ST-340..ST-348 |
 | Lateral Movement | T1210 Exploitation of Remote Services (edge to CA, KMS, Redis, PostgreSQL) | mTLS and default-deny network policy; tier-0 on separate nodes | Contains | Test | ST-47, ST-226 |
 | Execution | T1698, T1699 Prompt Injection (against AI-assisted drafting) | AI holds no key and no deploy path; the compiler proves a patch only restricts; human signature | Prevents the effect | Lean (`patches_never_widen_contract`), Battery | ST-66, ST-86, ST-327 |
 
@@ -181,7 +181,7 @@ The traceability counted 172 threats without an automated test (47 of them rated
 | 3 | ATT&CK technique and CWE fields in SIEM events | all | Low | High for the SOC | **Done:** `attack` and `cwe` attributes from a fixed table (BK-T15) |
 | 4 | Console OIDC login untested (forged token, mix-up, replay) | T1606, T1550.001 / CWE-347, CWE-346 | Low to medium | High | **Done:** ST-420..427 all cited by tests; new cases for hostile discovery and code or token leaks |
 | 5 | Layer 7 DoS untested: botnet below each bucket, slowloris, HTTP/2 rapid reset, held workers, WAF breaker | T1499.002, T1499.003 / CWE-400, CWE-770 | Medium | High | **Done in configuration:** BAT-DOS-01..04 check the reference edge with negative mutations; load measurement in `deploy/lab/l7` still the 2026 run |
-| 6 | IDOR and bulk collection | T1213, T1119 / CWE-639, CWE-862 | Medium | High (two Top 25 entries) | Accept and finish S-0038 (canaries), build the volume half (S-0034), measure again on the Juice Shop basket |
+| 6 | IDOR and bulk collection | T1213, T1119 / CWE-639, CWE-862 | Medium | High (two Top 25 entries) | Turn on S-0038 (canaries) where there are accounts, build the volume half (S-0034), measure again on the Juice Shop basket |
 | 7 | Exposed files and directories learned as normal | CWE-552, CWE-548 | Low | Medium | Open: needs route learning in the product with a person's approval (lab gap L16); the lab learner auto-approves what legitimate users browse |
 | 8 | Host profile learning untested (poisoned window, rare path, auditd downgrade) | T1685.004 / CWE-1188 | Medium | Medium | Tie ST-230..ST-246 to the S-0051 tests or mark them superseded |
 | 9 | Graded path responses, attack cost and page insertion are design only; the endless maze is on a branch | T1595, T1190 / CWE-841 | Medium | Medium | Let the CI queue land the maze; build form tickets first (they stop ready-made exploits) |

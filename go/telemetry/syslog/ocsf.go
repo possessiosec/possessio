@@ -29,7 +29,7 @@ func ocsfClassOf(t string) int {
 	case "gate.decision":
 		return ocsfHTTP
 	case "waf.match", "waf.alarm", "sensor.bypass_detected", "sensor.alarm", "fence.alarm", "tetragon.process_kprobe",
-		"audit.chain_broken", "history.source_chain_broken", "history.purge_failed":
+		"audit.chain_broken", "history.source_chain_broken", "history.purge_failed", "egress.finding":
 		return ocsfDetection
 	}
 	return ocsfBase

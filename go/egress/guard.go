@@ -10,11 +10,15 @@ import (
 	"encoding/hex"
 	"fmt"
 	"log"
+	"maps"
 	"net/url"
 	"strconv"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
+
+	"possessiosec.com/possessio/go/pcontext"
 )
 
 // ContextVerifier verifies the possessio-context assertion (BK-QC11); *pcontext.Verifier satisfies it.
@@ -32,6 +36,7 @@ type Identity struct {
 // Request is what the request headers phase carries; header names in lowercase.
 type Request struct {
 	Headers [][2]string
+	Observe bool // from the observation filter (observability_mode): nothing of this exchange can be held or refused
 }
 
 func (r Request) all(name string) []string {
@@ -58,6 +63,7 @@ type Verdict struct {
 	StripAcceptEncoding bool // covered route (BK-QC14)
 	WantRequestBody     bool // login route (BK-QC13)
 	WantResponseBody    bool // covered route (BK-QC13)
+	Hold                bool // with WantResponseBody: hold the response until the verdict (enforce)
 }
 
 func pass() Verdict              { return Verdict{Status: 200} }
@@ -76,6 +82,11 @@ type Exchange struct {
 	reqCookie   string
 	contentType string
 	blocked     bool
+	unverified  bool          // a session or a context came, and it proves nobody (BK-QC16)
+	streamed    bool          // the response already left: only record (BK-QC13)
+	observeOnly bool          // the edge does not wait for this exchange: everything is recorded as observation
+	encoding    string        // content-encoding of an observed answer whose copy is decompressed (BK-QC14)
+	budget      *atomic.Int64 // shared memory budget of the server, nil in direct calls
 }
 
 // Route is the covered route id, or "" when the path is not covered.
@@ -84,6 +95,17 @@ func (x *Exchange) Route() string {
 		return ""
 	}
 	return x.route.ID
+}
+
+// identity: "verified", "unverified" (a session or a context came and proves nobody) or "none" (BK-QC16).
+func (x *Exchange) identity() string {
+	switch {
+	case x.id != nil:
+		return "verified"
+	case x.unverified:
+		return "unverified"
+	}
+	return "none"
 }
 
 // Identity is the verified identity, or nil.
@@ -95,6 +117,35 @@ type Options struct {
 	Clock   func() time.Time
 	Log     func(string)
 	Key     []byte // HMAC key for logs and session keys; random when nil
+	Event   func(Event)
+	// HoldLimit is how much of a response the edge can hold in enforce; in monitor, a larger one is recorded as one
+	// that enforce would refuse (BK-QC15). Zero: only max_body counts.
+	HoldLimit int
+}
+
+// Event is one finding, without values: subjects and owners only as HMAC (BK-QC34).
+type Event struct {
+	Time     time.Time `json:"t"`
+	App      string    `json:"app,omitempty"`
+	Route    string    `json:"route"`
+	Relation string    `json:"relation"`
+	Outcome  string    `json:"outcome"`
+	Identity string    `json:"identity"`
+	Tx       string    `json:"tx"`
+	Holder   string    `json:"holder"`
+	Owner    string    `json:"owner"`
+}
+
+// Counts is what the guard saw since it started or its configuration changed.
+type Counts struct {
+	Responses     uint64            `json:"responses"` // covered responses read to the end
+	Verified      uint64            `json:"verified"`
+	Unverified    uint64            `json:"unverified"`
+	Anonymous     uint64            `json:"anonymous"`
+	Uninspectable uint64            `json:"uninspectable"`
+	Skipped       uint64            `json:"skipped"` // not read: memory budget of the observation spent
+	WouldBlock    map[string]uint64 `json:"would_block"`
+	Blocked       map[string]uint64 `json:"blocked"`
 }
 
 // Guard is possessio-egress. Owners and modes can be swapped at run time.
@@ -108,6 +159,10 @@ type Guard struct {
 	key        []byte
 	sessions   *table
 	quarantine *table
+	event      func(Event)
+	hold       int
+	mu         sync.Mutex
+	counts     Counts
 }
 
 // Table bounds (BK-QC12, BK-QC33).
@@ -120,6 +175,8 @@ const (
 func New(cfg *Config, owners *Owners, modes Modes, o Options) *Guard {
 	g := &Guard{cfg: cfg, ctx: o.Context, clock: o.Clock, log: o.Log, key: o.Key,
 		sessions: newTable(MaxSessions), quarantine: newTable(MaxHolders)}
+	g.event, g.hold = o.Event, o.HoldLimit
+	g.counts.WouldBlock, g.counts.Blocked = map[string]uint64{}, map[string]uint64{}
 	if g.clock == nil {
 		g.clock = time.Now
 	}
@@ -148,6 +205,21 @@ func (g *Guard) SwapModes(m Modes) { g.modes.Store(&m) }
 
 // Modes in force.
 func (g *Guard) Modes() Modes { return *g.modes.Load() }
+
+// Counts returns a copy of the counters.
+func (g *Guard) Counts() Counts {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	c := g.counts
+	c.WouldBlock, c.Blocked = maps.Clone(c.WouldBlock), maps.Clone(c.Blocked)
+	return c
+}
+
+func (g *Guard) count(f func(*Counts)) {
+	g.mu.Lock()
+	f(&g.counts)
+	g.mu.Unlock()
+}
 
 func (g *Guard) mac(s string) string {
 	h := hmac.New(sha256.New, g.key)
@@ -180,8 +252,23 @@ func (g *Guard) emit(x *Exchange, rel, outcome, owner string) {
 	if route == "" {
 		route = "-"
 	}
-	g.log(fmt.Sprintf("possessio-egress relation=%s outcome=%s tx=%q route=%q holder=%q owner=%q",
-		rel, outcome, safeTx(x.requestID), route, h, o))
+	id := x.identity()
+	g.log(fmt.Sprintf("possessio-egress relation=%s outcome=%s tx=%q route=%q holder=%q owner=%q identity=%s",
+		rel, outcome, safeTx(x.requestID), route, h, o, id))
+	if g.event != nil {
+		g.event(Event{Time: g.clock().UTC(), Route: route, Relation: rel, Outcome: outcome, Identity: id,
+			Tx: safeTx(x.requestID), Holder: h, Owner: o})
+	}
+	g.count(func(c *Counts) {
+		switch outcome {
+		case "would_block":
+			c.WouldBlock[rel]++
+		case "blocked":
+			c.Blocked[rel]++
+		case "uninspectable", "uninspectable_would_block":
+			c.Uninspectable++
+		}
+	})
 }
 
 func cookieValue(headers []string, name string) string {
@@ -203,12 +290,24 @@ func pathOnly(p string) string {
 	return p
 }
 
+// modesFor is the modes an exchange answers to: behind the observation filter (a route promoted while the edge was not
+// yet recreated) nothing can be held or refused, so it is recorded as observation and never as refused.
+func (g *Guard) modesFor(x *Exchange) Modes {
+	if x.observeOnly {
+		return DefaultModes()
+	}
+	return g.Modes()
+}
+
 // Request handles the request headers phase: identity, quarantine, route and what to ask Envoy for.
 func (g *Guard) Request(r Request) (*Exchange, Verdict) {
-	x := &Exchange{requestID: r.one("x-request-id")}
+	x := &Exchange{requestID: r.one("x-request-id"), observeOnly: r.Observe}
 	method, rawPath := r.one(":method"), r.one(":path")
 	if method == "" || rawPath == "" {
 		g.emit(x, "-", "unreadable", "")
+		if g.modesFor(x).observing() {
+			return x, pass()
+		}
 		return x, block(503) // BK-QC15
 	}
 	path := pathOnly(rawPath)
@@ -223,8 +322,13 @@ func (g *Guard) Request(r Request) (*Exchange, Verdict) {
 				}
 				origin = scheme + "://" + r.one(":authority")
 			}
-			if claims, err := g.ctx.Verify(vals, method, origin+path); err == nil {
-				if sub, _ := claims["sub"].(string); sub != "" {
+			claims, err := g.ctx.Verify(vals, method, origin+path)
+			sub, _ := claims["sub"].(string)
+			switch {
+			case err != nil || (sub != "" && !pcontext.ChecksPassed(claims)):
+				x.unverified = true
+			case pcontext.ChecksPassed(claims):
+				if sub != "" {
 					dev, _ := claims["device_id"].(string)
 					x.id = &Identity{Subject: sub, Device: dev, Source: "context"}
 				}
@@ -236,6 +340,8 @@ func (g *Guard) Request(r Request) (*Exchange, Verdict) {
 		if x.id == nil && x.reqCookie != "" {
 			if user, ok := g.sessions.get(g.mac(x.reqCookie), now); ok {
 				x.id = &Identity{Subject: user, Source: "session"}
+			} else {
+				x.unverified = true // logged in before this process started, or a made-up cookie
 			}
 		}
 		if strings.EqualFold(method, "POST") && path == s.LoginPath {
@@ -257,6 +363,9 @@ func (g *Guard) Request(r Request) (*Exchange, Verdict) {
 		x.holder = x.holders[0]
 	}
 	for _, h := range x.holders {
+		if g.modesFor(x).observing() {
+			break // back in monitor: a quarantine from before no longer refuses
+		}
 		if _, q := g.quarantine.get(h, now); q {
 			g.emit(x, "-", "quarantined", "")
 			return x, block(403) // BK-QC32
@@ -266,7 +375,9 @@ func (g *Guard) Request(r Request) (*Exchange, Verdict) {
 	v := pass()
 	v.WantRequestBody = x.login
 	if x.route != nil {
-		v.StripAcceptEncoding, v.WantResponseBody = true, true
+		// Only a route that may block asks the backend for an uncompressed answer (BK-QC14): in observation the edge
+		// has no compressor of its own, and the customer would get a different answer (ST-1269).
+		v.StripAcceptEncoding, v.WantResponseBody = g.modesFor(x).enforces(x.route), true
 	}
 	return x, v
 }
@@ -315,8 +426,8 @@ func (g *Guard) loginSucceeded(status int, location string) bool {
 }
 
 // family is the mode family a covered route answers to when its body cannot be read.
-func (g *Guard) uninspectableMode(r *Route) Mode {
-	m := g.Modes()
+func (g *Guard) uninspectableMode(x *Exchange) Mode {
+	m, r := g.modesFor(x), x.route
 	if r.has(CrossAccount) || r.has(NoAnonymousData) {
 		return m.Canary
 	}
@@ -324,7 +435,7 @@ func (g *Guard) uninspectableMode(r *Route) Mode {
 }
 
 func (g *Guard) uninspectable(x *Exchange) Verdict {
-	if g.uninspectableMode(x.route) == ModeEnforce {
+	if !x.streamed && g.uninspectableMode(x) == ModeEnforce {
 		g.emit(x, "-", "uninspectable", "")
 		x.blocked = true
 		return block(403)
@@ -347,17 +458,22 @@ func (g *Guard) ResponseHeaders(x *Exchange, status int, h [][2]string) Verdict 
 	if x.route == nil {
 		return pass()
 	}
+	hold := g.modesFor(x).enforces(x.route)
 	x.contentType = headerOne(h, "content-type")
-	if enc := strings.ToLower(strings.TrimSpace(headerOne(h, "content-encoding"))); enc != "" && enc != "identity" {
-		return g.uninspectable(x)
+	if enc := encodingOf(headerOne(h, "content-encoding")); enc != "" {
+		if hold || !decodable(enc) { // enforce asked for it uncompressed; br or a list is not read
+			return g.uninspectable(x)
+		}
+		x.encoding = enc // observation reads a decompressed copy; the answer goes as it came
 	}
 	if cl := headerOne(h, "content-length"); cl != "" {
 		if n, err := strconv.Atoi(cl); err == nil && n > g.cfg.MaxBody {
 			return g.uninspectable(x)
 		}
 	}
+	x.streamed = !hold
 	v := pass()
-	v.WantResponseBody = true
+	v.WantResponseBody, v.Hold = true, hold
 	return v
 }
 
@@ -380,7 +496,7 @@ type violation struct {
 func (g *Guard) evaluate(x *Exchange, body []byte) []violation {
 	r := x.route
 	owners := g.owners.Load()
-	modes := g.Modes()
+	modes := g.modesFor(x)
 	priv := x.id != nil && r.PrivilegedOK && owners.privileged[x.id.Subject]
 	var out []violation
 	seen := map[Relation]bool{}
@@ -426,13 +542,41 @@ func (g *Guard) ResponseBody(x *Exchange, body []byte) Verdict {
 	if len(body) > g.cfg.MaxBody {
 		return g.uninspectable(x)
 	}
+	if x.encoding != "" {
+		limit := inflateLimit(len(body), g.cfg.MaxBody)
+		release, ok := reserve(x.budget, limit+1)
+		defer release()
+		if !ok { // the reason is this process, not the answer: counted as not read
+			g.count(func(c *Counts) { c.Skipped++ })
+			return pass()
+		}
+		plain, err := inflate(x.encoding, body, limit)
+		if err != nil {
+			return g.uninspectable(x)
+		}
+		body = plain
+	}
+	g.count(func(c *Counts) {
+		c.Responses++
+		switch x.identity() {
+		case "verified":
+			c.Verified++
+		case "unverified":
+			c.Unverified++
+		default:
+			c.Anonymous++
+		}
+	})
+	if x.streamed && g.hold > 0 && len(body) > g.hold {
+		g.uninspectable(x) // enforce would refuse it; the body was read, so its relations are still checked
+	}
 	vs := g.evaluate(x, body)
 	if len(vs) == 0 {
 		return pass()
 	}
 	blocked, contain := false, false
 	for _, v := range vs {
-		if v.mode == ModeEnforce {
+		if v.mode == ModeEnforce && !x.streamed {
 			blocked = true
 			if v.rel != NoAnonymousData {
 				contain = true

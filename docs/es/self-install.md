@@ -157,7 +157,7 @@ sudo sh possessio-install.sh --version <version> --release-url https://<release>
 
 ## 4. Observación y bloqueo
 
-Todo empieza en **observación**, excepto lo que siempre se rechaza (solicitudes malformadas, límites de tráfico, rechazos de la plataforma IIS/ASP.NET).
+Todo empieza en **observación**, excepto lo que siempre se rechaza (solicitudes malformadas, límites de tráfico, rechazos de la plataforma IIS/ASP.NET). Límites de tráfico: una dirección de cliente puede enviar 200 solicitudes de una vez y 100 por segundo después; por encima, el borde responde 429, también en observación. La pantalla "Traffic limits" de la consola muestra cuántas se rechazaron.
 
 | Parte | Empieza a bloquear |
 |---|---|
@@ -166,11 +166,17 @@ Todo empieza en **observación**, excepto lo que siempre se rechaza (solicitudes
 | Cualquier ruta en observación | La observación tiene dueño y vence en 30 días como máximo. Al vencer pasa a bloqueo, con avisos 7 días y 1 día antes. |
 | Firma del navegador (cookie ligada al navegador) | Cuando el operador lo decide, después de ver que los navegadores de los usuarios registran su clave. |
 
+**Bloquear ahora.** No hace falta esperar: `sudo /opt/possessio/current/deploy/container/apps.sh promote <aplicación>` pone una aplicación en bloqueo y `sudo /opt/possessio/current/deploy/container/waf-promote.sh now` hace lo mismo con el WAF. Ambos muestran antes lo que la observación habría rechazado, y preguntan. Las pantallas "Protected applications" y "WAF" tienen un botón que prepara los mismos comandos.
+
 **SIEM.** La telemetría está activa desde el primer arranque y no envía nada hasta que usted agregue un destino en la consola ([cómo hacerlo](telemetry.md)).
 
 **Historial del dispositivo.** La pantalla "Device history" de la consola funciona desde el primer arranque: lo que hizo cada dispositivo en las últimas 24 horas, con seudónimo, en una cadena firmada que la propia pantalla verifica. Para desactivarlo, agregue `POSSESSIO_HISTORY=off` a `/etc/possessio/host.env` y ejecute `sudo /opt/possessio/current/deploy/hardening/compose/start.sh`. Por encima de unas 45.000 peticiones al día, las más antiguas salen antes; [device-history.md §8.1](../../spec/suite/device-history.md#81-default-installation) explica cómo subir el límite.
 
 **Política del navegador (CSP).** La pantalla "Browser policy (CSP)" empieza en observación: el borde agrega dos cabeceras que solo informan (`Content-Security-Policy-Report-Only` y `Reporting-Endpoints`, con los informes del navegador enviados a `/__possessio/csp-report` en el mismo host), aprende lo que carga cada aplicación y no bloquea nada. Después cada ruta pasa a bloquear sola (`POSSESSIO_CSP_PROMOTE=attack`, el valor por defecto): tras la ventana limpia (14 días de aprendizaje, los últimos 7 sin cambios) y, mientras el borde esté bajo ataque, en el acto. Para aprobar a mano, ponga `POSSESSIO_CSP_PROMOTE=off` en `/etc/possessio/host.env`: la ruta aparece como "ready" y espera que usted la revise y la apruebe con `/opt/possessio/current/deploy/container/csp.sh`, como explica [csp.md §12](../../spec/suite/csp.md#12-default-installation-bk-cp55-bk-cp57-bk-cp73-bk-cp74); `csp.sh rollback` deshace una versión automática, y esa ruta pasa a esperarle. `POSSESSIO_CSP=off` lo desactiva todo. Después de cualquier cambio, ejecute `sudo /opt/possessio/current/deploy/hardening/compose/start.sh`.
+
+**Contratos por aplicación.** La pantalla "Contracts (guard)" empieza sin contratos. Un contrato enumera lo que acepta cada ruta de una aplicación; pegue uno ahí y la consola lo comprueba y da el comando para ejecutar en este servidor: `sudo /opt/possessio/current/deploy/container/guard.sh apply ARCHIVO`. Se firma con una clave creada en la instalación (`guard-operator.key`, en la carpeta de secretos y en la copia de seguridad de la configuración), y un archivo cambiado sin esa firma se rechaza. El contrato solo registra lo que rechazaría, hasta `sudo /opt/possessio/current/deploy/container/guard.sh promote APP`; `demote APP` y `undo` vuelven atrás, sin reiniciar. `POSSESSIO_GUARD=off` en `/etc/possessio/host.env` lo desactiva, tras ejecutar `sudo /opt/possessio/current/deploy/hardening/compose/start.sh`. Límites: [guard.md §17](../../spec/suite/guard.md#17-installed-gate-the-signed-local-file).
+
+**Guardia de salida (opcional).** Viene desactivada. Lee las respuestas de las rutas que usted elige y registra cuándo una lleva a un cliente los datos de otro. Reconoce registros señuelo que usted planta en las cuentas y campos de propietario que declara en respuestas JSON; otros datos pasan sin registro. La pantalla "Egress guard" muestra un archivo de ejemplo y los pasos: `sudo /opt/possessio/current/deploy/container/egress.sh apply APP ARCHIVO`, `canary CLIENTE`, `owners APP ARCHIVO` y `on`. No bloquea nada hasta `sudo /opt/possessio/current/deploy/container/egress.sh promote APP`, que muestra lo que se bloquearía y pide 1.000 respuestas leídas; `demote APP` vuelve atrás. En modo de bloqueo, una página cubierta de más de 64 KiB se rechaza. `sudo /opt/possessio/current/deploy/container/egress.sh off` la desactiva. Añade menos de 1 ms a la petición mediana de las aplicaciones cubiertas y nada a las demás. Los hallazgos también van a los destinos SIEM que usted registró. Necesita 192 MiB más de memoria. Límites: [output-content.md §10](../../spec/suite/output-content.md#10-in-the-installation).
 
 **Operación.** Las pantallas Start, Storage y Updates se alimentan de `possessio-ops`, que corre en el servidor como servicio de systemd y solo mide: no borra nada. Para activar la actualización automática después, ejecute `sudo /opt/possessio/current/deploy/container/units.sh auto-update`. `POSSESSIO_OPS=off` en `/etc/possessio/host.env`, seguido de `start.sh`, detiene el agente y también la guardia que cambia de versión. Detalles en [operations.md §12](../../spec/suite/operations.md#12-default-installation-bk-op55-to-bk-op59).
 
@@ -184,7 +190,9 @@ Todo empieza en **observación**, excepto lo que siempre se rechaza (solicitudes
 
 - **Sacar la protección del camino:** vuelva a apuntar el DNS o el origen de la CDN al servidor antiguo. Tarda el TTL del DNS; segundos con el proxy de Cloudflare.
 - **Detener la pila:** `sudo /opt/possessio/current/deploy/hardening/compose/start.sh --down`.
-- **Volver una aplicación a observación:** edite `/etc/possessio/apps.env` (la consola prepara el archivo) y ejecute `sudo deploy/container/apps.sh apply` en la VM; muestra la diferencia y guarda la versión anterior.
+- **Volver una aplicación a observación:** `sudo /opt/possessio/current/deploy/container/apps.sh demote <aplicación>` (14 días; `--days N`, como máximo 30). Muestra la diferencia y guarda la versión anterior.
+- **Volver el WAF a observación:** `sudo /opt/possessio/current/deploy/container/waf-promote.sh demote`; la promoción automática espera 7 días.
+- **Deshacer exactamente el último promote o demote:** `sudo /opt/possessio/current/deploy/container/apps.sh undo` devuelve `apps.env` byte a byte (modo, responsable y plazo de cada aplicación), y `sudo /opt/possessio/current/deploy/container/waf-promote.sh undo` hace lo mismo con el modo del WAF y el reloj de la observación.
 - Guarde los logs de la VM antes de reinstalar.
 
 No hay comando de desinstalación. Para empezar de cero, cree una VM nueva.
@@ -262,6 +270,8 @@ Desactivada por defecto. Con `POSSESSIO_ENROLL_DEVICES=on` (paso 5 del asistente
 - **Todavía no:** sin lista de revocación (CRL) de los certificados de dispositivo; un dispositivo revocado se rechaza porque el gate lee el registro, no por el certificado. step-ca como CA de dispositivos es la próxima fase.
 
 `devices.sh status` muestra el estado; `devices.sh off` la desactiva (después `apps.sh apply` para quitar la ruta).
+
+Para actuar sobre un dispositivo, copie su id en la pantalla de dispositivos y ejecute, en el servidor, `sudo devices.sh suspend ID` (rechazado hasta `resume ID`) o `sudo devices.sh revoke ID` (definitivo, pregunta antes). Cada cambio queda en el registro de auditoría con su usuario del servidor; repetir el comando no cambia nada. El gate lee el estado del dispositivo en cada petición, así que desde la siguiente un dispositivo suspendido o revocado se rechaza en las rutas que exigen dispositivo. El revoke no cierra las sesiones del usuario en el proveedor de identidad ni el acceso a rutas que no exigen dispositivo: eso solo ocurre con Shared Signals configurado (`POSSESSIO_SSF_CONFIG`, que envía `session-revoked`); sin él, cierre las sesiones en el proveedor de identidad.
 
 ### Certificados internos
 

@@ -14,6 +14,9 @@ for s in sh dash; do
   SH=$s bash "$here/install.test.sh" | grep -v '^  ok' || true
   SH=$s bash "$here/install.test.sh" >/dev/null 2>&1 || status=1
 done
+echo "== upgrade.test.sh"
+bash "$here/upgrade.test.sh" | grep -v "^  ok" || true
+bash "$here/upgrade.test.sh" >/dev/null 2>&1 || status=1
 echo "== advisor.test.sh"
 bash "$here/advisor.test.sh" | grep -v "^  ok" || true
 bash "$here/advisor.test.sh" >/dev/null 2>&1 || status=1
@@ -46,6 +49,22 @@ if command -v go >/dev/null 2>&1; then
 else
   echo "== waf-promote.test.sh: FALHOU, falta go no PATH"; status=1
 fi
+# Contratos por aplicação (guard.sh) com o possessio-gate guard e o openssl de verdade.
+if command -v go >/dev/null 2>&1; then
+  echo "== guard.test.sh"
+  out=$(bash "$here/guard.test.sh" 2>&1) || status=1
+  printf '%s\n' "$out" | grep -v "^  ok" || true
+else
+  echo "== guard.test.sh: FALHOU, falta go no PATH"; status=1
+fi
+# Guarda de saída (egress.sh) com o possessio-egress de verdade.
+if command -v go >/dev/null 2>&1; then
+  echo "== egress.test.sh"
+  out=$(bash "$here/egress.test.sh" 2>&1) || status=1
+  printf '%s\n' "$out" | grep -v "^  ok" || true
+else
+  echo "== egress.test.sh: FALHOU, falta go no PATH"; status=1
+fi
 # Backup da configuração (backup.sh) com o possessio-ops de verdade: agenda, chave, ajustes e restauração.
 if command -v go >/dev/null 2>&1; then
   echo "== backup.test.sh"
@@ -66,8 +85,8 @@ else
   status=1
 fi
 if command -v shellcheck >/dev/null 2>&1; then
-  shellcheck -s sh "$here/../install.sh" "$here/../host-prepare.sh" "$here/../docker-install.sh" "$here/../bootstrap.sh" "$here/../apps.sh" "$here/../ban.sh" "$here/../cloudflare.sh" "$here/../provider.sh" "$here/../update.sh" "$here/../enroll.sh" "$here/../waf-promote.sh" "$here/../check-public.sh" "$here/../support-spool.sh" "$here/../advisor.sh" "$here/../telemetry-setup.sh" "$here/../service-setup.sh" "$here/../csp.sh" "$here/../tetragon-log.sh" "$here/../certs.sh" "$here/../units.sh" "$here/../backup.sh" "$here/../devices.sh" "$here/stub" || status=1
-  shellcheck -s sh -S warning "$here/../wizard.sh" "$here/../lib/ui.sh" || status=1
+  shellcheck -s sh "$here/../install.sh" "$here/../host-prepare.sh" "$here/../docker-install.sh" "$here/../bootstrap.sh" "$here/../apps.sh" "$here/../ban.sh" "$here/../cloudflare.sh" "$here/../provider.sh" "$here/../update.sh" "$here/../enroll.sh" "$here/../waf-promote.sh" "$here/../check-public.sh" "$here/../support-spool.sh" "$here/../advisor.sh" "$here/../telemetry-setup.sh" "$here/../service-setup.sh" "$here/../csp.sh" "$here/../guard.sh" "$here/../egress.sh" "$here/../tetragon-log.sh" "$here/../certs.sh" "$here/../units.sh" "$here/../backup.sh" "$here/../devices.sh" "$here/stub" || status=1
+  shellcheck -s sh -S warning "$here/../wizard.sh" "$here/../lib/ui.sh" "$here/../lib/upgrade.sh" || status=1
   shellcheck "$here/../build.sh" "$here/../bundle.sh" "$here/../vault-local.sh" "$here/update.e2e.sh" || status=1
 fi
 [ "$status" -eq 0 ] && echo "container: todos os testes passaram" || echo "container: há falhas"

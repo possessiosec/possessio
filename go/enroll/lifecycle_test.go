@@ -315,7 +315,21 @@ func TestSuspendAndResume(t *testing.T) {
 	if d := f.h.device(t, id); d.State != Active || !d.UpdatedAt.Equal(t0.Add(time.Minute)) {
 		t.Error("retomado")
 	}
-	expect(t, DeviceNotActive, f.s.Resume("admin", id, "r3"))
+	// repetir não escreve de novo nem anexa à auditoria (BK-CD82)
+	f.h.clock.advance(time.Minute)
+	before, n := f.h.device(t, id), len(f.h.audit.Entries())
+	if err := f.s.Resume("admin", id, "r3"); err != nil {
+		t.Fatal(err)
+	}
+	if d := f.h.device(t, id); !d.Equal(before) || len(f.h.audit.Entries()) != n {
+		t.Error("repetição mudou o cadastro ou a auditoria")
+	}
+	if err := f.s.Suspend("admin", id, "r4"); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.s.Suspend("admin", id, "r5"); err != nil || len(f.h.audit.Entries()) != n+1 {
+		t.Errorf("segunda suspensão: %v, %d linhas", err, len(f.h.audit.Entries())-n)
+	}
 }
 
 // ---- Validade (BK-A13, BK-A35) ----

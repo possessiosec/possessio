@@ -23,7 +23,7 @@ import (
 func client(t *testing.T, s *ExtProc) extprocv3.ExternalProcessorClient {
 	t.Helper()
 	lis := bufconn.Listen(1 << 20)
-	go func() { _ = Serve(lis, s) }()
+	go func() { _ = Serve(nil, lis, s) }()
 	conn, err := grpc.NewClient("passthrough:///bufnet",
 		grpc.WithContextDialer(func(context.Context, string) (net.Conn, error) { return lis.Dial() }),
 		grpc.WithTransportCredentials(insecure.NewCredentials()))

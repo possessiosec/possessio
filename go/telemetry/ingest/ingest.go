@@ -439,7 +439,8 @@ func (g *GateLog) Parse(line string) ([]telemetry.Raw, error) {
 	r := telemetry.Raw{Source: "gate", Type: "gate.decision", Outcome: "info", Reason: str(m, "reason"), At: at, Component: "gate",
 		Attrs: map[string]any{"rid": str(m, "rid"), "caller": str(m, "caller"), "method": str(m, "htm"), "route": str(m, "route"),
 			"mode": str(m, "mode"), "decision": str(m, "decision"), "status": status, "config": str(m, "config"),
-			"jkt": str(m, "jkt"), "device_id": str(m, "device_id"), "x5t": str(m, "x5t#S256"), "sub": str(m, "sub_hash")}}
+			"jkt": str(m, "jkt"), "device_id": str(m, "device_id"), "x5t": str(m, "x5t#S256"), "sub": str(m, "sub_hash"),
+			"contract_action": str(m, "contract_action"), "contract_type": str(m, "contract_type"), "contract_field": str(m, "contract_field")}}
 	switch str(m, "decision") {
 	case "allow":
 		r.Outcome, r.Level = "allow", "info"
@@ -474,7 +475,8 @@ type Tail struct {
 	buf         []byte
 	skipping    bool
 	atEnd       bool
-	mark        int64 // onde começa a primeira linha ainda não devolvida: é o que o Cursor guarda
+	end         os.FileInfo // o arquivo e o tamanho na criação, quando começa do fim
+	mark        int64       // onde começa a primeira linha ainda não devolvida: é o que o Cursor guarda
 	resume      *Cursor
 	maxPoll     int64
 	Truncations int
@@ -482,9 +484,18 @@ type Tail struct {
 	Rotations   int
 }
 
-// NewTail cria o seguidor; fromEnd começa no fim do arquivo atual (padrão para o Tetragon).
+// NewTail cria o seguidor; fromEnd começa no fim do arquivo atual (padrão para o Tetragon). O fim é o desta chamada,
+// não o do primeiro Poll: linha escrita entre a partida e a primeira leitura é nova e sai.
 func NewTail(path string, fromEnd bool) *Tail {
-	return &Tail{path: path, atEnd: fromEnd, maxPoll: MaxPoll}
+	t := &Tail{path: path, atEnd: fromEnd, maxPoll: MaxPoll}
+	if fromEnd {
+		if st, err := os.Stat(path); err == nil {
+			t.end = st
+		} else {
+			t.atEnd = false // não existia na partida: tudo o que aparecer nele é novo
+		}
+	}
+	return t
 }
 
 // MaxPoll é o teto de bytes lidos por Poll; o resto fica para o próximo.
@@ -505,10 +516,11 @@ func (t *Tail) Poll() []string {
 			t.resume, t.atEnd = nil, false
 		}
 		if t.atEnd {
-			if st, err := f.Stat(); err == nil {
-				t.off, t.mark = st.Size(), st.Size()
+			// o mesmo arquivo da partida, sem truncamento: segue de onde ele terminava; outro (girado no meio) é novo
+			if st, err := f.Stat(); err == nil && t.end != nil && os.SameFile(st, t.end) && st.Size() >= t.end.Size() {
+				t.off, t.mark = t.end.Size(), t.end.Size()
 			}
-			t.atEnd = false
+			t.atEnd, t.end = false, nil
 		}
 	}
 	st, err := t.f.Stat()

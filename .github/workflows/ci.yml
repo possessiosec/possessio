@@ -62,7 +62,9 @@ jobs:
 
   lane:
     needs: plan
-    runs-on: ubuntu-latest
+    # hardening no Ubuntu 24.04 (OpenSSL 3.0.13, o dos servidores): com um OpenSSL mais novo, certs.test e start.test
+    # passavam e a renovação falhava no servidor (BK-CR01); o ci.sh confere a versão.
+    runs-on: ${{ matrix.lane == 'hardening' && 'ubuntu-24.04' || 'ubuntu-latest' }}
     strategy:
       fail-fast: false
       matrix:
@@ -104,6 +106,12 @@ jobs:
           fi
           tools/ci/ci.sh lane ${{ matrix.lane }}
           bash tools/ci/verify-forge.sh summary ${{ matrix.lane }} .ci/summary.tsv
+      - name: Provas em Docker (Redis e PostgreSQL reais, tags redisint e pgint)
+        if: matrix.lane == 'hardening'
+        env: { POSSESSIO_HARDENING_DOCKER: '1' }
+        run: >-
+          bash deploy/hardening/test/mtls.test.sh &&
+          bash deploy/hardening/test/pgint.test.sh
       - if: always()
         uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
         with:

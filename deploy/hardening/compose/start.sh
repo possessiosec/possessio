@@ -20,6 +20,8 @@
 # Política do navegador (S-0054, BK-CP70) em observação; POSSESSIO_CSP=off a tira da borda. Ela passa a barrar sozinha
 # (POSSESSIO_CSP_PROMOTE=attack, o padrão): depois da janela limpa e, sob ataque, na hora. window promove só pela janela;
 # off deixa a aprovação com o operador (csp.sh).
+# Sync do plano de controle (BK-R10, BK-CO39): só com POSSESSIO_SYNC_CONFIG=<pasta da configuração>/sync/sync.json entra o
+# compose.sync.yaml; a cada subida o service-setup.sh refaz a confiança pública da console e copia o pacote aplicado.
 # Matrícula de aparelhos (compose-enroll fase A, BK-CD75): só com POSSESSIO_ENROLL_DEVICES=on entra o compose.devices.yaml,
 # com o papel possessio_enroll no banco e o deploy/container/devices.sh preparando CA de aparelhos, certificado e senha.
 #
@@ -46,7 +48,7 @@ load_env() {
   done <"$1"
 }
 load_env "${POSSESSIO_HOST_ENV:-/etc/possessio/host.env}" \
-  'POSSESSIO_(HOST_ENV_VERSION|ARCH|RUNTIME|COMPOSE|LSM|APPARMOR_MODE|SECOPT_(DEFAULT|ENVOY|WAF|RELAY)|SECCOMP_DIR|ACCEPT_NO_LSM|TETRAGON|BASE|BASE_MODE|IDP|TRAP|SIGNER_ISSUER|SIGNER_IDENTITY|TRUST_POLICY|ENVOY_CONFIG|SECRETS_DIR|PKI_DIR|CONFIG_DIR|DATA_DIR|LOCAL_VAULT|GATE_ASSERTION_KEY|ENROLL|COLLECTOR_URL|DECEIVE|DECEIVE_LANGS|TELEMETRY|HISTORY|REMOTE_SUPPORT|CSP|CSP_PROMOTE|OPS|ENROLL_DEVICES|ENROLL_DEVICES_HOST|ENROLL_TOKEN_(ISSUER|AUDIENCE)|ENROLL_JWKS_URI|ENROLL_STEP_UP_(CLAIM|VALUES)|ENROLL_APPATTEST_(TEAM|BUNDLE)_ID|ENROLL_ANDROID_KEY)|DOCKER_HOST'
+  'POSSESSIO_(HOST_ENV_VERSION|ARCH|RUNTIME|COMPOSE|LSM|APPARMOR_MODE|SECOPT_(DEFAULT|ENVOY|WAF|RELAY)|ROLLOVER|SECCOMP_DIR|ACCEPT_NO_LSM|TETRAGON|BASE|BASE_MODE|IDP|TRAP|SIGNER_ISSUER|SIGNER_IDENTITY|TRUST_POLICY|ENVOY_CONFIG|SECRETS_DIR|PKI_DIR|CONFIG_DIR|DATA_DIR|LOCAL_VAULT|GATE_ASSERTION_KEY|ENROLL|COLLECTOR_URL|DECEIVE|DECEIVE_LANGS|TELEMETRY|HISTORY|REMOTE_SUPPORT|CSP|CSP_PROMOTE|OPS|GUARD|EGRESS|ENROLL_DEVICES|ENROLL_DEVICES_HOST|ENROLL_TOKEN_(ISSUER|AUDIENCE)|ENROLL_JWKS_URI|ENROLL_STEP_UP_(CLAIM|VALUES)|ENROLL_APPATTEST_(TEAM|BUNDLE)_ID|ENROLL_ANDROID_KEY|SYNC_CONFIG)|DOCKER_HOST'
 load_env "${POSSESSIO_RELEASE_ENV:-$bundle/release.env}" 'POSSESSIO_(VERSION|[A-Z]+_IMAGE)'
 # LSM por zona: só os valores que install.sh escreve; nada de unconfined nem label=disable.
 for k in POSSESSIO_SECOPT_DEFAULT POSSESSIO_SECOPT_ENVOY POSSESSIO_SECOPT_WAF POSSESSIO_SECOPT_RELAY; do
@@ -78,9 +80,10 @@ case "${POSSESSIO_TRAP:-off}" in
   on) files+=(-f "$here/compose.trap.yaml") ;;
   *) echo "start: POSSESSIO_TRAP desconhecido: $POSSESSIO_TRAP (use on ou off)" >&2; exit 1 ;;
 esac
-for k in POSSESSIO_TELEMETRY POSSESSIO_HISTORY POSSESSIO_REMOTE_SUPPORT POSSESSIO_CSP POSSESSIO_OPS; do
+for k in POSSESSIO_TELEMETRY POSSESSIO_HISTORY POSSESSIO_REMOTE_SUPPORT POSSESSIO_CSP POSSESSIO_OPS POSSESSIO_GUARD; do
   case "${!k:-on}" in on|off) ;; *) echo "start: $k desconhecido: ${!k} (use on ou off)" >&2; exit 1 ;; esac
 done
+case "${POSSESSIO_EGRESS:-off}" in on|off) ;; *) echo "start: POSSESSIO_EGRESS desconhecido: $POSSESSIO_EGRESS (use on ou off)" >&2; exit 1 ;; esac
 case "${POSSESSIO_CSP_PROMOTE:-attack}" in off|window|attack) ;; *) echo "start: POSSESSIO_CSP_PROMOTE desconhecido: $POSSESSIO_CSP_PROMOTE (use off, window ou attack)" >&2; exit 1 ;; esac
 # Segundo salto (relay.md, BK-RY30): apps.sh apply escreve compose.relay.yaml ao lado da configuração quando alguma
 # aplicação tem relay; o arquivo é do root e só tem os serviços relay-<nome> e a rede deles.
@@ -110,6 +113,20 @@ case "${POSSESSIO_ENROLL_DEVICES:-off}" in
   on) devices=1; files+=(-f "$here/compose.devices.yaml") ;;
   *) echo "start: POSSESSIO_ENROLL_DEVICES desconhecido: $POSSESSIO_ENROLL_DEVICES (use on ou off)" >&2; exit 1 ;;
 esac
+# Sync do plano de controle (BK-R10, BK-CO39): desligado por padrão. Ligado, o gate lê a configuração na pasta do sync
+# (só leitura) e a console recebe só a cópia do pacote aplicado. O caminho é fixo porque o sync.json, lido dentro do
+# contêiner, nomeia os outros arquivos por /etc/possessio/sync; outro valor recusa, para o gate não subir sem o sync
+# que o operador pediu.
+sync_on=
+sync_conf="${POSSESSIO_CONFIG_DIR:-/etc/possessio}/sync/sync.json"
+case "${POSSESSIO_SYNC_CONFIG:-}" in
+  "") ;;
+  "$sync_conf") sync_on=1; files+=(-f "$here/compose.sync.yaml") ;;
+  *) echo "start: recusado, POSSESSIO_SYNC_CONFIG=$POSSESSIO_SYNC_CONFIG: use $sync_conf (o gate o lê em /etc/possessio/sync/sync.json)" >&2; exit 1 ;;
+esac
+if [ -n "$sync_on" ] && [ "${1:-}" != --down ] && [ ! -f "$sync_conf" ]; then
+  echo "start: recusado, POSSESSIO_SYNC_CONFIG ligado e $sync_conf ausente" >&2; exit 1
+fi
 case "${DOCKER_HOST:-unix://}" in unix://*) ;; *) echo "start: recusado, DOCKER_HOST só por socket unix local" >&2; exit 1 ;; esac
 
 # Comando do Compose: "docker compose" (padrão) ou "docker-compose" (Podman via podman.socket).
@@ -145,8 +162,10 @@ if [ -n "$devices" ]; then
   sh "$bundle/deploy/container/devices.sh" ensure || { echo "start: recusado, matrícula de aparelhos ligada e não preparada (devices.sh check)" >&2; exit 1; }
 fi
 
+# shellcheck source=deploy/hardening/compose/rollover.sh
+. "$here/rollover.sh"
 refs=$(mktemp "${TMPDIR:-/tmp}/possessio-start.XXXXXX")
-trap 'rm -f "$refs"' EXIT
+trap 'rm -f "$refs"; zd_exit' EXIT
 
 "${dc[@]}" "${files[@]}" config --images >"$refs" || { echo "start: compose inválido" >&2; exit 1; }
 [ -s "$refs" ] || { echo "start: nenhuma imagem no compose" >&2; exit 1; }
@@ -183,6 +202,12 @@ else
   if [ "${POSSESSIO_HISTORY:-on}" = off ]; then echo "start: história do aparelho desligada (POSSESSIO_HISTORY=off)" >&2
   else echo "start: AVISO, a pilha sobe SEM a história do aparelho até o motivo acima ser resolvido (rode start.sh de novo)" >&2; fi
 fi
+# Sync do plano de controle (BK-CO39): pastas do estado do gate e da cópia do pacote, cópia do pacote aplicado e, pela
+# imagem do gate já verificada, o arquivo de confiança pública da console, refeito a cada subida (instalação e cada
+# atualização passam por aqui). Falha não impede a subida: a proteção não depende da tela, que diz no_trust.
+if [ -n "$sync_on" ]; then
+  sh "$ssetup" ensure sync || echo "start: AVISO, sync ligado e a confiança pública da console não foi refeita: a tela Política e pacotes mostra o pacote como não verificado (no_trust) até isto passar (rode start.sh de novo)" >&2
+fi
 # Suporte remoto (BK-RSUP19): só as pastas que a console monta. A ponte não é instalada aqui.
 sh "$ssetup" placeholders support || echo "start: aviso, pastas do suporte remoto não criadas; a console pode não subir" >&2
 if [ "${POSSESSIO_REMOTE_SUPPORT:-on}" = off ]; then
@@ -199,27 +224,46 @@ else
   export POSSESSIO_OPS_STATUS=""
   echo "start: aviso, sem o agente de operação (precisa de systemd e do install.sh apply --systemd): Início, Armazenamento e Atualizações ficam sem dados" >&2
 fi
+# Contratos por aplicação (BK-G94, BK-CD83): chave do operador e a pasta que gate e console montam só leitura. Sem a
+# chave nada muda no que já vale: o gate só precisa da pública. Desligado, os dois recebem a pasta vazia de nome.
+gdir="${POSSESSIO_CONFIG_DIR:-/etc/possessio}/guard"
+if [ "${POSSESSIO_GUARD:-on}" = off ]; then
+  export POSSESSIO_GUARD_DIR=""
+  echo "start: contratos por aplicação desligados (POSSESSIO_GUARD=off)" >&2
+else
+  unset POSSESSIO_GUARD_DIR
+  sh "$bundle/deploy/container/guard.sh" ensure || echo "start: aviso, sem a chave do operador: os contratos em vigor seguem valendo, mas guard.sh não assina outros até o motivo acima ser resolvido" >&2
+fi
+[ -d "$gdir" ] || { mkdir -p "$gdir" && chmod 0755 "$gdir"; } || echo "start: aviso, $gdir não criada; gate e console podem não subir" >&2
 # Política do navegador (BK-CP55, BK-CP73): o filtro só entra na borda que o apps.sh gerou, com o serviço pronto, e sai
 # dela quando a proteção é desligada; cada aplicação tem o seu modo no host virtual dela. Mudou a borda, o Envoy é
 # recriado no fim. A marca envoy-recreate.pending (o apps.sh a grava antes de trocar o arquivo) sobrevive a uma subida
 # que falhou: o arquivo já igual não esconde que o Envoy em execução ainda tem a borda velha.
 edge_pending="${POSSESSIO_CONFIG_DIR:-/etc/possessio}/envoy-recreate.pending"
 edge_changed="" csp_mode=off csp_apps=()
+# Borda gerada por uma versão sem a página de manutenção (BK-OP63): gerada de novo com as mesmas respostas. Falhou: a de
+# antes continua valendo, e a troca é no lugar.
+if [ -n "${POSSESSIO_ENVOY_CONFIG:-}" ] && [ -f "$POSSESSIO_ENVOY_CONFIG" ] && [ -f "${POSSESSIO_CONFIG_DIR:-/etc/possessio}/apps.env" ] \
+  && ! grep -q possessio.maintenance.percent "$POSSESSIO_ENVOY_CONFIG"; then
+  if POSSESSIO_EDGE_RESTART=true sh "$bundle/deploy/container/apps.sh" refresh "${POSSESSIO_CONFIG_DIR:-/etc/possessio}/apps.env" >&2; then
+    : >"$edge_pending"; edge_changed=1
+  else echo "start: AVISO, a borda não foi atualizada para esta versão; a de antes continua (apps.sh refresh)" >&2; fi
+fi
 if [ "${POSSESSIO_CSP:-on}" = on ]; then
   if [ -z "${POSSESSIO_ENVOY_CONFIG:-}" ]; then echo "start: sem POSSESSIO_ENVOY_CONFIG, a borda não é a do apps.sh: a CSP não entra nela" >&2
   elif line=$(sh "$ssetup" ensure csp); then read -r csp_mode csp_apps_line <<<"$line"; read -ra csp_apps <<<"${csp_apps_line:-}"
   else csp_mode=off; fi
 fi
-csp_edge() { # csp_edge <modo> [APP=modo ...]: 0 com a borda nesse modo
+edge_cmd() { # edge_cmd csp-edge <modo> [APP=modo ...] | egress-edge [APP=modo ...]: 0 com a borda nesse estado
   local rc=0
   [ -n "${POSSESSIO_ENVOY_CONFIG:-}" ] || return 0
-  sh "$bundle/deploy/container/apps.sh" csp-edge "$@" || rc=$?
+  sh "$bundle/deploy/container/apps.sh" "$@" || rc=$?
   [ "$rc" = 10 ] && { edge_changed=1; rc=0; }
   return "$rc"
 }
-if [ "$csp_mode" != off ] && ! csp_edge "$csp_mode" ${csp_apps[@]+"${csp_apps[@]}"}; then csp_mode=off; fi
+if [ "$csp_mode" != off ] && ! edge_cmd csp-edge "$csp_mode" ${csp_apps[@]+"${csp_apps[@]}"}; then csp_mode=off; fi
 if [ "$csp_mode" = off ]; then
-  csp_edge off || { echo "start: recusado, a borda ainda depende da CSP e não deu para tirá-la" >&2; exit 1; }
+  edge_cmd csp-edge off || { echo "start: recusado, a borda ainda depende da CSP e não deu para tirá-la" >&2; exit 1; }
   export POSSESSIO_CSP_REPLICAS=0 POSSESSIO_CSP_DIR="" POSSESSIO_CSP_EVENTS="" POSSESSIO_CSP_STATE=""
   sh "$ssetup" placeholders csp || echo "start: aviso, pastas da CSP não criadas; a console pode não subir" >&2
   if [ "${POSSESSIO_CSP:-on}" = off ]; then echo "start: política do navegador desligada (POSSESSIO_CSP=off)" >&2
@@ -235,6 +279,27 @@ case "$csp_promote" in
   window) export POSSESSIO_CSP_PROPOSE=false POSSESSIO_CSP_POLICY_MODE=rw POSSESSIO_CSP_POSTURE="" ;;
   attack) export POSSESSIO_CSP_PROPOSE=false POSSESSIO_CSP_POLICY_MODE=rw POSSESSIO_CSP_POSTURE=/etc/envoy/runtime ;;
 esac
+# Guarda de saída (S-0038, BK-QC17, BK-CD84): opcional, fora por padrão. Ligada, o filtro entra só no host virtual das
+# aplicações que têm arquivo em egress/. Se a preparação falha, a borda fica como está: tirar o filtro deixaria sem
+# leitura uma aplicação já em bloqueio; quem o tira é POSSESSIO_EGRESS=off.
+egress_line=""
+if [ "${POSSESSIO_EGRESS:-off}" = on ]; then
+  export POSSESSIO_EGRESS_DIR=/var/log/possessio-egress
+  if [ -z "${POSSESSIO_ENVOY_CONFIG:-}" ]; then echo "start: sem POSSESSIO_ENVOY_CONFIG, a borda não é a do apps.sh: a guarda de saída não entra nela" >&2
+  elif egress_line=$(sh "$ssetup" ensure egress); then
+    read -ra egress_apps <<<"$egress_line"
+    edge_cmd egress-edge ${egress_apps[@]+"${egress_apps[@]}"} || echo "start: AVISO, a guarda de saída não entrou na borda (motivo acima); ela fica como estava" >&2
+    [ -n "$egress_line" ] || echo "start: guarda de saída ligada e sem aplicação: egress.sh apply APP ARQUIVO" >&2
+  else
+    echo "start: AVISO, guarda de saída não preparada (motivo acima); a borda fica como estava" >&2
+    egress_line=$(sed -n 's/^ *# possessio-egress:begin vhost //p' "$POSSESSIO_ENVOY_CONFIG" 2>/dev/null || true)
+  fi
+else
+  edge_cmd egress-edge || { echo "start: recusado, a borda ainda depende da guarda de saída e não deu para tirá-la" >&2; exit 1; }
+  export POSSESSIO_EGRESS_DIR=""
+fi
+sh "$ssetup" placeholders egress || echo "start: aviso, pastas da guarda de saída não criadas; a console pode não subir" >&2
+if [ -n "$egress_line" ]; then export POSSESSIO_EGRESS_REPLICAS=1; else export POSSESSIO_EGRESS_REPLICAS=0; fi
 # Vault local do instalador (S-0040, BK-CD66): de pé e desselado antes do gate, ligado à rede kms antes do up -d.
 vlocal="$bundle/deploy/container/vault-local.sh"
 if [ "${POSSESSIO_LOCAL_VAULT:-}" = 1 ]; then "$vlocal" up || { echo "start: Vault local não subiu" >&2; exit 1; }; fi
@@ -256,12 +321,17 @@ fi
 # partir. Com o connect só depois do up -d, a primeira partida do gate morria em "no such host" (simulador de
 # operador). up --no-start cria redes e contêineres sem subir nada; o connect do fim fica como garantia (idempotente).
 if [ "${POSSESSIO_LOCAL_VAULT:-}" = 1 ]; then
-  "${dc[@]}" "${files[@]}" up --no-start --no-build --pull never "$@" || exit 1
+  # Com o gate no ar a rede existe, e este passo recriaria parados os contêineres que mudaram (BK-OP61): fica de fora.
+  if [ -z "$("${dc[@]}" "${files[@]}" ps -q gate 2>/dev/null)" ]; then
+    "${dc[@]}" "${files[@]}" up --no-start --no-build --pull never "$@" || exit 1
+  fi
   "$vlocal" connect || { echo "start: Vault local fora da rede kms" >&2; exit 1; }
 fi
 [ -f "$edge_pending" ] && edge_changed=1
+# Com a pilha no ar, cada componente do caminho do pedido é trocado sem derrubar o tráfego (BK-OP61..BK-OP68).
+zd_plan "$@" || { echo "start: recusado, a troca não terminou" >&2; exit 1; }
 envoy_before=$("${dc[@]}" "${files[@]}" ps -q envoy 2>/dev/null || true)
-"${dc[@]}" "${files[@]}" up -d --no-build --pull never "$@" || exit 1
+[ -n "$up_skip" ] || "${dc[@]}" "${files[@]}" up -d --no-build --pull never ${up_args[@]+"${up_args[@]}"} || exit 1
 if [ -n "$edge_changed" ]; then
   # O up acima já recria o Envoy quando a imagem dele mudou (atualização): recriar de novo derrubaria o tráfego duas
   # vezes. Só força quando o contêiner é o mesmo de antes do up.
@@ -308,3 +378,16 @@ registry() {
     | "${dc[@]}" "${files[@]}" exec -T postgres psql -q -X -1 -v ON_ERROR_STOP=1 -U postgres -d possessio >/dev/null
 }
 registry || { echo "start: o cadastro (papel possessio_gate de deploy/sql/gate-read-side.sql) não foi preparado: o gate recusa por unavailable.REGISTRY até isto passar; rode start.sh de novo" >&2; exit 1; }
+# Chave pública com que a guarda de saída confere o contexto que o gate assina (BK-QC11): só depois do gate de pé. O
+# serviço relê o arquivo sozinho; sem ele, a identidade vem só do login declarado, e o resto aparece como não conferido.
+if [ -n "$egress_line" ]; then
+  jw="${POSSESSIO_CONFIG_DIR:-/etc/possessio}/egress/gate-jwks.json" got=""
+  for ((i = 0; i < ${POSSESSIO_JWKS_WAIT:-15}; i++)); do
+    got=$("${dc[@]}" "${files[@]}" exec -T gate /possessio-gate jwks 2>/dev/null </dev/null) || got=""
+    case "$got" in *'"kty":"EC"'*) break ;; esac
+    got=""; sleep 1
+  done
+  if [ -z "$got" ] || ! printf '%s\n' "$got" >"$jw.new" || ! chmod 0644 "$jw.new" || ! mv -f "$jw.new" "$jw"; then
+    echo "start: AVISO, guarda de saída sem a chave pública do gate: rode start.sh de novo com o gate de pé" >&2
+  fi
+fi

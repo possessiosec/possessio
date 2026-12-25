@@ -35,7 +35,7 @@ h_called "boot sem HOME chega ao up" "up -d --no-build --pull never"
 # Vault local (simulador de operador): o gate partia antes do Vault estar na rede kms e morria em "no such host".
 # A rede é criada com up --no-start, o Vault entra nela e só então vem o up -d; sem o Vault local, nada muda.
 grep -q -- "--no-start" "$STUB_LOG" && h_failed "sem Vault local não há up --no-start" || h_pass "sem Vault local não há up --no-start"
-lns=$(grep -n -e 'up --no-start --no-build --pull never' -e '"$vlocal" connect' -e 'up -d --no-build --pull never "$@"' "$S" | cut -d: -f1 | tr '\n' ' ')
+lns=$(grep -n -e 'up --no-start --no-build --pull never' -e '"$vlocal" connect' -e 'up -d --no-build --pull never ${up_args' "$S" | cut -d: -f1 | tr '\n' ' ')
 set -- $lns
 if [ $# -eq 4 ] && [ "$1" -lt "$2" ] && [ "$2" -lt "$3" ] && [ "$3" -lt "$4" ] \
   && sed -n "${1}p;${2}p;${4}p" "$S" | grep -c 'connect' | grep -qx 2 && sed -n "${3}p" "$S" | grep -q 'up -d'; then
@@ -177,6 +177,20 @@ mv "$H_TMP/sec/history-signing.key" "$H_TMP/guardada"; : >"$STUB_LOG"
 POSSESSIO_TELEMETRY=off POSSESSIO_TELEMETRY_IMAGE='' h_run "$S"; h_expect "sem como preparar, a pilha sobe sem ela, com aviso" 0 "SEM a história do aparelho"
 [ "$(hcalls)" = "HISTORY replicas=[0] dir=[] feed=[]" ] && h_pass "sem como preparar: zero réplicas" || h_failed "sem como preparar" "$(hcalls)"
 mv -f "$H_TMP/guardada" "$H_TMP/sec/history-signing.key"
+# BK-G94, ST-1261: contratos por aplicação. Chave do operador criada uma vez; desligado, gate e console não leem a pasta;
+# sem a chave, o que já foi assinado segue valendo.
+gcalls() { grep "^GUARD " "$STUB_LOG" | tail -1; }
+[ -s "$H_TMP/sec/guard-operator.key" ] && [ -s "$H_TMP/conf/guard/operator.pub" ] && h_pass "chave do operador criada na subida" || h_failed "sem chave do operador" "$(ls "$H_TMP/sec")"
+: >"$STUB_LOG"; h_run "$S"; h_expect "contratos no padrão do compose" 0
+[ "$(gcalls)" = "GUARD dir=[ausente]" ] && h_pass "gate e console leem a pasta" || h_failed "contratos" "$(gcalls)"
+printf '%s\n' "POSSESSIO_GUARD=off" >"$HE"; : >"$STUB_LOG"
+POSSESSIO_HOST_ENV=$HE h_run "$S"; h_expect "contratos desligados no host.env" 0 "contratos por aplicação desligados"
+[ "$(gcalls)" = "GUARD dir=[]" ] && [ -d "$H_TMP/conf/guard" ] && h_pass "desligado: sem pasta para o gate e a console" || h_failed "desligado" "$(gcalls)"
+POSSESSIO_GUARD=1 h_run "$S"; h_expect "POSSESSIO_GUARD desconhecido é recusado" 1 "POSSESSIO_GUARD desconhecido"
+mv "$H_TMP/sec/guard-operator.key" "$H_TMP/guardada"; : >"$STUB_LOG"
+h_run "$S"; h_expect "sem a chave do operador a pilha sobe, com aviso" 0 "sem a chave do operador"
+[ "$(gcalls)" = "GUARD dir=[ausente]" ] && [ ! -e "$H_TMP/sec/guard-operator.key" ] && h_pass "os contratos assinados seguem valendo, sem chave nova" || h_failed "sem a chave" "$(gcalls)"
+mv -f "$H_TMP/guardada" "$H_TMP/sec/guard-operator.key"
 # BK-RSUP19, ST-1154: a console sobe com a tela de suporte remoto pronta e nenhuma ponte instalada; desligada, sem soquete.
 scalls() { grep "^SUPPORT " "$STUB_LOG" | tail -1; }
 : >"$STUB_LOG"; h_run "$S"; [ "$(scalls)" = "SUPPORT socket=[ausente] state=[ausente]" ] && [ -d "$POSSESSIO_RUN_DIR" ] && h_pass "suporte remoto: tela no padrão do compose e pasta do soquete" || h_failed "suporte remoto" "$(scalls)"
@@ -241,6 +255,37 @@ sed '/possessio-l7:end early-routes/d' "$H_DIR/mtls/envoy-production.yaml" >"$EV
 h_run "$S"; h_expect "borda sem onde pôr o filtro: a pilha sobe sem a CSP" 0 "SEM a política do navegador"
 cmp -s "$EV" "$EV.antes" && [ "$(pcalls)" = "CSP replicas=[0] dir=[] promove=[true/ro/]" ] && h_pass "borda intacta" || h_failed "borda mudou" "$(pcalls)"
 POSSESSIO_CSP_PROMOTE=sim h_run "$S"; h_expect "promoção desconhecida é recusada" 1 "POSSESSIO_CSP_PROMOTE desconhecido"
+# S-0038 BK-CD84, ST-1273: a guarda de saída é opcional; ligada, entra só no host virtual das aplicações com arquivo.
+gcalls() { grep "^EGRESS " "$STUB_LOG" | head -1; }
+cp "$H_DIR/mtls/envoy-production.yaml" "$EV"; h_run "$S"; cp "$EV" "$EV.csp"; : >"$STUB_LOG"
+export POSSESSIO_JWKS_WAIT=1; G="$H_TMP/conf/egress"
+h_run "$S"; h_expect "guarda de saída fora por padrão" 0; [ "$(gcalls)" = "EGRESS replicas=[0] dir=[]" ] && cmp -s "$EV" "$EV.csp" && h_pass "sem ela: zero réplicas, borda igual, console sem a tela" || h_failed "padrão" "$(gcalls)"
+[ -d "$H_TMP/data/egress-log" ] || [ -d "${POSSESSIO_DATA_DIR:-/srv/possessio}/egress-log" ] && h_pass "a pasta que a console monta existe" || h_failed "sem egress-log"
+printf 'POSSESSIO_EGRESS=on\n' >"$HE"; : >"$STUB_LOG"; POSSESSIO_HOST_ENV=$HE h_run "$S"; h_expect "ligada sem aplicação" 0 "sem aplicação"
+[ "$(gcalls)" = "EGRESS replicas=[0] dir=[/var/log/possessio-egress]" ] && cmp -s "$EV" "$EV.csp" && h_pass "sem aplicação nada muda na borda" || h_failed "sem aplicação" "$(gcalls)"
+printf 'POSSESSIO_APPS=1\nPOSSESSIO_APP_1_NAME=api\nPOSSESSIO_APP_1_HOST=api.example.com\n' >"$H_TMP/conf/apps.env"
+mkdir -p "$G/api" "$G/velha"; printf '{\n  "context": {\n    "origin": "https://antigo.example.com"\n  }\n}\n' | tee "$G/velha/egress.json" >"$G/api/egress.json"
+: >"$STUB_LOG"; STUB_JWKS=1 POSSESSIO_HOST_ENV=$HE h_run "$S"; h_expect "ligada, com aplicação" 0 "velha tem guarda de saída e não está no apps.env"
+[ "$(gcalls)" = "EGRESS replicas=[1] dir=[/var/log/possessio-egress]" ] && grep -q 'possessio-egress:begin vhost api open' "$EV" && h_called "Envoy recriado com o filtro" "--force-recreate envoy" || h_failed "ligada" "$(gcalls)"
+# BK-QC18: em observação o host virtual liga o filtro com observability_mode, que passa sem o serviço e não o espera.
+vkey() { sed -n '/possessio-egress:begin vhost api /,/possessio-egress:end vhost/p' "$EV" | grep -o 'possessio\.egress[a-z_]*:\|failure_mode_allow: [a-z]*' | tr '\n' ' '; }
+oblk() { awk -v n="$1" '/^ *- name: / { f = ($3 == n) } f' "$EV" | sed -n '/typed_config:/,/processing_mode:/p'; }
+[ "$(vkey)" = "possessio.egress_observe: failure_mode_allow: true " ] && oblk possessio.egress_observe | grep -qx ' *observability_mode: true' && oblk possessio.egress_observe | grep -q "initial_metadata: \[ { key: x-possessio-egress-mode, value: observe } \]" && h_pass "observação: observability_mode, failure_mode_allow true e metadado observe" || h_failed "observação sem observability_mode" "$(vkey)"
+grep -q 'https://api.example.com"' "$G/api/egress.json" && h_pass "endereço trocado no apps.env acompanha" || h_failed "endereço antigo"
+grep -q '"kty":"EC"' "$G/gate-jwks.json" && h_pass "chave pública do gate entregue" || h_failed "sem JWKS"
+"$H_DIR/check-edge-tls.sh" "$EV" >/dev/null 2>&1 && h_pass "borda com a guarda passa no check-edge-tls" || h_failed "check-edge-tls com a guarda"
+: >"$STUB_LOG"; POSSESSIO_HOST_ENV=$HE h_run "$S"; h_expect "gate que não responde: sobe e avisa" 0 "sem a chave pública do gate"
+grep -q '"kty":"EC"' "$G/gate-jwks.json" && h_pass "a chave de antes fica" || h_failed "JWKS apagado"; h_not_called "sem mudança o Envoy não é recriado pela guarda" "--force-recreate envoy"
+echo '{"canary":"enforce"}' >"$G/api/mode.json"; STUB_JWKS=1 POSSESSIO_HOST_ENV=$HE h_run "$S"; grep -q 'possessio-egress:begin vhost api closed' "$EV" && [ "$(vkey)" = "possessio.egress: failure_mode_allow: false " ] && ! oblk possessio.egress | grep -q observability_mode && oblk possessio.egress | grep -q "initial_metadata: \[ { key: x-possessio-egress-mode, value: enforce } \]" && h_pass "em bloqueio, filtro síncrono com metadado enforce e sem o serviço a rota recusa" || h_failed "seguiu aberta" "$(vkey)"
+# Falha na preparação com a aplicação em bloqueio: o filtro não sai da borda.
+cp "$EV" "$EV.fechada"; mv "$POSSESSIO_PKI_DIR/egress/egress.crt" "$H_TMP/egress.crt"; mv "$H_TMP/conf/ca" "$H_TMP/ca.fora"
+: >"$STUB_LOG"; STUB_JWKS=1 POSSESSIO_HOST_ENV=$HE h_run "$S"; h_expect "sem certificado nem CA: sobe e avisa" 0 "guarda de saída não preparada"
+cmp -s "$EV" "$EV.fechada" && [ "$(gcalls)" = "EGRESS replicas=[1] dir=[/var/log/possessio-egress]" ] && h_pass "e a borda segue fechada" || h_failed "a falha abriu a borda" "$(gcalls)"
+mv -f "$H_TMP/egress.crt" "$POSSESSIO_PKI_DIR/egress/egress.crt"; mv "$H_TMP/ca.fora" "$H_TMP/conf/ca"
+printf 'POSSESSIO_EGRESS=off\n' >"$HE"; : >"$STUB_LOG"; POSSESSIO_HOST_ENV=$HE h_run "$S"; h_expect "desligada" 0
+cmp -s "$EV" "$EV.csp" && [ -f "$G/api/mode.json" ] && h_called "desligada: a borda volta byte a byte e os arquivos ficam" "--force-recreate envoy" || h_failed "desligar"
+POSSESSIO_EGRESS=talvez h_run "$S"; h_expect "valor desconhecido é recusado" 1 "POSSESSIO_EGRESS desconhecido"
+unset POSSESSIO_JWKS_WAIT
 unset POSSESSIO_ENVOY_CONFIG POSSESSIO_PKI_DIR; rm -rf "$H_TMP/conf/ca" "$H_TMP/conf/apps.env" "$EV"*
 STUB_COSIGN_UNSIGNED="$POSSESSIO_TELEMETRY_IMAGE" h_run "$S"; h_expect "imagem da telemetria sem assinatura impede a subida" 1 "assinatura"
 
@@ -329,4 +374,48 @@ h_not_called "nada sobe com a chave exposta" " up "
 chmod 0400 "$H_TMP/sec/enroll-device-ca.key"
 : >"$STUB_LOG"; POSSESSIO_HOST_ENV=$HE h_run "$S" --down; h_expect "--down com a matrícula ligada" 0
 h_called "--down inclui o compose.devices.yaml" "compose.devices.yaml down"
+
+# BK-CO39: sync do plano de controle. Desligado, a pilha é a de antes: sem compose.sync.yaml e sem sync-trust. Ligado
+# (POSSESSIO_SYNC_CONFIG no host.env), soma o arquivo e refaz a confiança pública da console pela imagem do gate
+# verificada, antes do up; a falha do sync-trust avisa e a pilha sobe do mesmo jeito.
+SC="$H_TMP/conf/sync"; mkdir -p "$SC"; ST="$H_TMP/conf/sync-trust/trust.json"
+: >"$HE"; : >"$STUB_LOG"
+POSSESSIO_GATE_IMAGE=$SUITE POSSESSIO_HOST_ENV=$HE h_run "$S"; h_expect "sync desligado sobe como antes" 0
+h_called "sync desligado chega ao up" "up -d --no-build --pull never"
+h_not_called "sync desligado não soma o compose.sync.yaml" "compose.sync.yaml"
+h_not_called "sync desligado não roda o sync-trust" "sync-trust"
+[ ! -e "$H_TMP/data/sync-state" ] && [ ! -e "$H_TMP/data/sync-bundle" ] && [ ! -e "$ST" ] \
+  && h_pass "sync desligado não cria pastas nem confiança" || h_failed "sync desligado criou coisas" "$(ls "$H_TMP/data")"
+printf 'POSSESSIO_SYNC_CONFIG=%s\n' "$H_TMP/outro/sync.json" >"$HE"; : >"$STUB_LOG"
+POSSESSIO_HOST_ENV=$HE h_run "$S"; h_expect "POSSESSIO_SYNC_CONFIG fora da pasta do sync é recusado" 1 "use $SC/sync.json"
+h_not_called "nada sobe com o sync noutro lugar" " up "
+printf 'POSSESSIO_SYNC_CONFIG=%s\n' "$SC/sync.json" >"$HE"; : >"$STUB_LOG"
+POSSESSIO_HOST_ENV=$HE h_run "$S"; h_expect "sync ligado sem o arquivo é recusado" 1 "ausente"
+h_not_called "nada sobe com o sync ligado e sem arquivo" " up "
+echo '{"enabled":true}' >"$SC/sync.json"; : >"$STUB_LOG"
+POSSESSIO_GATE_IMAGE=$SUITE POSSESSIO_HOST_ENV=$HE h_run "$S"; h_expect "sync ligado sobe" 0
+h_called "sync ligado soma o compose.sync.yaml" "compose.sync.yaml up -d"
+h_called "sync-trust pela imagem do gate verificada, descartável e sem rede" "run --rm --pull never --network none --read-only --cap-drop ALL --security-opt no-new-privileges"
+h_called "pasta do sync só leitura, saída numa pasta vazia" "-v $SC:/etc/possessio/sync:ro -v $H_TMP/conf/.sync-trust."
+h_called "sync-trust do gate com a configuração montada" "--entrypoint /possessio-gate $SUITE sync-trust -config /etc/possessio/sync/sync.json -out /out/trust.json"
+t=$(grep -n -- ' sync-trust ' "$STUB_LOG" | head -1 | cut -d: -f1); u=$(grep -n -- 'up -d --no-build --pull never' "$STUB_LOG" | head -1 | cut -d: -f1)
+[ -n "$t" ] && [ -n "$u" ] && [ "$t" -lt "$u" ] && h_pass "confiança refeita antes do up" || h_failed "ordem do sync-trust" "$(cat "$STUB_LOG")"
+[ -s "$ST" ] && [ "$(stat -c %a "$ST" 2>/dev/null || stat -f %Lp "$ST")" = 644 ] && grep -q '"org":"acme"' "$ST" \
+  && h_pass "trust.json na pasta da console, 0644" || h_failed "trust.json" "$(ls -l "$H_TMP/conf/sync-trust" 2>&1)"
+[ -z "$(find "$H_TMP/conf" -maxdepth 1 -name '.sync-trust*')" ] && h_pass "pasta temporária do sync-trust removida" || h_failed "sobrou pasta temporária" "$(ls -A "$H_TMP/conf")"
+[ -d "$H_TMP/data/sync-state" ] && [ -d "$H_TMP/data/sync-bundle" ] && [ "$(stat -c %a "$H_TMP/data/sync-state" 2>/dev/null || stat -f %Lp "$H_TMP/data/sync-state")" = 700 ] \
+  && h_pass "pastas do estado do gate e da cópia do pacote, 0700" || h_failed "pastas do sync" "$(ls -l "$H_TMP/data")"
+cp "$ST" "$H_TMP/trust.antes"; : >"$STUB_LOG"
+STUB_SYNC_TRUST_FAIL=1 POSSESSIO_GATE_IMAGE=$SUITE POSSESSIO_HOST_ENV=$HE h_run "$S"; h_expect "sync-trust que falha não impede a subida" 0 "AVISO, sync ligado e a confiança pública da console não foi refeita"
+h_called "e a pilha sobe com o sync" "compose.sync.yaml up -d"
+cmp -s "$ST" "$H_TMP/trust.antes" && h_pass "falha mantém a confiança anterior" || h_failed "falha trocou trust.json"
+: >"$STUB_LOG"
+STUB_SYNC_TRUST_PRIV=1 POSSESSIO_GATE_IMAGE=$SUITE POSSESSIO_HOST_ENV=$HE h_run "$S"; h_expect "confiança com chave privada não entra e não impede a subida" 0 "sync-trust falhou"
+grep -q '"d"' "$ST" && h_failed "JWK com d chegou à console" "$(cat "$ST")" || h_pass "JWK com d não chega à pasta da console"
+: >"$STUB_LOG"
+POSSESSIO_HOST_ENV=$HE h_run "$S"; h_expect "sem a imagem do gate por digest: avisa e sobe" 0 "sem POSSESSIO_GATE_IMAGE por digest"
+h_called "sobe com o sync mesmo assim" "compose.sync.yaml up -d"
+: >"$STUB_LOG"; POSSESSIO_HOST_ENV=$HE h_run "$S" --down; h_expect "--down com o sync ligado" 0
+h_called "--down inclui o compose.sync.yaml" "compose.sync.yaml down"
+h_not_called "--down não roda o sync-trust" "sync-trust"
 h_done

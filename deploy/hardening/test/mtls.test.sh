@@ -15,6 +15,14 @@ if grep -E "^hostssl" "$M/pg_hba.conf" | grep -Evq "clientcert=verify-(ca|full)"
 grep -q 'match_typed_subject_alt_names' "$M/envoy-production.yaml" && grep -q 'spiffe://example.org/possessio/gate' "$M/envoy-production.yaml" \
   && h_pass "Envoy verifica o SPIFFE ID do gate" || h_failed "Envoy verifica o SPIFFE ID do gate"
 grep -q 'failure_mode_allow: false' "$M/envoy-production.yaml" && h_pass "ext_authz falha fechado" || h_failed "ext_authz falha fechado"
+# Gate ou WAF parado: 503 com Retry-After, nunca o 403 e o 500 padrão do Envoy (BK-L7-27).
+for f in ext_proc.v3.ExternalProcessor ext_authz.v3.ExtAuthz; do
+  awk -v f="$f" 'index($0, "@type") { on = index($0, f) } on && /status_on_error: \{ code: ServiceUnavailable \}/ { ok = 1 } END { exit !ok }' "$M/envoy-production.yaml" \
+    && h_pass "${f##*.} sem resposta: 503" || h_failed "${f##*.} sem status_on_error"
+  # E continua fechado: o 503 é a recusa, nunca a passagem ao legado.
+  awk -v f="$f" 'index($0, "@type") { on = index($0, f) } on && /failure_mode_allow: false/ { ok = 1 } on && /failure_mode_allow: true/ { bad = 1 } END { exit !(ok && !bad) }' "$M/envoy-production.yaml" \
+    && h_pass "${f##*.} fora do ar: falha fechado" || h_failed "${f##*.} sem failure_mode_allow: false"
+done
 # Envoy → possessio-waf também em mTLS (S-0028): o cluster do WAF tem TLS e confere o SPIFFE ID do WAF, e o WAF só
 # aceita o Envoy pelo SPIFFE ID, no Compose e no Kubernetes.
 waf_cluster=$(awk '/- name: possessio_waf/{f=1;next} f&&/^    - name: /{f=0} f' "$M/envoy-production.yaml")
@@ -106,7 +114,7 @@ if [ "${POSSESSIO_HARDENING_DOCKER:-0}" = 1 ]; then
   case "$H_OUT" in *PONG*) h_failed "Redis recusa texto claro" "$H_OUT" ;; *) h_pass "Redis recusa texto claro" ;; esac
 
   (cd "$H_ROOT/go" && POSSESSIO_IT_TLS_DIR="$P" POSSESSIO_IT_REDIS=127.0.0.1:16379 POSSESSIO_IT_POSTGRES=127.0.0.1:15432 \
-    go test -count=1 -race -run TestIntegrationRealRedisAndPostgresOverMutualTLS -v ./gate) >"$H_TMP/it.log" 2>&1
+    go test -tags redisint -count=1 -race -run TestIntegrationRealRedisAndPostgresOverMutualTLS -v ./gate) >"$H_TMP/it.log" 2>&1
     H_RC=$?; H_OUT=$(tail -20 "$H_TMP/it.log")
   h_expect "gate fala com Redis (ACL) e PostgreSQL (verify-full) reais em mTLS" 0 "PASS: TestIntegrationRealRedisAndPostgresOverMutualTLS"
 

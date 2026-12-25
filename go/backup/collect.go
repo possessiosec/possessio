@@ -69,7 +69,8 @@ func (l Layout) parts() []part {
 		// backup/: the server's half of the keys. relay/gate-jwks.json and seccomp/ come back from the installed release.
 		{name: "config", dir: l.Config, skip: map[string]bool{"backup": true, "seccomp": true}},
 		// audit/: restoring an older trail over a newer one would erase evidence.
-		{name: "console", dir: l.Console, skip: map[string]bool{"audit": true}},
+		// sessions.json: who is signed in now is not configuration, and a restore must not sign anyone in.
+		{name: "console", dir: l.Console, skip: map[string]bool{"audit": true, "sessions.json": true}},
 		{name: "install", dir: l.Install},
 		{name: PartVault, dir: l.Vault, data: true},
 		{name: PartDB, data: true},

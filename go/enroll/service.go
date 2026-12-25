@@ -384,7 +384,7 @@ func (s *EnrollmentService) Rebind(c Caller, presentedX5t string) (*RegisteredDe
 	return &out, nil
 }
 
-// Suspend — o certificado continua válido no TLS, mas o vínculo no gate recusa (BK-A31).
+// Suspend — o certificado continua válido no TLS, mas o vínculo no gate recusa (BK-A31). Idempotente, como Resume.
 func (s *EnrollmentService) Suspend(actor, deviceID, requestID string) error {
 	return s.transition(actor, deviceID, requestID, Active, Suspended, "suspend")
 }
@@ -405,6 +405,9 @@ func (s *EnrollmentService) transition(actor, deviceID, requestID string, from, 
 		}
 		if d == nil {
 			return refuse(DeviceUnknown)
+		}
+		if d.State == to {
+			return nil // já está assim: sem escrita e sem linha nova na auditoria
 		}
 		if d.State != from {
 			return refuse(DeviceNotActive)

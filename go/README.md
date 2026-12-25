@@ -35,7 +35,7 @@ listed at the end of this page.
 | `cmd/possessio-gate` | The gate process, environment variables in [`gate/README.md`](gate/README.md) Â§7; the production profile (S-0011) requires mTLS on `ext_authz`, Redis (`rediss://`, ACL user) and PostgreSQL (`verify-full`), secrets from `*_FILE` and a KMS key. `possessio-gate healthcheck` for the shell-less image |
 | `waf/`, `cmd/possessio-waf` | `possessio-waf` (S-0021): Coraza with OWASP CRS as an Envoy `ext_proc` server before the gate, and the readiness evaluator (`monitor` to `enforce` after 3 days). Build and test with `-tags no_fs_access` |
 | `l7/`, `cmd/possessio-l7`, `cmd/possessio-l7lab` | Layer 7 DoS limits (S-0029): `normal` and `paranoia` profiles rendered into the Envoy YAML blocks, the drift check, and the posture runtime layer; `possessio-l7lab` is the load lab (slow legacy, ext_authz stub, load generator, report) |
-| `egress/`, `cmd/possessio-egress` | `possessio-egress` (S-0038): per-account output guard, an Envoy `ext_proc` server after the gate that blocks another account's canary or owner field in a covered response and quarantines the holder |
+| `egress/`, `cmd/possessio-egress` | `possessio-egress` (S-0038): per-account output guard, an Envoy `ext_proc` server after the gate that records another account's canary or owner field in a covered response and, once promoted, blocks it and quarantines the holder |
 | `cmd/possessio-bench`, `cmd/possessio-microbench` | Gate measurement tools (lab only; they write their own test keys) |
 
 ```bash

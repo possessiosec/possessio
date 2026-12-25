@@ -101,6 +101,7 @@ func (d Decision) ResponseBody() string {
 // Options são as opções de avaliação que não vêm do contrato.
 type Options struct {
 	LatencyBudgetOverride *time.Duration
+	RequireSeenBody       bool // corpo que a borda não entregou inteiro viola o contrato que declara corpo (BK-G95)
 	patchesOnly           bool // release antiga ainda não confirmada como fora: só os patches valem (BK-G51)
 }
 
@@ -479,7 +480,7 @@ func params(ps []pair, decl map[string]*Schema, prefix, unknownPath string) *Vio
 
 func (e *eval) body() *Violation {
 	if !e.r.BodyAvailable() {
-		return nil
+		return e.unseenBody()
 	}
 	b := e.r.RawBody()
 	cts := e.r.Values("content-type")
@@ -540,6 +541,24 @@ func (e *eval) body() *Violation {
 		if !present {
 			return contractV("required", "/"+req)
 		}
+	}
+	return nil
+}
+
+// unseenBody: sem RequireSeenBody, valem só cabeçalhos, caminho e query (BK-G22). Com ele, a rota que declara corpo não
+// passa sem que o corpo inteiro tenha sido conferido, e a que não declara não passa com um corpo cortado ou anunciado.
+func (e *eval) unseenBody() *Violation {
+	rt := e.route
+	if !e.policy.Options.RequireSeenBody || rt.Opaque {
+		return nil
+	}
+	cl := e.r.Values("content-length")
+	announced := e.r.cut || len(e.r.Values("transfer-encoding")) > 0 || len(cl) == 1 && javaTrim(cl[0]) != "0"
+	switch {
+	case announced:
+		return &Violation{"body_not_inspected", 413, "body_not_inspected", ""}
+	case rt.ContentType != "":
+		return contractV("missing_body", "/")
 	}
 	return nil
 }

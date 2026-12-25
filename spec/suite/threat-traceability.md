@@ -6,12 +6,12 @@
 
 The table is a search for identifiers. **Attacked by the battery**: a battery case cites the threat. **Cited by tests**: some test cites the threat. **Tests of its rules**: some test cites at least one of the rules that mitigate it. **Formal model only**: only the Lean development cites it. **No automated test**: nothing cites it; a coverage gap, not a known flaw. A test that cites a threat shows that someone wrote a test with it in mind, not that the test is sufficient. Some threats were written after the battery case that cites them.
 
-**844 threats** defined in a table, 403 of them rated for risk before mitigation.
+**888 threats** defined in a table, 406 of them rated for risk before mitigation.
 
 | | attacked by the battery | cited by tests | tests of its rules | formal model only | no automated test |
 |---|---|---|---|---|---|
-| All | 69 | 381 | 239 | 4 | 151 |
-| Rated | 61 | 156 | 142 | 4 | 40 |
+| All | 69 | 417 | 250 | 4 | 148 |
+| Rated | 61 | 158 | 143 | 4 | 40 |
 
 | ST | Threat | Risk | Rules | Battery | Tests citing it | Rules with tests | Lean | Status |
 |---|---|---|---|---|---|---|---|---|
@@ -306,12 +306,12 @@ The table is a search for identifiers. **Attacked by the battery**: a battery ca
 | ST-337 | A legitimate deploy during a freeze is undone and the application breaks | — | 2 | — | — | 2/2 | — | tests of its rules |
 | ST-338 | The attacker uses the freeze to deny service: floods the web root with files so healing consumes the host | — | 2 | — | 1 | 2/2 | — | cited by tests |
 | ST-339 | The good copy in the collector leaks the application's source and embedded secrets | — | 2 | — | — | 2/2 | — | tests of its rules |
-| ST-340 | An authenticated attacker or AI agent enumerates record ids and reads other accounts through a broken authorization check in the backend | — | 3 | — | — | 0/3 | — | no automated test |
-| ST-341 | The attacker asks for a representation that changes the canary (compression, base64 export, image, partial field) | — | 2 | — | — | 0/2 | — | no automated test |
-| ST-342 | Huge responses or streaming to pass uninspected | — | 1 | — | — | 0/1 | — | no automated test |
+| ST-340 | An authenticated attacker or AI agent enumerates record ids and reads other accounts through a broken authorization check in the backend | — | 3 | — | — | 1/3 | — | tests of its rules |
+| ST-341 | The attacker asks for a representation that changes the canary (compression, base64 export, image, partial field) | — | 2 | — | — | 1/2 | — | tests of its rules |
+| ST-342 | Huge responses or streaming to pass uninspected | — | 1 | — | — | 1/1 | — | tests of its rules |
 | ST-343 | A forged `x-possessio-user` or session cookie makes the guard think the response belongs to the victim | — | 2 | — | — | 1/2 | — | tests of its rules |
-| ST-344 | A mistaken canary (registered to the wrong owner, shared but listed for one) blocks a legitimate user | — | 2 | — | — | 0/2 | — | no automated test |
-| ST-345 | Canary values leak through logs or telemetry and the attacker learns to avoid them | — | 1 | — | — | 0/1 | — | no automated test |
+| ST-344 | A mistaken canary (registered to the wrong owner, shared but listed for one) blocks a legitimate user | — | 2 | — | — | 1/2 | — | tests of its rules |
+| ST-345 | Canary values leak through logs or telemetry and the attacker learns to avoid them | — | 1 | — | — | 1/1 | — | tests of its rules |
 | ST-346 | Memory exhaustion through many sessions or quarantined holders | — | 2 | — | — | 0/2 | — | no automated test |
 | ST-347 | The attacker spreads the enumeration over many accounts or devices | — | 1 | — | — | 0/1 | — | no automated test |
 | ST-348 | A privileged account is taken over and used to read everything | — | 1 | — | — | 0/1 | — | no automated test |
@@ -604,6 +604,7 @@ The table is a search for identifiers. **Attacked by the battery**: a battery ca
 | ST-767 | The state file says `enforce` without an observation, or a different model is installed in `enforce`, or the key in use is not the one the model wa… | — | 2 | — | 2 | 2/2 | — | cited by tests |
 | ST-768 | The model costs too much per request, or the model file is huge | — | 2 | — | — | 2/2 | — | tests of its rules |
 | ST-769 | A NUL or another control byte, percent-encoded (`%00`, `%2500`, `%u0000`) in the path, the query, a header or a form or JSON body, reaches a backen… | High | 2 | — | 2 | 2/2 | — | cited by tests |
+| ST-770 | An Envoy advisory affecting the pinned version goes unnoticed past the BK-EX50 deadline, or the watch is fooled into saying nothing (a changed API,… | — | 6 | — | 1 | 6/6 | — | cited by tests |
 | ST-771 | An attacker who controls the edge (new Envoy flaw) sends requests straight to the legacy application | — | 3 | — | 2 | 3/3 | — | cited by tests |
 | ST-772 | The controlled edge reuses or adapts a mark it saw: replay, other method, other path, changed query or body, old mark, another user in the identity… | — | 5 | — | 4 | 5/5 | — | cited by tests |
 | ST-773 | The controlled edge asks the gate for a mark for a request it builds | — | 2 | — | 2 | 2/2 | — | cited by tests |
@@ -854,8 +855,51 @@ The table is a search for identifiers. **Attacked by the battery**: a battery ca
 | ST-1191 | The bridge, which runs as root, stays on an old version with a known flaw while the stack updates itself, or an update turns on a bridge the operat… | — | 1 | — | 2 | 1/1 | — | cited by tests |
 | ST-1192 | Someone with access to the host deletes the newest segment or cuts the last lines, and what is left of the chain still verifies | High | 3 | — | 1 | 3/3 | ✓ | cited by tests |
 | ST-1193 | After a rollback a service only the rejected version had keeps running, with its access to logs and secrets, outside any version in use | — | 0 | — | 1 | 0/0 | — | cited by tests |
+| ST-1194 | Whoever reads the state directory, a backup or an old copy of `sessions.json` signs in as an operator, or a session that ended comes back with the … | — | 2 | — | 2 | 1/2 | — | cited by tests |
+| ST-1195 | A hurried or taken-over admin puts an application or the WAF in enforce and legitimate users are refused, or uses the way back to leave the applica… | — | 3 | — | 4 | 3/3 | — | cited by tests |
+| ST-1196 | A crafted device id or operator name (copied from a screen or a ticket) runs SQL or a shell command as root, or changes another device | Medium | 1 | — | 5 | 1/1 | — | cited by tests |
+| ST-1197 | A device is revoked or suspended straight in the database: no audit line, a broken hash chain, certificates left valid and the identity provider no… | Medium | 3 | — | 1 | 3/3 | ✓ | cited by tests |
+| ST-1198 | A taken-over console, or a hurried admin, gets legitimate devices revoked: the command on the screen names another device, or a repeated command do… | Medium | 2 | — | — | 2/2 | — | tests of its rules |
 | ST-1200 | The diversion in observation hides a legitimate file of the application because the expression takes a real path (`/static/.env.js`, `/datasets/dat… | — | 2 | — | 1 | 2/2 | — | cited by tests |
 | ST-1201 | Whoever writes the trail (the history container, which holds the signing key, or someone who writes only in its folder) cuts the end and deletes th… | High | 2 | — | 4 | 2/2 | — | cited by tests |
+| ST-1220 | A flaw in a pinned component other than Envoy goes unnoticed: a component nobody watches, a project that publishes outside its repository, or a sou… | — | 3 | — | 1 | 3/3 | — | cited by tests |
+| ST-1221 | The watch itself becomes the way in: a poisoned image runs in the job that writes, a tampered plan writes something else into the repository, or a … | — | 3 | — | 2 | 3/3 | — | cited by tests |
+| ST-1222 | While a component is being replaced, a request reaches the application without the WAF or the gate | — | 0 | — | 6 | 0/0 | — | cited by tests |
+| ST-1223 | Two gates, or a gate and the next one, write the decision log together: broken chain, false tampering alarm, lost lines | — | 0 | — | 1 | 0/0 | — | cited by tests |
+| ST-1224 | The maintenance page stays up after an interrupted update, or someone who can write in the runtime directory (the gate) turns it on | — | 0 | — | 1 | 0/0 | — | cited by tests |
+| ST-1225 | The redirect to the second Envoy is left behind and the port points to a container that is gone | — | 0 | — | 1 | 0/0 | — | cited by tests |
+| ST-1226 | A new version that says it is ready but decides wrongly gets all the traffic in half a minute | — | 0 | — | — | 0/0 | — | no automated test |
+| ST-1227 | Replacing Redis empties the memory of used proofs, and a proof captured seconds before is accepted once more | — | 0 | — | — | 0/0 | — | no automated test |
 | ST-1253 | A ban decided on the evidence of one application blocks the address on other names of the same zone that Possessio does not protect (another site, … | — | 4 | — | 1 | 4/4 | — | cited by tests |
 | ST-1254 | A host name written into the rule expression changes what the rule matches (a quote or brace that closes the set and adds `or true`), so a ban bloc… | — | 4 | — | 2 | 4/4 | — | cited by tests |
 | ST-1255 | Reconciliation and a fail2ban action change the same custom rule at once and one ban is lost, or a full plan stops bans | — | 3 | — | 4 | 3/3 | — | cited by tests |
+| ST-1260 | Someone who can write the contracts folder, or a copy restored from elsewhere, loosens a contract or puts one in `enforce` to refuse legitimate users | — | 2 | — | 5 | 2/2 | — | cited by tests |
+| ST-1261 | The file is deleted or damaged to turn the contracts off | — | 2 | — | 3 | 2/2 | — | cited by tests |
+| ST-1262 | An altered file is made valid by the operator's next command, which signs what is there | — | 1 | — | 1 | 1/1 | — | cited by tests |
+| ST-1263 | The caller pads the body past what the edge hands to the gate, so the contract sees no violation | — | 1 | — | 1 | 1/1 | — | cited by tests |
+| ST-1264 | A defect in the contract code takes down an application that is only being observed | — | 1 | — | 1 | 1/1 | — | cited by tests |
+| ST-1265 | An older, looser file with a valid signature is put back | — | 2 | — | 2 | 2/2 | — | cited by tests |
+| ST-1266 | A hurried operator promotes a contract that does not match the application, and legitimate users are refused | — | 1 | — | 1 | 1/1 | — | cited by tests |
+| ST-1267 | A console that is taken over changes a contract, or shows as in force one that is not | — | 1 | — | 1 | 1/1 | — | cited by tests |
+| ST-1268 | Personal data or secrets reach the log and the SIEM through a contract finding | — | 1 | — | 1 | 1/1 | — | cited by tests |
+| ST-1269 | Turning the guard on in observation already changes what the customer receives: answers held, streams broken, large pages refused | — | 4 | — | 5 | 4/4 | — | cited by tests |
+| ST-1270 | The service stops or cannot read something, and an application that only observes goes down with it | — | 2 | — | 2 | 2/2 | — | cited by tests |
+| ST-1271 | A user the guard failed to identify is reported as anonymous, the operator promotes, and legitimate customers are refused | — | 1 | — | 2 | 1/1 | — | cited by tests |
+| ST-1272 | A hurried operator, or a damaged file, puts the guard in `enforce` too early or turns it off in silence | — | 3 | — | 3 | 3/3 | — | cited by tests |
+| ST-1273 | A failure while the stack starts (certificate, file) takes the filter off the edge, and an application in `enforce` runs without it | — | 1 | — | 2 | 1/1 | — | cited by tests |
+| ST-1274 | Someone who reads the console, the logs or the screen of the administrator learns the canaries and avoids them | — | 3 | — | 4 | 3/3 | — | cited by tests |
+| ST-1275 | Many large answers at once exhaust the memory of the service | — | 1 | — | 1 | 1/1 | — | cited by tests |
+| ST-1276 | The file of logins says who used the application, in a stolen disk or a copy of the data, or keeps it past the deadline | — | 1 | — | 2 | 1/1 | — | cited by tests |
+| ST-1277 | Someone who can write in the data folder binds their own cookie to another customer, and the guard takes them for the owner of the data | — | 1 | — | 4 | 1/1 | — | cited by tests |
+| ST-1278 | The kept file, damaged or without its key, stops the service or makes it trust the wrong user | — | 1 | — | 1 | 1/1 | — | cited by tests |
+| ST-1279 | The findings take customer data to the SIEM, or a flood of them hides the one that matters | — | 2 | — | 2 | 2/2 | — | cited by tests |
+| ST-1280 | Someone who can write in the data folder puts back an older file of logins of the same application and installation, and logins already ended come … | — | 1 | — | — | 1/1 | — | tests of its rules |
+| ST-1281 | A refused file of logins is overwritten at the next save, and the evidence of the tampering is gone | — | 1 | — | 1 | 1/1 | — | cited by tests |
+| ST-1282 | A rotation of the internal CA changes the installation in the AAD, and every kept login stops opening | — | 1 | — | — | 1/1 | — | tests of its rules |
+| ST-1283 | The file given to `egress.sh owners` changes between the check and the copy, and an unchecked file goes into force | — | 1 | — | 1 | 1/1 | — | cited by tests |
+| ST-1284 | `egress.sh undo` fails halfway (disk full, signal) and leaves the guard of an application with files of two versions | — | 1 | — | — | 1/1 | — | tests of its rules |
+| ST-1285 | In observation the service answers 503 to a message out of order, and Envoy passes it to the customer | — | 2 | — | — | 2/2 | — | tests of its rules |
+| ST-1286 | In observation the login form is held in the edge buffer (`BUFFERED_PARTIAL`) until the service answers, and a hung service delays the login | — | 2 | — | — | 2/2 | — | tests of its rules |
+| ST-1287 | `promote` right after `apply`, before the gate loads the new contract, counts requests from before it (the whole log, or since an older contract), … | — | 1 | — | 1 | 1/1 | — | cited by tests |
+| ST-1292 | Restarting or updating the Docker of the server, by the system or by hand, stops the stack unit and removes every container: the applications go do… | — | 0 | — | 1 | 0/0 | — | cited by tests |
+| ST-1294 | Updating by hand, by running the installer again, erases the configuration of the gate: the protected route goes back to monitor and accepts a requ… | — | 0 | — | 1 | 0/0 | — | cited by tests |

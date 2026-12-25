@@ -23,6 +23,7 @@ import (
 
 	"possessiosec.com/possessio/go/adapter/core"
 	"possessiosec.com/possessio/go/challenge"
+	"possessiosec.com/possessio/go/internal/handover"
 )
 
 // partialBody é o cabeçalho que o Envoy põe quando mandou só parte do corpo (allow_partial_message).
@@ -170,9 +171,15 @@ func denied(status int, headers map[string]string, body string) *authv3.CheckRes
 
 // Serve escuta o ext_authz (127.0.0.1 no perfil A; com opts de TLS nos outros).
 func Serve(lis net.Listener, s *ExtAuthz, opts ...grpc.ServerOption) error {
+	return ServeUntil(nil, lis, s, opts...)
+}
+
+// ServeUntil é Serve com saída sem queda (BK-OP61): responde ao teste de saúde gRPC e, quando d manda sair, avisa,
+// continua respondendo até a borda desviar e só então fecha.
+func ServeUntil(d *handover.Drainer, lis net.Listener, s *ExtAuthz, opts ...grpc.ServerOption) error {
 	g := grpc.NewServer(append([]grpc.ServerOption{grpc.MaxRecvMsgSize(1 << 20)}, opts...)...)
 	authv3.RegisterAuthorizationServer(g, s)
-	return g.Serve(lis)
+	return d.Serve(g, lis)
 }
 
 // riskMetadata vai ao Envoy como metadado dinâmico do ext_authz, para o log de acesso (S-0033, BK-RS30):

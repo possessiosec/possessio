@@ -1,0 +1,156 @@
+# Copyright 2026 Under Protection
+# SPDX-License-Identifier: AGPL-3.0-only
+#
+# Vigia dos componentes fixados (BK-EX61..EX72, spec/suite/component-watch.md). De 6 em 6 horas lê os avisos de
+# segurança de tudo o que a suíte fixa; uma vez por semana olha também versão nova e imagem refeita. Cada troca é
+# provada sozinha com as imagens de verdade, e só a que passa entra no patch da issue. Não faz commit, não abre pull
+# request e não aplica nada: a troca vira branch na mão de quem revisa e chega ao cliente pela release assinada, com
+# volta automática (S-0012). Prazo vencido deixa o run vermelho. Grupo próprio e sem cancelamento.
+name: advisory-components
+
+on:
+  schedule:
+    - cron: '41 */6 * * *'   # avisos: o prazo mais curto (crítica) é de 72 h
+    - cron: '11 5 * * 1'     # rotina: segunda-feira
+  workflow_dispatch:
+    inputs:
+      routine: { description: 'olhar também versão nova e imagem refeita', type: boolean, default: true }
+
+permissions:
+  contents: read
+
+concurrency:
+  group: advisory-components
+  cancel-in-progress: false
+
+jobs:
+  watch:
+    runs-on: ubuntu-latest
+    outputs:
+      code: ${{ steps.watch.outputs.code }}
+      swaps: ${{ steps.watch.outputs.swaps }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with: { persist-credentials: false }
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
+        with: { go-version: '1.27.5', cache-dependency-path: '**/go.sum' }   # = GO_TOOLCHAIN de tools/ci/versions.env
+      - name: Vigia
+        id: watch
+        env:
+          GITHUB_TOKEN: ${{ github.token }}   # só para o limite de leitura da API pública
+          ROUTINE: ${{ github.event.schedule == '11 5 * * 1' || inputs.routine == true }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/watch"
+          (cd go && go build -trimpath -o "$RUNNER_TEMP/watch/possessio-advisory" ./cmd/possessio-advisory)
+          set +e
+          args=()
+          [ "$ROUTINE" = true ] && args=(-routine)
+          "$RUNNER_TEMP/watch/possessio-advisory" components -fetch "${args[@]}" -plan "$RUNNER_TEMP/watch/plan.json" >"$RUNNER_TEMP/watch/report.txt"
+          code=$?
+          cat "$RUNNER_TEMP/watch/report.txt"
+          [ -s "$RUNNER_TEMP/watch/plan.json" ] || exit 1
+          swaps=$("$RUNNER_TEMP/watch/possessio-advisory" apply -plan "$RUNNER_TEMP/watch/plan.json" -list | jq -Rnc '[inputs]') || exit 1
+          { echo "code=$code"; echo "swaps=$swaps"; } >>"$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
+        with: { name: watch, path: '${{ runner.temp }}/watch', if-no-files-found: error, retention-days: 30 }
+
+  # Aqui rodam as imagens novas: por isso este job não escreve em lugar nenhum e não tem segredo.
+  swap:
+    needs: watch
+    if: needs.watch.outputs.swaps != '[]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix: { component: '${{ fromJSON(needs.watch.outputs.swaps) }}' }
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with: { persist-credentials: false }
+      # Sem cache: o fim do setup-go salvaria o cache de módulos depois de imagens não confiáveis terem rodado neste
+      # runner, e a CI da main restauraria o mesmo cache.
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
+        with: { go-version: '1.27.5', cache: false }
+      - uses: actions/download-artifact@018cc2cf5baa6db3ef3c5f8a56943fffe632ef53 # v6
+        with: { name: watch, path: '${{ runner.temp }}/watch' }
+      - name: Troca provada com as imagens de verdade
+        env:
+          COMPONENT: ${{ matrix.component }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/swap"
+          cp deploy/hardening/images.lock "$RUNNER_TEMP/old.lock"
+          (cd go && go run ./cmd/possessio-advisory apply -root .. -plan "$RUNNER_TEMP/watch/plan.json" -only "$COMPONENT" -patch "$RUNNER_TEMP/one.diff")
+          git apply "$RUNNER_TEMP/one.diff"
+          {
+            deploy/hardening/component-swap.sh "$COMPONENT" "$RUNNER_TEMP/old.lock" &&
+            bash deploy/hardening/test/run.sh &&
+            bash deploy/container/test/run.sh &&
+            (cd go && go vet ./... && go test ./...) &&
+            touch "$RUNNER_TEMP/swap/$COMPONENT.ok"
+          } >"$RUNNER_TEMP/swap/$COMPONENT.log" 2>&1 || touch "$RUNNER_TEMP/swap/$COMPONENT.failed"
+          tail -60 "$RUNNER_TEMP/swap/$COMPONENT.log"
+      - uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
+        with: { name: 'swap-${{ matrix.component }}', path: '${{ runner.temp }}/swap', if-no-files-found: error, retention-days: 30 }
+
+  # Escreve a issue e não abre imagem nenhuma. Do que os outros jobs deixaram só usa o nome do componente que passou;
+  # o patch sai de novo do plano, conferido campo a campo, sobre a árvore deste commit.
+  propose:
+    needs: [watch, swap]
+    if: always() && needs.watch.result == 'success' && needs.watch.outputs.code != '0'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with: { persist-credentials: false }
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
+        with: { go-version: '1.27.5', cache-dependency-path: '**/go.sum' }
+      - uses: actions/download-artifact@018cc2cf5baa6db3ef3c5f8a56943fffe632ef53 # v6
+        with: { path: '${{ runner.temp }}/in' }
+      - name: Issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CODE: ${{ needs.watch.outputs.code }}
+          SWAPS: ${{ needs.watch.outputs.swaps }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          case "$CODE" in
+            11) title="Componentes: prazo de correção vencido" ;;
+            10) title="Componentes: aviso de segurança pendente" ;;
+            13) title="Componentes: versões novas de rotina" ;;
+            1)  title="Componentes: fonte que não pôde ser lida" ;;
+            *)  title="Componentes: sinal de segurança para triar" ;;
+          esac
+          passed="" lines=""
+          for c in $(jq -r '.[]' <<<"$SWAPS"); do
+            d="$RUNNER_TEMP/in/swap-$c"
+            if [ -f "$d/$c.ok" ] && [ ! -f "$d/$c.failed" ]; then passed="$passed${passed:+,}$c"; lines="$lines- $c: troca provada"$'\n'
+            else lines="$lines- $c: a troca NÃO passou na prova e ficou fora do patch"$'\n'; fi
+          done
+          if [ -n "$passed" ]; then
+            (cd go && go run ./cmd/possessio-advisory apply -root .. -plan "$RUNNER_TEMP/in/watch/plan.json" -only "$passed" -patch "$RUNNER_TEMP/components.diff")
+          fi
+          {
+            echo "Saída do possessio-advisory (código $CODE), [neste run]($RUN_URL). Nada foi aplicado."
+            echo
+            printf '%s\n' "$lines"
+            echo '```'
+            head -c 30000 "$RUNNER_TEMP/in/watch/report.txt" | tr -d '`'
+            echo '```'
+            if [ -s "$RUNNER_TEMP/components.diff" ]; then
+              echo
+              echo '```diff'
+              head -c 30000 "$RUNNER_TEMP/components.diff"
+              echo '```'
+            fi
+          } >"$RUNNER_TEMP/body.md"
+          n=$(gh issue list --state open --search "\"$title\" in:title" --json number --jq '.[0].number // empty')
+          if [ -n "$n" ]; then gh issue comment "$n" --body-file "$RUNNER_TEMP/body.md"
+          else gh issue create --title "$title" --body-file "$RUNNER_TEMP/body.md"; fi
+      - uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
+        with: { name: components-patch, path: '${{ runner.temp }}/components.diff', if-no-files-found: ignore, retention-days: 30 }
+      - name: Alarme
+        if: needs.watch.outputs.code == '11' || needs.watch.outputs.code == '1'
+        run: |
+          echo "::error::componente fixado com prazo de correção vencido, ou fonte que não pôde ser lida (BK-EX63, BK-EX68)"
+          exit 1

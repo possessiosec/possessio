@@ -1,6 +1,8 @@
 // Copyright 2026 Under Protection
 // SPDX-License-Identifier: AGPL-3.0-only
 
+//go:build pgint
+
 package enroll
 
 import (
@@ -11,15 +13,19 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 // A matrícula grava em possessio_devices, o gate lê pela visão,
-// registro e auditoria entram juntos. Precisa de POSSESSIO_TEST_PG_URL; sem ela, pulado.
+// registro e auditoria entram juntos. Só compila com a tag pgint e, com ela,
+// POSSESSIO_TEST_PG_URL é obrigatório (um papel que cria e apaga tabelas):
+//
+//	POSSESSIO_TEST_PG_URL=postgres://... go test -tags pgint -run TestPostgres ./enroll/
 
 func pgURL(t *testing.T) string {
 	u := os.Getenv("POSSESSIO_TEST_PG_URL")
 	if u == "" {
-		t.Skip("sem POSSESSIO_TEST_PG_URL")
+		t.Fatal("com a tag pgint, POSSESSIO_TEST_PG_URL é obrigatório")
 	}
 	return u
 }
@@ -242,5 +248,26 @@ func TestPostgresPendingAttestationRoundTrips(t *testing.T) {
 	h.clock.advance(6 * time.Minute)
 	if s.Sweep() != 1 || gateView(t, url, "J1") != r.DeviceID+":u1:revoked" {
 		t.Error("prazo")
+	}
+}
+
+func TestPostgresCRLNumberStoreAgainstARealDatabase(t *testing.T) {
+	url := pgURL(t)
+	pgStore(t) // aplica deploy/sql
+	pgExec(t, url, "TRUNCATE possessio_crl_numbers")
+	pool, err := pgxpool.New(context.Background(), url)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(pool.Close)
+	checkCRLStore(t, NewPostgresCRLNumberStore(pool))
+	// o gatilho recusa voltar o número mesmo por fora do contador
+	c, err := pgx.Connect(context.Background(), url)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = c.Close(context.Background()) }()
+	if _, err := c.Exec(context.Background(), "UPDATE possessio_crl_numbers SET crl_number = 1"); err == nil {
+		t.Fatal("UPDATE para trás passou")
 	}
 }

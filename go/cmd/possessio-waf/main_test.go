@@ -4,11 +4,17 @@
 package main
 
 import (
+	"io"
+	"log"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
+	"possessiosec.com/possessio/go/internal/handover"
 	"possessiosec.com/possessio/go/waf"
 )
 
@@ -58,5 +64,41 @@ func TestReadPatchModes(t *testing.T) {
 	}
 	if m, err := readPatchModes(""); err != nil || len(m) != 0 {
 		t.Fatalf("sem arquivo de modos: %v %v", m, err)
+	}
+}
+
+// BK-OP64, ST-1222: /readyz only comes up once the ext_proc port is open and its certificate loaded. Before that the
+// edge, which takes one good answer as healthy, would pick an instance that cannot answer or dies in the next step.
+func TestReadyOnlyAfterTheServerCanAnswer(t *testing.T) {
+	b, err := os.ReadFile("main.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	body := string(b)
+	body = body[strings.Index(body, "\nfunc serve("):]
+	body = body[:strings.Index(body, "\n}\n")]
+	ready := strings.Index(body, "readyMux(leave")
+	for _, before := range []string{`net.Listen("tcp", listen)`, "gate.ServerTLS("} {
+		if i := strings.Index(body, before); i < 0 || ready < 0 || i > ready {
+			t.Errorf("serve: /readyz starts before %s", before)
+		}
+	}
+}
+
+// BK-OP61: /readyz says ok while requests may come and 503 from the moment the process leaves.
+func TestReadyzSaysWhenLeaving(t *testing.T) {
+	d := handover.New(time.Second, time.Second)
+	mux := readyMux(d, func() []any { return []any{"ok", 1} }, log.New(io.Discard, "", 0))
+	get := func() (int, string) {
+		w := httptest.NewRecorder()
+		mux.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/readyz", nil))
+		return w.Code, w.Body.String()
+	}
+	if c, b := get(); c != http.StatusOK || b != "ok 1\n" {
+		t.Fatalf("before: %d %q", c, b)
+	}
+	d.Stop()
+	if c, _ := get(); c != http.StatusServiceUnavailable {
+		t.Fatalf("leaving: %d", c)
 	}
 }

@@ -62,12 +62,17 @@ func cli(args []string, out io.Writer) error {
 	case "run":
 		fs := flag.NewFlagSet("run", flag.ContinueOnError)
 		path := fs.String("config", "/etc/possessio/telemetry.json", "local configuration")
+		// Vem do compose, que muda com a versão: um telemetry.json com a entrada nova faria a versão anterior recusá-lo.
+		egressLog := fs.String("egress-log", "", "egress.jsonl da guarda de saída, se o arquivo não disser inputs.egress")
 		if err := fs.Parse(args[1:]); err != nil {
 			return err
 		}
 		c, err := loadConfig(*path)
 		if err != nil {
 			return err
+		}
+		if c.Inputs.Egress == "" {
+			c.Inputs.Egress = *egressLog
 		}
 		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 		defer stop()
@@ -126,6 +131,7 @@ type Config struct {
 		Tetragon  string `json:"tetragon"`
 		History   string `json:"history"` // eventos do possessio-history (S-0043, BK-T80)
 		Advisor   string `json:"advisor"` // eventos do possessio-advisor (S-0067, BK-LLM40)
+		Egress    string `json:"egress"`  // achados da guarda de saída (S-0038, BK-T88); também -egress-log
 	} `json:"inputs"`
 	PollMS int `json:"poll_ms"`
 }
@@ -227,6 +233,10 @@ func signer(c *Config, sec secretref.Resolver) (audit.Signer, error) {
 	return audit.NewEd25519Signer(c.Audit.KeyID, ek), nil
 }
 
+// followed é chamado quando cada log já tem a posição de partida (fim, cursor ou começo); variável só para o teste
+// saber que a linha que escrever dali em diante é nova.
+var followed = func() {}
+
 // De quanto em quanto tempo a posição dos logs é gravada, e a partir de quando a leitura espera a fila esvaziar.
 const (
 	cursorEvery = 5 * time.Second
@@ -296,7 +306,8 @@ func run(ctx context.Context, c *Config) error {
 		p          ingest.Parser
 	}{{"gate_log", c.Inputs.GateLog, false, &ingest.GateLog{}}, {"waf", c.Inputs.WAF, false, &ingest.WAF{}}, {"coraza", c.Inputs.Coraza, false, ingest.Coraza{}},
 		{"collector", c.Inputs.Collector, false, &ingest.Collector{}}, {"tetragon", c.Inputs.Tetragon, true, &ingest.Tetragon{}},
-		{"history", c.Inputs.History, false, &ingest.History{}}, {"advisor", c.Inputs.Advisor, false, &ingest.Advisor{}}}
+		{"history", c.Inputs.History, false, &ingest.History{}}, {"advisor", c.Inputs.Advisor, false, &ingest.Advisor{}},
+		{"egress", c.Inputs.Egress, false, &ingest.Egress{}}}
 	type follower struct {
 		name string
 		t    *ingest.Tail
@@ -325,6 +336,7 @@ func run(ctx context.Context, c *Config) error {
 			s.Restore(cur.State)
 		}
 	}
+	followed()
 	positions := func() {
 		for _, f := range fs {
 			if cur, ok := f.t.Cursor(); ok {

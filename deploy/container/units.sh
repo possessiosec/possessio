@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 #
 # Unidades do systemd que precisam chegar também a quem só atualiza (a atualização automática não roda o install.sh):
-# cópia do Tetragon para a telemetria (BK-T86), cópia da linha por pedido da borda para a história do aparelho (BK-DH22) e renovação diária dos certificados (BK-CR05). O install.sh e o start.sh
+# cópia do Tetragon para a telemetria (BK-T86), cópia da linha por pedido da borda para a história do aparelho (BK-DH22), renovação diária dos certificados (BK-CR05) e, com o sync do plano de controle ligado, cópia do pacote aplicado para a console (BK-CO39). O install.sh e o start.sh
 # chamam; só escreve o que falta ou mudou.
 #
 #   sudo units.sh ensure [--install]   # --install: também num host ainda sem a unidade possessio-stack (install.sh)
@@ -28,6 +28,30 @@ DATA=${POSSESSIO_DATA_DIR:-$(hv POSSESSIO_DATA_DIR)}; DATA=${DATA:-/srv/possessi
 case "$DATA" in /*[!A-Za-z0-9._/-]*|[!/]*) echo "units: POSSESSIO_DATA_DIR inválido: $DATA" >&2; exit 1 ;; esac
 he=${POSSESSIO_HOST_ENV:-/etc/possessio/host.env}
 case "$he" in /*[!A-Za-z0-9._/-]*|[!/]*) echo "units: POSSESSIO_HOST_ENV inválido: $he" >&2; exit 1 ;; esac
+
+# account (BK-OP112): o systemd recusa a unidade cujo User= ou Group= não existe no servidor, mesmo escrito em número
+# (216/GROUP, 217/USER), e ela fica em laço. A conta 65532 dos contêineres passa a existir também aqui, sem senha, sem
+# shell e sem pasta. Quem já tem o número com outro nome fica como está: o systemd e os arquivos usam o número.
+ACCT=possessio-svc fresh=""
+has_id() { # has_id passwd|group: o número 65532 existe no servidor?
+  if [ -n "$ROOT" ]; then cut -d: -f3 "$ROOT/etc/$1" | grep -qx 65532; else getent "$1" 65532 >/dev/null 2>&1; fi
+}
+account() {
+  [ -z "$ROOT" ] || [ -f "$ROOT/etc/group" ] || return 0 # raiz de teste sem contas
+  if ! has_id group; then
+    if ! groupadd --system ${ROOT:+--root "$ROOT"} --gid 65532 "$ACCT"; then
+      echo "units: não consegui criar o grupo $ACCT (65532), que os serviços do Possessio usam; crie com: groupadd --system --gid 65532 $ACCT" >&2; return 1
+    fi
+    fresh=1
+  fi
+  if ! has_id passwd; then
+    if ! useradd --system ${ROOT:+--root "$ROOT"} --uid 65532 --gid 65532 --no-create-home --home-dir /nonexistent --shell /usr/sbin/nologin "$ACCT"; then
+      echo "units: não consegui criar a conta $ACCT (65532), que os serviços do Possessio usam" >&2; return 1
+    fi
+    fresh=1
+  fi
+}
+account || exit 1
 
 changed=""
 write() { # write <arquivo> (conteúdo na entrada padrão): troca só quando difere
@@ -130,11 +154,9 @@ EOF
   fi
 }
 
-if [ "$1" = auto-update ]; then
-  # Sem a guarda nada troca de versão: recusa antes de escrever unidade, em vez de dizer "ligada" com a busca sozinha.
-  if ops_off; then echo "units: POSSESSIO_OPS=off no host.env: sem a guarda a atualização automática não liga" >&2; exit 1; fi
-  ops_src
-  [ -f "$src" ] || { echo "units: pacote sem bin/possessio-ops-linux-$arch: sem a guarda a atualização automática não liga" >&2; exit 1; }
+# update_units: busca, executor e o path que o dispara. O ensure também as refresca onde já estão ligadas: quem só
+# atualiza não roda o auto-update de novo.
+update_units() {
   mkdir -p "$ROOT/var/lib/possessio/update"; chmod 0700 "$ROOT/var/lib/possessio/update"
   write "$D/possessio-update-fetch.service" <<'UNIT'
 # Gerado por deploy/container/units.sh (S-0012). Busca a release mais nova, confere a assinatura e oferece à guarda.
@@ -166,6 +188,8 @@ UNIT
 # Gerado por deploy/container/units.sh (S-0047 BK-OP35). Executa as trocas pedidas pela guarda e responde.
 [Unit]
 Description=Possessio: executor das trocas de versão
+# Um pedido de volta não pode ficar sem executor porque houve muitos antes; quem espaça as rodadas é o update.sh (BK-OP113).
+StartLimitIntervalSec=0
 
 [Service]
 Type=oneshot
@@ -186,6 +210,14 @@ DirectoryMode=0700
 [Install]
 WantedBy=paths.target
 UNIT
+}
+
+if [ "$1" = auto-update ]; then
+  # Sem a guarda nada troca de versão: recusa antes de escrever unidade, em vez de dizer "ligada" com a busca sozinha.
+  if ops_off; then echo "units: POSSESSIO_OPS=off no host.env: sem a guarda a atualização automática não liga" >&2; exit 1; fi
+  ops_src
+  [ -f "$src" ] || { echo "units: pacote sem bin/possessio-ops-linux-$arch: sem a guarda a atualização automática não liga" >&2; exit 1; }
+  update_units
   systemctl daemon-reload
   ops_ensure || { echo "units: a guarda não foi preparada; nenhuma versão é trocada" >&2; exit 1; }
   systemctl enable --now possessio-update-fetch.timer possessio-update-exec.path
@@ -309,6 +341,50 @@ ReadWritePaths=$DATA/edge-log
 [Install]
 WantedBy=multi-user.target
 EOF
+# Sync do plano de controle (BK-CO39): a console lê só a cópia do bundle.json que o gate aplicou, numa pasta à parte. O
+# gate grava por rename a cada pacote novo; esta unidade recopia a cada troca, como o 65532 (dono das duas pastas), sem
+# rede e só escrevendo na pasta da cópia. Sync desligado: nenhuma unidade, e a de antes sai.
+sync=${POSSESSIO_SYNC_CONFIG:-$(hv POSSESSIO_SYNC_CONFIG)}
+if [ -n "$sync" ]; then
+  write "$D/possessio-sync-bundle.path" <<EOF
+# Gerado por deploy/container/units.sh (BK-CO39).
+[Unit]
+Description=Possessio: acompanha o pacote aplicado pelo gate
+
+[Path]
+PathChanged=$DATA/sync-state/bundle.json
+Unit=possessio-sync-bundle.service
+
+[Install]
+WantedBy=multi-user.target
+EOF
+  write "$D/possessio-sync-bundle.service" <<EOF
+# Gerado por deploy/container/units.sh (BK-CO39).
+[Unit]
+Description=Possessio: copia só o pacote aplicado pelo gate para a pasta que a console monta
+ConditionPathExists=/opt/possessio/current/deploy/container/service-setup.sh
+
+[Service]
+Type=oneshot
+Environment=POSSESSIO_DATA_DIR=$DATA
+Environment=POSSESSIO_HOST_ENV=$he
+ExecStart=/bin/sh /opt/possessio/current/deploy/container/service-setup.sh copy sync
+TimeoutStartSec=30
+User=65532
+Group=65532
+UMask=0077
+CapabilityBoundingSet=
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateNetwork=yes
+ReadWritePaths=$DATA/sync-bundle
+EOF
+elif [ -f "$D/possessio-sync-bundle.path" ] || [ -f "$D/possessio-sync-bundle.service" ]; then
+  systemctl disable --now possessio-sync-bundle.path >/dev/null 2>&1 || true
+  rm -f "$D/possessio-sync-bundle.path" "$D/possessio-sync-bundle.service"; changed="$changed possessio-sync-bundle"
+fi
 # Reinicia serviço só quando houve renovação, cerca de uma vez por ano: de madrugada. O Docker é alcançado pelo socket
 # (AF_UNIX), que o PrivateNetwork não corta; root só para dono e modo dos arquivos. O Podman não tem servidor: o próprio
 # comando grava o estado dos contêineres e monta a rede no namespace de quem chama, então lá a unidade fica com a rede
@@ -365,9 +441,23 @@ if [ -f "$D/possessio-telemetry-renew.timer" ]; then
   systemctl disable --now possessio-telemetry-renew.timer >/dev/null 2>&1 || true
   rm -f "$D/possessio-telemetry-renew.timer" "$D/possessio-telemetry-renew.service"; changed="$changed possessio-telemetry-renew"
 fi
+[ ! -f "$D/possessio-update-fetch.timer" ] || update_units
+# A unidade da pilha é do install.sh; em quem instalou com Requires, parar o Docker removeria os contêineres (BK-OP119).
+stack="$D/possessio-stack.service"
+if grep -qsE '^Requires=(docker\.service|podman\.socket)$' "$stack"; then
+  write "$stack" <<EOF
+$(sed 's/^Requires=/Wants=/' "$stack")
+EOF
+fi
 [ -z "$changed" ] || { echo "units: atualizado:$changed" >&2; systemctl daemon-reload; }
+# O path que o systemd parou por excesso de partidas não volta sozinho.
+if [ -f "$D/possessio-update-exec.path" ] && systemctl is-failed --quiet possessio-update-exec.path 2>/dev/null; then
+  systemctl reset-failed possessio-update-exec.path possessio-update-exec.service >/dev/null 2>&1 || true
+  systemctl start --no-block possessio-update-exec.path || true
+fi
 up="possessio-tetragon-log.service possessio-certs.timer"
 if [ "${hist:-on}" = off ]; then systemctl disable --now possessio-edge-log.service >/dev/null 2>&1 || true; else up="$up possessio-edge-log.service"; fi
+[ -z "$sync" ] || up="$up possessio-sync-bundle.path"
 # Suporte remoto desligado: uma ponte já instalada para e não volta na partida. Religar é decisão de quem opera.
 if [ "${POSSESSIO_REMOTE_SUPPORT:-$(hv POSSESSIO_REMOTE_SUPPORT)}" = off ] \
   && [ -f "$D/possessio-support-bridge.service" ]; then
@@ -377,4 +467,12 @@ for u in $up; do
   case "$changed" in *"$u"*) ;; *) systemctl is-enabled --quiet "$u" 2>/dev/null && continue ;; esac
   systemctl enable --now --no-block "$u"
 done
+# Unidade que já estava em laço por falta da conta: agora ela sobe, sem esperar a próxima partida.
+if [ -n "$fresh" ]; then
+  for u in possessio-tetragon-log possessio-edge-log possessio-ops; do
+    if [ ! -f "$D/$u.service" ] || ! systemctl is-enabled --quiet "$u.service" 2>/dev/null; then continue; fi
+    systemctl reset-failed "$u.service" >/dev/null 2>&1 || true
+    systemctl restart --no-block "$u.service" || true
+  done
+fi
 ops_ensure || echo "units: AVISO, agente de operação não preparado; a tela Início da console fica sem dados" >&2

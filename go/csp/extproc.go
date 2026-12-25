@@ -24,6 +24,8 @@ import (
 	"google.golang.org/grpc/credentials"
 	"google.golang.org/grpc/peer"
 	"google.golang.org/grpc/status"
+
+	"possessiosec.com/possessio/go/internal/handover"
 )
 
 // ExtProc is the Envoy ext_proc server of possessio-csp (BK-CP70). Envoy sends request and response headers; the
@@ -517,16 +519,16 @@ func (s *ExtProc) scriptDone(st *stream, pass *extprocv3.ProcessingResponse, dig
 	return pass
 }
 
-// Serve runs the gRPC server until the listener closes (loopback only, see the command).
-func Serve(lis net.Listener, s *ExtProc) error {
+// Serve runs the gRPC server until the listener closes or d leaves (BK-OP61) (loopback only, see the command).
+func Serve(d *handover.Drainer, lis net.Listener, s *ExtProc) error {
 	g := grpc.NewServer(grpc.MaxRecvMsgSize(4 << 20))
 	extprocv3.RegisterExternalProcessorServer(g, s)
-	return g.Serve(lis)
+	return d.Serve(g, lis)
 }
 
 // ServeTLS serves ext_proc over mTLS (BK-H50): cfg must require a verified client certificate and callers lists the
 // SPIFFE IDs accepted, checked on every stream.
-func ServeTLS(lis net.Listener, s *ExtProc, cfg *tls.Config, callers map[string]bool) error {
+func ServeTLS(d *handover.Drainer, lis net.Listener, s *ExtProc, cfg *tls.Config, callers map[string]bool) error {
 	if cfg == nil || cfg.ClientAuth != tls.RequireAndVerifyClientCert || len(callers) == 0 {
 		return errors.New("possessio-csp: mTLS needs a verified client certificate and at least one SPIFFE ID")
 	}
@@ -538,7 +540,7 @@ func ServeTLS(lis net.Listener, s *ExtProc, cfg *tls.Config, callers map[string]
 			return h(srv, ss)
 		}))
 	extprocv3.RegisterExternalProcessorServer(g, s)
-	return g.Serve(lis)
+	return d.Serve(g, lis)
 }
 
 func callerAllowed(ctx context.Context, callers map[string]bool) bool {

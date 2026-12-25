@@ -87,7 +87,7 @@ Veja [architecture.md §8](architecture.pt-BR.md).
 | BK-E41 | Atrás de um balanceador L7 que termina mTLS, o proxy aceita XFCC somente por mTLS a partir do certificado do balanceador (fixado por SPKI ou por CA emissora mais subject). |
 | BK-E42 | A origem pública é configuração. Host e porta encaminhados pelo balanceador são aceitos somente se corresponderem a ela. |
 | BK-E43 | Em edges de várias camadas, cada salto aceita somente o salto anterior e remove os headers de identidade que não escreveu; o primeiro salto que termina o TLS do cliente é o único escritor da identidade de certificado. |
-| BK-E44 | `jti`, estado de nonce e challenges ficam em um único cache compartilhado entre todas as instâncias, com set-if-absent atômico e TTL ≥ a janela da proof. |
+| BK-E44 | `jti`, estado de nonce e challenges ficam em um único cache compartilhado entre todas as instâncias, com set-if-absent atômico e TTL ≥ a janela da proof. Uma conexão que o cache fechou (reinício, troca) é descartada antes do uso, para nenhum pedido bom ser recusado por ela. |
 | BK-E45 | Nenhum componente depende de sticky sessions para segurança. |
 | BK-E46 | Os health checks usam um listener separado, fora do mTLS e fora do gate; o listener de health nunca faz proxy para o backend. |
 | BK-E48 | Atrás de uma CDN ou WAF de terceiros, a identidade de certificado só é confiável por mTLS de origin-pull autenticado como a conta dessa CDN (seu certificado de cliente, não suas faixas de IP); caso contrário, o host mTLS de dispositivos contorna a CDN (layout L4a) ou usa TCP passthrough (L4c). |

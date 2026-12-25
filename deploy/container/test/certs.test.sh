@@ -22,13 +22,13 @@ esac
 STUB
 chmod +x "$H_TMP/bin/docker"
 export PATH="$H_TMP/bin:$PATH" POSSESSIO_HOST_ROOT="$H_TMP/none" POSSESSIO_CERTS_WAIT=1
-SVC="envoy waf csp gate redis postgres keycloak collector"
+SVC="envoy waf csp egress gate redis postgres keycloak collector"
 into() { rm -f "$2"; cp "$1" "$2"; chmod "$3" "$2"; }
 fresh() { # fresh <nome> <dias dos certificados> <dias da CA>: host como o assistente deixa, com telemetria e Vault
   T="$H_TMP/$1"; mkdir -p "$T/etc/ca" "$T/sec" "$T/data/vault"; A="$T/etc/ca"; K="$T/etc/pki"
   POSSESSIO_CERT_DAYS=$2 POSSESSIO_CA_DAYS=$3 bash "$LAB" "$A" $SVC telemetry console vault >/dev/null 2>&1
   for s in $SVC console; do mkdir -p "$K/$s"; into "$A/$s/$s.crt" "$K/$s/$s.crt" 0644; into "$A/ca.crt" "$K/$s/ca.crt" 0644; done
-  for s in envoy waf csp; do into "$A/$s/$s.key" "$K/$s/$s.key" 0440; done
+  for s in envoy waf csp egress; do into "$A/$s/$s.key" "$K/$s/$s.key" 0440; done
   for s in gate redis collector postgres keycloak telemetry; do into "$A/$s/$s.key" "$T/sec/$s-tls.key" 0400; done
   into "$A/console/console.key" "$T/sec/console-telemetry.key" 0400; into "$A/telemetry/telemetry.crt" "$T/sec/telemetry-tls.crt" 0400
   into "$A/ca.crt" "$T/sec/telemetry-client-ca.crt" 0400; into "$A/ca.crt" "$K/envoy/device-ca.crt" 0644
@@ -38,7 +38,7 @@ fresh() { # fresh <nome> <dias dos certificados> <dias da CA>: host como o assis
   : >"$STUB_LOG"
 }
 crt() { case "$1" in telemetry) echo "$T/sec/telemetry-tls.crt" ;; vault) echo "$T/data/vault/vault.crt" ;; *) echo "$K/$1/$1.crt" ;; esac; }
-key() { case "$1" in telemetry) echo "$T/sec/telemetry-tls.key" ;; vault) echo "$T/data/vault/vault.key" ;; console) echo "$T/sec/console-telemetry.key" ;; envoy|waf|csp) echo "$K/$1/$1.key" ;; *) echo "$T/sec/$1-tls.key" ;; esac; }
+key() { case "$1" in telemetry) echo "$T/sec/telemetry-tls.key" ;; vault) echo "$T/data/vault/vault.key" ;; console) echo "$T/sec/console-telemetry.key" ;; envoy|waf|csp|egress) echo "$K/$1/$1.key" ;; *) echo "$T/sec/$1-tls.key" ;; esac; }
 cacopy() { case "$1" in telemetry) echo "$T/sec/telemetry-client-ca.crt" ;; vault) echo "$T/data/vault/ca.crt" ;; *) echo "$K/$1/ca.crt" ;; esac; }
 ALL="$SVC console telemetry vault"
 fps() { for s in $ALL; do openssl x509 -in "$(crt "$s")" -noout -fingerprint -sha256; done; }
@@ -55,6 +55,9 @@ every() { # every <CA ou vazio para a cópia de cada um>: todos valem, casam com
 calls() { sed -n 's/^docker restart id-//p;s/^docker kill -s HUP id-/HUP /p' "$STUB_LOG" | tr '\n' ',' ; }
 
 h_run sh "$E"; h_expect "sem comando mostra o uso" 2 "certs.sh renew"
+# O openssl 3.0 (Ubuntu 22.04 e 24.04, Debian 12) não assina com a CA um certificado de outra: só um pedido (-req). Com um
+# openssl mais novo a renovação passaria no teste e falharia no servidor.
+grep -n 'openssl x509.* -CA ' "$E" | grep -v -- '-req' && h_failed "assinatura com a CA sem -req: não funciona no openssl 3.0" || h_pass "toda assinatura com a CA parte de um pedido (openssl 3.0)"
 # openssl sem verify -no_check_time (LibreSSL do macOS): recusa clara, nunca "não é da CA interna".
 mkdir -p "$H_TMP/libre"; real=$(command -v openssl)
 printf '#!/bin/sh\n[ "$1 $2" = "verify -help" ] && { echo "usage: verify [-CAfile file] cert.pem"; exit 1; }\nexec "%s" "$@"\n' "$real" >"$H_TMP/libre/openssl"; chmod +x "$H_TMP/libre/openssl"
@@ -121,7 +124,7 @@ v=$(every "") && v=$(every "$A/ca.crt") && h_pass "todos reemitidos e aceitos pe
 same "$K/envoy/device-ca.crt" "$A/ca.crt" && left "$A/ca.crt" 3640 && [ "$(pin)" = "$p" ] && h_pass "CA de 10 anos, pin do coletor igual" || h_failed "CA ou pin"
 openssl verify -CAfile "$K/gate/ca.crt" "$A/sensor/sensor.crt" >/dev/null 2>&1 && h_failed "o gate ainda aceita a CA antiga" || h_pass "fora do coletor a CA antiga não vale mais"
 [ "$(grep -c BEGIN "$K/collector/ca.crt")" = 2 ] && h_pass "o coletor aceita também a antiga (sensores emitidos à mão)" || h_failed "coletor sem a CA antiga"
-[ "$(calls)" = "HUP postgres,HUP vault,redis,collector,keycloak,waf,csp,gate,envoy," ] && h_pass "todos os serviços reiniciados, borda por último" || h_failed "aplicação" "$(calls)"
+[ "$(calls)" = "HUP postgres,HUP vault,redis,collector,keycloak,waf,csp,egress,gate,envoy," ] && h_pass "todos os serviços reiniciados, borda por último" || h_failed "aplicação" "$(calls)"
 ls "$A"/old-*/ca.key >/dev/null 2>&1 && [ -z "$(find "$T" -name '.rotate*' -o -name '*.new' -o -name '.new.crt*')" ] && h_pass "cópia da CA anterior guardada, sem sobras" || h_failed "sobras" "$(find "$T" -name '.*')"
 # segunda geração: o identificador da CA antiga no certificado não pode atrapalhar a próxima troca
 rm -rf "$A"/old-*; h_run sh "$E" rotate-ca --yes --drop-old; h_expect "troca de novo, sem a antiga" 0; v=$(every "$A/ca.crt") && [ "$(grep -c BEGIN "$K/collector/ca.crt")" = 1 ] && h_pass "segunda troca vale e --drop-old tira a antiga" || h_failed "segunda troca" "$v"
@@ -268,4 +271,12 @@ grep -q '"data_dir": "/so/dados"' "$H_TMP/so/ops.json" && grep -q '"dir":"/so/da
   && h_pass "ops-config sozinho lê a pasta de dados do host.env ao lado" || h_failed "ops-config sem o host.env" "$(cat "$H_TMP/so/ops.json" 2>&1)"
 h_run env POSSESSIO_DATA_DIR='/a b' sh "$H_ROOT/deploy/container/update.sh" ops-config "$H_TMP/ops-x.json"; h_expect "ops-config recusa pasta de dados com espaço" 1 "POSSESSIO_DATA_DIR inválido"
 [ ! -e "$H_TMP/ops-x.json" ] && h_pass "e não escreve o ops.json" || h_failed "ops.json com pasta inválida"
+# BK-CO37: list diz nome, tipo e validade à console; nunca caminho, chave nem o que não existe
+fresh lista 200 3000
+openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -days 40 -subj /CN=loja.example.com -keyout "$H_TMP/x.key" -out "$K/envoy/edge.crt" >/dev/null 2>&1
+h_run "$E" list; h_expect "list" 0 "certificate name=gate kind=service self_signed=no not_after="
+printf '%s\n' "$H_OUT" | grep -q 'name=edge-public kind=public self_signed=yes ' && printf '%s\n' "$H_OUT" | grep -q 'name=internal-ca kind=ca ' \
+  && h_pass "borda autoassinada e CA interna na lista" || h_failed "lista" "$H_OUT"
+printf '%s\n' "$H_OUT" | grep -qE "$T|\.key|devices-ca" && h_failed "caminho, chave ou CA inexistente na lista" "$H_OUT" || h_pass "sem caminho, chave nem CA de aparelhos que não existe"
+echo lixo >"$K/waf/waf.crt"; h_run "$E" list; h_expect "certificado ilegível é dito" 0 "certificate name=waf kind=service unreadable"
 h_done

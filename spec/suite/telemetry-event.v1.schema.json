@@ -11,7 +11,7 @@
     "id": { "type": "string", "pattern": "^[A-Za-z0-9_-]{22}$" },
     "ts": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\\.[0-9]{3}Z$" },
     "tenant": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$" },
-    "source": { "enum": ["gate", "guard", "waf", "sensor", "fence", "deceive", "tetragon", "panel", "audit", "telemetry", "bundle", "history", "advisor"] },
+    "source": { "enum": ["gate", "guard", "waf", "sensor", "fence", "deceive", "tetragon", "panel", "audit", "telemetry", "bundle", "history", "advisor", "egress"] },
     "type": { "type": "string", "pattern": "^[a-z]+\\.[a-z0-9_]{1,40}$" },
     "severity": { "enum": ["emergency", "alert", "critical", "error", "warning", "notice", "info", "debug"] },
     "outcome": { "enum": ["allow", "deny", "monitor_allow", "challenge", "alert", "info", "change", "refused"] },

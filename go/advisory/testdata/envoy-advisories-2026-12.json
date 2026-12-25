@@ -1,0 +1,90 @@
+[
+  {
+    "ghsa_id": "GHSA-3wvj-j6qm-62mr",
+    "cve_id": null,
+    "html_url": "https://github.com/envoyproxy/envoy/security/advisories/GHSA-3wvj-j6qm-62mr",
+    "summary": "Out-of-Bounds Write in Brotli Decompressor",
+    "severity": "critical",
+    "published_at": "2026-10-23T16:03:27Z",
+    "withdrawn_at": null,
+    "cvss": {
+      "score": null
+    },
+    "vulnerabilities": [
+      {
+        "package": {
+          "ecosystem": "envoy proxy",
+          "name": "Envoy"
+        },
+        "vulnerable_version_range": " >= 1.18.0, <1.40.0",
+        "patched_versions": "1.36.12 1.37.8 1.38.6 1.39.3"
+      }
+    ]
+  },
+  {
+    "ghsa_id": "GHSA-47vj-9r25-wv5j",
+    "cve_id": null,
+    "html_url": "https://github.com/envoyproxy/envoy/security/advisories/GHSA-47vj-9r25-wv5j",
+    "summary": "Crash in api_key_auth HTTP filter when hiding credentials on requests without a :path header (CONNECT)",
+    "severity": "medium",
+    "published_at": "2026-10-06T10:45:32Z",
+    "withdrawn_at": null,
+    "cvss": {
+      "score": 6.5
+    },
+    "vulnerabilities": [
+      {
+        "package": {
+          "ecosystem": "envoy proxy",
+          "name": "Envoy"
+        },
+        "vulnerable_version_range": ">= 1.33.0",
+        "patched_versions": "1.36.12 1.37.8 1.38.6 1.39.3"
+      }
+    ]
+  },
+  {
+    "ghsa_id": "GHSA-8vc2-jrm4-835w",
+    "cve_id": null,
+    "html_url": "https://github.com/envoyproxy/envoy/security/advisories/GHSA-8vc2-jrm4-835w",
+    "summary": "Unauthenticated remote crash (null pointer dereference) in the OAuth2 HTTP filter via a path-less CONNECT request",
+    "severity": "high",
+    "published_at": "2026-10-06T10:45:59Z",
+    "withdrawn_at": null,
+    "cvss": {
+      "score": 7.5
+    },
+    "vulnerabilities": [
+      {
+        "package": {
+          "ecosystem": "envoy proxy",
+          "name": "Envoy"
+        },
+        "vulnerable_version_range": ">= 1.16.0, <1.40.0",
+        "patched_versions": "1.36.12 1.37.8 1.38.6 1.39.3"
+      }
+    ]
+  },
+  {
+    "ghsa_id": "GHSA-pv9h-4fxf-7vrg",
+    "cve_id": "CVE-2026-73546",
+    "html_url": "https://github.com/envoyproxy/envoy/security/advisories/GHSA-pv9h-4fxf-7vrg",
+    "summary": "Stored XSS in Admin Stats Interface (/stats?format=html)",
+    "severity": "high",
+    "published_at": "2026-08-26T14:02:32Z",
+    "withdrawn_at": null,
+    "cvss": {
+      "score": 7.4
+    },
+    "vulnerabilities": [
+      {
+        "package": {
+          "ecosystem": "envoy proxy",
+          "name": "Envoy"
+        },
+        "vulnerable_version_range": "<1.40.0",
+        "patched_versions": "1.39.1, 1.38.4, 1.37.6, 1.36.10"
+      }
+    ]
+  }
+]

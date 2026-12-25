@@ -609,3 +609,21 @@ func TestLogfOneLine(t *testing.T) {
 		t.Fatalf("logf: %q", got)
 	}
 }
+
+// ST-1196: o id do aparelho vem do caminho e é conferido aqui, antes de chegar ao cadastro (e ao SQL, que
+// também é parametrizado): fora do formato é 404 sem consulta.
+func TestDevicePathRefusesMalformedIDs(t *testing.T) {
+	const p = "/v1/operator/devices/"
+	if id, action, ok := devicePath(p+"Zk3v9Qp_7sT1aBcD2eF4g/revoke", p); !ok || id != "Zk3v9Qp_7sT1aBcD2eF4g" || action != "revoke" {
+		t.Fatalf("id válido recusado: %q %q %v", id, action, ok)
+	}
+	for _, id := range []string{"", "abc", "aaaaaaaaaaaaaaaa'--", "aaaaaaaaaaaaaaaa%27", "aaaaaaaaaaaaaaaa..", "aaaaaaaaaaaaaaaa b",
+		strings.Repeat("a", 65)} {
+		if _, _, ok := devicePath(p+id+"/revoke", p); ok {
+			t.Errorf("id aceito: %q", id)
+		}
+	}
+	if _, _, ok := devicePath(p+"Zk3v9Qp_7sT1aBcD2eF4g/revoke/x", p); ok {
+		t.Error("caminho com sobra aceito")
+	}
+}

@@ -113,3 +113,36 @@ func TestReplaceBlocksFollowsTheMarkerDepth(t *testing.T) {
 		t.Fatal("rendering twice changed the file")
 	}
 }
+
+// BK-OP63, BK-OP64, ST-1222: the maintenance answer comes before everything, is off by default and wins over the plain
+// 503; the clusters of the gate and of the WAF only pick a ready instance and bring a new one in gradually. A new one
+// stays out of the count, panic included, until its first check passes.
+func TestProductionEdgeMaintenanceAndRollover(t *testing.T) {
+	prod := read(t, productionEdge)
+	filters := prod[strings.Index(prod, "http_filters:"):]
+	first := filters[strings.Index(filters, "- name: "):]
+	if !strings.HasPrefix(first, "- name: "+FilterMaintenance+"\n") {
+		t.Error("the maintenance switch is not the first HTTP filter")
+	}
+	if !strings.Contains(first, "abort: { http_status: 503, percentage: { numerator: 0, denominator: HUNDRED } }") ||
+		!strings.Contains(first, "abort_percent_runtime: "+MaintenanceKey) {
+		t.Error("the maintenance switch is not off by default")
+	}
+	mappers := prod[strings.Index(prod, "mappers:"):]
+	if fi, any503 := strings.LastIndex(mappers, "flags: [ FI ]"), strings.Index(mappers, "default_value: 503"); fi < 0 || fi > any503 {
+		t.Error("the maintenance answer must be matched before the plain 503")
+	}
+	if strings.Contains(prod, "failure_mode_allow: true") {
+		t.Error("a filter of the edge fails open")
+	}
+	for _, c := range []string{"possessio_gate", "possessio_waf"} {
+		b := prod[strings.Index(prod, "    - name: "+c+"\n"):]
+		b = b[:strings.Index(b[1:], "\n    - name: ")+1]
+		for _, want := range []string{"slow_start_window: 20s", "health_checks:", "no_traffic_interval: 1s",
+			"common_lb_config: { ignore_new_hosts_until_first_hc: true }"} {
+			if !strings.Contains(b, want) {
+				t.Errorf("cluster %s without %q", c, want)
+			}
+		}
+	}
+}

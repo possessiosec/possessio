@@ -15,6 +15,7 @@ type table struct {
 	max   int
 	m     map[string]*list.Element
 	order *list.List
+	gen   uint64 // changes whenever an entry comes or goes
 }
 
 type tentry struct {
@@ -40,6 +41,7 @@ func (t *table) put(key, value string, exp time.Time) {
 		delete(t.m, f.Value.(*tentry).key)
 	}
 	t.m[key] = t.order.PushBack(&tentry{key, value, exp})
+	t.gen++
 }
 
 func (t *table) get(key string, now time.Time) (string, bool) {
@@ -53,9 +55,26 @@ func (t *table) get(key string, now time.Time) (string, bool) {
 	if !now.Before(en.exp) {
 		t.order.Remove(e)
 		delete(t.m, key)
+		t.gen++
 		return "", false
 	}
 	return en.value, true
+}
+
+// expire drops the oldest entries that are past their deadline and returns the generation of the table.
+func (t *table) expire(now time.Time) uint64 {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	for e := t.order.Front(); e != nil; e = t.order.Front() {
+		en := e.Value.(*tentry)
+		if now.Before(en.exp) {
+			break
+		}
+		t.order.Remove(e)
+		delete(t.m, en.key)
+		t.gen++
+	}
+	return t.gen
 }
 
 func (t *table) len() int {

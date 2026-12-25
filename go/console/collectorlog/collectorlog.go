@@ -140,6 +140,8 @@ type Host struct {
 	Fence          []FencePort  `json:"fence"`
 	fence          map[uint16]*FencePort
 
+	Containment *Containment `json:"containment,omitempty"`
+
 	Status string  `json:"status"`
 	Events []Event `json:"events"`
 }
@@ -211,13 +213,14 @@ type line struct {
 	Action        string          `json:"action"`
 	CommandSeq    uint64          `json:"command_seq"`
 	PlanHash      string          `json:"plan_hash"`
-	WouldBlock    []string        `json:"would_block"`
+	WouldBlock    blockedNames    `json:"would_block"`
 	AllowedSeen   bool            `json:"allowed_source_seen"`
 	Policy        *FencePolicy    `json:"policy"`
 	Flows         []Flow          `json:"flows"`
 	Learn         json.RawMessage `json:"learn"`
-	At            string          `json:"at"`
-	Host          *struct {
+	containLine
+	At   string `json:"at"`
+	Host *struct {
 		Version      string `json:"version"`
 		Tier         string `json:"tier"`
 		OS           string `json:"os"`
@@ -360,6 +363,7 @@ func (s *Store) accepted(l line, alarm string, at time.Time) {
 	}
 	if l.Kind == "event" {
 		fence(h, l, at)
+		contain(h, l, at)
 	}
 	if alarm != "" || l.Kind == "event" {
 		s.push(h, Event{At: at, Sensor: l.Sensor, Result: "accepted", Kind: capped(l.Kind), Seq: l.Seq, Alarm: alarm,
@@ -422,6 +426,7 @@ func (s *Store) Snapshot(now time.Time, interval time.Duration) Snapshot {
 		}
 		sort.Slice(c.Fence, func(i, j int) bool { return c.Fence[i].Port < c.Fence[j].Port })
 		c.fence = nil
+		c.Containment = h.Containment.view()
 		c.Flows = append([]Flow(nil), h.Flows...)
 		if h.FencePolicy != nil {
 			fp := *h.FencePolicy

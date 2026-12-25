@@ -9,7 +9,9 @@ package traffic
 
 import (
 	"fmt"
+	"maps"
 	"sort"
+	"strings"
 	"sync"
 	"time"
 
@@ -73,6 +75,30 @@ type GateView struct {
 	Recent      []Decision         `json:"recent"`
 	Bundles     []string           `json:"bundles"` // cpsync events seen in the same log
 	Last        time.Time          `json:"last"`
+	// Contracts per application (BK-CO48): what each contract found and the file the gate says it loaded or refused.
+	Contracts  map[string]*Contract `json:"-"`
+	GuardFile  *GuardFile           `json:"-"`
+	GuardAlarm *GuardFile           `json:"-"` // refusal after the last file loaded; nil when there is none
+}
+
+// Contract counts the requests of one application, and the ones that broke its contract, since the gate loaded the
+// contract that is in force (or since the start of what this log holds).
+type Contract struct {
+	Requests                     int
+	WouldRefuse, Refused, Failed int
+	Findings                     map[Finding]int
+}
+
+// Finding is the type of a violation and the declared field, never a value.
+type Finding struct{ Type, Field string }
+
+// GuardFile is what the gate wrote when it loaded or refused the contracts file.
+type GuardFile struct {
+	At       time.Time `json:"at"`
+	Sequence int64     `json:"sequence,omitempty"`
+	Digest   string    `json:"digest,omitempty"`
+	Diff     string    `json:"diff,omitempty"`
+	Reason   string    `json:"reason,omitempty"`
 }
 
 // Match is a recent WAF match.
@@ -110,7 +136,7 @@ type Stats struct {
 
 // New returns empty stats; gateOn and wafOn say which logs are configured.
 func New(gateOn, wafOn bool) *Stats {
-	return &Stats{gate: GateView{Configured: gateOn, Routes: map[string]*Counts{}, Reasons: map[string]int{}},
+	return &Stats{gate: GateView{Configured: gateOn, Routes: map[string]*Counts{}, Reasons: map[string]int{}, Contracts: map[string]*Contract{}},
 		waf: WAFView{Configured: wafOn, Rules: map[string]int{}}, gp: &ingest.GateLog{}, wp: &ingest.WAF{}, hours: map[int64]*Counts{}}
 }
 
@@ -158,9 +184,57 @@ func (s *Stats) GateLine(line string) {
 			s.gate.ChainBreaks++
 		case r.Type == "gate.decision":
 			s.decision(r)
+		case r.Type == "bundle.sync" && strings.HasPrefix(str(r.Attrs, "event"), "guard-"):
+			s.guardFile(r)
 		case len(r.Type) > 7 && r.Type[:7] == "bundle.":
 			s.gate.Bundles = push(s.gate.Bundles, r.At.UTC().Format(time.RFC3339)+" "+r.Type+" "+r.Reason)
 		}
+	}
+}
+
+func (s *Stats) guardFile(r telemetry.Raw) {
+	f := &GuardFile{At: r.At, Sequence: num(r.Attrs, "version"), Digest: str(r.Attrs, "digest"), Diff: str(r.Attrs, "diff")}
+	if str(r.Attrs, "event") == "guard-loaded" {
+		s.gate.GuardFile, s.gate.GuardAlarm = f, nil
+		diff, _ := r.Attrs["diff"].(string)
+		for _, l := range strings.Split(diff, "; ") { // a new contract: what the old one found says nothing about it
+			if app, what, ok := strings.Cut(l, ": "); ok && (strings.HasPrefix(what, "added") || strings.Contains(what, "contract changed")) {
+				delete(s.gate.Contracts, app)
+			}
+		}
+		return
+	}
+	if str(r.Attrs, "event") == "guard-refused" { // guard-off is no alarm: the console has no folder then and says so
+		f.Reason = strings.TrimPrefix(r.Reason, "guard.file_")
+		s.gate.GuardAlarm = f
+	}
+}
+
+func (s *Stats) contract(route string, r telemetry.Raw) {
+	c := s.gate.Contracts[route]
+	if c == nil {
+		if len(s.gate.Contracts) >= maxRoutes {
+			return
+		}
+		c = &Contract{Findings: map[Finding]int{}}
+		s.gate.Contracts[route] = c
+	}
+	c.Requests++
+	action := str(r.Attrs, "contract_action")
+	if action == "" {
+		return
+	}
+	switch action {
+	case "would_deny":
+		c.WouldRefuse++
+	case "deny":
+		c.Refused++
+	default:
+		c.Failed++
+	}
+	k := Finding{str(r.Attrs, "contract_type"), str(r.Attrs, "contract_field")}
+	if c.Findings[k] > 0 || len(c.Findings) < maxRecent {
+		c.Findings[k]++
 	}
 }
 
@@ -178,6 +252,7 @@ func (s *Stats) decision(r telemetry.Raw) {
 	if c != nil {
 		c.add(r.Outcome)
 	}
+	s.contract(route, r)
 	if r.Outcome != "allow" && len(s.gate.Reasons) < maxRules {
 		s.gate.Reasons[r.Reason]++
 	}
@@ -262,6 +337,12 @@ func (s *Stats) Snapshot(now time.Time) (GateView, WAFView) {
 	g.Reasons = map[string]int{}
 	for k, v := range s.gate.Reasons {
 		g.Reasons[k] = v
+	}
+	g.Contracts = map[string]*Contract{}
+	for k, v := range s.gate.Contracts {
+		c := *v
+		c.Findings = maps.Clone(v.Findings)
+		g.Contracts[k] = &c
 	}
 	g.Recent = reverse(s.gate.Recent)
 	g.Bundles = append([]string(nil), s.gate.Bundles...)

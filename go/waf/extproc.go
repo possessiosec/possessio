@@ -22,6 +22,7 @@ import (
 	"google.golang.org/grpc/status"
 
 	"possessiosec.com/possessio/go/bodylimit"
+	"possessiosec.com/possessio/go/internal/handover"
 )
 
 // ExtProc is the Envoy ext_proc server (S-0021 variant B). Envoy sends the request headers and, for requests with a
@@ -145,16 +146,16 @@ func passThrough(stream extprocv3.ExternalProcessor_ProcessServer, msg *extprocv
 	return stream.Send(&resp)
 }
 
-// Serve runs the gRPC server until the listener closes.
-func Serve(lis net.Listener, s *ExtProc) error {
+// Serve runs the gRPC server until the listener closes or d leaves (BK-OP61).
+func Serve(d *handover.Drainer, lis net.Listener, s *ExtProc) error {
 	g := grpc.NewServer(grpc.MaxRecvMsgSize(1 << 20))
 	extprocv3.RegisterExternalProcessorServer(g, s)
-	return g.Serve(lis)
+	return d.Serve(g, lis)
 }
 
 // ServeTLS atende o ext_proc por gRPC com mTLS (BK-H50, S-0028: Envoy → possessio-waf). cfg exige certificado de
 // cliente; callers são os SPIFFE IDs aceitos, conferidos no certificado verificado de cada stream.
-func ServeTLS(lis net.Listener, s *ExtProc, cfg *tls.Config, callers map[string]bool) error {
+func ServeTLS(d *handover.Drainer, lis net.Listener, s *ExtProc, cfg *tls.Config, callers map[string]bool) error {
 	if cfg == nil || cfg.ClientAuth != tls.RequireAndVerifyClientCert || len(callers) == 0 {
 		return errors.New("possessio-waf: mTLS exige certificado de cliente verificado e ao menos um SPIFFE ID")
 	}
@@ -166,7 +167,7 @@ func ServeTLS(lis net.Listener, s *ExtProc, cfg *tls.Config, callers map[string]
 			return h(srv, ss)
 		}))
 	extprocv3.RegisterExternalProcessorServer(g, s)
-	return g.Serve(lis)
+	return d.Serve(g, lis)
 }
 
 // CallerAllowed diz se o URI SAN (SPIFFE ID) da folha verificada está na lista.

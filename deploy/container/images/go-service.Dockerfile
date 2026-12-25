@@ -27,6 +27,7 @@ RUN GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath -ldflags='-s -w -buildi
  && GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath -ldflags='-s -w -buildid=' -o /out/possessio-advisor ./cmd/possessio-advisor \
  && GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath -ldflags='-s -w -buildid=' -o /out/possessio-history ./cmd/possessio-history \
  && GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath -ldflags='-s -w -buildid=' -o /out/possessio-csp ./cmd/possessio-csp \
+ && GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath -ldflags='-s -w -buildid=' -o /out/possessio-egress ./cmd/possessio-egress \
  && GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath -ldflags='-s -w -buildid=' -o /out/possessio-keys ./cmd/possessio-keys \
  && GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath -ldflags='-s -w -buildid=' -o /out/possessio-trap ./cmd/possessio-trap \
  && GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath -ldflags='-s -w -buildid=' -o /out/possessio-agents ./cmd/possessio-agents \
@@ -66,6 +67,8 @@ COPY --from=build --chown=0:0 --chmod=0555 /out/possessio-advisor /possessio-adv
 COPY --from=build --chown=0:0 --chmod=0555 /out/possessio-history /possessio-history
 # possessio-csp (S-0054, BK-CP74): serviços csp e csp-auto do compose, com --entrypoint /possessio-csp.
 COPY --from=build --chown=0:0 --chmod=0555 /out/possessio-csp /possessio-csp
+# possessio-egress (S-0038, BK-CD84): serviço egress do compose, opcional, com --entrypoint /possessio-egress.
+COPY --from=build --chown=0:0 --chmod=0555 /out/possessio-egress /possessio-egress
 USER 65532:65532
 ENTRYPOINT ["/possessio-telemetry", "run", "-config", "/etc/possessio/telemetry.json"]
 

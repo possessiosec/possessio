@@ -20,13 +20,25 @@
 #   apps.sh check  ARQ                      confere o arquivo e lista as aplicações
 #   apps.sh render ARQ GATE.json ENVOY.yaml [MODELO] [RELAY.yaml]   gera as configurações (sem root); RELAY.yaml
 #                                           recebe o compose dos relays, ou é apagado se nenhuma aplicação tem relay
-#   sudo apps.sh apply ARQ [--yes]          mostra a diferença, gera, confere a borda, guarda a anterior, instala
-#                                           em /etc/possessio e recria envoy, gate, console e os relays
+#   sudo apps.sh apply ARQ [--yes] [--allow-demote]  mostra a diferença, gera, confere a borda, guarda a anterior,
+#                                           instala em /etc/possessio e recria envoy, gate, console e os relays; rota em
+#                                           bloqueio que voltaria para observação só com --allow-demote (BK-CD89)
+#   sudo apps.sh promote APP|--all [--yes|--force]  põe a aplicação em bloqueio agora (BK-CD81): mostra quantos
+#                                           pedidos a observação deixou passar e o bloqueio recusaria, e segue pelo
+#                                           apply. Com menos de POSSESSIO_PROMOTE_MIN_REQUESTS (1000) pedidos da rota no
+#                                           log do gate, avisa; --yes recusa, --force promove assim mesmo
+#   sudo apps.sh demote APP|--all [--days N] [--owner EMAIL] [--yes]   volta a aplicação para observação, com dono e
+#                                           prazo (14 dias, no máximo 30). --print nos dois só mostra o arquivo novo,
+#                                           sem root e sem mudar nada
+#   sudo apps.sh undo [--yes]               desfaz o último promote ou demote: volta o apps.env de antes, byte a byte
+#                                           (modo, dono e prazo de cada aplicação), se ninguém o mudou depois
 #   sudo apps.sh refresh /etc/possessio/apps.env   gera de novo só a borda (lista do fornecedor atualizada) e,
 #                                           se mudou, confere, guarda a anterior e recria só o envoy
 #   sudo apps.sh csp-edge [--check] off|open|closed [APP=open|closed ...]  põe ou tira o filtro do possessio-csp na
 #                                           borda (BK-CP73), com o modo de cada host virtual; 0 sem mudança, 10 se mudou
 #                                           (--check: mudaria, sem escrever). O start.sh chama e recria o envoy
+#   sudo apps.sh egress-edge [--check] [APP=open|closed ...]  põe a guarda de saída (S-0038) só nessas aplicações; sem
+#                                           nenhuma, tira. Mesmas saídas do csp-edge. O start.sh chama e recria o envoy
 #   sudo apps.sh relay-lock on|off|status ARQ  corta a saída da borda (Docker, DOCKER-USER): com relay em todas as
 #                                           aplicações, só o relay alcança a rede das aplicações (BK-RY32)
 #   sudo apps.sh host-fw ARQ [--apply]      aplicação neste host: mostra (ou aplica) a regra do firewall que libera só a
@@ -69,7 +81,7 @@ PKI=${POSSESSIO_PKI_DIR:-$CONF/pki}
 TEMPLATE_DEFAULT="$BUNDLE/deploy/hardening/mtls/envoy-production.yaml"
 
 die() { echo "apps: $1" >&2; exit "${2:-1}"; }
-usage() { sed -n '20,35p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2; }
+usage() { sed -n '20,44p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2; }
 
 # Só chaves conhecidas, nunca executa o arquivo (mesma regra das respostas do assistente, BK-CD67).
 KEYS='POSSESSIO_(APPS|EDGE_(CLIENT_IP|PROXY_CIDRS|PROXY_HOPS|ORIGIN_PROOF|TRAP_HOST|TRAP_MODE|SECRET_FILES)|CHALLENGE_(PROVIDER|WHEN|SITE_KEY|HOSTNAME|ACTION)|APP_[1-9]_(NAME|HOST|BACKEND_HOST|UPSTREAM|PREFIX|MODE|OWNER|SET_AT|EXPIRES|PLATFORM|RELAY|BODY_LIMIT))'
@@ -638,6 +650,100 @@ JSON
     !skip { print }' "$tpl" >"$envoy"
 }
 
+# JSON lido caractere a caractere: o host não tem jq. Texto que não é JSON termina o awk com 1.
+JSON_AWK='
+  function ws() { while (p <= n && index(" \t\r\n", substr(s, p, 1))) p++ }
+  function str(  b, c) { # a string que começa em p, com as aspas
+    b = p; if (substr(s, p, 1) != "\"") return ""
+    for (p++; p <= n; p++) { c = substr(s, p, 1); if (c == "\\") p++; else if (c == "\"") { p++; return substr(s, b, p - b) } }
+    return ""
+  }
+  function val(  b, c, d, st) { # o valor que começa em p, até a vírgula ou a chave deste nível
+    b = p; d = 0
+    while (p <= n) {
+      c = substr(s, p, 1)
+      if (c == "\"") { if (str() == "") return ""; continue }
+      if (c == "{" || c == "[") st[++d] = c
+      else if (c == "}" || c == "]") { if (d == 0) break; if ((c == "}") != (st[d] == "{")) return ""; d-- }
+      else if (c == "," && d == 0) break
+      p++
+    }
+    if (d) return ""
+    c = substr(s, b, p - b); sub(/[ \t\r\n]+$/, "", c); return c
+  }
+  function obj(t, V, K,   k, v, c, m) { # V[chave] = valor; K[1..] = chaves na ordem; devolve quantas, ou sai com 1
+    s = t; n = length(s); p = 1; m = 0; ws(); if (substr(s, p++, 1) != "{") exit 1
+    for (;;) {
+      ws(); k = str(); if (k == "" || k in V) exit 1
+      ws(); if (substr(s, p++, 1) != ":") exit 1
+      ws(); v = val(); if (v == "") exit 1
+      V[k] = v; K[++m] = k; c = substr(s, p++, 1)
+      if (c == "}") break
+      if (c != ",") exit 1
+    }
+    ws(); if (p <= n) exit 1
+    return m
+  }
+  function arr(t, A,   v, c, m) { # A[1..] = itens
+    s = t; n = length(s); p = 1; m = 0; if (substr(s, p++, 1) != "[") exit 1
+    ws(); if (substr(s, p, 1) == "]") return 0
+    for (;;) {
+      ws(); v = val(); if (v == "") exit 1
+      A[++m] = v; c = substr(s, p++, 1)
+      if (c == "]") break
+      if (c != ",") exit 1
+    }
+    return m
+  }
+  function file(f,   t, l) { t = ""; while ((getline l < f) > 0) t = t l "\n"; return t }
+'
+
+# route_modes GATE.json: "id modo" de cada rota, uma por linha; rota sem "mode" é enforce, como o gate a lê.
+route_modes() {
+  awk "$JSON_AWK"'
+    function plain(t) { return substr(t, 2, length(t) - 2) }
+    BEGIN {
+      obj(file(ARGV[1]), O, OK); if (!("\"routes\"" in O)) exit
+      x = arr(O["\"routes\""], B)
+      for (i = 1; i <= x; i++) { split("", V); split("", K); obj(B[i], V, K); print plain(V["\"id\""]), ("\"mode\"" in V) ? plain(V["\"mode\""]) : "enforce" }
+    }' "$1"
+}
+
+# keep_gate ARQ: no gate.json recém-gerado, só rotas, origem padrão e desafio são do apps.env; o resto que o arquivo em
+# uso já diz (emissor e chaves do provedor de identidade, chamadores, cadastro de passkeys) fica, e as rotas que o
+# operador acrescentou à mão também (BK-CD88). Arquivo ilegível é recusado.
+keep_gate() {
+  cur="$CONF/possessio-gate.json"; [ -s "$cur" ] || return 0
+  if ! awk "$JSON_AWK"'
+    function warn(t) { print "apps: aviso: " t > "/dev/stderr" }
+    function routes(new, old,   A, B, V, K, i, x, m, id, now, out) { # as geradas, mais as que o operador pôs à mão
+      out = substr(new, 1, length(new) - 1); sub(/[ \t\r\n]+$/, "", out)
+      m = arr(new, A)
+      for (i = 1; i <= m; i++) { split("", V); split("", K); obj(A[i], V, K); now[V["\"id\""]] = 1 }
+      x = arr(old, B)
+      for (i = 1; i <= x; i++) {
+        split("", V); split("", K); obj(B[i], V, K); id = V["\"id\""]
+        if (id in was) continue # gerada; o modo dela é assunto da trava do apply (BK-CD89)
+        if ((id in now) || (("\"backend\"" in V) && !(V["\"backend\""] in now))) { warn("a rota " id ", posta à mão, saiu: a aplicação dela mudou"); continue }
+        out = out ",\n    " B[i]
+      }
+      return out "\n  ]"
+    }
+    BEGIN {
+      a = obj(file(ARGV[1]), G, GK); b = obj(file(ARGV[2]), O, OK); own["\"routes\""] = own["\"defaultOrigin\""] = own["\"challenge\""] = 1
+      # As aplicações do apps.env em uso dizem quais rotas foram geradas e quais são do operador.
+      while ((getline l < ARGV[3]) > 0) if (match(l, /^POSSESSIO_APP_[1-9]_NAME=/)) was["\"" substr(l, RLENGTH + 1) "\""] = 1
+      if ("\"routes\"" in O) G["\"routes\""] = routes(G["\"routes\""], O["\"routes\""])
+      out = "{"
+      for (i = 1; i <= a; i++) { k = GK[i]; out = out (i > 1 ? "," : "") "\n  " k ": " (!(k in own) && k in O ? O[k] : G[k]) }
+      for (i = 1; i <= b; i++) { k = OK[i]; if (!(k in G)) out = out ",\n  " k ": " O[k] }
+      print out "\n}"
+    }' "$1" "$cur" "$CONF/apps.env" >"$1.keep"; then
+    rm -f "$1.keep"; die "$cur não é um JSON que eu consiga ler; corrija-o (ou tire-o do lugar para gerar um novo). Nada mudou"
+  fi
+  mv -f "$1.keep" "$1"
+}
+
 # csp_edge MODO ARQ ["APP=MODO ..."]: a borda de ARQ com o filtro do possessio-csp (BK-CP70, BK-CP73) em MODO, na saída
 # padrão. Só mexe nos trechos possessio-csp:begin/end, então serve também para uma borda gerada por versão anterior: tira
 # os que houver e, se MODO não é off, põe o endereço de relatórios em cada host virtual, o filtro entre o WAF e o gate e
@@ -665,7 +771,7 @@ csp_edge() {
         "    failure_mode_allow: " (m == "open" ? "true" : "false") "\n    status_on_error: { code: ServiceUnavailable }\n    message_timeout: 0.5s\n    allow_mode_override: true\n" \
         "    mutation_rules: { allow_all_routing: false, allow_envoy: false, disallow_system: true, disallow_is_error: true }\n    processing_mode:\n" \
         "      request_header_mode: SEND\n      request_body_mode: NONE\n      request_trailer_mode: SKIP\n      response_header_mode: SEND\n      response_body_mode: NONE\n      response_trailer_mode: SKIP\n# possessio-csp:end filter"
-      cluster = "# possessio-csp:begin cluster\n- name: possessio_csp\n  type: STRICT_DNS\n  connect_timeout: 0.25s\n  circuit_breakers:\n    thresholds:\n    - priority: DEFAULT\n      max_connections: 64\n      max_pending_requests: 256\n      max_requests: 2560\n" \
+      cluster = "# possessio-csp:begin cluster\n- name: possessio_csp\n  type: STRICT_DNS\n  connect_timeout: 0.25s\n  lb_policy: ROUND_ROBIN\n  round_robin_lb_config:\n    slow_start_config: { slow_start_window: 20s, min_weight_percent: { value: 5 } }\n  common_lb_config: { ignore_new_hosts_until_first_hc: true }\n  health_checks:\n    - { timeout: 1s, interval: 1s, no_traffic_interval: 1s, unhealthy_threshold: 2, healthy_threshold: 1, grpc_health_check: {} }\n  circuit_breakers:\n    thresholds:\n    - priority: DEFAULT\n      max_connections: 64\n      max_pending_requests: 256\n      max_requests: 2560\n" \
         "  typed_extension_protocol_options:\n    envoy.extensions.upstreams.http.v3.HttpProtocolOptions:\n      \"@type\": " q "upstreams.http.v3.HttpProtocolOptions\n      explicit_http_config: { http2_protocol_options: {} }\n" \
         "  transport_socket:\n    name: envoy.transport_sockets.tls\n    typed_config:\n      \"@type\": " q "transport_sockets.tls.v3.UpstreamTlsContext\n      sni: csp\n      common_tls_context:\n        alpn_protocols: [h2]\n" \
         "        tls_params: { tls_minimum_protocol_version: TLSv1_3, tls_maximum_protocol_version: TLSv1_3, ecdh_curves: [X25519MLKEM768] }\n" \
@@ -708,6 +814,91 @@ keep_csp() {
   m=$(csp_mode "$CONF/envoy.yaml"); [ "$m" = off ] && return 0
   if csp_edge "$m" "$1" "$(csp_apps "$CONF/envoy.yaml")" >"$1.csp"; then mv -f "$1.csp" "$1"
   else die "não consegui manter o filtro do possessio-csp na borda gerada"; fi
+}
+
+# swap_edge ARQ NOVO QUEM: troca a borda instalada em ARQ e sai com 10; igual sai com 0; com $check, só diz.
+swap_edge() {
+  cmp -s "$2" "$1" && exit 0
+  [ -z "$check" ] || exit 10
+  "$BUNDLE/deploy/hardening/check-edge-tls.sh" - <"$2" >"$tmp/check.log" 2>&1 || { cat "$tmp/check.log" >&2; die "a borda com $3 não passou no check-edge-tls; nada mudou"; }
+  # Marca antes de trocar o arquivo: se a recriação do Envoy falhar depois, o próximo start.sh ainda recria (o arquivo
+  # já estará igual e o comando sairia 0). Quem tira a marca é o start.sh, depois do Envoy recriado.
+  : >"$CONF/envoy-recreate.pending" || die "não consegui marcar a recriação do Envoy em $CONF"
+  if ! { cp -p "$1" "$1.csp-prev" && install -m 0644 "$2" "$1"; }; then die "falha ao instalar $1"; fi
+  exit 10
+}
+
+# egress_edge ARQ "APP=open|closed ...": a borda com a guarda de saída (S-0038, BK-QC10, BK-QC18) só no host virtual dessas
+# aplicações; lista vazia a tira. São dois filtros, os dois desligados (disabled), e cada host virtual liga um: open (só
+# observação) liga o possessio.egress_observe, com observability_mode (o Envoy manda a cópia de cada pedaço sem esperar
+# resposta e ignora o que o serviço disser) e failure_mode_allow: true; closed (alguma relação em bloqueio) liga o
+# possessio.egress, síncrono, message_timeout 0.5s e 503 sem o serviço. Cada um manda o seu modo no initial_metadata
+# (x-possessio-egress-mode: observe ou enforce), e é só ele que diz ao serviço se pode recusar. Ficam depois do ext_authz, para ver o contexto que
+# o gate assinou. O síncrono pede o corpo pela resposta de cada troca (mode_override), nunca BUFFERED, que responderia 500 a
+# uma página maior que o buffer; o de observação manda pedido e resposta em STREAMED, o único modo de corpo que ele aceita,
+# e o serviço só guarda o formulário de login e a resposta coberta. Roda sobre um arquivo sem o bloco da guarda: quem mexe
+# no possessio-csp tira este antes.
+egress_edge() {
+  APPS=${2:-} awk '
+    function put(ind, s,   n, L, i) { n = split(s, L, "\n"); for (i = 1; i <= n; i++) print ind L[i] }
+    function vh(md, p) { return p (md == "open" ? "possessio.egress_observe" : "possessio.egress") ":\n" p "  \"@type\": " q "filters.http.ext_proc.v3.ExtProcPerRoute\n" p "  overrides: { failure_mode_allow: " (md == "open" ? "true" : "false") " }" }
+    BEGIN {
+      q = "type.googleapis.com/envoy.extensions."
+      n = split(ENVIRON["APPS"], A, " "); for (i = 1; i <= n; i++) { split(A[i], kv, "="); want[kv[1]] = kv[2] }
+      on = n > 0
+      om = "request_header_mode: SEND, response_header_mode: SEND, request_trailer_mode: SKIP, response_trailer_mode: SKIP"
+      filter = "# possessio-egress:begin filter\n# S-0038, BK-QC13: desligado aqui, ligado no host virtual de cada aplicação com guarda de saída.\n" \
+        "- name: possessio.egress\n  disabled: true\n  typed_config:\n    \"@type\": " q "filters.http.ext_proc.v3.ExternalProcessor\n" \
+        "    grpc_service:\n      envoy_grpc: { cluster_name: possessio_egress }\n      initial_metadata: [ { key: x-possessio-egress-mode, value: enforce } ]\n" \
+        "    failure_mode_allow: false\n    status_on_error: { code: ServiceUnavailable }\n    message_timeout: 0.5s\n    allow_mode_override: true\n    allowed_override_modes:\n" \
+        "    - { " om ", request_body_mode: BUFFERED_PARTIAL, response_body_mode: NONE }\n" \
+        "    - { " om ", request_body_mode: NONE, response_body_mode: STREAMED }\n" \
+        "    - { " om ", request_body_mode: NONE, response_body_mode: BUFFERED_PARTIAL }\n" \
+        "    mutation_rules: { allow_all_routing: false, allow_envoy: false, disallow_system: true, disallow_is_error: true, allow_expression: { regex: \"^accept-encoding$\" } }\n    processing_mode:\n" \
+        "      request_header_mode: SEND\n      request_body_mode: NONE\n      request_trailer_mode: SKIP\n      response_header_mode: SEND\n      response_body_mode: NONE\n      response_trailer_mode: SKIP\n" \
+        "# S-0038, BK-QC18: a observação não espera o serviço; message_timeout não vale aqui, deferred_close_timeout segura o stream.\n" \
+        "- name: possessio.egress_observe\n  disabled: true\n  typed_config:\n    \"@type\": " q "filters.http.ext_proc.v3.ExternalProcessor\n" \
+        "    grpc_service:\n      envoy_grpc: { cluster_name: possessio_egress }\n      initial_metadata: [ { key: x-possessio-egress-mode, value: observe } ]\n" \
+        "    failure_mode_allow: true\n    observability_mode: true\n    deferred_close_timeout: 5s\n    processing_mode:\n" \
+        "      request_header_mode: SEND\n      request_body_mode: STREAMED\n      request_trailer_mode: SKIP\n      response_header_mode: SEND\n      response_body_mode: STREAMED\n      response_trailer_mode: SKIP\n# possessio-egress:end filter"
+      cluster = "# possessio-egress:begin cluster\n- name: possessio_egress\n  type: STRICT_DNS\n  connect_timeout: 0.25s\n  circuit_breakers:\n    thresholds:\n    - priority: DEFAULT\n      max_connections: 64\n      max_pending_requests: 256\n      max_requests: 2560\n" \
+        "  typed_extension_protocol_options:\n    envoy.extensions.upstreams.http.v3.HttpProtocolOptions:\n      \"@type\": " q "upstreams.http.v3.HttpProtocolOptions\n      explicit_http_config: { http2_protocol_options: {} }\n" \
+        "  transport_socket:\n    name: envoy.transport_sockets.tls\n    typed_config:\n      \"@type\": " q "transport_sockets.tls.v3.UpstreamTlsContext\n      sni: egress\n      common_tls_context:\n        alpn_protocols: [h2]\n" \
+        "        tls_params: { tls_minimum_protocol_version: TLSv1_3, tls_maximum_protocol_version: TLSv1_3, ecdh_curves: [X25519MLKEM768] }\n" \
+        "        tls_certificates:\n          - certificate_chain: { filename: /etc/possessio/tls/envoy.crt }\n            private_key: { filename: /etc/possessio/tls/envoy.key }\n" \
+        "        validation_context:\n          trusted_ca: { filename: /etc/possessio/tls/ca.crt }\n          match_typed_subject_alt_names:\n            - san_type: URI\n              matcher: { exact: \"spiffe://example.org/possessio/egress\" }\n" \
+        "  load_assignment:\n    cluster_name: possessio_egress\n    endpoints:\n      - lb_endpoints:\n          - endpoint: { address: { socket_address: { address: egress, port_value: 9193 } } }\n# possessio-egress:end cluster"
+    }
+    /^ *# possessio-egress:begin / { skip = 1 }
+    skip { if (/^ *# possessio-egress:end /) skip = 0; next }
+    { ind = $0; sub(/[^ ].*/, "", ind) }
+    # host virtual corrente, como no csp_edge
+    /^ *[^ #]/ && cur != "" && length(ind) < vind - 2 { cur = "" }
+    /^ *- name: / { last = $3 }
+    /^ *domains: / { cur = last; vind = length(ind) }
+    NR == FNR { if (cur != "" && length(ind) == vind && /^ *typed_per_filter_config:/) own[cur] = 1; next }
+    FNR == 1 { cur = ""; last = "" }
+    on && /^ *- name: possessio_waf$/ { put(ind, cluster); c++ }
+    { print }
+    on && /# possessio-l7:end post-auth$/ { put(ind, filter); f++ }
+    on && /^ *domains: / && (cur in want) && !own[cur] { put(ind, "# possessio-egress:begin vhost " cur " " want[cur] "\ntyped_per_filter_config:\n" vh(want[cur], "  ") "\n# possessio-egress:end vhost"); v++ }
+    on && /^ *typed_per_filter_config:/ && length(ind) == vind && (cur in want) && own[cur] { put(ind "  ", "# possessio-egress:begin vhost " cur " " want[cur] "\n" vh(want[cur], "") "\n# possessio-egress:end vhost"); v++ }
+    END { if (skip || (on && (f != 1 || c != 1 || v != n))) exit 1 }' "$1" "$1"
+}
+
+# egress_apps ARQ: as aplicações com guarda de saída nessa borda, "APP=MODO ..."
+egress_apps() {
+  [ -f "$1" ] || return 0
+  awk '/^ *# possessio-egress:begin vhost / { printf "%s%s=%s", s, $4, $5; s = " " }' "$1"
+}
+
+# keep_egress ARQ: como o keep_csp, para as aplicações que a borda gerada ainda tem.
+keep_egress() {
+  e="" d=$(sed -n 's/^ *- name: //p' "$1")
+  for a in $(egress_apps "$CONF/envoy.yaml"); do printf '%s\n' "$d" | grep -Fqx "${a%%=*}" && e="$e${e:+ }$a"; done
+  [ -n "$e" ] || return 0
+  if egress_edge "$1" "$e" >"$1.egress"; then mv -f "$1.egress" "$1"
+  else die "não consegui manter a guarda de saída na borda gerada"; fi
 }
 
 # relay_service NOME MODO DESTINO HOST [LIMITE]: o serviço relay-NOME do compose.relay.yaml (BK-RY30): imagem do gate (mesma
@@ -836,6 +1027,19 @@ host_fw() {
   return 0
 }
 
+# stale SERVIÇO CAMINHO...: 0 quando o contêiner no ar é mais velho que algum dos caminhos, ou quando não dá para saber.
+# Vale também para o arquivo editado à mão e para um apply que parou no meio (BK-CD90).
+stale() {
+  svc_id=$(docker ps -q --filter "label=com.docker.compose.service=$1" 2>/dev/null | head -1); shift
+  [ -n "$svc_id" ] && since=$(docker inspect -f '{{.State.StartedAt}}' "$svc_id" 2>/dev/null) && [ -n "$since" ] || return 0
+  since=$(date -d "$since" +%s 2>/dev/null) || return 0
+  for path in "$@"; do
+    [ -e "$path" ] || continue
+    newer=$(find "$path" -newerct "@$since" 2>/dev/null) && [ -z "$newer" ] || return 0
+  done
+  return 1
+}
+
 # relay_names: os serviços relay-NOME do arquivo, separados por espaço.
 relay_names() {
   out="" n=1
@@ -938,11 +1142,130 @@ trap_service() {
   echo "apps: POSSESSIO_TRAP=$want em $h"
 }
 
+# Troca de modo (BK-CD81): promote põe em enforce, demote volta para monitor. Parte do apps.env em vigor, muda só as
+# linhas de modo da aplicação pedida e segue pelo apply, com a diferença na tela e a versão anterior guardada.
+in_days() { date -u -d "+$1 days" +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || date -u -v+"$1"d +%Y-%m-%dT%H:%M:%SZ; }
+# Quantos pedidos da rota a observação deixou passar e o bloqueio recusaria, no log de decisões do gate.
+would_refuse() {
+  log="${POSSESSIO_DATA_DIR:-$(hostenv POSSESSIO_DATA_DIR)}"; log="${log:-/srv/possessio}/gate-log/decisions.log"
+  [ -r "$log" ] || return 1
+  awk -v r="\"route\":\"$1\"" 'index($0, r) { t++; if (index($0, "\"decision\":\"monitor-allow\"")) m++ } END { print m + 0, t + 0 }' "$log"
+}
+mode_change() { # <promote|demote> <aplicação|--all> [opções]; mc_*: o validate usa os nomes curtos
+  act=$1; target=$2; shift 2
+  mc_yes="" mc_print=0 mc_owner="" mc_days=14 mc_force=0
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --yes) mc_yes=--yes ;;
+      --force) [ "$act" = promote ] || usage; mc_force=1 mc_yes=--yes ;;
+      --print) mc_print=1 ;;
+      --days) [ "$act" = demote ] && [ $# -ge 2 ] || usage; mc_days=$2; shift ;;
+      --owner) [ "$act" = demote ] && [ $# -ge 2 ] || usage; mc_owner=$2; shift ;;
+      *) usage ;;
+    esac
+    shift
+  done
+  [ "$target" = --all ] || ok "$target" '[a-z][a-z0-9-]{0,30}' || usage
+  if ! ok "$mc_days" '[1-9][0-9]?' || [ "$mc_days" -gt 30 ]; then die "prazo de 1 a 30 dias" 2; fi
+  [ -z "$mc_owner" ] || ok "$mc_owner" '[A-Za-z0-9._+-]+@[A-Za-z0-9.-]+' || die "dono inválido (e-mail)" 2
+  [ "$mc_print" = 1 ] || [ "$(id -u)" = 0 ] || [ -n "${POSSESSIO_APPS_APPLY:-}" ] || die "rode como root (sudo)"
+  # Mínimo de pedidos observados na rota antes de bloquear sem --force; 0 desliga o mínimo, sem mudar o pacote.
+  mc_min=${POSSESSIO_PROMOTE_MIN_REQUESTS:-1000}
+  ok "$mc_min" '0|[1-9][0-9]{0,8}' || die "POSSESSIO_PROMOTE_MIN_REQUESTS deve ser um número" 2
+  cur="$CONF/apps.env"
+  load "$cur"; validate
+  tmp=$(mktemp -d "${TMPDIR:-/tmp}/possessio-mode.XXXXXX"); trap 'rm -rf "$tmp"' EXIT
+  cp "$cur" "$tmp/apps.env" || die "não li $cur"
+  found=0 changed="" few="" n=1
+  while [ "$n" -le "$POSSESSIO_APPS" ]; do
+    eval "nm=\$POSSESSIO_APP_${n}_NAME m=\${POSSESSIO_APP_${n}_MODE:-monitor} ow=\${POSSESSIO_APP_${n}_OWNER:-} rl=\${POSSESSIO_APP_${n}_RELAY:-observe}"
+    if [ "$target" = --all ] || [ "$target" = "$nm" ]; then
+      found=1
+      if [ "$act" = promote ] && [ "$m" != enforce ]; then
+        set_keys "$n" MODE=enforce; changed="$changed $nm"
+        if [ "$mc_print" = 0 ]; then
+          if c=$(would_refuse "$nm"); then echo "$nm: ${c% *} de ${c#* } pedidos no log do gate passaram só por estar em observação; em bloqueio seriam recusados"
+          else c="0 0"; echo "$nm: sem log de decisões do gate para dizer quantos pedidos seriam recusados"; fi
+          [ "${c#* }" -ge "$mc_min" ] || few="$few $nm(${c#* })"
+        fi
+      elif [ "$act" = demote ] && [ "$m" = enforce ]; then
+        [ -n "${mc_owner:-$ow}" ] || die "aplicação $nm: observação precisa de dono (--owner EMAIL)" 2
+        # O segundo salto só bloqueia com a rota em bloqueio (BK-RY31): volta junto para a observação.
+        [ "$rl" = block ] && set_keys "$n" RELAY=observe
+        set_keys "$n" MODE=monitor "OWNER=${mc_owner:-$ow}" "SET_AT=$(in_days 0)" "EXPIRES=$(in_days "$mc_days")"; changed="$changed $nm"
+      fi
+    fi
+    n=$((n + 1))
+  done
+  [ "$found" = 1 ] || die "não há aplicação $target em $cur" 2
+  if [ "$mc_print" = 1 ]; then cat "$tmp/apps.env"; return 0; fi
+  if [ -z "$changed" ]; then echo "apps: nada a mudar"; return 0; fi
+  if [ -n "$few" ]; then
+    echo "apps: ATENÇÃO: observação curta demais para saber o que o bloqueio recusa:$few pedidos no log do gate; o mínimo é $mc_min"
+    if [ "$mc_force" = 1 ]; then echo "apps: --force: promovendo assim mesmo"
+    elif [ -n "$mc_yes" ]; then die "nada mudou; espere mais pedidos ou use --force para promover assim mesmo" 1
+    fi
+  fi
+  cp "$cur" "$tmp/before" || die "não li $cur"
+  # O próprio demote é o afrouxamento pedido (BK-CD89); o promote só aperta.
+  run_apply "$tmp/apps.env" $mc_yes --allow-demote || return 1
+  # A volta (undo) é o arquivo de antes, byte a byte, e só vale enquanto o apps.env for o que este comando instalou.
+  if ! install -m 0600 "$tmp/before" "$CONF/$UNDO" || ! install -m 0600 "$tmp/apps.env" "$CONF/$UNDO.after"; then
+    rm -f "$CONF/$UNDO" "$CONF/$UNDO.after"
+    echo "apps: aviso: não guardei a volta em $CONF/$UNDO; a versão anterior está em $CONF/apps.env.prev" >&2
+  fi
+  for nm in $changed; do
+    if [ "$act" = promote ]; then echo "apps: $nm em bloqueio"
+    else echo "apps: $nm em observação por $mc_days dia(s); depois disso volta ao bloqueio sozinha"; fi
+  done
+  echo "apps: para voltar exatamente ao que era: sudo $HERE/apps.sh undo"
+}
+# run_apply ARQ [--yes]: segue pelo apply deste script (POSSESSIO_APPS_APPLY troca o comando, só nos testes).
+run_apply() {
+  if [ -n "${POSSESSIO_APPS_APPLY:-}" ]; then "$POSSESSIO_APPS_APPLY" apply "$@"; else sh "$HERE/apps.sh" apply "$@"; fi
+}
+# undo [--yes]: volta o apps.env de antes do último promote ou demote, byte a byte, pelo apply.
+UNDO=apps.env.undo
+mode_undo() {
+  u_yes=""
+  for a in "$@"; do case "$a" in --yes) u_yes=--yes ;; *) usage ;; esac; done
+  [ "$(id -u)" = 0 ] || [ -n "${POSSESSIO_APPS_APPLY:-}" ] || die "rode como root (sudo)"
+  cur="$CONF/apps.env"
+  if [ ! -f "$CONF/$UNDO" ] || [ ! -f "$CONF/$UNDO.after" ]; then echo "apps: nada a desfazer"; return 0; fi
+  if cmp -s "$cur" "$CONF/$UNDO"; then
+    rm -f "$CONF/$UNDO" "$CONF/$UNDO.after"; echo "apps: nada a desfazer (o apps.env já é o de antes)"; return 0
+  fi
+  cmp -s "$cur" "$CONF/$UNDO.after" || die "o apps.env mudou depois do último promote ou demote; a volta desfaria também essa mudança. Compare com $CONF/$UNDO e aplique à mão" 1
+  load "$CONF/$UNDO"; validate
+  tmp=$(mktemp -d "${TMPDIR:-/tmp}/possessio-mode.XXXXXX"); trap 'rm -rf "$tmp"' EXIT
+  cp "$CONF/$UNDO" "$tmp/apps.env" || die "não li $CONF/$UNDO"
+  run_apply "$tmp/apps.env" $u_yes --allow-demote || return 1  # desfazer um promote afrouxa de propósito (BK-CD89)
+  cmp -s "$cur" "$tmp/apps.env" || die "o apply terminou, mas o apps.env não ficou igual ao de antes; a volta continua em $CONF/$UNDO" 1
+  rm -f "$CONF/$UNDO" "$CONF/$UNDO.after"
+  echo "apps: apps.env de volta ao que era antes do último promote ou demote"
+}
+# set_keys <n> CHAVE=valor...: troca a linha no lugar, ou acrescenta depois do nome da aplicação.
+set_keys() {
+  p="POSSESSIO_APP_$1_"; shift
+  for kv in "$@"; do
+    awk -v p="$p" -v k="${kv%%=*}" -v v="${kv#*=}" '
+      { line[NR] = $0; if (index($0, p k "=") == 1) has = 1 }
+      END { for (i = 1; i <= NR; i++) {
+        if (index(line[i], p k "=") == 1) { print p k "=" v; continue }
+        print line[i]; if (!has && index(line[i], p "NAME=") == 1) print p k "=" v } }' "$tmp/apps.env" >"$tmp/next" || die "não consegui preparar o arquivo novo"
+    mv -f "$tmp/next" "$tmp/apps.env" || die "não consegui preparar o arquivo novo"
+  done
+}
+
 cmd=${1:-}
+case "$cmd" in
+  promote|demote) [ $# -ge 2 ] || usage; mode_change "$@"; exit $? ;;
+  undo) shift; mode_undo "$@"; exit $? ;;
+esac
 [ "$cmd" = challenge-secret ] && { challenge_secret; exit 0; }
 [ "$cmd" = deceive-langs ] && { [ $# -eq 2 ] || usage; deceive_langs "$2"; exit 0; }
-[ $# -ge 2 ] || usage
-file=$2
+[ $# -ge 2 ] || [ "$cmd" = egress-edge ] || usage  # egress-edge sem aplicação tira o filtro
+file=${2:-}
 case "$cmd" in
   check) load "$file"; validate; echo "apps: $POSSESSIO_APPS aplicação(ões) válidas"; list ;;
   render) [ $# -ge 4 ] || usage; load "$file"; validate; render "$3" "$4" "${5:-}" "${6:-}" ;;
@@ -954,28 +1277,50 @@ case "$cmd" in
     [ "$(id -u)" = 0 ] || [ -n "${POSSESSIO_HOST_ROOT:-}" ] || die "rode como root (sudo)"
     [ "$(csp_mode "$f")" = "$m" ] && [ "$m" = off ] && exit 0
     tmp=$(mktemp -d "${TMPDIR:-/tmp}/possessio-apps.XXXXXX"); trap 'rm -rf "$tmp"' EXIT
-    csp_edge "$m" "$f" "$*" >"$tmp/envoy.yaml" || die "a borda em $f não tem onde pôr o possessio-csp; gere de novo com apps.sh apply"
-    cmp -s "$tmp/envoy.yaml" "$f" && exit 0
-    [ -z "$check" ] || exit 10
-    "$BUNDLE/deploy/hardening/check-edge-tls.sh" - <"$tmp/envoy.yaml" >"$tmp/check.log" 2>&1 || { cat "$tmp/check.log" >&2; die "a borda com o possessio-csp não passou no check-edge-tls; nada mudou"; }
-    # Marca antes de trocar o arquivo: se a recriação do Envoy falhar depois, o próximo start.sh ainda recria (o arquivo
-    # já estará igual e o csp-edge sairia 0). Quem tira a marca é o start.sh, depois do Envoy recriado.
-    : >"$CONF/envoy-recreate.pending" || die "não consegui marcar a recriação do Envoy em $CONF"
-    if ! { cp -p "$f" "$f.csp-prev" && install -m 0644 "$tmp/envoy.yaml" "$f"; }; then die "falha ao instalar $f"; fi
-    exit 10 ;;
+    # O bloco da guarda de saída pode estar dentro do da CSP: sai antes e volta depois, como estava.
+    { egress_edge "$f" "" >"$tmp/bare.yaml" && csp_edge "$m" "$tmp/bare.yaml" "$*" >"$tmp/csp.yaml" \
+      && egress_edge "$tmp/csp.yaml" "$(egress_apps "$f")" >"$tmp/envoy.yaml"; } || die "a borda em $f não tem onde pôr o possessio-csp; gere de novo com apps.sh apply"
+    swap_edge "$f" "$tmp/envoy.yaml" "o possessio-csp" ;;
+  egress-edge)
+    shift; check=""; [ "${1:-}" = --check ] && { check=1; shift; }
+    f="${POSSESSIO_ENVOY_CONFIG:-$CONF/envoy.yaml}"
+    for a in "$@"; do printf '%s\n' "$a" | grep -Eqx '[a-z][a-z0-9-]*=(open|closed)' || die "aplicação fora do formato nome=open|closed: $a"; done
+    [ "$(id -u)" = 0 ] || [ -n "${POSSESSIO_HOST_ROOT:-}" ] || die "rode como root (sudo)"
+    [ $# -gt 0 ] || [ -n "$(egress_apps "$f")" ] || exit 0
+    tmp=$(mktemp -d "${TMPDIR:-/tmp}/possessio-apps.XXXXXX"); trap 'rm -rf "$tmp"' EXIT
+    egress_edge "$f" "$*" >"$tmp/envoy.yaml" || die "a borda em $f não tem onde pôr a guarda de saída para: $*"
+    swap_edge "$f" "$tmp/envoy.yaml" "a guarda de saída" ;;
   relay-lock)
     [ "$(id -u)" = 0 ] || [ "$file" = status ] || die "rode como root (sudo)"
     op=$file; file=${3:-}; [ -n "$file" ] || usage
     load "$file"; validate; relay_lock "$op" ;;
+  keep-gate) [ $# = 3 ] || usage; keep_gate "$3" ;;
   apply)
     [ "$(id -u)" = 0 ] || die "rode como root (sudo)"
-    yes=0; [ "${3:-}" = --yes ] && yes=1
+    yes=0 allow_demote=0
+    for a in "${3:-}" "${4:-}"; do
+      case "$a" in --yes) yes=1 ;; --allow-demote) allow_demote=1 ;; "") ;; *) usage ;; esac
+    done
     load "$file"; validate
     tmp=$(mktemp -d "${TMPDIR:-/tmp}/possessio-apps.XXXXXX"); trap 'rm -rf "$tmp"' EXIT
     # Cópia do arquivo lido: quem edita o próprio $CONF/apps.env e aplica nele não esbarra no install (mesmo arquivo).
     cp "$file" "$tmp/apps.env" || die "não consegui ler $file"
     render "$tmp/possessio-gate.json" "$tmp/envoy.yaml" "" "$tmp/compose.relay.yaml"
     keep_csp "$tmp/envoy.yaml"
+    keep_egress "$tmp/envoy.yaml"
+    keep_gate "$tmp/possessio-gate.json"
+    # Afrouxar não acontece por engano (BK-CD89): rota em bloqueio no gate em uso que este apply voltaria para observação
+    # para aqui, com o nome e o comando de demote; só segue com --allow-demote (o demote e o undo o passam). Apertar segue.
+    if [ "$allow_demote" != 1 ] && [ -s "$CONF/possessio-gate.json" ]; then
+      loose=$(route_modes "$CONF/possessio-gate.json" | while read -r id m; do
+        [ "$m" = enforce ] || continue
+        [ "$(route_modes "$tmp/possessio-gate.json" | awk -v i="$id" '$1 == i { print $2 }')" = monitor ] && printf ' %s' "$id"
+      done)
+      if [ -n "$loose" ]; then
+        for id in $loose; do echo "apps: a rota $id está em bloqueio (enforce) no gate em uso, e este apply a voltaria para observação (monitor)" >&2; done
+        die "nada mudou. Para afrouxar de propósito, com dono e prazo: sudo $HERE/apps.sh demote$loose --owner '<seu-e-mail>'; ou repita este apply com --allow-demote" 1
+      fi
+    fi
     "$BUNDLE/deploy/hardening/check-edge-tls.sh" - <"$tmp/envoy.yaml" >"$tmp/check.log" 2>&1 || { cat "$tmp/check.log" >&2; die "a borda gerada não passou no check-edge-tls"; }
     relays=$(relay_names)
     echo "== o que muda em $CONF/apps.env"
@@ -999,11 +1344,16 @@ case "$cmd" in
       n=$((n + 1))
     done
     for f in apps.env possessio-gate.json envoy.yaml compose.relay.yaml; do
-      if [ -f "$CONF/$f" ]; then cp -p "$CONF/$f" "$CONF/$f.prev" || die "não consegui guardar $CONF/$f.prev; nada mudou"; fi
+      # Igual não é copiado: a .prev continua a versão de antes, que a troca do Envoy também consulta.
+      if [ -f "$CONF/$f" ] && ! cmp -s "$tmp/$f" "$CONF/$f"; then cp -p "$CONF/$f" "$CONF/$f.prev" || die "não consegui guardar $CONF/$f.prev; nada mudou"; fi
     done
+    # Marca a borda nova antes de gravá-la: com a cópia .prev, diz à troca qual o Envoy no ar leu. Sem isso ela não sabe se ele
+    # conhece a página, e o gate seria trocado no lugar, com erros (BK-OP67). Borda igual não é regravada.
+    cmp -s "$tmp/envoy.yaml" "$CONF/envoy.yaml" || : >"$CONF/envoy-recreate.pending" || die "não consegui marcar a troca do Envoy em $CONF; nada mudou"
     edge_cert_split
-    if ! install -m 0644 "$tmp/apps.env" "$CONF/apps.env" || ! install -m 0644 "$tmp/possessio-gate.json" "$CONF/possessio-gate.json" \
-      || ! install -m 0644 "$tmp/envoy.yaml" "$CONF/envoy.yaml"; then die "falha ao instalar em $CONF; a anterior está em $CONF/*.prev"; fi
+    for f in apps.env possessio-gate.json envoy.yaml; do
+      cmp -s "$tmp/$f" "$CONF/$f" || install -m 0644 "$tmp/$f" "$CONF/$f" || die "falha ao instalar em $CONF; a anterior está em $CONF/*.prev"
+    done
     trap_service
     if [ -n "$relays" ]; then
       install -m 0644 "$tmp/compose.relay.yaml" "$CONF/compose.relay.yaml" || die "falha ao instalar $CONF/compose.relay.yaml"
@@ -1013,19 +1363,26 @@ case "$cmd" in
       rm -f "$CONF/compose.relay.yaml"
     fi
     start="$BUNDLE/deploy/hardening/compose/start.sh"
-    svc="envoy gate console"
+    # Fora do caminho do pedido, console, jaula e matrícula são sempre recriadas. Gate e Envoy, só quando leram um arquivo
+    # mais velho que o de agora; sem mudança, o start.sh ainda troca o que o Compose vê diferente (BK-CD90).
+    svc=console same=""
+    if stale gate "$CONF/possessio-gate.json" "$CONF/keys"; then svc="gate $svc"; else same=gate; fi
+    if [ -e "$CONF/envoy-recreate.pending" ] || stale envoy "$CONF/envoy.yaml" "$PKI/envoy"; then svc="envoy $svc"; else same="envoy $same"; fi
     [ "$(sed -n 's/^POSSESSIO_TRAP=//p' "$CONF/host.env" 2>/dev/null | tail -1)" = on ] && svc="trap $svc"
     [ "$(hostenv POSSESSIO_ENROLL_DEVICES)" = on ] && svc="enroll $svc"
-    # shellcheck disable=SC2086  # svc é uma lista de serviços
-    "$start" --force-recreate $svc || die "$svc: algum não subiu; a configuração anterior está em $CONF/*.prev"
+    # shellcheck disable=SC2086  # svc e same são listas de serviços
+    if ! "$start" --force-recreate $svc || { [ -n "$same" ] && ! "$start" $same; }; then die "$svc $same: algum não subiu; a configuração anterior está em $CONF/*.prev"; fi
     if [ -n "$relays" ]; then
       # JWKS público do gate, só a pública (BK-RY33): o relay confere a marca e nunca a assina.
       if ! "$start" --gate-jwks >"$tmp/gate-jwks.json" || ! grep -q '"kty":"EC"' "$tmp/gate-jwks.json"; then
         die "não consegui o JWKS do gate; os relays não sobem sem ele"
       fi
-      install -m 0644 "$tmp/gate-jwks.json" "$CONF/relay/gate-jwks.json" || die "falha ao instalar o JWKS do gate"
-      # shellcheck disable=SC2086  # relays é uma lista de nomes de serviço
-      "$start" --force-recreate $relays envoy || die "relays não subiram; a configuração anterior está em $CONF/*.prev"
+      cmp -s "$tmp/gate-jwks.json" "$CONF/relay/gate-jwks.json" || install -m 0644 "$tmp/gate-jwks.json" "$CONF/relay/gate-jwks.json" || die "falha ao instalar o JWKS do gate"
+      # Relay com JWKS novo é recriado; o que mudou de modo ou destino, o start.sh vê pelo Compose. A borda acha pelo nome.
+      svc=""
+      for r in $relays; do ! stale "$r" "$CONF/relay/gate-jwks.json" || svc="$svc $r"; done
+      # shellcheck disable=SC2086  # svc e relays são listas de nomes de serviço
+      if { [ -n "$svc" ] && ! "$start" --force-recreate $svc; } || ! "$start" $relays envoy; then die "relays não subiram; a configuração anterior está em $CONF/*.prev"; fi
       [ -n "$(relay_off_apps)" ] || echo "apps: relay em todas as aplicações; corte a saída da borda com: sudo apps.sh relay-lock on $CONF/apps.env"
     fi
     echo "apps: aplicado; anterior guardada em $CONF/*.prev"
@@ -1047,6 +1404,7 @@ case "$cmd" in
     tmp=$(mktemp -d "${TMPDIR:-/tmp}/possessio-apps.XXXXXX"); trap 'rm -rf "$tmp"' EXIT
     render "$tmp/possessio-gate.json" "$tmp/envoy.yaml"
     keep_csp "$tmp/envoy.yaml"
+    keep_egress "$tmp/envoy.yaml"
     if cmp -s "$tmp/envoy.yaml" "$CONF/envoy.yaml"; then echo "apps: borda sem mudança"; exit 0; fi
     "$BUNDLE/deploy/hardening/check-edge-tls.sh" - <"$tmp/envoy.yaml" >"$tmp/check.log" 2>&1 || { cat "$tmp/check.log" >&2; die "a borda gerada não passou no check-edge-tls; nada mudou"; }
     diff -u "$CONF/envoy.yaml" "$tmp/envoy.yaml" | grep '^[-+] .*clientip' || true

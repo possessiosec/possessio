@@ -45,9 +45,10 @@ type options struct {
 	listen, origin, collectorLog, state, cert, key, auditDirs      string
 	telURL, telCert, telKey, telCA, postureRoot                    string
 	edgeConfig                                                     string
-	gateConfig, gateSources                                        string
+	gateConfig, gateSources, guardDir, egressDir                   string
 	enrollDir, collectorURL, collectorPin, packagesDir, installURL string
 	gateLog, wafLog, syncBundle, appsFile, banFile, providersDir   string
+	syncTrust                                                      string
 	historyDir, historyPub, historyRequests                        string
 	cspDir, cspEvents, cspState                                    string
 	keysRisk, keysDir, internalCA                                  string
@@ -82,12 +83,15 @@ func parse(args []string, stderr io.Writer) (options, error) {
 	fs.StringVar(&o.advisorState, "advisor-state", "", "the AI advisor's state directory: budget, events, drafts (read-only)")
 	fs.StringVar(&o.banFile, "ban-file", "", "the server's ban.env (read-only): attacker blocking screen (fail2ban and Cloudflare)")
 	fs.StringVar(&o.syncBundle, "sync-bundle", "", "bundle the gate applied (possessio sync -out), read-only: Protections screen")
+	fs.StringVar(&o.syncTrust, "sync-trust", "", "public trust file of the bundle (possessio-gate sync-trust -out), read-only: the console verifies -sync-bundle's signatures with it")
 	fs.StringVar(&o.wafLog, "waf-log", "", "possessio-waf log file, read-only: WAF screen")
 	fs.StringVar(&o.enrollDir, "enroll-dir", "", "directory shared with possessio-collector -enroll-dir for agent enrollment (S-0042)")
 	fs.StringVar(&o.collectorURL, "collector-url", "", "collector URL the servers reach, shown in the enroll command (https://host:port)")
 	fs.StringVar(&o.collectorPin, "collector-pin", "", "SHA-256 of the collector's public key, hex, shown in the enroll command")
 	fs.StringVar(&o.installURL, "sensor-install-url", defaultInstallURL, "one-command sensor installer (signed release asset) shown with the enroll code; https")
 	fs.StringVar(&o.packagesDir, "packages-dir", "", "folder of sensor and fence packages offered for download (read-only)")
+	fs.StringVar(&o.guardDir, "guard-dir", "", "folder of the signed contracts file (contracts.json, contracts.json.sig, operator.pub), read-only; empty: contracts off")
+	fs.StringVar(&o.egressDir, "egress-dir", "", "folder with status.json and egress.jsonl of possessio-egress, read-only; empty: egress guard off")
 	fs.StringVar(&o.gateConfig, "gate-config", "", "possessio-gate.json (read-only): protected applications on the map")
 	fs.StringVar(&o.gateSources, "gate-sources", "", "the gate's addresses as CIDRs, comma separated: peers in them are drawn as the gate on the map")
 	fs.StringVar(&o.postureRoot, "posture-root", "", "possessio-l7 runtime root the gate writes the signed posture to (read-only), for the posture badge")
@@ -199,7 +203,7 @@ func main() {
 	tail := collectorlog.NewTailer(o.collectorLog, store)
 	srv, err := console.New(console.Config{Origin: o.origin, StateDir: o.state, Store: store, Source: tail, Heartbeat: o.heartbeat, Log: os.Stderr,
 		AuditDirs: splitList(o.auditDirs), Telemetry: tel, PostureRoot: o.postureRoot, EdgeConfig: o.edgeConfig,
-		SyncBundle: o.syncBundle, AppsFile: o.appsFile, BanFile: o.banFile, ProvidersDir: o.providersDir, AdvisorConfigDir: o.advisorDir, AdvisorStateDir: o.advisorState, GateConfig: o.gateConfig, GateSources: prefixes(o.gateSources),
+		SyncBundle: o.syncBundle, SyncTrust: o.syncTrust, AppsFile: o.appsFile, BanFile: o.banFile, ProvidersDir: o.providersDir, AdvisorConfigDir: o.advisorDir, AdvisorStateDir: o.advisorState, GateConfig: o.gateConfig, GuardDir: o.guardDir, EgressDir: o.egressDir, GateSources: prefixes(o.gateSources),
 		Traffic: tr, EnrollDir: o.enrollDir, CollectorURL: o.collectorURL, CollectorPin: strings.ToLower(o.collectorPin), InstallURL: o.installURL, PackagesDir: o.packagesDir, OIDC: oidc,
 		HistoryDir: o.historyDir, HistoryRequests: o.historyRequests, HistoryPub: hpub, InternalCA: o.internalCA, KeysRisk: o.keysRisk, KeysDir: o.keysDir, OpsStatus: o.opsStatus,
 		LearnWindowDays: o.learnWindow, LearnQuietDays: o.learnQuiet, TracerConfig: o.tracerConfig,

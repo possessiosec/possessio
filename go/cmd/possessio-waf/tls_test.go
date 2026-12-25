@@ -136,7 +136,7 @@ func startTLS(t *testing.T, ca *infraCA, server gate.TLSFiles) string {
 		}
 	})
 	go func() {
-		_ = waf.ServeTLS(lis, waf.NewExtProc(in), cfg, map[string]bool{"spiffe://example.org/possessio/envoy": true})
+		_ = waf.ServeTLS(nil, lis, waf.NewExtProc(in), cfg, map[string]bool{"spiffe://example.org/possessio/envoy": true})
 	}()
 	return lis.Addr().String()
 }

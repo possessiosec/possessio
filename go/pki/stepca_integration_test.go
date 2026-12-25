@@ -1,6 +1,8 @@
 // Copyright 2026 Under Protection
 // SPDX-License-Identifier: AGPL-3.0-only
 
+//go:build stepcaint
+
 package pki_test
 
 import (
@@ -24,8 +26,10 @@ import (
 	"possessiosec.com/possessio/go/pki/pkitest"
 )
 
-// Contra um step-ca de verdade. Roda só com POSSESSIO_STEP_CA
-// apontando para o binário step-ca; sem ele, os testes são pulados.
+// Contra um step-ca de verdade. Só com a tag stepcaint e POSSESSIO_STEP_CA apontando para o binário step-ca; sem
+// ele, falha em vez de passar em branco:
+//
+//	POSSESSIO_STEP_CA=$(command -v step-ca) go test -tags stepcaint -run StepCA ./pki/
 
 type runningCA struct {
 	url    string
@@ -47,10 +51,10 @@ func quote(s string) string { return pki.Quote(s) }
 func startStepCA(t *testing.T, caCRL bool) runningCA {
 	bin := os.Getenv("POSSESSIO_STEP_CA")
 	if bin == "" {
-		t.Skip("POSSESSIO_STEP_CA não definido")
+		t.Fatal("POSSESSIO_STEP_CA não definido")
 	}
 	if _, err := exec.LookPath(bin); err != nil { // LookPath confere que o caminho existe e é executável
-		t.Skip("POSSESSIO_STEP_CA não é executável")
+		t.Fatal("POSSESSIO_STEP_CA não é executável")
 	}
 	at := time.Now()
 	h := pkitest.NewHierarchy(at, 365*24*time.Hour)

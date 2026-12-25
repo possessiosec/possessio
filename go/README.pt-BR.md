@@ -35,7 +35,7 @@ desta página.
 | `cmd/possessio-gate` | O processo do gate, variáveis de ambiente em [`gate/README.pt-BR.md`](gate/README.pt-BR.md) §7; o perfil de produção (S-0011) exige mTLS no `ext_authz`, no Redis (`rediss://`, usuário da ACL) e no PostgreSQL (`verify-full`), segredos por `*_FILE` e chave no KMS. `possessio-gate healthcheck` para a imagem sem shell |
 | `waf/`, `cmd/possessio-waf` | `possessio-waf` (S-0021): Coraza com OWASP CRS como servidor `ext_proc` do Envoy antes do gate, e o avaliador da prontidão (`monitor` para `enforce` depois de 3 dias). Build e testes com `-tags no_fs_access` |
 | `l7/`, `cmd/possessio-l7`, `cmd/possessio-l7lab` | Limites contra DoS na camada 7 (S-0029): perfis `normal` e `paranoia` gerados nos blocos do YAML do Envoy, a checagem de deriva e a camada de runtime da postura; `possessio-l7lab` é o laboratório de carga (legado lento, stub de ext_authz, gerador de carga, relatório) |
-| `egress/`, `cmd/possessio-egress` | `possessio-egress` (S-0038): guarda de saída por conta, servidor `ext_proc` do Envoy depois do gate que bloqueia canário ou campo de dono de outra conta numa resposta coberta e põe quem pediu em quarentena |
+| `egress/`, `cmd/possessio-egress` | `possessio-egress` (S-0038): guarda de saída por conta, servidor `ext_proc` do Envoy depois do gate que registra canário ou campo de dono de outra conta numa resposta coberta e, depois de promovido, o bloqueia e põe quem pediu em quarentena |
 | `cmd/possessio-bench`, `cmd/possessio-microbench` | Ferramentas de medição do gate (só laboratório; geram as próprias chaves de teste) |
 
 ```bash

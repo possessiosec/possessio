@@ -162,5 +162,49 @@ h_expect "sem estado, cria e começa o relógio" 0 "state created"
 grep -q '"mode":"monitor"' <<<"$(state)" && [ "$(mode)" = '{"mode":"monitor"}' ] && h_pass "estado novo em monitor, sem promover" || h_failed "estado novo" "$(state)"
 run bogus; h_expect "comando desconhecido é erro de uso" 2 "use"
 
+# 9. Promoção humana agora (BK-WAF68, ST-1195): mede antes, pergunta, recusa --yes acima do teto, e o demote é a volta.
+reset monitor 2; traffic 900 60 0; run now --yes
+h_expect "now --yes promove antes da janela quando não há falso positivo" 0 "PROMOTED monitor -> enforce by hand --yes"
+[ "$(mode)" = '{"mode":"enforce"}' ] && grep -q '"mode":"enforce"' <<<"$(state)" && h_pass "modo e estado em enforce" || h_failed "now" "$(mode) $(state)"
+grep -q '"mode":"monitor"' "$R/etc/possessio/possessio-waf.json.prev" && h_pass "now guarda o modo anterior" || h_failed "now sem .prev"
+printf '%s' "$H_OUT" | grep -q '900 pedidos aceitos pelo gate, de 60 origens; 0 seriam recusados' && h_pass "now mostra o que a observação mediu" || h_failed "números do now" "$H_OUT"
+run run; h_expect "o timer não desfaz a promoção humana" 0 '"Reason":"enforcing"'
+run now --yes; h_expect "now em enforce não muda nada" 0 "já está em bloqueio"
+run demote; h_expect "demote é a volta do now" 0 "DEMOTED enforce -> monitor"
+[ "$(mode)" = '{"mode":"monitor"}' ] && h_pass "monitor depois da volta" || h_failed "volta" "$(mode)"
+reset monitor 2; traffic 900 60 120; run now --yes
+h_expect "now --yes recusa acima do teto de falsos positivos" 1 "nada mudou"
+[ "$(mode)" = '{"mode":"monitor"}' ] && [ ! -e "$R/etc/possessio/possessio-waf.json.prev" ] && h_pass "recusa não toca no modo" || h_failed "recusa mexeu" "$(mode)"
+run now --force; h_expect "now --force promove assim mesmo" 0 "by hand --force"
+[ "$(mode)" = '{"mode":"enforce"}' ] && h_pass "--force em enforce" || h_failed "--force" "$(mode)"
+reset monitor 2; STUB_NO_WAF=1 run now --yes
+h_expect "sem medida, --yes não promove" 1 "não consegui medir"
+[ "$(mode)" = '{"mode":"monitor"}' ] && h_pass "sem medida fica em monitor" || h_failed "promoveu sem medida"
+# Sem opção, pergunta no terminal; sem terminal (setsid), a resposta é não.
+reset monitor 2; traffic 900 60 0
+H_OUT=$(env PATH="$B:$PATH" python3 -c 'import os,sys; os.setsid(); os.execvp("sh", sys.argv[1:])' sh "$C/waf-promote.sh" now 2>&1 </dev/null); H_RC=$?
+h_expect "sem terminal, now sem --yes não promove" 1 "nada mudou"
+[ "$(mode)" = '{"mode":"monitor"}' ] && h_pass "a pergunta sem resposta é não" || h_failed "promoveu sem resposta"
+
+# 10. A volta exata (ST-1195): undo devolve o arquivo de modo e o estado de antes, byte a byte; o demote segura 7 dias.
+reset monitor 30 "$RULES" "$(ahead 5)"; traffic 900 60 0
+cp "$R/etc/possessio/possessio-waf.json" "$H_TMP/mode.before"; cp "$R/var/lib/possessio-waf-eval/state.json" "$H_TMP/state.before"
+run now --force; h_expect "now diz como voltar" 0 "waf-promote.sh undo"
+run undo; h_expect "undo volta" 0 "UNDO enforce -> monitor"
+cmp -s "$R/etc/possessio/possessio-waf.json" "$H_TMP/mode.before" && cmp -s "$R/var/lib/possessio-waf-eval/state.json" "$H_TMP/state.before" \
+  && h_pass "undo do now: modo e estado byte a byte (relógio da observação e trava de antes)" || h_failed "undo do now" "$(mode) $(state)"
+run undo; h_expect "segundo undo seguido não faz nada" 0 "nada a desfazer"
+cmp -s "$R/var/lib/possessio-waf-eval/state.json" "$H_TMP/state.before" && h_pass "o segundo undo não mexe no estado" || h_failed "segundo undo" "$(state)"
+reset enforce 30; cp "$R/etc/possessio/possessio-waf.json" "$H_TMP/mode.before"; cp "$R/var/lib/possessio-waf-eval/state.json" "$H_TMP/state.before"
+run demote; h_expect "demote diz como voltar" 0 "waf-promote.sh undo"
+run undo; cmp -s "$R/etc/possessio/possessio-waf.json" "$H_TMP/mode.before" && cmp -s "$R/var/lib/possessio-waf-eval/state.json" "$H_TMP/state.before" \
+  && h_pass "undo do demote devolve o enforce exato" || h_failed "undo do demote" "$(mode) $(state)"
+reset monitor 30; traffic 900 60 0; run now --force; printf '{ "mode": "enforce" }\n' >"$R/etc/possessio/possessio-waf.json" # trocado à mão depois
+run undo; h_expect "undo recusa se o arquivo de modo mudou depois" 1 "mudou depois"
+grep -q '{ "mode": "enforce" }' "$R/etc/possessio/possessio-waf.json" && h_pass "a recusa não mexe no modo" || h_failed "a recusa mexeu" "$(mode)"
+run undo --force; h_expect "undo não tem opção" 2 "use"
+run now --bogus; h_expect "opção desconhecida do now é erro de uso" 2 "use"
+run run --force; h_expect "--force só existe no now" 2 "use"
+
 echo "waf-promote.test.sh: $((H_COUNT - H_FAILS))/$H_COUNT"
 [ "$H_FAILS" -eq 0 ]

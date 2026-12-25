@@ -246,11 +246,15 @@ type Service struct {
 	Name string  `json:"name"`
 	CPUs float64 `json:"cpus"`
 	Mem  int64   `json:"mem_bytes"`
+	// Switch is the setting that turns an optional service on; empty: always there.
+	Switch string `json:"-"`
 }
 
 var (
 	svcRe    = regexp.MustCompile(`^  ([a-z0-9][a-z0-9-]*):\s*$`)
 	limitsRe = regexp.MustCompile(`limits:\s*\{\s*cpus:\s*"([0-9.]+)",\s*memory:\s*([0-9]+)([KMG])`)
+	// A service with zero replicas unless the operator turns it on: ${NAME_REPLICAS:-0}, turned on by NAME=on.
+	optionalRe = regexp.MustCompile(`replicas:\s*"\$\{([A-Z_]+)_REPLICAS:-0\}"`)
 )
 
 // ParseCompose reads the per-service limits of a compose file in the layout
@@ -292,6 +296,10 @@ func ParseComposeOverlay(r io.Reader, overlay bool) ([]Service, error) {
 			continue
 		}
 		if m := limitsRe.FindStringSubmatch(ln); m != nil && cur != "" {
+			sw := ""
+			if o := optionalRe.FindStringSubmatch(ln); o != nil {
+				sw = o[1]
+			}
 			c, err := strconv.ParseFloat(m[1], 64)
 			if err != nil || c <= 0 || c > 1024 {
 				return nil, fmt.Errorf("capacity: cpus inválido em %s", cur)
@@ -301,7 +309,7 @@ func ParseComposeOverlay(r io.Reader, overlay bool) ([]Service, error) {
 				return nil, fmt.Errorf("capacity: memória inválida em %s", cur)
 			}
 			unit := map[string]int64{"K": 1 << 10, "M": MiB, "G": 1 << 30}[m[3]]
-			out = append(out, Service{Name: cur, CPUs: c, Mem: n * unit})
+			out = append(out, Service{Name: cur, CPUs: c, Mem: n * unit, Switch: sw})
 			got[cur] = true
 		}
 	}
@@ -312,6 +320,18 @@ func ParseComposeOverlay(r io.Reader, overlay bool) ([]Service, error) {
 		return nil, fmt.Errorf("capacity: serviço %s sem limites no compose", cur)
 	}
 	return out, nil
+}
+
+// Enabled drops the optional services the operator has not turned on; setting
+// reads NAME from the host settings, as start.sh does.
+func Enabled(svcs []Service, setting func(string) string) []Service {
+	var out []Service
+	for _, s := range svcs {
+		if s.Switch == "" || setting(s.Switch) == "on" {
+			out = append(out, s)
+		}
+	}
+	return out
 }
 
 // Merge overlays compose files: a later file replaces a service of the same

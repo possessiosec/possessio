@@ -49,6 +49,17 @@ var AllowedMethods = []string{"GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "
 const ControlBytePathRegex = `(?s)^(?:[^?]*(?:[\x00-\x1f\x7f]|%(?:25)*(?:[01][0-9A-Fa-f]|7[Ff]|[Uu]00(?:[01][0-9A-Fa-f]|7[Ff])))` +
 	`|[^?]*\?.*(?:[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]|%(?:25)*(?:0[0-8BbCcEeFf]|1[0-9A-Fa-f]|7[Ff]|[Uu]00(?:0[0-8BbCcEeFf]|1[0-9A-Fa-f]|7[Ff])))).*$`
 
+// Maintenance (BK-OP63). MaintenanceKey is the runtime key, 0 or 100, that turns the page on.
+const (
+	FilterMaintenance     = "possessio.maintenance"
+	MaintenanceKey        = "possessio.maintenance.percent"
+	RetryAfterMaintenance = 10
+)
+
+// maintenancePage says so in three languages and tries again by itself. It loads nothing and names nothing.
+// Single quotes only: the edge checker (check-edge-tls.sh) reads no escape inside a flow scalar.
+const maintenancePage = `<!doctype html><html lang='en'><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><meta http-equiv='refresh' content='10'><meta name='robots' content='noindex'><title>Under maintenance</title><style>body{font:18px/1.6 system-ui,sans-serif;max-width:34rem;margin:15vh auto;padding:0 1.5rem;color:#222;background:#fff}h1{font-size:1.5rem}</style></head><body><main><h1>Under maintenance</h1><p>We are updating this service. It will be back in a moment, and this page will reload by itself.</p><p lang='pt-BR'>Em manutenção. Estamos atualizando este serviço. Ele volta em instantes, e esta página recarrega sozinha.</p><p lang='es'>En mantenimiento. Estamos actualizando este servicio. Volverá en unos instantes y esta página se recargará sola.</p></main></body></html>`
+
 // RouteClasses are the classes a route may declare with RouteClassLine; routes without a class only get the
 // address, certificate and device buckets.
 var RouteClasses = []string{"sensitive", "unknown"}
@@ -165,8 +176,28 @@ http2_protocol_options:
 # Retry-After. ADD_IF_ABSENT keeps the gate's own Retry-After and body on its 503 (BK-X21). Only the token bucket's
 # 429 (flag RL) becomes the JSON body: the gate's challenge is also a 429 (ext_authz denied, flag UAEX) and keeps its
 # own page and headers, or a browser could never solve it.
+# BK-OP63: the maintenance answer (flag FI, only the filter %s gives it) is a page for a browser and JSON for an app.
 local_reply_config:
   mappers:
+  - filter: { and_filter: { filters: [ { response_flag_filter: { flags: [ FI ] } }, { header_filter: { header: { name: accept, string_match: { contains: text/html, ignore_case: true } } } } ] } }
+    status_code: 503
+    headers_to_add:
+    - header: { key: retry-after, value: "%d" }
+      append_action: ADD_IF_ABSENT
+    - header: { key: cache-control, value: no-store }
+    - header:
+        key: content-security-policy
+        value: "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+    body: { inline_string: "%s" }
+    body_format_override: { text_format: "%%LOCAL_REPLY_BODY%%", content_type: "text/html; charset=utf-8" }
+  - filter: { response_flag_filter: { flags: [ FI ] } }
+    status_code: 503
+    headers_to_add:
+    - header: { key: retry-after, value: "%d" }
+      append_action: ADD_IF_ABSENT
+    - header: { key: cache-control, value: no-store }
+    body: { inline_string: '{"error":"temporarily_unavailable","reason":"unavailable.MAINTENANCE"}' }
+    body_format_override: { text_format: "%%LOCAL_REPLY_BODY%%", content_type: application/json }
   - filter: { and_filter: { filters: [ { status_code_filter: { comparison: { op: EQ, value: { default_value: 429, runtime_key: possessio.l7.status_429 } } } }, { response_flag_filter: { flags: [ RL ] } } ] } }
     headers_to_add:
     - header: { key: retry-after, value: "%d" }
@@ -189,6 +220,7 @@ local_reply_config:
     headers_to_add:
     - header: { key: retry-after, value: "%d" }
       append_action: ADD_IF_ABSENT`,
+		FilterMaintenance, RetryAfterMaintenance, yamlQuoted(maintenancePage), RetryAfterMaintenance,
 		RetryAfterLimited, RetryAfterOverload, RetryAfterOverload, RetryAfterOverload))
 
 	b["route-config"] = indent(12, fmt.Sprintf(`# S-0029: the certificate key never reaches the backend.
@@ -216,6 +248,13 @@ rate_limits:
 
 	b["pre-auth"] = indent(10, fmt.Sprintf(`# S-0029: per-key token buckets before the deceive lookup, the WAF and the gate (cheapest first). The normal
 # limits always apply; the paranoia set adds to them when the posture layer switches %s on.
+# BK-OP63: first of all, the maintenance switch. Off (0) unless the maintenance layer says 100; then every request is
+# answered here and none reaches the WAF, the gate or the application.
+- name: %s
+  typed_config:
+    "@type": type.googleapis.com/envoy.extensions.filters.http.fault.v3.HTTPFault
+    abort: { http_status: 503, percentage: { numerator: 0, denominator: HUNDRED } }
+    abort_percent_runtime: %s
 - name: %s
   typed_config:
     "@type": type.googleapis.com/envoy.extensions.filters.http.header_mutation.v3.HeaderMutation
@@ -225,7 +264,7 @@ rate_limits:
       - append:
           header: { key: %s, value: "%%DOWNSTREAM_PEER_FINGERPRINT_256%%" }
           append_action: ADD_IF_ABSENT
-%s%s`, ParanoiaKey, FilterIdentity, CertHeader, CertHeader,
+%s%s`, ParanoiaKey, FilterMaintenance, MaintenanceKey, FilterIdentity, CertHeader, CertHeader,
 		limitFilter(FilterLimit, "possessio_l7_normal", NormalKey, 100, 0, normal),
 		limitFilter(FilterLimitParanoia, "possessio_l7_paranoia", ParanoiaKey, 0, 0, paranoia)))
 
@@ -309,6 +348,9 @@ layered_runtime:
       envoy.resource_limits.listener.edge.connection_limit: %d
   - name: posture
     disk_layer: { symlink_root: /etc/envoy/runtime/current, subdirectory: envoy }
+  # BK-OP63: written only by the host (deploy/hardening/compose/rollover.sh) while a component is being replaced.
+  - name: maintenance
+    disk_layer: { symlink_root: /etc/envoy/runtime/maintenance, subdirectory: envoy }
 `, ListenerConnections)
 	return b, nil
 }

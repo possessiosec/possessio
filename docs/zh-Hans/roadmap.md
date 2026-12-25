@@ -4,9 +4,9 @@
 
 > 本文译自英文版。如有出入，以[英文版](../roadmap.md)为准。
 
-本页区分 Possessio **目前已交付**的内容和**仅有规范**的内容。凡是不在"已实现"一节中的组件，都还没有代码，无论其他页面如何描述它。
+本页区分 Possessio **已交付**的内容和**仅有规范**的内容。凡是不在"已实现"一节中的组件，都还没有代码，无论其他页面如何描述它。
 
-> 最后审阅：2026-11-28（套件各分支合并之后）。规范性来源：库的规范见 [`spec/README.zh-Hans.md`](../../spec/README.zh-Hans.md)，采用套件的规范见 [`spec/suite/`](../../spec/suite/README.md)（目前只有英文和 pt-BR），SDK 封装层的规范见 [`spec/bindings.zh-Hans.md`](../../spec/bindings.zh-Hans.md)。
+> 本译文中的组件表和里程碑表落后于[英文版](../roadmap.md)：要了解哪些功能已经存在、哪些默认启用，请查看英文版。
 
 ## 已实现（0.1.0，预发布）
 
@@ -34,7 +34,7 @@
 | `possessio-updater` | 持续更新的决策核心：候选版本准入、带指标门禁的金丝雀、观察期、回滚到 N、N-1 或 N-2 | `java/updater/` | 真实执行器（位于端口之后） |
 | `possessio-passkey` | 客户端（Swift、Kotlin）与服务器（网关与 JVM 集成）规则：PKCE、`dpop_jkt`、授权码兑换、操作哈希、一次性挑战、隔离期 | `swift/`、`kotlin/passkey/`、`java/passkey/`、`go/passkey/` | WebAuthn 验证仍由 IdP 完成；网关的升级认证 |
 | `possessio-dbsc` | 在服务器端终结 DBSC：一次性注册挑战、只用已注册密钥刷新、短期 `__Host-` cookie | `go/dbsc/` | 网关侧（BK-D10..D42）；草案版本尚未固定 |
-| `possessio-guard` | 正向契约、拒绝歧义输入并转发原始字节、只做限制的虚拟补丁、与发布版本绑定、以提案形式学习并自动晋升收紧型提案 | `go/guard/`, `java/guard/` | CEL、multipart、YAML、流程与预算 |
+| `possessio-guard` | 正向契约、拒绝歧义输入并转发原始字节、只做限制的虚拟补丁、与发布版本绑定、以提案形式学习并自动晋升收紧型提案 | `go/guard/`, `deploy/container/guard.sh`, `java/guard/` | 已安装的网关加载签名契约，默认处于观察模式；其中的虚拟补丁待完成；CEL、multipart、YAML、流程与预算 |
 | `possessio-deceive` | 在网关上根据高置信度信号转移、按就绪度切换模式、使用带种子合成数据的隔离区、金丝雀、阶段和成本熔断；默认关闭。被转移的会话可转为 guard 补丁工厂的发现（仅限重复出现的形态，已去除凭据） | `go/deceive/` | 网络隔离清单 |
 | `possessio-sensor` | 面向旧版服务器的只读主机传感器：FIM、带脱敏的日志读取、文件 → 路由映射、带记录回退的主机侧指标、签名并链接的信封、签名更新、绕过检测；三种构建层级，最低支持 CentOS 6 | `go/sensor/` | Windows 和真实主机上的 `nft` |
 | `possessio-fence` | 可选的特权组件：签名命令、应用前模拟、拒绝锁住网关、确认窗口、按健康状况回滚、规则漂移后重新应用、本地 `clear`；已在真实 `iptables` 1.4.7 上测试 | `go/sensor/cmd/possessio-fence/` | 真实主机上的 `netsh` 和 `nft` |
@@ -44,7 +44,7 @@
 | `possessio-waf` | 作为 Envoy `ext_proc` 服务器、位于网关之前的 Coraza 与 OWASP 核心规则集；从 `monitor` 到 `enforce` 的就绪评估器 | `go/waf/`、`go/cmd/possessio-waf/`、`deploy/waf/` | — |
 | 遥测与审计 | 单一版本化事件、允许列表与假名、非阻塞总线、syslog 导出（JSON、CEF、LEEF）、采集器、带签名检查点的哈希链审计记录 | `go/telemetry/`、`go/audit/`、`go/cmd/possessio-telemetry/` | — |
 | 质询与风险评分 | 绑定到 DPoP 密钥或对端地址的原生工作量证明质询、短期通行证、来自配置或运行时层的态势；基于边缘信号的风险评分 | `go/challenge/` | 相关决策（S-0032、S-0033）仍记录为提议 |
-| `possessio-egress` | 位于网关之后、作为 `ext_proc` 服务器的按账户输出防护：受保护响应中的金丝雀和所有者字段 | `go/egress/`、`go/cmd/possessio-egress/` | 决策 S-0038 仍记录为提议 |
+| `possessio-egress` | 位于网关之后、作为 `ext_proc` 服务器的按账户输出防护：受保护响应中的金丝雀和所有者字段 | `go/egress/`、`go/cmd/possessio-egress/` | 安装中为可选组件，默认关闭；启用后先处于观察模式。发现结果会送往 SIEM |
 | 学习路径信号 | 从已放行流量中学习每个操作的前驱；网关仅在 `monitor` 下运行它 | `go/flow/`、`go/cmd/possessio-flow/` | 用于决策 |
 | 七层 DoS 限制 | 渲染进 Envoy 配置的 `normal` 和 `paranoia` 配置、漂移检查、态势运行时层、负载实验室 | `go/l7/`、`go/cmd/possessio-l7/` | 高成本路由的共享上限；测量仅来自实验室 |
 | 通行密钥重新注册 | 态势、注册与通行密钥端点、会话绑定、关联、自有的 WebAuthn 校验器；已接入网关 | `go/reonboard/` | 决策 S-0018 仍记录为提议 |

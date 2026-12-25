@@ -4,9 +4,9 @@
 
 > Traducción de la versión en inglés. Si difieren, prevalece la [versión en inglés](../roadmap.md).
 
-Esta página separa lo que Possessio **entrega hoy** de lo que está **solo especificado**. Si un componente no está en "Implementado", todavía no existe como código, diga lo que diga otra página.
+Esta página separa lo que Possessio **entrega** de lo que está **solo especificado**. Si un componente no está en "Implementado", todavía no existe como código, diga lo que diga otra página.
 
-> Revisado el 2026-11-28 (tras el merge de las ramas de la suite). Las fuentes normativas son [`spec/README.es.md`](../../spec/README.es.md) para las bibliotecas, [`spec/suite/`](../../spec/suite/README.md) para la suite de adopción (por ahora solo en inglés y pt-BR) y [`spec/bindings.es.md`](../../spec/bindings.es.md) para las capas de los SDK.
+> Las tablas de componentes e hitos de esta traducción están por detrás de la [versión en inglés](../roadmap.md): use aquella para saber qué ya existe y qué viene activado.
 
 ## Implementado (0.1.0, prelanzamiento)
 
@@ -34,7 +34,7 @@ Esta página separa lo que Possessio **entrega hoy** de lo que está **solo espe
 | `possessio-updater` | Núcleo de decisión de la actualización continua: admisión del candidato, canario con puertas de métricas, observación, rollback a N, N-1 o N-2 | `java/updater/` | Ejecutores reales (detrás de puertos) |
 | `possessio-passkey` | Reglas del cliente (Swift, Kotlin) y del servidor (gate e integración JVM): PKCE, `dpop_jkt`, canje del código, hash de la operación, desafíos de un solo uso, cuarentena | `swift/`, `kotlin/passkey/`, `java/passkey/`, `go/passkey/` | La verificación WebAuthn queda en el IdP; step-up del gate |
 | `possessio-dbsc` | DBSC terminado en el servidor: desafío de registro de un solo uso, renovación solo con la clave registrada, cookie corta `__Host-` | `go/dbsc/` | Parte del gate (BK-D10..D42); versión del draft aún sin fijar |
-| `possessio-guard` | Contratos positivos, rechazo de ambigüedad reenviando los bytes originales, parches virtuales que solo restringen, vínculo con la release, aprendizaje como propuesta con promoción automática de ajustes | `go/guard/`, `java/guard/` | CEL, multipart, YAML, flujos y presupuestos |
+| `possessio-guard` | Contratos positivos, rechazo de ambigüedad reenviando los bytes originales, parches virtuales que solo restringen, vínculo con la release, aprendizaje como propuesta con promoción automática de ajustes | `go/guard/`, `deploy/container/guard.sh`, `java/guard/` | En el gate instalado, contratos firmados en observación; faltan ahí los parches virtuales, CEL, multipart, YAML, flujos y presupuestos |
 | `possessio-deceive` | Desvío en el gate por señales de alta confianza, modos según preparación, zona aislada con datos sintéticos con semilla, canarios, etapas y cortacircuitos de costo; apagado por defecto. Las sesiones desviadas se convierten en hallazgos para la fábrica de parches del guard (solo formas repetidas, sin credenciales) | `go/deceive/` | Manifiestos de aislamiento de red |
 | `possessio-sensor` | Sensor de solo lectura para servidores heredados: FIM, lectura de logs con redacción, mapa archivo → ruta, indicadores en el host con caída registrada, sobres firmados y encadenados, actualización firmada, detección de bypass; tres niveles de build hasta CentOS 6 | `go/sensor/` | Windows y `nft` en un host real |
 | `possessio-fence` | Componente opcional y privilegiado: comandos firmados, simulación antes del apply, rechazo de bloquear al gate, ventana de confirmación, rollback por salud, deriva reaplicada, `clear` local; probado en `iptables` 1.4.7 real | `go/sensor/cmd/possessio-fence/` | `netsh` y `nft` en hosts reales |
@@ -44,7 +44,7 @@ Esta página separa lo que Possessio **entrega hoy** de lo que está **solo espe
 | `possessio-waf` | Coraza con el OWASP Core Rule Set como servidor `ext_proc` de Envoy antes del gate; evaluador de preparación de `monitor` a `enforce` | `go/waf/`, `go/cmd/possessio-waf/`, `deploy/waf/` | — |
 | Telemetría y auditoría | Un evento versionado, lista de permitidos y seudónimos, bus que no bloquea, exportación por syslog (JSON, CEF, LEEF), ingestores, registro encadenado por hash con checkpoints firmados | `go/telemetry/`, `go/audit/`, `go/cmd/possessio-telemetry/` | — |
 | Desafío y puntuación de riesgo | Desafío nativo de prueba de trabajo ligado a la clave DPoP o a la dirección del par, pase corto, postura por la configuración o por la capa de runtime; puntuación de riesgo a partir de señales del borde | `go/challenge/` | las decisiones (S-0032, S-0033) siguen registradas como propuestas |
-| `possessio-egress` | Guarda de salida por cuenta como servidor `ext_proc` después del gate: canarios y campos de propietario en respuestas cubiertas | `go/egress/`, `go/cmd/possessio-egress/` | Decisión S-0038 aún registrada como propuesta |
+| `possessio-egress` | Guarda de salida por cuenta como servidor `ext_proc` después del gate: canarios y campos de propietario en respuestas cubiertas | `go/egress/`, `go/cmd/possessio-egress/` | Opcional en la instalación, desactivada por defecto; empieza en observación. Los hallazgos van al SIEM |
 | Señal de camino aprendido | Aprende los predecesores de cada acción en el tráfico permitido; el gate la ejecuta solo en `monitor` | `go/flow/`, `go/cmd/possessio-flow/` | Uso en una decisión |
 | Límites de DoS en la capa 7 | Perfiles `normal` y `paranoia` renderizados en la configuración de Envoy, comprobación de deriva, capa de runtime de la postura, laboratorio de carga | `go/l7/`, `go/cmd/possessio-l7/` | Techo compartido de la ruta cara; las mediciones son solo de laboratorio |
 | Re-onboarding con passkey | Postura, endpoints de onboarding y de passkey, vínculo de sesión, correlación, verificador WebAuthn propio; conectado al gate | `go/reonboard/` | Decisión S-0018 aún registrada como propuesta |

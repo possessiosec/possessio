@@ -56,6 +56,15 @@ copy_one() { # nome do contêiner, nome do arquivo
   fi
 }
 
+# Cadastro de aparelhos para a tela Aparelhos da console (BK-CO38): quantos em cada estado e as últimas mudanças, com o
+# id do aparelho (aleatório). Nunca o usuário, a chave nem o certificado. Consulta fixa, só leitura, como o start.sh.
+registry_lines() { # registry_lines <contêiner do PostgreSQL>
+  pg() { "$RUNTIME" exec "$1" psql -X -At -v ON_ERROR_STOP=1 -U postgres -d possessio -c "BEGIN READ ONLY; SET LOCAL statement_timeout = '5s'; $2" 2>/dev/null | grep "^$3 "; }
+  pg "$1" "SELECT 'devices state=' || state || ' count=' || count(*) || ' new_7d=' || count(*) FILTER (WHERE created_at > now() - interval '7 days') FROM possessio_devices GROUP BY state;" devices
+  pg "$1" "SELECT 'device_event at=' || to_char(at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') || ' action=' || action || ' device=' || coalesce(device_id, '-') FROM (SELECT at, action, device_id, id FROM possessio_audit ORDER BY id DESC LIMIT 100) t ORDER BY id DESC;" device_event
+  return 0
+}
+
 do_run() {
   need_root
   command -v "$RUNTIME" >/dev/null 2>&1 || die "$RUNTIME não encontrado"
@@ -84,6 +93,16 @@ do_run() {
       while IFS= read -r l; do printf '%s %s\n' "$now" "$l"; done >>"$state"
   done
   chmod 0640 "$state" && mv -f "$state" "$SPOOL/estado-conteineres.log"
+  # Aparelhos: só com o possessio-enroll no ar (devices.sh setup). Banco fora do ar deixa a cópia anterior, com a hora dela.
+  pgc=$(echo "$list" | awk '$2 == "postgres" { print $1; exit }')
+  if echo "$list" | awk '$2 == "enroll" { f = 1 } END { exit !f }' && [ -n "$pgc" ] && "$RUNTIME" exec "$pgc" pg_isready -q -d possessio >/dev/null 2>&1; then
+    { echo "$now registry read"; registry_lines "$pgc" | while IFS= read -r l; do printf '%s %s\n' "$now" "$l"; done; } >"$SPOOL/.aparelhos.tmp"
+    chmod 0640 "$SPOOL/.aparelhos.tmp" && mv -f "$SPOOL/.aparelhos.tmp" "$SPOOL/aparelhos.log"
+  fi
+  # Validade dos certificados para a tela PKI da console (BK-CO37): nome e data, nunca caminho nem chave.
+  if sh "$HERE/certs.sh" list >"$SPOOL/.certificados.tmp" 2>/dev/null; then
+    chmod 0640 "$SPOOL/.certificados.tmp" && mv -f "$SPOOL/.certificados.tmp" "$SPOOL/certificados.log"
+  else rm -f "$SPOOL/.certificados.tmp"; fi
   # Contêineres que sumiram não deixam arquivo velho para trás como se fosse atual: mais de 8 dias sem cópia sai.
   find "$SPOOL" -maxdepth 1 -type f -name '*.log' -mtime +8 -exec rm -f {} + 2>/dev/null
   chown 0:65532 "$SPOOL"/*.log 2>/dev/null || true

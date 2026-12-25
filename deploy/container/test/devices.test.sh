@@ -30,6 +30,8 @@ h_run sh "$E" setup "${OK[@]}" --team-id abc --bundle-id com.example.app; h_expe
 h_run sh "$E" setup "${OK[@]}" --team-id ABCDE12345; h_expect "Team ID sem bundle id é recusado" 2 "POSSESSIO_ENROLL_APPATTEST_BUNDLE_ID inválido"
 h_run sh "$E" setup "${OK[@]}" --android talvez; h_expect "Android fora de yes/no é recusado" 2 "--android yes ou no"
 POSSESSIO_ENROLL_STEP_UP_VALUES="a b" h_run sh "$E" setup "${OK[@]}" --android yes; h_expect "valores de passo a mais com espaço são recusados" 2 "POSSESSIO_ENROLL_STEP_UP_VALUES inválido"
+h_run sh "$E" setup --host enroll.example.com --issuer https://l.example.com --jwks https://l.example.com/c --android yes --audience 'a
+POSSESSIO_BASE=off'; h_expect "valor com quebra de linha é recusado (não vira outra linha do host.env)" 2 "POSSESSIO_ENROLL_TOKEN_AUDIENCE inválida"
 [ ! -e "$T/etc/ca/devices" ] && ! grep -q '^POSSESSIO_ENROLL_DEVICES=' "$T/etc/host.env" && h_pass "resposta inválida não muda nada no host" || h_failed "mudou o host com resposta inválida"
 POSSESSIO_ENROLL_DEVICES_HOST=enroll.example.com POSSESSIO_ENROLL_TOKEN_ISSUER=https://login.example.com POSSESSIO_ENROLL_TOKEN_AUDIENCE=a \
   POSSESSIO_ENROLL_JWKS_URI=https://login.example.com/certs POSSESSIO_ENROLL_ANDROID_KEY=true h_run sh "$E" check
@@ -81,6 +83,53 @@ mv "$T/etc/ca/ca.key" "$T/ca.key.bak"; h_run sh "$E" ensure; h_expect "sem a CA 
 h_run sh "$E" off; h_expect "off desliga" 0 "desligada"
 grep -qx POSSESSIO_ENROLL_DEVICES=off "$T/etc/host.env" && [ "$(grep -c '^POSSESSIO_ENROLL_DEVICES=' "$T/etc/host.env")" = 1 ] && h_pass "host.env sem linha repetida" || h_failed "host.env" "$(cat "$T/etc/host.env")"
 h_run sh "$E" bogus; h_expect "comando desconhecido" 2 "comando desconhecido"
+
+# --- revoke, suspend, resume (BK-CD82; ST-1196..1198): pelo listener do operador do possessio-enroll, com Docker falso
+mkdir -p "$T/bin"
+cat >"$T/bin/docker" <<'EOF'
+#!/bin/sh
+echo "$*" >>"$STUB_CALLS"
+case "$1" in
+  ps) printf '%s' "${STUB_NAMES-possessio-enroll-1}" ;;
+  exec) [ "$2 $3" = "-e POSSESSIO_ENROLL_PUBLIC_ORIGIN=operator-cli" ] || { echo "sem a origem inválida: $*" >&2; exit 98; }
+    shift 2; op=$5 id=${6#-device=}
+    # imagem antiga: ignora os argumentos e sobe o serviço, que para na conferência da origem (main.go antes do BK-CD82)
+    [ -z "${STUB_OLD_IMAGE:-}" ] || { echo "possessio-enroll: POSSESSIO_ENROLL_PUBLIC_ORIGIN precisa ser a origem https pública, sem barra final" >&2; exit 1; }
+    [ -z "${STUB_REFUSE:-}" ] || { echo "refused $STUB_REFUSE" >&2; exit 1; }
+    echo "${STUB_REPLY:-ok $op $id}" ;;
+esac
+EOF
+chmod +x "$T/bin/docker"
+export STUB_CALLS="$T/calls"
+ID=-Zk3v9Qp_7sT1aBcD2eF4g
+dev() { : >"$STUB_CALLS"; h_run env PATH="$T/bin:$PATH" SUDO_USER="${BY-ana}" sh "$E" "$@" </dev/null; }
+for x in "suspend suspenso" "resume ativo"; do
+  dev "${x% *}" "$ID"; h_expect "${x% *} pede ao possessio-enroll" 0 "aparelho $ID ${x#* }"
+  grep -Eq "^exec -e POSSESSIO_ENROLL_PUBLIC_ORIGIN=operator-cli possessio-enroll-1 /possessio-enroll operator ${x% *} -device=$ID -by=ana -request=cli-[0-9TZ]+-[0-9]+$" "$STUB_CALLS" \
+    && h_pass "${x% *}: aparelho, operador e pedido vão para a trilha" || h_failed "chamada do ${x% *}" "$(cat "$STUB_CALLS")"
+  dev "${x% *}" "$ID"; h_expect "${x% *} repetido continua certo" 0
+done
+dev revoke "$ID"; h_expect "revoke sem confirmação não revoga" 1 "não tem volta"
+grep -q '^exec' "$STUB_CALLS" && h_failed "revogou sem confirmação" || h_pass "sem confirmação nada é chamado"
+dev revoke "$ID" --yes; h_expect "revoke --yes" 0 "revogado"
+# shellcheck disable=SC2016  # os textos são literais, para provar que não são executados
+for bad in "" abc "aaaaaaaaaaaaaaaa'; DROP TABLE x; --" 'aaaaaaaaaaaaaaaa$(id)' "aaaaaaaaaaaaaaaa/../b" "aaaaaaaaaaaaaaaa
+bbbbbbbbbbbbbbbb"; do
+  dev revoke "$bad" --yes; h_expect "id recusado: '$(printf '%s' "$bad" | head -1)'" 2 "informe o id"
+  [ ! -s "$STUB_CALLS" ] || h_failed "chamou o Docker com id inválido" "$(cat "$STUB_CALLS")"
+done
+dev suspend "$ID" --all; h_expect "opção desconhecida" 2 "opção desconhecida"
+STUB_REFUSE=DEVICE_UNKNOWN dev suspend "$ID"; h_expect "aparelho desconhecido" 1 "não existe no cadastro"
+STUB_REFUSE=DEVICE_NOT_ACTIVE dev resume "$ID"; h_expect "revogado não volta" 1 "revogado não volta"
+STUB_REFUSE=unavailable.REGISTRY dev suspend "$ID"; h_expect "banco fora do ar não é sucesso" 1 "não confirmou"
+STUB_REPLY="ok suspend outro" dev suspend "$ID"; h_expect "confirmação de outro aparelho não é sucesso" 1 "não confirmou"
+STUB_OLD_IMAGE=1 dev revoke "$ID" --yes; h_expect "imagem antiga do possessio-enroll: recusa e diz para atualizar" 1 "não tem o comando do operador"
+[ "$(grep -c '^exec' "$STUB_CALLS")" = 1 ] && h_pass "imagem antiga: uma chamada só, que para antes do serviço" || h_failed "chamadas com imagem antiga" "$(cat "$STUB_CALLS")"
+STUB_NAMES="" dev suspend "$ID"; h_expect "matrícula fora do ar" 1 "não está no ar"
+STUB_NAMES="a
+b" dev suspend "$ID"; h_expect "dois serviços: recusa" 1 "mais de um"
+BY='ana b' dev suspend "$ID"; grep -q -- '-by=root ' "$STUB_CALLS" && h_pass "nome de operador fora do formato vira root" || h_failed "operador" "$(cat "$STUB_CALLS")"
+! grep -Eq 'exec.*psql|psql -' "$E" && h_pass "devices.sh não escreve no banco por fora do possessio-enroll" || h_failed "devices.sh chama o psql"
 
 # --- borda (apps.sh render): rota só com a matrícula ligada
 printf '%s\n' POSSESSIO_APPS=1 POSSESSIO_APP_1_NAME=app1 POSSESSIO_APP_1_HOST=app1.example.com POSSESSIO_APP_1_UPSTREAM=http://10.0.0.10:80 \

@@ -55,10 +55,12 @@ act() {
   printf '  - %s\n' "$_desc"
   "$@" || { echo "host-prepare: falhou: $_desc" >&2; FAILED=1; return 1; }
 }
-put() { # put <modo> <destino>: conteúdo na entrada padrão; só reescreve se mudou
+put() { # put <modo> <destino>: conteúdo na entrada padrão; só reescreve se mudou, e wrote diz se mudou
+  wrote=""
   t=$(mktemp "${TMPDIR:-/tmp}/possessio-hp.XXXXXX") || return 1
   cat >"$t"
   if cmp -s "$t" "$ROOT$2" 2>/dev/null; then rm -f "$t"; return 0; fi
+  wrote=1
   act "arquivo $2 ($1)" sh -c 'mkdir -p "$(dirname "$2")" && cp "$1" "$2.tmp" && chmod "$3" "$2.tmp" && mv -f "$2.tmp" "$2"' _ "$t" "$ROOT$2" "$1"
   rm -f "$t"
 }
@@ -408,9 +410,11 @@ EOF
   "log-opts": { "max-size": "10m", "max-file": "5" }
 }
 EOF
+      new=$wrote
       echo "gerado por deploy/container/host-prepare.sh (S-0040); apague para editar daemon.json à mão" | put 0644 "$j.possessio"
-      # Configuração inválida não derruba o Docker: valida antes de reiniciar.
-      act "valida e reinicia o Docker com a configuração nova" sh -c 'dockerd --validate --config-file "$1" >/dev/null && systemctl restart docker' _ "$ROOT$j"
+      # Configuração inválida não derruba o Docker: valida antes de reiniciar. Igual e já em vigor, não reinicia (BK-CD87).
+      [ -z "$new" ] && [ "$(docker info --format '{{.LiveRestoreEnabled}}' 2>/dev/null)" = true ] \
+        || act "valida e reinicia o Docker com a configuração nova" sh -c 'dockerd --validate --config-file "$1" >/dev/null && systemctl restart docker' _ "$ROOT$j"
     fi
   fi
 }

@@ -51,7 +51,9 @@ type TypeSpec struct {
 var Catalog = map[string]TypeSpec{
 	"gate.decision": {Source: "gate", Default: Notice, Attrs: map[string]Kind{
 		"rid": Str, "caller": Str, "method": Str, "route": Str, "mode": Str, "decision": Str, "status": Int, "config": Str,
-		"jkt": PseudoKey, "device_id": PseudoDevice, "x5t": PseudoCert, "sub": PseudoSubject}},
+		"jkt": PseudoKey, "device_id": PseudoDevice, "x5t": PseudoCert, "sub": PseudoSubject,
+		// contrato da aplicação (BK-G96): ação, tipo da violação e campo declarado, nunca o valor
+		"contract_action": Str, "contract_type": Str, "contract_field": Str}},
 	"guard.event": {Source: "guard", Default: Notice, Attrs: map[string]Kind{
 		"kind": Str, "application": Str, "release": Str, "subject": Str, "detail": Str, "path": Path}},
 	"waf.match": {Source: "waf", Default: Warning, Attrs: map[string]Kind{
@@ -105,7 +107,10 @@ var Catalog = map[string]TypeSpec{
 	"history.capacity":            {Source: "history", Default: Warning, Attrs: map[string]Kind{"what": Str, "count": Int}},
 	"history.purge_failed":        {Source: "history", Default: Alert, Audit: true, Attrs: map[string]Kind{"cause": Str}},
 	"history.source_chain_broken": {Source: "history", Default: Alert, Audit: true, Attrs: map[string]Kind{"source": Str, "line": Int}},
-	"telemetry.heartbeat":         {Source: "telemetry", Default: Info, Attrs: map[string]Kind{"destinations": Int, "uptime_s": Int}},
+	// guarda de saída (S-0038, BK-T88): cliente e dono já vêm como HMAC da chave dela; nunca o valor visto na resposta
+	"egress.finding": {Source: "egress", Default: Warning, Attrs: map[string]Kind{
+		"rid": Str, "application": Str, "route": Str, "relation": Str, "result": Str, "identity": Str, "holder": Str, "owner": Str}},
+	"telemetry.heartbeat": {Source: "telemetry", Default: Info, Attrs: map[string]Kind{"destinations": Int, "uptime_s": Int}},
 	"telemetry.dropped": {Source: "telemetry", Default: Warning, Attrs: map[string]Kind{
 		"cause": Str, "count": Int, "destination": Str}},
 	"telemetry.plaintext_destination": {Source: "telemetry", Default: Warning, Attrs: map[string]Kind{

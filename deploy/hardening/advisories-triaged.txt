@@ -1,0 +1,7 @@
+# Copyright 2026 Under Protection
+# SPDX-License-Identifier: AGPL-3.0-only
+#
+# Avisos do Envoy que o possessio-advisory não consegue julgar pelos dados do GitHub e que alguém já triou (BK-EX66).
+# Formato: "<GHSA id> <motivo>". Só cala um aviso sem dado para decidir; um aviso que os dados mostram afetando a
+# versão fixada continua saindo. Toda linha nova passa por revisão como qualquer afrouxamento.
+GHSA-fwwh-fc9w-9673 CVE-2020-25018: faixa de commits do master de 2020 (2d69e30..3b5acb2), anterior a toda linha suportada

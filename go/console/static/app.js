@@ -218,15 +218,24 @@
     if (s.id === 'storage' && s.available) return storageView();
     if (s.id === 'updates' && s.available) return updatesView();
     if (s.id === 'l7' && s.available) return l7View();
+    if (s.id === 'install' && s.available) return installView();
+    if (s.id === 'pki' && s.available) return pkiView();
+    if (s.id === 'devices' && s.available) return devicesView();
+    if (s.id === 'policy' && s.available) return policyStatusView();
+    if (s.id === 'challenge' && s.available) return challengeScreen();
+    if (s.id === 'guard' && s.available) return guardScreen();
+    if (s.id === 'egress' && s.available) return egressScreen();
+    if (s.id === 'parameters' && s.available) return parametersView();
+    if (s.id === 'containment' && s.available) return containmentView();
     unavailableView(s);
   }
 
   function unavailableView(s) {
     show(el('div', null, el('h2', { text: t('screen.' + s.id) }),
-      el('div', { 'class': 'box unavail' }, el('h3', { text: t('unavail.title') }), el('p', { text: t('unavail.body') }),
+      el('div', { 'class': 'box unavail' }, el('h3', { text: t('unavail.title') }), I18N.en['unavail.' + s.id + '.what'] ? [el('p', { text: t('unavail.' + s.id + '.what') }), el('p', { text: t('unavail.' + s.id + '.today') }), el('p', { text: t('unavail.' + s.id + '.on') })] : el('p', { text: t('unavail.body') }),
         el('dl', { 'class': 'kv' }, el('dt', { text: t('unavail.who') }), el('dd', null, el('code', { text: s.component })),
           el('dt', { text: t('unavail.state') }), el('dd', null, el('span', { 'class': 'pill', text: t('code.' + s.code) })),
-          s.reason ? el('dt', { text: t('unavail.why') }) : null, s.reason ? el('dd', { text: s.reason }) : null))));
+          s.reason ? el('dt', { text: t('unavail.why') }) : null, s.reason ? el('dd', { text: I18N.en['unavail.' + s.id + '.why'] ? t('unavail.' + s.id + '.why') : s.reason }) : null))));
   }
 
   // ---- sensors ----
@@ -1548,10 +1557,40 @@
       body.appendChild(el('p', { 'class': 'note', text: t('rt.howto') }));
     });
   }
+  // ---- promote now (BK-CO35): the console prepares the command and the way back; the admin runs it on the server ----
+  function promoteBox(out, target, name, to) {
+    clear(out);
+    api('/api/promote/preview', { target: target, name: name, to: to }).then(function (x) {
+      if (x.status === 401) { state.op = null; return route(); }
+      if (x.status !== 200) {
+        var em = t('pro.err.' + ((x.body && x.body.error) || ''));
+        out.appendChild(el('p', { 'class': 'msg err', role: 'alert', text: em.indexOf('pro.err.') === 0 ? t('pro.err.other') : em })); return;
+      }
+      var d = x.body, on = to === 'enforce', what = target === 'waf' ? 'WAF' : name;
+      var box = el('div', { 'class': 'box' }, el('h3', { text: t(on ? 'pro.on.title' : 'pro.off.title', { n: what }) }));
+      if (on && target === 'app') {
+        box.appendChild(el('p', { 'class': d.would_refuse ? 'msg err' : 'note', text: d.requests ? t('pro.numbers', { m: d.would_refuse || 0, t: d.requests }) : t('pro.nonumbers') }));
+      }
+      box.appendChild(el('p', { 'class': 'note', text: t(on ? (target === 'waf' ? 'pro.on.waf' : 'pro.on.app') : (target === 'waf' ? 'pro.off.waf' : 'pro.off.app')) }));
+      box.appendChild(el('pre', { 'class': 'cmd', text: d.command }));
+      if (d.owner_placeholder) box.appendChild(el('p', { 'class': 'msg warn', text: t('pro.owner', { p: d.owner_placeholder }) }));
+      box.appendChild(el('p', null, t('pro.back')));
+      box.appendChild(el('pre', { 'class': 'cmd', text: d.rollback }));
+      out.appendChild(box);
+      box.scrollIntoView({ block: 'nearest' });
+    });
+  }
+  function promoteBtn(out, target, name, mode) {
+    var to = mode === 'enforce' ? 'monitor' : 'enforce';
+    var b = el('button', { type: 'button', 'class': to === 'enforce' ? 'btn pri' : 'btn', text: t(to === 'enforce' ? 'pro.btn.on' : 'pro.btn.off') });
+    b.addEventListener('click', function () { promoteBox(out, target, name, to); });
+    return b;
+  }
   function wafView() {
     var root = el('div', null, el('h2', { text: t('waf.title') }), el('span', { 'class': 'sub', text: t('waf.sub') }));
+    var pro = el('div'); // outside body: the numbers refresh, the prepared command stays
     var body = el('div', null, el('p', { 'class': 'loading', text: t('loading') }));
-    root.appendChild(body); show(root);
+    root.appendChild(pro); root.appendChild(body); show(root);
     trafficLoad(function (d) {
       clear(body);
       var w = d.waf || {};
@@ -1559,6 +1598,10 @@
       body.appendChild(el('div', { 'class': 'kpis' }, kpi(t('waf.mode.' + (w.mode || 'unknown')), t('waf.k.mode'), w.mode === 'enforce' ? 'good' : 'warn'),
         kpi(String(w.matches || 0), t('waf.k.matches'), ''), kpi(String(w.blocking || 0), t('waf.k.blocking'), w.blocking ? 'warn' : ''),
         kpi(String(w.interrupted || 0), t('waf.k.interrupted'), ''), kpi(String(w.alarms || 0), t('waf.k.alarms'), w.alarms ? 'bad' : 'good')));
+      if (w.mode === 'monitor' || w.mode === 'enforce') {
+        if (w.mode === 'monitor') body.appendChild(el('p', { 'class': 'note', text: t('waf.auto') }));
+        body.appendChild(el('div', { 'class': 'row' }, promoteBtn(pro, 'waf', '', w.mode)));
+      }
       body.appendChild(el('div', { 'class': 'grid2' }, el('div', { 'class': 'box' }, el('h3', { text: t('waf.rules') }), reasonsList(w.rules)),
         el('div', { 'class': 'box' }, el('h3', { text: t('waf.changes') }), (w.mode_changes || []).length ? el('ul', { 'class': 'events' }, w.mode_changes.map(function (c) { return el('li', null, el('span', { text: c })); })) : el('p', { 'class': 'empty', text: t('waf.nochanges') }))));
       body.appendChild(el('h3', { text: t('waf.recent') }));
@@ -1784,6 +1827,411 @@
     });
   }
   // ---- L7 traffic limits (read-only) ----
+  // ---- installation (read only) ----
+  function cmdLine(note, line) { return el('div', null, el('p', { 'class': 'note', text: note }), el('pre', { 'class': 'cmd', text: line })); }
+  function installView() {
+    var root = el('div', null, el('h2', { text: t('screen.install') }), el('span', { 'class': 'sub', text: t('ins.sub') }));
+    var body = el('div', null, el('p', { 'class': 'loading', text: t('loading') }));
+    root.appendChild(body); show(root);
+    api('/api/install').then(function (r) {
+      if (r.status === 401) { state.op = null; return route(); }
+      clear(body);
+      var d = r.body, bad = d.containers.filter(function (c) { return !c.healthy; }).length;
+      body.appendChild(el('dl', { 'class': 'kv' }, el('dt', { text: t('ins.version') }), el('dd', null, d.version ? el('code', { text: d.version }) : t('ins.noversion')),
+        el('dt', { text: t('ins.read') }), el('dd', { text: d.read_at ? when(d.read_at) : t('never') })));
+      if (d.stale) body.appendChild(el('p', { 'class': 'msg err', role: 'alert', text: t('ins.stale') }));
+      body.appendChild(el('h3', { text: t('ins.parts') }));
+      if (!d.containers.length) body.appendChild(el('p', { 'class': 'empty', text: t('ins.none') }));
+      else {
+        if (bad) body.appendChild(el('p', { 'class': 'msg err', role: 'alert', text: t('ins.bad', { n: bad }) }));
+        body.appendChild(el('div', { 'class': 'tbl' }, el('table', null, el('thead', null, el('tr', null, ['ins.c.name', 'ins.c.state', 'ins.c.image'].map(function (k) { return el('th', { text: t(k) }); }))),
+          el('tbody', null, d.containers.map(function (c) {
+            return el('tr', null, el('td', null, el('code', { text: c.name })), el('td', null, el('span', { 'class': 'st ' + (c.healthy ? 'ok' : 'bad'), text: c.status })), el('td', null, el('code', { text: c.image })));
+          })))));
+      }
+      body.appendChild(cmdLine(t('ins.refresh'), d.refresh_command));
+      body.appendChild(el('h3', { text: t('ins.opt') }));
+      d.optional.forEach(function (o) {
+        body.appendChild(el('div', { 'class': 'box' }, el('h4', { text: t('ins.o.' + o.id) }), el('span', { 'class': 'st ' + (o.on ? 'ok' : 'off'), text: t(!d.read_at ? 'ins.unknown' : o.on ? 'ins.on' : 'ins.off') }),
+          el('p', { 'class': 'note', text: t('ins.o.' + o.id + '.d') }), !o.on && o.command ? el('pre', { 'class': 'cmd', text: o.command }) : null));
+      });
+      body.appendChild(cmdLine(t('ins.check'), d.check_command));
+    });
+  }
+
+  // ---- PKI (read only) ----
+  function pkiView() {
+    var root = el('div', null, el('h2', { text: t('screen.pki') }), el('span', { 'class': 'sub', text: t('pki.sub') }));
+    var body = el('div', null, el('p', { 'class': 'loading', text: t('loading') }));
+    root.appendChild(body); show(root);
+    api('/api/pki').then(function (r) {
+      if (r.status === 401) { state.op = null; return route(); }
+      clear(body);
+      var d = r.body;
+      body.appendChild(el('dl', { 'class': 'kv' }, el('dt', { text: t('ins.read') }), el('dd', { text: d.read_at ? when(d.read_at) : t('never') })));
+      if (d.stale) body.appendChild(el('p', { 'class': 'msg err', role: 'alert', text: t('ins.stale') }));
+      if (!d.certificates.length) { body.appendChild(el('p', { 'class': 'empty', text: t('pki.none') })); body.appendChild(cmdLine(t('ins.refresh'), d.refresh_command)); }
+      [['public', 'pki.public'], ['ca', 'pki.ca'], ['service', 'pki.service']].forEach(function (g) {
+        var list = d.certificates.filter(function (c) { return c.kind === g[0]; });
+        if (!list.length) return;
+        body.appendChild(el('h3', { text: t(g[1]) }));
+        body.appendChild(el('p', { 'class': 'note', text: t(g[1] + '.d') }));
+        body.appendChild(el('div', { 'class': 'tbl' }, el('table', null, el('thead', null, el('tr', null, ['pki.c.name', 'pki.c.end', 'pki.c.state'].map(function (k) { return el('th', { text: t(k) }); }))),
+          el('tbody', null, list.map(function (c) {
+            var n = I18N.en['pki.n.' + c.name] ? t('pki.n.' + c.name) : c.name;
+            return el('tr', null, el('td', { text: n }), el('td', { text: c.not_after ? when(c.not_after) : '-' }),
+              el('td', null, el('span', { 'class': 'st ' + ({ ok: 'ok', soon: 'warn' }[c.state] || 'bad'), text: t('pki.s.' + c.state, { n: c.days }) }), c.self_signed ? el('span', { 'class': 'note', text: ' ' + t('pki.self') }) : null));
+          })))));
+      });
+      body.appendChild(el('h3', { text: t('pki.rev') }));
+      body.appendChild(el('p', { text: t(d.device_ca ? 'pki.rev.on' : 'pki.rev.off') }));
+      if (!d.device_ca && d.read_at) body.appendChild(el('pre', { 'class': 'cmd', text: d.devices_command }));
+      body.appendChild(el('h3', { text: t('pki.cmds') }));
+      body.appendChild(cmdLine(t('pki.check'), d.check_command));
+      body.appendChild(cmdLine(t('pki.renew'), d.renew_command));
+      body.appendChild(cmdLine(t('pki.rotate'), d.rotate_command));
+    });
+  }
+
+  // ---- devices (read only) ----
+  function devicesView() {
+    var root = el('div', null, el('h2', { text: t('screen.devices') }), el('span', { 'class': 'sub', text: t('dev.sub') }));
+    var body = el('div', null, el('p', { 'class': 'loading', text: t('loading') }));
+    root.appendChild(body); show(root);
+    function name(k, v) { return I18N.en[k + v] ? t(k + v) : v; }
+    function usable(id) { return /^[A-Za-z0-9_-]{16,64}$/.test(id); }
+    var base = '', out = el('div', { 'aria-live': 'polite' });
+    var pick = el('input', { type: 'text', size: '40', maxlength: '64', spellcheck: 'false', autocomplete: 'off', placeholder: t('dev.act.id'), 'aria-label': t('dev.act.id') });
+    function commands() {
+      clear(out);
+      var id = pick.value.trim();
+      if (!id) return;
+      if (!usable(id)) { out.appendChild(el('p', { 'class': 'msg err', text: t('dev.act.bad') })); return; }
+      ['suspend', 'resume', 'revoke'].forEach(function (a) { out.appendChild(cmdLine(t('dev.act.' + a), base + ' ' + a + ' ' + id)); });
+    }
+    pick.addEventListener('input', commands);
+    function actOn(id) {
+      var b = el('button', { type: 'button', 'class': 'btn', text: t('dev.act'), 'aria-label': t('dev.act') + ' ' + id });
+      b.addEventListener('click', function () { pick.value = id; commands(); pick.scrollIntoView({ block: 'center' }); });
+      return b;
+    }
+    api('/api/devices').then(function (r) {
+      if (r.status === 401) { state.op = null; return route(); }
+      clear(body);
+      var d = r.body;
+      base = d.device_command;
+      body.appendChild(el('dl', { 'class': 'kv' }, el('dt', { text: t('dev.enroll') }), el('dd', null, el('span', { 'class': 'st ' + (d.enrollment === 'on' ? 'ok' : 'off'), text: t('dev.e.' + d.enrollment) }))));
+      if (d.enrollment === 'unknown') { body.appendChild(cmdLine(t('ins.refresh'), d.refresh_command)); return; }
+      if (d.enrollment === 'off') {
+        body.appendChild(el('div', { 'class': 'box' }, el('p', { text: t('dev.off') }), el('ul', null, ['dev.need1', 'dev.need2', 'dev.need3'].map(function (k) { return el('li', { text: t(k) }); })), cmdLine(t('dev.setup'), d.setup_command)));
+        return;
+      }
+      if (!d.read_at) { body.appendChild(el('p', { 'class': 'empty', text: t('dev.noread') })); body.appendChild(cmdLine(t('dev.status'), d.status_command)); return; }
+      if (d.stale) body.appendChild(el('p', { 'class': 'msg err', role: 'alert', text: t('ins.stale') }));
+      if (!d.states.length) body.appendChild(el('p', { 'class': 'empty', text: t('dev.zero') }));
+      else body.appendChild(el('div', { 'class': 'kpis' }, d.states.map(function (x) { return kpi(String(x.count), name('dev.s.', x.state) + (x.new_7d ? ' (' + t('dev.new', { n: x.new_7d }) + ')' : ''), x.state === 'active' ? 'good' : x.state === 'suspended' ? 'warn' : ''); })));
+      if (d.events.length) {
+        body.appendChild(el('h3', { text: t('dev.last') }));
+        body.appendChild(el('div', { 'class': 'tbl' }, el('table', null, el('thead', null, el('tr', null, ['dev.c.when', 'dev.c.what', 'dev.c.id'].map(function (k) { return el('th', { text: t(k) }); }))),
+          el('tbody', null, d.events.map(function (x) { return el('tr', null, el('td', { text: when(x.at) }), el('td', { text: name('dev.a.', x.action) }), el('td', null, el('code', { text: x.device }), ' ', usable(x.device) ? actOn(x.device) : null)); })))));
+      }
+      body.appendChild(el('div', { 'class': 'box' }, el('h3', { text: t('dev.act.title') }), el('p', { 'class': 'note', text: t('dev.act.how') }), pick, out));
+      body.appendChild(el('p', { 'class': 'note', text: t('dev.note', { t: when(d.read_at) }) }));
+    });
+  }
+
+  // ---- policy and bundles (read only) ----
+  function policyStatusView() {
+    var root = el('div', null, el('h2', { text: t('screen.policy') }), el('span', { 'class': 'sub', text: t('pst.sub') }));
+    var body = el('div', null, el('p', { 'class': 'loading', text: t('loading') }));
+    root.appendChild(body); show(root);
+    api('/api/policy/status').then(function (r) {
+      if (r.status === 401) { state.op = null; return route(); }
+      clear(body);
+      var d = r.body, b = d.bundle, dl = el('dl', { 'class': 'kv' });
+      function kv(k, v) { dl.appendChild(el('dt', { text: k })); dl.appendChild(el('dd', null, v)); }
+      kv(t('pst.source'), t('pst.src.' + d.source));
+      if (b && b.readable) {
+        kv(t('pst.version'), el('code', { text: String(b.version) }));
+        kv(t('pst.issued'), when(b.issued));
+        kv(t('pst.next'), el('span', { 'class': 'st ' + (b.expired ? 'bad' : 'ok'), text: when(b.next_update) + (b.expired ? ' ' + t('pst.expired') : '') }));
+        kv(t('pst.revoked'), String(b.revoked));
+      }
+      body.appendChild(dl);
+      if (b && b.readable && b.verified) body.appendChild(el('p', { 'class': 'msg ok', role: 'status', text: t('pst.verified') }));
+      if (b && b.readable && !b.verified) {
+        var why = b.verify_reason || 'no_trust';
+        body.appendChild(el('p', { 'class': why === 'no_trust' ? 'msg warn' : 'msg err', role: 'alert', text: t('pst.unverified') + ' ' + t('pst.why.' + why) }));
+      }
+      if (b && !b.readable) body.appendChild(el('p', { 'class': 'msg err', role: 'alert', text: t('pst.unreadable') }));
+      body.appendChild(el('h3', { text: t('pst.routes') }));
+      if (!d.routes.length) body.appendChild(el('p', { 'class': 'empty', text: t('pst.none') }));
+      else body.appendChild(el('div', { 'class': 'tbl' }, el('table', null, el('thead', null, el('tr', null, ['pst.c.route', 'pst.c.state', 'pst.c.end', 'pst.c.owner'].map(function (k) { return el('th', { text: t(k) }); }))),
+        el('tbody', null, d.routes.map(function (x) {
+          return el('tr', null, el('td', null, el('b', { text: x.id }), ' ', el('code', { text: x.match })),
+            el('td', null, el('span', { 'class': 'st ' + ({ enforce: 'ok', expired: 'ok', monitor: 'off', ending: 'warn' }[x.state] || 'bad'), text: t('pst.s.' + x.state, { n: x.days }) })),
+            el('td', { text: x.expires_at ? when(x.expires_at) : '-' }), el('td', { text: x.owner || '-' }));
+        })))));
+      if (!d.bundle_configured) body.appendChild(el('div', { 'class': 'box' }, el('h3', { text: t('pst.bundle') }), el('p', { text: t('pst.nobundle') }), el('p', { 'class': 'note', text: t('pst.howbundle') })));
+    });
+  }
+
+  // ---- anti-robot challenge (read only) ----
+  function challengeScreen() {
+    var root = el('div', null, el('h2', { text: t('screen.challenge') }), el('span', { 'class': 'sub', text: t('chs.sub') }));
+    var body = el('div', null, el('p', { 'class': 'loading', text: t('loading') }));
+    root.appendChild(body); show(root);
+    api('/api/challenge').then(function (r) {
+      if (r.status === 401) { state.op = null; return route(); }
+      clear(body);
+      var d = r.body, c = d.settings;
+      if (!c) { body.appendChild(el('p', { 'class': d.error ? 'msg err' : 'empty', text: t(d.error ? 'chs.bad' : 'chs.nocfg') })); }
+      else {
+        var dl = el('dl', { 'class': 'kv' });
+        var kv = function (k, v) { dl.appendChild(el('dt', { text: k })); dl.appendChild(el('dd', null, v)); };
+        kv(t('chs.now'), el('span', { 'class': 'st ' + ({ yes: 'warn', no: 'ok' }[d.acting] || 'off'), text: t('chs.now.' + d.acting) }));
+        kv(t('chs.when'), t('chs.when.' + c.when));
+        kv(t('chs.provider'), t('chs.p.' + c.provider));
+        if (c.hostname) kv(t('chs.host'), el('code', { text: c.hostname }));
+        kv(t('chs.pass'), t('chs.pass.v', { a: Math.round(c.pass_seconds / 60), b: Math.round(c.attack_pass_seconds / 60) }));
+        kv(t('chs.score'), t('chs.score.' + c.score));
+        body.appendChild(dl);
+        if (c.hostname_missing) body.appendChild(el('p', { 'class': 'msg err', role: 'alert', text: t('chs.nohost') }));
+      }
+      body.appendChild(el('div', { 'class': 'box' }, el('p', { text: t('chs.what') }), el('p', { 'class': 'note', text: t('chs.exempt') })));
+      body.appendChild(el('h3', { text: t('chs.log') }));
+      var rs = d.reasons || {}, ks = Object.keys(rs).sort(function (a, b) { return rs[b] - rs[a]; });
+      if (!d.log) body.appendChild(el('p', { 'class': 'empty', text: t('chs.nolog') }));
+      else if (!ks.length) body.appendChild(el('p', { 'class': 'empty', text: t('chs.zero') }));
+      else body.appendChild(el('div', { 'class': 'tbl' }, el('table', null, el('thead', null, el('tr', null, ['chs.c.why', 'chs.c.n'].map(function (k) { return el('th', { text: t(k) }); }))),
+        el('tbody', null, ks.map(function (k) { return el('tr', null, el('td', { text: I18N.en['chs.r.' + k] ? t('chs.r.' + k) : k }), el('td', { 'class': 'mono', text: String(rs[k]) })); })))));
+      body.appendChild(el('h3', { text: t('chs.change') }));
+      body.appendChild(el('p', null, t('chs.how') + ' ', el('a', { href: '#/setup', text: t('screen.setup') })));
+    });
+  }
+
+  // ---- contracts per application (BK-CO48): the signed file, what it found, and the commands to run on the server ----
+  function guardScreen() {
+    var root = el('div', null, el('h2', { text: t('screen.guard') }), el('span', { 'class': 'sub', text: t('ctr.sub') }));
+    var body = el('div', null, el('p', { 'class': 'loading', text: t('loading') })), out = el('div');
+    root.appendChild(body); show(root);
+    function name(k, v) { return I18N.en[k + v] ? t(k + v) : v; }
+    function mode(m) { return el('span', { 'class': 'st ' + ({ enforce: 'ok', monitor: 'warn' }[m] || 'off'), text: t('ctr.m.' + m) }); }
+    function prepare(req, file) {
+      clear(out);
+      api('/api/guard/preview', req).then(function (x) {
+        if (x.status === 401) { state.op = null; return route(); }
+        if (x.status !== 200) {
+          var e = (x.body && x.body.error) || '';
+          out.appendChild(el('p', { 'class': 'msg err', role: 'alert', text: I18N.en['ctr.err.' + e] ? t('ctr.err.' + e) : t('ctr.err.other') }));
+          if (x.body && x.body.detail) out.appendChild(el('pre', { 'class': 'cmd', text: x.body.detail }));
+          return;
+        }
+        var d = x.body, box = el('div', { 'class': 'box' }, el('h3', { text: t('ctr.do.' + req.action, { n: d.app }) }));
+        if (req.action === 'apply') {
+          box.appendChild(el('p', { text: t(d.complete ? 'ctr.ok.complete' : 'ctr.ok.partial', { n: d.routes, r: d.release }) }));
+          if (d.leaves_enforce) box.appendChild(el('p', { 'class': 'msg warn', text: t('ctr.leaves') }));
+          if ((d.wider || []).length) box.appendChild(el('div', null, el('p', { 'class': 'msg warn', text: t('ctr.wider') }), el('ul', null, d.wider.slice(0, 50).map(function (w) { return el('li', null, el('code', { text: w })); }))));
+          box.appendChild(el('div', { 'class': 'row' }, el('a', { 'class': 'btn', href: URL.createObjectURL(new Blob([file], { type: 'application/json' })), download: d.name, text: t('setup.download', { f: d.name }) })));
+          box.appendChild(el('p', null, t('ctr.step.apply')));
+        } else box.appendChild(el('p', null, t('ctr.step.' + req.action)));
+        box.appendChild(el('pre', { 'class': 'cmd', text: d.command }));
+        box.appendChild(el('p', null, t('ctr.back')));
+        box.appendChild(el('pre', { 'class': 'cmd', text: d.rollback }));
+        out.appendChild(box); box.scrollIntoView({ block: 'nearest' });
+      });
+    }
+    function app(a, d) {
+      var box = el('div', { 'class': 'box' }, el('h3', null, el('code', { text: a.name }), ' ', a.contract ? mode(a.mode) : el('span', { 'class': 'st off', text: t('ctr.none') })));
+      if (!a.contract) return box;
+      if (d.apps_readable && !a.in_apps) box.appendChild(el('p', { 'class': 'msg warn', text: t('ctr.orphan') }));
+      if (a.mode === 'enforce' && a.gate_mode && a.gate_mode !== 'enforce') box.appendChild(el('p', { 'class': 'msg warn', text: t('ctr.gatemode') }));
+      box.appendChild(el('p', { 'class': 'note', text: t(a.complete ? 'ctr.set.complete' : 'ctr.set.partial', { n: a.routes.length, r: a.release }) }));
+      if (d.log) box.appendChild(el('p', { text: t('ctr.count', { t: a.requests, w: a.would_refuse, d: a.refused }) }));
+      if (a.failed) box.appendChild(el('p', { 'class': 'msg err', text: t('ctr.failed', { n: a.failed }) }));
+      if (a.findings.length) box.appendChild(el('div', { 'class': 'tbl' }, el('table', null, el('thead', null, el('tr', null, ['ctr.c.what', 'ctr.c.field', 'ctr.c.n'].map(function (k) { return el('th', { text: t(k) }); }))),
+        el('tbody', null, a.findings.map(function (f) { return el('tr', null, el('td', { text: name('ctr.v.', f.type) }), el('td', null, el('code', { text: f.field || '-' })), el('td', { 'class': 'mono', text: String(f.count) })); })))));
+      box.appendChild(el('details', null, el('summary', { text: t('ctr.routes') }), el('ul', null, a.routes.map(function (r) { return el('li', null, el('code', { text: r.method + ' ' + r.path }), ' ', mode(r.mode)); }))));
+      if (d.admin && d.file === 'ok') {
+        var row = el('div', { 'class': 'row' });
+        [a.mode === 'enforce' ? 'monitor' : 'enforce', 'remove'].forEach(function (act) {
+          var b = el('button', { type: 'button', 'class': act === 'enforce' ? 'btn pri' : 'btn', text: t('ctr.btn.' + act) });
+          b.addEventListener('click', function () { prepare({ action: act, app: a.name }); });
+          row.appendChild(b);
+        });
+        box.appendChild(row);
+      }
+      return box;
+    }
+    api('/api/guard').then(function (r) {
+      if (r.status === 401) { state.op = null; return route(); }
+      clear(body);
+      var d = r.body;
+      if (!d.configured) { body.appendChild(el('p', { 'class': 'empty', text: t('ctr.off') })); return; }
+      var dl = el('dl', { 'class': 'kv' });
+      var kv = function (k, v) { dl.appendChild(el('dt', { text: t(k) })); dl.appendChild(el('dd', null, v)); };
+      kv('ctr.sig', el('span', { 'class': 'st ' + ({ ok: 'ok', absent: 'off' }[d.file] || 'bad'), text: t('ctr.f.' + d.file) }));
+      if (d.sequence) kv('ctr.version', el('span', null, String(d.sequence) + ' ', el('code', { text: d.digest.slice(0, 16) })));
+      if (d.log && d.file !== 'absent') kv('ctr.gate', d.in_force ? el('span', { 'class': 'st ok', text: t('ctr.gate.yes', { t: when(d.loaded.at) }) }) : el('span', { 'class': 'st warn', text: d.loaded ? t('ctr.gate.other', { n: d.loaded.sequence }) : t('ctr.gate.unknown') }));
+      body.appendChild(dl);
+      if (d.alarm) body.appendChild(el('p', { 'class': 'msg err', role: 'alert', text: t('ctr.alarm', { t: when(d.alarm.at), w: name('ctr.f.', d.alarm.reason) }) }));
+      body.appendChild(el('div', { 'class': 'box' }, el('p', { text: t('ctr.what') }), el('p', { 'class': 'note', text: t('ctr.key') })));
+      d.apps.forEach(function (a) { body.appendChild(app(a, d)); });
+      if (d.admin) {
+        var ta = el('textarea', { rows: '10', spellcheck: 'false', 'aria-label': t('ctr.paste'), placeholder: '{"format":"possessio-guard/1", ...}' });
+        var go = el('button', { type: 'button', 'class': 'btn pri', text: t('ctr.check') });
+        go.addEventListener('click', function () { prepare({ action: 'apply', contract: ta.value }, ta.value); });
+        body.appendChild(el('div', { 'class': 'box' }, el('h3', { text: t('ctr.new') }), el('p', { text: t('ctr.new.how') }), el('label', { 'class': 'fl' }, t('ctr.paste'), ta), el('div', { 'class': 'row' }, go)));
+      }
+      body.appendChild(out);
+    });
+  }
+
+  // ---- egress guard (BK-CO49): what the service saw, and the commands to run on the server ----
+  function egressScreen() {
+    var root = el('div', null, el('h2', { text: t('screen.egress') }), el('span', { 'class': 'sub', text: t('egr.sub') }));
+    var body = el('div', null, el('p', { 'class': 'loading', text: t('loading') }));
+    root.appendChild(body); show(root);
+    function name(k, v) { return I18N.en[k + v] ? t(k + v) : v; }
+    function mode(m) { return el('span', { 'class': 'st ' + ({ enforce: 'ok', monitor: 'warn' }[m] || 'off'), text: t('ctr.m.' + m) }); }
+    function cmd(text, c) { return el('div', null, el('p', { text: text }), el('pre', { 'class': 'cmd', text: c })); }
+    function table(cols, rows) {
+      return el('div', { 'class': 'tbl' }, el('table', null, el('thead', null, el('tr', null, cols.map(function (k) { return el('th', { text: t(k) }); }))), el('tbody', null, rows)));
+    }
+    function setup(d) {
+      return el('div', { 'class': 'box' }, el('h3', { text: t('egr.setup') }), el('p', { text: t('egr.setup.how') }),
+        cmd(t('egr.step.apply'), d.apply), el('pre', { 'class': 'cmd', text: d.example }),
+        el('p', { 'class': 'note', text: t('egr.session') }),
+        cmd(t('egr.step.canary'), d.canary), cmd(t('egr.step.owners'), d.owners));
+    }
+    function app(a, d) {
+      var c = a.counts, box = el('div', { 'class': 'box' }, el('h3', null, el('code', { text: a.app }), ' ', mode(a.enforces ? 'enforce' : 'monitor')));
+      if (a.alarm) box.appendChild(el('p', { 'class': 'msg err', role: 'alert', text: t('egr.alarm', { w: a.alarm }) }));
+      box.appendChild(el('p', { text: t('egr.count', { n: c.responses, t: when(a.since) }) }));
+      var kinds = Object.keys(Object.assign({}, c.would_block, c.blocked)).sort();
+      if (kinds.length) box.appendChild(table(['egr.c.what', 'egr.c.would', 'egr.c.blocked'], kinds.map(function (k) {
+        return el('tr', null, el('td', { text: name('egr.r.', k) }), el('td', { 'class': 'mono', text: String((c.would_block || {})[k] || 0) }), el('td', { 'class': 'mono', text: String((c.blocked || {})[k] || 0) }));
+      })));
+      else box.appendChild(el('p', { 'class': 'note', text: t(c.responses ? 'egr.clean' : 'egr.noread') }));
+      if (c.unverified) box.appendChild(el('p', { 'class': 'msg warn', text: t('egr.unverified', { n: c.unverified }) }));
+      if (c.uninspectable) box.appendChild(el('p', { 'class': 'msg warn', text: t('egr.uninspectable', { n: c.uninspectable }) }));
+      if (c.skipped) box.appendChild(el('p', { 'class': 'msg warn', text: t('egr.skipped', { n: c.skipped }) }));
+      box.appendChild(el('details', null, el('summary', { text: t('egr.routes', { n: a.routes.length, c: a.canaries }) }),
+        el('ul', null, a.routes.map(function (r) { return el('li', null, el('code', { text: r.prefix }), ' ', r.relations.map(function (x) { return name('egr.r.', x); }).join(', '), (r.owner_fields || []).length ? ' (' + r.owner_fields.join(', ') + ')' : ''); })),
+        el('p', null, t('egr.m.canary') + ': ', mode(a.canary), ' ' + t('egr.m.owner') + ': ', mode(a.owner_field))));
+      if (d.admin) {
+        if (a.promote) box.appendChild(cmd(t('egr.promote'), a.promote));
+        if (a.demote) box.appendChild(cmd(t('egr.demote'), a.demote));
+      }
+      return box;
+    }
+    api('/api/egress').then(function (r) {
+      if (r.status === 401) { state.op = null; return route(); }
+      clear(body);
+      var d = r.body;
+      body.appendChild(el('div', { 'class': 'box' }, el('p', { text: t('egr.what') }), el('p', { 'class': 'note', text: t('egr.limits') })));
+      if (!d.configured) {
+        body.appendChild(el('p', { 'class': 'empty', text: t('egr.off') }));
+        if (d.admin) { body.appendChild(setup(d)); body.appendChild(el('div', { 'class': 'box' }, cmd(t('egr.step.on'), d.turn_on))); }
+        return;
+      }
+      if (d.state !== 'ok') body.appendChild(el('p', { 'class': 'msg ' + (d.state === 'waiting' ? 'warn' : 'err'), role: 'alert', text: t('egr.s.' + d.state, { t: when(d.at) }) }));
+      if (d.alarm) body.appendChild(el('p', { 'class': 'msg err', role: 'alert', text: t('egr.alarm', { w: d.alarm }) }));
+      d.apps.forEach(function (a) { body.appendChild(app(a, d)); });
+      body.appendChild(el('h3', { text: t('egr.events') }));
+      if (d.events_unreadable) body.appendChild(el('p', { 'class': 'msg err', role: 'alert', text: t('egr.events.bad') }));
+      else if (!d.events.length) body.appendChild(el('p', { 'class': 'empty', text: t('egr.events.none') }));
+      else {
+        body.appendChild(el('p', { 'class': 'note', text: t('egr.events.how') }));
+        body.appendChild(table(['egr.c.when', 'egr.c.app', 'egr.c.route', 'egr.c.what', 'egr.c.outcome', 'egr.c.holder', 'egr.c.owner', 'egr.c.tx'], d.events.map(function (e) {
+          return el('tr', null, el('td', { text: when(e.t) }), el('td', { text: e.app }), el('td', null, el('code', { text: e.route })), el('td', { text: name('egr.r.', e.relation) }), el('td', { text: name('egr.o.', e.outcome) }),
+            [e.holder, e.owner].map(function (p) { return el('td', null, el('code', { text: p.slice(0, 10) })); }), el('td', null, el('code', { text: e.tx })));
+        })));
+      }
+      if (d.admin) body.appendChild(setup(d));
+    });
+  }
+
+  // ---- parameters (read only) ----
+  function parametersView() {
+    var root = el('div', null, el('h2', { text: t('screen.parameters') }), el('span', { 'class': 'sub', text: t('par.sub') }));
+    var body = el('div', null, el('p', { 'class': 'loading', text: t('loading') }));
+    root.appendChild(body); show(root);
+    function value(p) {
+      if (p.id === 'body_limit') return Math.round(p.value / 1024) + ' KiB';
+      if (p.id === 'proof_age' || p.id === 'proof_skew') return p.value + ' s';
+      return I18N.en['par.v.' + p.id + '.' + p.value] ? t('par.v.' + p.id + '.' + p.value) : p.value;
+    }
+    function table(title, rows) {
+      if (!rows.length) return;
+      body.appendChild(el('h3', { text: title }));
+      body.appendChild(el('div', { 'class': 'tbl' }, el('table', null, el('thead', null, el('tr', null, ['par.c.what', 'par.c.value', 'par.c.default', 'par.c.where'].map(function (k) { return el('th', { text: t(k) }); }))),
+        el('tbody', null, rows.map(function (p) {
+          return el('tr', null, el('td', { text: t('par.p.' + p.id) }), el('td', null, el('b', { text: value(p) })), el('td', { text: t(p['default'] ? 'par.default' : 'par.changed') }),
+            el('td', null, p.screen ? el('a', { href: '#/' + p.screen, text: t('screen.' + p.screen) }) : t('par.w.' + p.id)));
+        })))));
+    }
+    api('/api/parameters').then(function (r) {
+      if (r.status === 401) { state.op = null; return route(); }
+      clear(body);
+      var d = r.body, apps = [];
+      d.unreadable.forEach(function (f) { body.appendChild(el('p', { 'class': 'msg err', role: 'alert', text: t('par.bad', { f: f }) })); });
+      if (!d.configured) { body.appendChild(el('p', { 'class': 'empty', text: t('par.none') })); return; }
+      d.parameters.forEach(function (p) { if (p.app && apps.indexOf(p.app) < 0) apps.push(p.app); });
+      table(t('par.all'), d.parameters.filter(function (p) { return !p.app; }));
+      apps.forEach(function (a) { table(t('par.app', { a: a }), d.parameters.filter(function (p) { return p.app === a; })); });
+      body.appendChild(el('p', { 'class': 'note' }, t('par.limits') + ' ', el('a', { href: '#/l7', text: t('screen.l7') })));
+    });
+  }
+
+  // ---- containment and healing (read only) ----
+  function containmentView() {
+    var root = el('div', null, el('h2', { text: t('screen.containment') }), el('span', { 'class': 'sub', text: t('con.sub') }));
+    var body = el('div', null, el('p', { 'class': 'loading', text: t('loading') }));
+    root.appendChild(body); show(root);
+    function name(k, v) { return I18N.en[k + v] ? t(k + v) : v; }
+    function table(cols, rows) {
+      return el('div', { 'class': 'tbl' }, el('table', null, el('thead', null, el('tr', null, cols.map(function (k) { return el('th', { text: t(k) }); }))), el('tbody', null, rows)));
+    }
+    function draw(d) {
+      clear(body);
+      var hosts = (d.hosts || []).filter(function (h) { return h.containment; });
+      if (!hosts.length) body.appendChild(el('p', { 'class': 'empty', text: t((d.hosts || []).length ? 'con.none' : 'con.nohosts') }));
+      hosts.forEach(function (h) {
+        var c = h.containment, dl = el('dl', { 'class': 'kv' });
+        function kv(k, v) { dl.appendChild(el('dt', { text: t(k) })); dl.appendChild(el('dd', null, v)); }
+        body.appendChild(el('h3', null, el('code', { text: h.sensor })));
+        if (c.phase) kv('con.learn', t('con.learn.' + (c.phase === 'apply' ? 'apply' : 'collect'), { n: c.dests, t: when(c.learned_at) }));
+        if (c.egress) {
+          kv('con.egress', el('span', { 'class': 'st ' + ({ in_force: 'ok', awaiting_confirm: 'warn', rolled_back: 'bad' }[c.egress] || 'off'), text: name('con.e.', c.egress) + ' (' + when(c.egress_at) + ')' }));
+          kv('con.counts', t('con.counts.v', { r: c.refusals, b: c.rollbacks }) + (c.reason ? ' (' + c.reason + ')' : ''));
+        }
+        if (c.blocked_total) kv('con.blocked', String(c.blocked_total));
+        if (c.heal) {
+          kv('con.heal', el('span', { 'class': 'st ' + (c.heal === 'frozen' ? 'warn' : 'ok'), text: t('con.h.' + c.heal) + ' (' + when(c.heal_at) + ')' }));
+          kv('con.acted', String(c.acted));
+        }
+        body.appendChild(dl);
+        if (c.blocked.length) body.appendChild(table(['con.c.dst', 'con.c.kind', 'con.c.n', 'con.c.last'], c.blocked.slice(0, 20).map(function (b) {
+          return el('tr', null, el('td', null, el('code', { text: b.dst + ':' + b.port + '/' + b.proto })), el('td', { text: name('con.k.', b.kind) }), el('td', { 'class': 'mono', text: String(b.count) }), el('td', { text: when(b.last) }));
+        })));
+        if (c.files.length) body.appendChild(table(['con.c.file', 'con.c.act', 'con.c.res', 'con.c.last'], c.files.slice(0, 20).map(function (f) {
+          return el('tr', null, el('td', null, el('code', { text: f.root + '/' + f.path })), el('td', { text: name('con.a.', f.action) }), el('td', { text: f.simulated ? t('con.sim') : name('con.r.', f.result) }), el('td', { text: when(f.at) }));
+        })));
+      });
+      body.appendChild(el('div', { 'class': 'box' }, el('h3', { text: t('con.on') }), el('p', { text: t('con.on.what') }),
+        el('ul', null, ['con.on.1', 'con.on.2', 'con.on.3'].map(function (k) { return el('li', { text: t(k) }); })), el('p', { 'class': 'note', text: t('con.on.note') })));
+    }
+    function load() {
+      api('/api/sensors').then(function (r) {
+        if (r.status === 401) { state.op = null; return route(); }
+        if (r.status === 200) draw(r.body);
+      });
+    }
+    load();
+    state.timer = setInterval(load, 15000);
+  }
+
   function l7View() {
     var root = el('div', null, el('h2', { text: t('l7.title') }), el('span', { 'class': 'sub', text: t('l7.sub') }));
     var body = el('div', null, el('p', { 'class': 'loading', text: t('loading') }));
@@ -1798,6 +2246,20 @@
       var es = !d.edge_config ? t('l7.noedge') : t('l7.e.' + d.edge_status);
       kv(t('l7.edge'), el('span', { 'class': 'st ' + ({ matches: 'ok', differs: 'bad', unreadable: 'warn' }[d.edge_status] || 'off'), text: es }));
       body.appendChild(dl);
+      if (d.edge_status === 'matches' && d.buckets_in_edge) {
+        var ip = ((d.posture === 'paranoia' ? d.paranoia : d.normal).buckets || []).filter(function (b) { return b.name === 'per_ip'; })[0] || {};
+        body.appendChild(el('div', { 'class': 'box' }, el('p', { text: t('l7.always') }), el('p', { text: t('l7.burst', { s: ip.per_second, b: ip.burst }) })));
+      }
+      body.appendChild(el('h3', { text: t('l7.lim') }));
+      var m = d.limited;
+      if (!m) body.appendChild(el('p', { 'class': 'empty', text: t('l7.lim.none') }));
+      else {
+        body.appendChild(el('div', { 'class': 'kpis' }, kpi(String(m.limited), t('l7.lim.k'), m.limited ? 'warn' : 'good'), kpi(String(m.requests), t('l7.lim.req'), ''), kpi(String(m.sources), t('l7.lim.src'), '')));
+        if (m.top.length) body.appendChild(el('div', { 'class': 'tbl' }, el('table', null, el('thead', null, el('tr', null, [t('l7.lim.addr'), t('l7.lim.k')].map(function (x) { return el('th', { text: x }); }))),
+          el('tbody', null, m.top.map(function (x) { return el('tr', null, el('td', null, el('code', { text: x.address })), el('td', { 'class': 'mono', text: String(x.count) })); })))));
+        else if (m.top_hidden) body.appendChild(el('p', { 'class': 'note', text: t('l7.lim.addr.admin') }));
+        body.appendChild(el('p', { 'class': 'note', text: m.requests ? t('l7.lim.win', { a: when(m.from), b: when(m.to) }) + (m.last ? ' ' + t('l7.lim.last', { t: when(m.last) }) : '') : t('l7.lim.empty') }));
+      }
       if (d.edge_error) body.appendChild(el('p', { 'class': 'note', text: d.edge_error }));
       if (d.edge_config && d.edge_status === 'matches' && !d.buckets_in_edge) body.appendChild(el('div', { 'class': 'box warnbox' }, el('p', { text: t('l7.nobuckets') })));
       if (d.edge_status === 'differs') body.appendChild(el('div', { 'class': 'box' }, el('p', { text: t('l7.fix') }), el('pre', null, el('code', { text: d.render_command }))));
@@ -2135,7 +2597,7 @@
             el('td', null, el('code', { text: a.scheme + '://' + a.internal })), el('td', { text: String(a.port) }), el('td', null, el('code', { text: a.prefix })), el('td', { text: a.platform ? t('apps.platform.' + a.platform) : '—' }),
             el('td', { text: kib(a.body_limit || 65536) + ' KiB' }),
             el('td', null, modeBadge(a.name), k && k.mode !== 'enforce' && k.expires ? el('span', { 'class': 'note', text: ' ' + t('apps.until', { d: when(k.expires), o: k.owner || '' }) }) : null),
-            el('td', null, ed, ' ', rm));
+            el('td', null, ed, ' ', rm, k && k.in_force && !bundle ? [' ', promoteBtn(out, 'app', a.name, k.in_force)] : null));
         });
         tbl.appendChild(el('div', { 'class': 'tbl' }, el('table', null, el('thead', null, el('tr', null,
           [t('apps.name'), t('apps.host'), t('apps.internal'), t('apps.port'), t('apps.prefix'), t('apps.platform'), t('apps.bodylimit.col'), t('apps.mode'), ''].map(function (x) { return el('th', { text: x }); }))),

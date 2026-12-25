@@ -14,9 +14,15 @@ echo "$*" >>"$STUB_LOG"
 case "$1" in
   ps)
     case "$*" in
-      *possessio.component*Label*) printf 'possessio-gate-1 gate\npossessio-waf-1 waf\npossessio-x-1 ../../etc\n' ;;
+      *possessio.component*Label*) printf 'possessio-gate-1 gate\npossessio-waf-1 waf\npossessio-x-1 ../../etc\n'
+        [ -z "${STUB_ENROLL:-}" ] || printf 'possessio-enroll-1 enroll\npossessio-postgres-1 postgres\n' ;;
       *possessio.component*) printf 'possessio-gate-1 status="Restarting (1) 5 seconds ago" image=gate@sha256:1\n' ;;
       *name=*) printf 'loja-web status="Up 3 days" image=loja\n' ;;
+    esac ;;
+  exec) case "$*" in
+      *pg_isready*) [ -z "${STUB_PGDOWN:-}" ] ;;
+      *possessio_devices*) printf 'BEGIN\nSET\ndevices state=active count=3 new_7d=1\n' ;;
+      *possessio_audit*) printf 'BEGIN\nSET\ndevice_event at=2026-12-12T22:00:00Z action=enroll device=d-1\n' ;;
     esac ;;
   logs) i=0; while [ $i -lt 200 ]; do echo "2026-12-12T23:00:00.000000000Z linha $i de $5"; i=$((i + 1)); done ;;
 esac
@@ -37,6 +43,21 @@ grep -q 'logs --timestamps --since 168h possessio-gate-1' "$STUB_LOG" && h_pass 
 grep -q 'status="Restarting' "$S/estado-conteineres.log" && grep -q '^20[0-9-]*T[0-9:]*Z ' "$S/estado-conteineres.log" && h_pass "estado dos contêineres com hora (reinício em laço visível)" || h_failed "estado" "$(cat "$S/estado-conteineres.log")"
 [ "$(stat -c %a "$S" 2>/dev/null || stat -f %Lp "$S")" = 750 ] && [ "$(stat -c %a "$S/gate.log" 2>/dev/null || stat -f %Lp "$S/gate.log")" = 640 ] && h_pass "pasta 0750 e arquivos 0640" || h_failed "modos"
 [ -z "$(find "$S" -name '.*.tmp')" ] && h_pass "sem temporários deixados para trás" || h_failed "temporários"
+
+mkdir -p "$T/conf/ca" "$T/conf/pki/envoy"
+openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -days 40 -subj /CN=loja.example.com -keyout "$T/x.key" -out "$T/conf/pki/envoy/edge.crt" >/dev/null 2>&1
+POSSESSIO_CONFIG_DIR="$T/conf" spool run
+grep -q ' certificate name=edge-public kind=public self_signed=yes not_after="' "$S/certificados.log" && [ "$(stat -c %a "$S/certificados.log" 2>/dev/null || stat -f %Lp "$S/certificados.log")" = 640 ] &&
+  h_pass "validade dos certificados para a tela PKI (BK-CO37)" || h_failed "certificados.log" "$(cat "$S/certificados.log" 2>&1)"
+
+[ ! -e "$S/aparelhos.log" ] && ! grep -q '^exec' "$STUB_LOG" && h_pass "sem a matrícula ligada o banco não é consultado (BK-CO38)" || h_failed "consulta sem matrícula"
+STUB_ENROLL=1 spool run
+grep -q ' devices state=active count=3 new_7d=1$' "$S/aparelhos.log" && grep -q ' device_event at=2026-12-12T22:00:00Z action=enroll device=d-1$' "$S/aparelhos.log" && ! grep -qE 'BEGIN|SET' "$S/aparelhos.log" &&
+  h_pass "cadastro de aparelhos para a console" || h_failed "aparelhos.log" "$(cat "$S/aparelhos.log" 2>&1)"
+grep 'psql' "$STUB_LOG" | grep -vq 'BEGIN READ ONLY' && h_failed "consulta fora de transação só de leitura" || h_pass "consulta em transação só de leitura"
+grep 'psql' "$STUB_LOG" | grep -qE '\bsub\b|jkt|actor|x5t|spki' && h_failed "consulta pede usuário ou chave" || h_pass "sem usuário nem chave na consulta"
+b=$(cksum <"$S/aparelhos.log"); STUB_ENROLL=1 STUB_PGDOWN=1 spool run
+[ "$(cksum <"$S/aparelhos.log")" = "$b" ] && h_pass "banco fora do ar: fica a cópia anterior" || h_failed "cópia trocada sem o banco"
 
 POSSESSIO_SUPPORT_SINCE='1h;id' spool run; h_expect "período inválido é erro de uso" 2 "inválido"
 POSSESSIO_RUNTIME=lxc spool run; h_expect "runtime fora da lista recusado" 1 "inválido"

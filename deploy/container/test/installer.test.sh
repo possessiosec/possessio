@@ -267,6 +267,82 @@ for c in 's/MODE=enforce/MODE=block/' 's/:8443/:70000/' 's/PREFIX=\/api/PREFIX=\
   H_OUT=$(sh "$C/apps.sh" check "$T/bad.env" 2>&1); H_RC=$?; h_expect "recusa arquivo inválido ($c)" 2 "apps:"
 done
 if [ "$(id -u)" != 0 ]; then H_OUT=$(sh "$C/apps.sh" apply "$T/apps.env" --yes 2>&1); H_RC=$?; h_expect "apply exige root" 1 "rode como root"; fi
+
+echo "== promote e demote (BK-CD81)"
+M="$T/mode"; mkdir -p "$M/gate-log"; cp "$T/apps.env" "$M/apps.env"
+m() { H_OUT=$(POSSESSIO_CONFIG_DIR="$M" sh "$C/apps.sh" "$@" 2>&1); H_RC=$?; }
+m promote dvwa --print; h_expect "promote --print mostra o arquivo novo" 0 "POSSESSIO_APP_1_MODE=enforce"
+printf '%s\n' "$H_OUT" >"$M/new.env"
+[ "$(diff "$T/apps.env" "$M/new.env" | grep -c '^[<>]')" = 2 ] && h_pass "promote muda só a linha do modo" || h_failed "diferença do promote" "$(diff "$T/apps.env" "$M/new.env")"
+cmp -s "$T/apps.env" "$M/apps.env" && h_pass "--print não muda o arquivo em vigor" || h_failed "--print gravou"
+sh "$C/apps.sh" render "$M/new.env" "$M/gate.json" "$M/envoy.yaml" >/dev/null 2>&1 && grep '"id":"dvwa"' "$M/gate.json" | grep -vq '"mode"'  \
+  && h_pass "o arquivo do promote gera o gate com a rota em enforce (sem mode: o padrão)" || h_failed "render do promote" "$(grep dvwa "$M/gate.json")"
+cp "$M/new.env" "$M/apps.env"; m demote dvwa --days 7 --print
+h_expect "demote --print volta a monitor" 0 "POSSESSIO_APP_1_MODE=monitor"
+printf '%s\n' "$H_OUT" >"$M/back.env"
+H_OUT=$(sh "$C/apps.sh" check "$M/back.env" 2>&1); H_RC=$?; h_expect "o arquivo do demote é válido (dono e prazo novos)" 0 "válidas"
+grep -q "^POSSESSIO_APP_1_SET_AT=$(date -u +%Y-%m-%dT)" "$M/back.env" && h_pass "observação nova começa hoje" || h_failed "SET_AT" "$(grep APP_1 "$M/back.env")"
+sed '/APP_1_OWNER/d' "$M/new.env" >"$M/apps.env"; m demote dvwa --print; h_expect "demote sem dono é recusado" 2 "precisa de dono"
+m demote dvwa --owner sec@example.com --print; h_expect "demote com --owner" 0 "POSSESSIO_APP_1_OWNER=sec@example.com"
+{ cat "$M/new.env"; echo POSSESSIO_APP_1_RELAY=block; } >"$M/apps.env"; m demote dvwa --print
+h_expect "demote tira o segundo salto do bloqueio" 0 "POSSESSIO_APP_1_RELAY=observe"
+m promote --all --print; [ "$(grep -c '_MODE=enforce' <<<"$H_OUT")" = 2 ] && h_pass "--all pega todas" || h_failed "--all" "$H_OUT"
+m promote nada --print; h_expect "aplicação que não existe" 2 "não há aplicação"
+m demote dvwa --days 31 --print; h_expect "prazo acima de 30 dias" 2 "1 a 30"
+m promote dvwa --days 3 --print; h_expect "promote não tem prazo" 2 "promote APP"
+m promote 'dvwa;id' --print; h_expect "nome com caractere proibido" 2 "promote APP"
+if [ "$(id -u)" != 0 ]; then m promote dvwa --yes; h_expect "promote exige root" 1 "rode como root"; fi
+
+echo "== volta exata do promote e do demote (apps.sh undo, BK-CD81)"
+# O apply de verdade exige root e Docker: o do teste só instala o arquivo, como o apply faz (install copia os bytes).
+U="$T/undo"; mkdir -p "$U"
+printf '#!/bin/sh\n[ "$1" = apply ] && cp "$2" "$POSSESSIO_CONFIG_DIR/apps.env"\n' >"$U/apply"; chmod +x "$U/apply"
+u() { H_OUT=$(POSSESSIO_CONFIG_DIR="$U" POSSESSIO_APPS_APPLY="$U/apply" POSSESSIO_DATA_DIR="$U" sh "$C/apps.sh" "$@" 2>&1); H_RC=$?; }
+same() { cmp -s "$T/apps.env" "$U/apps.env"; }
+# bloqueio parcial: dvwa em observação com dono e prazo, api em bloqueio
+cp "$T/apps.env" "$U/apps.env"
+u promote --all --force; h_expect "promote --all aplica e diz como voltar" 0 "apps.sh undo"
+grep -q '^POSSESSIO_APP_1_MODE=enforce' "$U/apps.env" && h_pass "dvwa em bloqueio" || h_failed "promote não aplicou" "$(cat "$U/apps.env")"
+cp "$U/apps.env" "$U/promoted"
+u promote --all --force; h_expect "segundo promote seguido não muda nada" 0 "nada a mudar"
+cmp -s "$U/apps.env" "$U/promoted" && cmp -s "$U/apps.env.undo" "$T/apps.env" && h_pass "o segundo promote não troca a volta" || h_failed "a volta mudou no segundo promote"
+u undo --yes; h_expect "undo volta" 0 "de volta"
+same && h_pass "undo devolve o apps.env byte a byte (modo, dono e prazo de dvwa; api em bloqueio)" || h_failed "undo diferente" "$(diff "$T/apps.env" "$U/apps.env")"
+u undo --yes; h_expect "segundo undo seguido não faz nada" 0 "nada a desfazer"
+same && h_pass "o segundo undo não mexe no arquivo" || h_failed "o segundo undo mexeu"
+u demote api --owner ops@example.com --yes; h_expect "demote de quem estava em bloqueio" 0 "apps.sh undo"
+grep -q '^POSSESSIO_APP_2_MODE=monitor' "$U/apps.env" && grep -q '^POSSESSIO_APP_2_OWNER=' "$U/apps.env" && h_pass "api em observação com dono" || h_failed "demote" "$(cat "$U/apps.env")"
+u undo --yes; same && h_pass "undo do demote devolve api ao bloqueio sem dono nem prazo" || h_failed "undo do demote" "$(diff "$T/apps.env" "$U/apps.env")"
+# O demote que a console prepara para aplicação sem dono leva um marcador no lugar do e-mail (promote.go): o admin troca
+# pelo dele; rodado como está, falha fechado e não mexe em nada.
+ph=$(sed -n 's/^[[:space:]]*ownerPlaceholder[[:space:]]*=[[:space:]]*"\(.*\)"$/\1/p' "$H_ROOT/go/console/promote.go")
+[ -n "$ph" ] && h_pass "marcador do e-mail lido da console ($ph)" || h_failed "marcador não achado em promote.go"
+u demote api --owner "$ph" --yes; h_expect "demote com o marcador literal é recusado" 2 "dono inválido"
+same && [ ! -e "$U/apps.env.undo" ] && h_pass "a recusa do marcador não mexe no arquivo nem cria volta" || h_failed "a recusa do marcador mexeu" "$(diff "$T/apps.env" "$U/apps.env")"
+u promote dvwa --force; echo "# mudança do admin" >>"$U/apps.env"; cp "$U/apps.env" "$U/edited"
+u undo --yes; h_expect "undo recusa se o apps.env mudou depois" 1 "mudou depois"
+cmp -s "$U/apps.env" "$U/edited" && h_pass "a recusa não mexe no arquivo" || h_failed "a recusa mexeu"
+cp "$T/apps.env" "$U/apps.env"; u undo --yes; h_expect "arquivo já igual ao de antes" 0 "nada a desfazer"
+[ ! -e "$U/apps.env.undo" ] && h_pass "a volta usada é apagada" || h_failed "a volta ficou"
+u undo --bogus; h_expect "opção desconhecida do undo" 2 "undo"
+
+echo "== promote com pouca observação (BK-CD81, ST-1195)"
+cp "$T/apps.env" "$U/apps.env"; rm -f "$U/apps.env.undo" "$U/apps.env.undo.after"
+u promote dvwa --yes; h_expect "sem log do gate, --yes recusa e diz o mínimo" 1 "dvwa(0) pedidos no log do gate; o mínimo é 1000"
+same && h_pass "a recusa não mexe no apps.env" || h_failed "a recusa mexeu"
+mkdir -p "$U/gate-log"; for i in 1 2 3 4 5; do d=allow; [ "$i" -le 3 ] && d=monitor-allow; echo "{\"route\":\"dvwa\",\"decision\":\"$d\"}"; done >"$U/gate-log/decisions.log"
+echo '{"route":"api","decision":"allow"}' >>"$U/gate-log/decisions.log"
+u promote dvwa --yes; h_expect "com 5 pedidos, --yes recusa com o número e o mínimo" 1 "dvwa(5) pedidos no log do gate; o mínimo é 1000"
+printf '%s' "$H_OUT" | grep -q "dvwa: 3 de 5 pedidos" && h_pass "mostra quantos seriam recusados" || h_failed "contagem" "$H_OUT"
+same && h_pass "nada mudou" || h_failed "mudou"
+POSSESSIO_PROMOTE_MIN_REQUESTS=5 u promote dvwa --yes; h_expect "com o mínimo atingido, --yes promove" 0 "dvwa em bloqueio"
+u undo --yes; same || h_failed "undo depois do mínimo"
+POSSESSIO_PROMOTE_MIN_REQUESTS=x u promote dvwa --yes; h_expect "mínimo que não é número" 2 "deve ser um número"
+u promote dvwa --force; h_expect "--force promove abaixo do mínimo e avisa" 0 "ATENÇÃO"
+printf '%s' "$H_OUT" | grep -q -- "--force: promovendo assim mesmo" && h_pass "--force diz que promoveu assim mesmo" || h_failed "--force" "$H_OUT"
+u undo --yes; same && h_pass "undo depois do --force" || h_failed "undo depois do --force"
+u demote dvwa --force --print; h_expect "--force só existe no promote" 2 "promote APP"
+if [ "$(id -u)" != 0 ]; then H_OUT=$(POSSESSIO_CONFIG_DIR="$U" sh "$C/apps.sh" undo --yes 2>&1); H_RC=$?; h_expect "undo exige root" 1 "rode como root"; fi
 grep -q 'apps.sh" render /etc/possessio/apps.env' "$C/wizard.sh" && h_pass "o assistente gera pelo mesmo apps.sh" || h_failed "assistente sem apps.sh"
 
 echo "== desafio anti-robô no apps.env (BK-CO32)"
@@ -709,7 +785,7 @@ grep -q '"$PKI/envoy/edge.crt"' "$C/wizard.sh" && grep -q '"$PKI/envoy/edge.key"
 # apps.sh apply no próprio /etc/possessio/apps.env (editar e aplicar): install recusava "are the same file" e o apply
 # parava. O apply instala da cópia que leu. (O apply exige root; aqui vale a forma, o caminho real é o do lab.)
 ap=$(awk '/^  apply\)/,/;;$/' "$C/apps.sh")
-if printf '%s\n' "$ap" | grep -q 'cp "$file" "$tmp/apps.env"' && printf '%s\n' "$ap" | grep -q 'install -m 0644 "$tmp/apps.env" "$CONF/apps.env"' \
+if printf '%s\n' "$ap" | grep -q 'cp "$file" "$tmp/apps.env"' && printf '%s\n' "$ap" | grep -q 'install -m 0644 "$tmp/$f" "$CONF/$f"' \
   && ! printf '%s\n' "$ap" | grep -q 'install -m 0644 "$file"'; then
   h_pass "apply instala o apps.env da cópia lida (aplicar no próprio apps.env funciona)"
 else
@@ -831,7 +907,7 @@ printf '%s\n' "$con" | grep -qF '"-telemetry-url", "${POSSESSIO_TELEMETRY_URL-ht
 printf '%s\n' "$con" | grep -q 'networks: \[console, telemetry\]' && printf '%s\n' "$tl" | grep -q 'networks: \[telemetry, siem\]' \
   && grep -q '^  telemetry: { internal: true }' "$CP" && [ "$(grep -v '^ *#' "$CP" | grep -c 'networks: .*siem')" = 1 ] \
   && h_pass "API da telemetria só na rede interna com a console; saída do SIEM só dela" || h_failed "redes da telemetria"
-printf '%s\n' "$tl" | grep 'var/log' | grep -v ':ro$' | grep -q . && h_failed "telemetria com log gravável" || h_pass "telemetria lê os logs só leitura"
+printf '%s\n' "$tl" | grep '^ *- .*var/log' | grep -v ':ro$' | grep -q . && h_failed "telemetria com log gravável" || h_pass "telemetria lê os logs só leitura"
 printf '%s\n' "$tl" | grep -q 'ports:' && h_failed "telemetria publica porta" || h_pass "telemetria não publica porta no host"
 printf '%s\n' "$con" | grep -q 'depends_on: \[collector\]' && ! grep -v '^ *#' "$CP" | grep 'depends_on' | grep -q telemetry && h_pass "nada depende da telemetria para subir" || h_failed "serviço depende da telemetria"
 grep -q 'telemetry-setup.sh" prepare' "$C/wizard.sh" && grep -q '^svcs=.*telemetry' "$C/wizard.sh" && h_pass "assistente prepara e sobe a telemetria" || h_failed "assistente sem telemetria"
@@ -853,6 +929,10 @@ mkdir -p "$T/cspc"; for k in off open closed; do
   [ "$(grep -c 'name: possessio[.]csp$' "$T/cspc/envoy.yaml")" = "$([ "$k" = off ] && echo 0 || echo 1)" ] && [ "$(grep -c 'path: "/__possessio/csp-report"' "$T/cspc/envoy.yaml")" = "$([ "$k" = off ] && echo 0 || grep -c 'possessio-l7:end early-routes' "$T/envoy.yaml")" ] && h_pass "borda $k: um filtro e um endereço de relatórios por host virtual" || h_failed "borda $k"
 done
 awk '/http_filters:/ { f = 1 } f && /^ *- name: / { print $3 }' "$T/cspc/envoy.yaml" | grep -A1 '^possessio[.]csp$' | tail -1 | grep -qx envoy.filters.http.ext_authz && h_pass "CSP logo antes do gate" || h_failed "ordem dos filtros"
+# BK-OP64, ST-1222: na troca, só a instância da CSP que já passou no teste de saúde entra na conta (panic incluído).
+awk '/possessio-csp:begin cluster/ { f = 1 } f { print } /possessio-csp:end cluster/ { f = 0 }' "$T/cspc/envoy.yaml" >"$T/cspc/cluster"
+if grep -q 'common_lb_config: { ignore_new_hosts_until_first_hc: true }' "$T/cspc/cluster" && grep -q 'grpc_health_check: {}' "$T/cspc/cluster" \
+  && grep -q 'slow_start_window: 20s' "$T/cspc/cluster"; then h_pass "CSP: o novo só recebe pedido depois do primeiro teste de saúde"; else h_failed "cluster da CSP na troca"; fi
 # BK-CP73: cada aplicação no host virtual dela (um mapa typed_per_filter_config só, mesmo quando o host já tinha um)
 ce() { POSSESSIO_HOST_ROOT=1 POSSESSIO_CONFIG_DIR=$T/cspc sh "$C/apps.sh" csp-edge "$@" >/dev/null 2>&1; }
 cp "$T/envoy.yaml" "$T/cspc/envoy.yaml"; rm -f "$T/cspc/envoy-recreate.pending"
@@ -866,6 +946,44 @@ ce closed 'api=closed;x'; [ $? = 1 ] && h_pass "aplicação fora do formato recu
 grep -q 'csp_edge "$m" "$1" "$(csp_apps "$CONF/envoy.yaml")"' "$C/apps.sh" && h_pass "apply e refresh mantêm o modo de cada aplicação" || h_failed "keep_csp perde o modo por aplicação"
 POSSESSIO_HOST_ROOT=1 POSSESSIO_CONFIG_DIR=$T/cspc sh "$C/apps.sh" csp-edge off >/dev/null 2>&1; cmp -s "$T/cspc/envoy.yaml" "$T/envoy.yaml" && h_pass "tirar o filtro devolve a borda byte a byte" || h_failed "borda não voltou"
 grep -c 'keep_csp "$tmp/envoy.yaml"' "$C/apps.sh" | grep -qx 2 && h_pass "apply e refresh mantêm o filtro como está" || h_failed "apply ou refresh perde o filtro"
+# Guarda de saída (S-0038, BK-CD84, ST-1273): opcional, só na rede da borda, só no host virtual das aplicações dela.
+eg=$(svc egress)
+printf '%s\n' "$eg" | grep -q 'networks: \[edge\]' && ! printf '%s\n' "$eg" | grep -q 'ports:' && printf '%s\n' "$eg" | grep -q '/egress:/etc/possessio/egress:ro' && printf '%s\n' "$eg" | grep -q 'EGRESS_REPLICAS:-0' && h_pass "guarda de saída só na rede da borda, zero réplicas por padrão, configuração só leitura" || h_failed "serviço egress"
+printf '%s\n' "$tl" | grep -q 'egress-log:/var/log/possessio-egress:ro' && printf '%s\n' "$tl" | grep -q '"-egress-log", "/var/log/possessio-egress/egress.jsonl"' && h_pass "telemetria lê os achados, só leitura (BK-T88)" || h_failed "telemetria sem os achados"
+printf '%s\n' "$eg" | grep -q '"-state-key", "/etc/possessio/egress/state.key"' && [ "$(grep -v '^ *#' "$CP" | grep -c 'egress-state')" = 1 ] && h_pass "só a guarda de saída monta os logins (ST-1277)" || h_failed "egress-state montada fora da guarda"
+printf '%s\n' "$con" | grep -q 'egress-log:/var/log/possessio-egress:ro' && ! printf '%s\n' "$con" | grep -q 'CONFIG_DIR:-/etc/possessio}/egress' && h_pass "console vê os achados e nunca os registros-isca" || h_failed "console e a guarda de saída"
+! grep -v '^ *#' "$CP" | grep 'depends_on' | grep -q egress && grep -q 'possessio-egress' "$C/images/go-service.Dockerfile" && grep -q 'deploy/container/egress.sh' "$C/bundle.sh" && h_pass "nada depende dela, e a imagem e o pacote a levam" || h_failed "guarda de saída no pacote"
+ee() { POSSESSIO_HOST_ROOT=1 POSSESSIO_CONFIG_DIR=$T/cspc sh "$C/apps.sh" "$@" >/dev/null 2>&1; }
+cp "$T/envoy.yaml" "$T/cspc/envoy.yaml"
+ee egress-edge; [ $? = 0 ] && cmp -s "$T/cspc/envoy.yaml" "$T/envoy.yaml" && h_pass "sem aplicação e sem filtro: nada a fazer" || h_failed "egress-edge vazio"
+ee egress-edge --check api=open; [ $? = 10 ] && cmp -s "$T/cspc/envoy.yaml" "$T/envoy.yaml" && h_pass "egress-edge --check não escreve" || h_failed "egress-edge --check"
+ee egress-edge api=closed; [ $? = 10 ] || h_failed "egress-edge"; cp "$T/cspc/envoy.yaml" "$T/cspc/so-egress.yaml"
+[ "$(grep -c 'possessio-egress:begin vhost' "$T/cspc/envoy.yaml")" = 1 ] && grep -q 'possessio-egress:begin vhost api closed' "$T/cspc/envoy.yaml" && grep -A1 'name: possessio.egress$' "$T/cspc/envoy.yaml" | grep -q 'disabled: true' && grep -A1 'name: possessio.egress_observe$' "$T/cspc/envoy.yaml" | grep -q 'disabled: true' && h_pass "só a aplicação pedida passa pelo filtro" || h_failed "alcance do filtro"
+awk '/http_filters:/ { f = 1 } f && /^ *- name: / { print $3 }' "$T/cspc/envoy.yaml" | awk '$1 == "envoy.filters.http.ext_authz" { a = NR } $1 == "possessio.egress" { e = NR } $1 == "possessio.egress_observe" { o = NR } $1 == "envoy.filters.http.router" && !r { r = NR } END { exit !(a && a < e && e < r && a < o && o < r) }' && h_pass "guarda de saída depois do gate" || h_failed "ordem da guarda de saída"
+ee egress-edge api=closed; [ $? = 0 ] && h_pass "egress-edge idempotente" || h_failed "egress-edge não idempotente"
+# ST-1270, BK-QC15: só a observação passa sem o serviço; com uma relação em bloqueio, sem o serviço é 503.
+fma() { sed -n "/possessio-egress:begin vhost api $1\$/,/possessio-egress:end vhost/p" "$T/cspc/envoy.yaml" | grep -o 'failure_mode_allow: [a-z]*'; }
+[ "$(fma closed)" = "failure_mode_allow: false" ] && h_pass "em bloqueio, o host virtual falha fechado" || h_failed "bloqueio sem failure_mode_allow: false" "$(fma closed)"
+ee egress-edge api=open; [ "$(fma open)" = "failure_mode_allow: true" ] && h_pass "em observação, o host virtual passa sem o serviço" || h_failed "observação sem failure_mode_allow: true" "$(fma open)"
+# BK-QC18: a observação liga o filtro com observability_mode (o Envoy não espera o serviço); o bloqueio, o síncrono.
+fkey() { sed -n "/possessio-egress:begin vhost api $1\$/,/possessio-egress:end vhost/p" "$T/cspc/envoy.yaml" | grep -o 'possessio\.egress[a-z_]*:'; }
+fblk() { awk -v n="$1" '/^ *- name: / { f = ($3 == n) } f' "$T/cspc/envoy.yaml" | sed -n '/typed_config:/,/processing_mode:/p'; }
+[ "$(fkey open)" = "possessio.egress_observe:" ] && fblk possessio.egress_observe | grep -qx ' *observability_mode: true' && fblk possessio.egress_observe | grep -qx ' *failure_mode_allow: true' && ! fblk possessio.egress_observe | grep -q 'message_timeout\|allow_mode_override' && fblk possessio.egress_observe | grep -q "initial_metadata: \[ { key: x-possessio-egress-mode, value: observe } \]" && h_pass "observação: filtro com observability_mode, sem espera, metadado observe" || h_failed "observação sem observability_mode" "$(fkey open)"
+awk '/^ *- name: possessio.egress_observe$/ { f = 1 } f && /response_body_mode:/ { print $2; exit }' "$T/cspc/envoy.yaml" | grep -qx STREAMED && awk '/^ *- name: possessio.egress_observe$/ { f = 1 } f && /request_body_mode:/ { print $2; exit }' "$T/cspc/envoy.yaml" | grep -qx STREAMED && h_pass "observação manda pedido e resposta em STREAMED" || h_failed "modo de corpo da observação"
+ee egress-edge api=closed; [ "$(fkey closed)" = "possessio.egress:" ] && ! fblk possessio.egress | grep -q 'observability_mode' && fblk possessio.egress | grep -qx ' *failure_mode_allow: false' && fblk possessio.egress | grep -qx ' *message_timeout: 0.5s' && fblk possessio.egress | grep -q "initial_metadata: \[ { key: x-possessio-egress-mode, value: enforce } \]" && [ "$(fma closed)" = "failure_mode_allow: false" ] && h_pass "bloqueio: filtro síncrono, sem observability_mode, falha fechado, metadado enforce" || h_failed "bloqueio com observability_mode ou aberto" "$(fkey closed)"
+cp "$T/cspc/so-egress.yaml" "$T/cspc/envoy.yaml"
+ee egress-edge naoexiste=open; [ $? = 1 ] && cmp -s "$T/cspc/envoy.yaml" "$T/cspc/so-egress.yaml" && h_pass "aplicação que a borda não tem: recusa e não escreve" || h_failed "aplicação inexistente"
+ee egress-edge 'api=open;x'; [ $? = 1 ] && h_pass "egress-edge: formato recusado" || h_failed "formato"
+# As duas juntas, em qualquer ordem, dão a mesma borda, e tirar uma não mexe na outra.
+ee csp-edge closed dvwa=open api=closed; cp "$T/cspc/envoy.yaml" "$T/cspc/a.yaml"
+cp "$T/envoy.yaml" "$T/cspc/envoy.yaml"; ee csp-edge closed dvwa=open api=closed; cp "$T/cspc/envoy.yaml" "$T/cspc/so-csp.yaml"; ee egress-edge api=closed
+cmp -s "$T/cspc/envoy.yaml" "$T/cspc/a.yaml" && h_pass "CSP e guarda de saída convivem em qualquer ordem" || h_failed "ordem muda a borda" "$(diff "$T/cspc/envoy.yaml" "$T/cspc/a.yaml" | head -20)"
+dup=$(awk '/^ *- name: / { n = $3 } /^ *domains: / { v = n; d = match($0, /[^ ]/) } v != "" && /^ *typed_per_filter_config:/ && match($0, /[^ ]/) == d { c[v]++ } END { for (k in c) if (c[k] > 1) print k }' "$T/cspc/envoy.yaml")
+[ -z "$dup" ] && h_pass "sem chave repetida no host virtual" || h_failed "chave repetida" "$dup"
+"$H_ROOT/deploy/hardening/check-edge-tls.sh" "$T/cspc/envoy.yaml" >/dev/null 2>&1 && h_pass "borda com as duas passa no check-edge-tls" || h_failed "check-edge-tls com as duas"
+ee egress-edge; cmp -s "$T/cspc/envoy.yaml" "$T/cspc/so-csp.yaml" && h_pass "tirar a guarda deixa a CSP byte a byte" || h_failed "tirar a guarda mexeu na CSP"
+cp "$T/cspc/a.yaml" "$T/cspc/envoy.yaml"; ee csp-edge off; cmp -s "$T/cspc/envoy.yaml" "$T/cspc/so-egress.yaml" && h_pass "tirar a CSP deixa a guarda byte a byte" || h_failed "tirar a CSP mexeu na guarda"
+grep -c 'keep_egress "$tmp/envoy.yaml"' "$C/apps.sh" | grep -qx 2 && h_pass "apply e refresh mantêm a guarda de saída" || h_failed "apply ou refresh perde a guarda"
 # Suporte remoto (BK-RSUP19, ST-1154): a console tem o pacote assinado e a pasta do soquete, só leitura; a pilha não
 # instala nem sobe a ponte, que é root. O update.sh só roda o instalador com --upgrade, que recusa sem ponte (BK-RSUP20).
 printf '%s\n' "$con" | grep -q 'remote-support}:/opt/possessio/remote-support:ro' && printf '%s\n' "$con" | grep -q ':/run/possessio:ro' && h_pass "console com o pacote da ponte e o soquete só leitura" || h_failed "console sem o suporte remoto"
@@ -909,7 +1027,7 @@ printf '%s\n' "$pre" | grep -q 'ui_check_choice POSSESSIO_ENROLL_DEVICES off on'
 awk '/devices.sh" setup/{d=NR} /apps.sh" render/{r=NR} END{exit !(d && r && d < r)}' "$C/wizard.sh" && grep -q '^\[ "${POSSESSIO_ENROLL_DEVICES:-off}" = on \] && svcs="$svcs enroll"$' "$C/wizard.sh" \
   && h_pass "assistente prepara a matrícula antes da borda e sobe o possessio-enroll" || h_failed "ordem do assistente na matrícula"
 grep -q 'deploy/sql/enroll-write-side.sql deploy/sql/maintenance.sql deploy/container/devices.sh' "$C/bundle.sh" && h_pass "pacote com o SQL do enroll, da manutenção e o devices.sh" || h_failed "pacote sem o SQL da matrícula"
-grep -q 'enroll|$PKI/enroll/enroll.crt|$SEC/enroll-tls.key' "$C/certs.sh" && grep -q 'for s in postgres vault redis collector keycloak enroll waf csp gate envoy; do' "$C/certs.sh" \
+grep -q 'enroll|$PKI/enroll/enroll.crt|$SEC/enroll-tls.key' "$C/certs.sh" && grep -q 'for s in postgres vault redis collector keycloak enroll waf csp egress gate envoy; do' "$C/certs.sh" \
   && h_pass "certs.sh renova e reinicia o possessio-enroll" || h_failed "certs.sh sem o possessio-enroll"
 
 rm -rf "$T"

@@ -24,6 +24,10 @@ var reasonExact = map[string]attackCWE{
 	"guard.NOT_FOUND":       {"T1595.003", ""},
 	"deceive.DIVERT":        {"T1595.003", ""},
 	"challenge.REPLAY":      {"", "CWE-294"},
+	// guarda de saída: a resposta levou o dado de outra conta, ou de uma conta a quem não entrou
+	"egress.CROSS_ACCOUNT":        {"T1190", "CWE-639"},
+	"egress.OWNER_FIELD":          {"T1190", "CWE-639"},
+	"egress.CREDENTIAL_NECESSITY": {"T1190", "CWE-306"},
 }
 
 // reasonFamily: token roubado usado sem a chave (DPoP, mTLS, aparelho) e cookie roubado usado sem o navegador.

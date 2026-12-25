@@ -54,6 +54,9 @@ layered_runtime:
       envoy.resource_limits.listener.edge.connection_limit: 20000
   - name: posture
     disk_layer: { symlink_root: /etc/envoy/runtime/current, subdirectory: envoy }
+  # BK-OP63: written only by the host (deploy/hardening/compose/rollover.sh) while a component is being replaced.
+  - name: maintenance
+    disk_layer: { symlink_root: /etc/envoy/runtime/maintenance, subdirectory: envoy }
 # possessio-l7:end runtime
 static_resources:
   listeners:
@@ -99,8 +102,28 @@ static_resources:
           # Retry-After. ADD_IF_ABSENT keeps the gate's own Retry-After and body on its 503 (BK-X21). Only the token bucket's
           # 429 (flag RL) becomes the JSON body: the gate's challenge is also a 429 (ext_authz denied, flag UAEX) and keeps its
           # own page and headers, or a browser could never solve it.
+          # BK-OP63: the maintenance answer (flag FI, only the filter possessio.maintenance gives it) is a page for a browser and JSON for an app.
           local_reply_config:
             mappers:
+            - filter: { and_filter: { filters: [ { response_flag_filter: { flags: [ FI ] } }, { header_filter: { header: { name: accept, string_match: { contains: text/html, ignore_case: true } } } } ] } }
+              status_code: 503
+              headers_to_add:
+              - header: { key: retry-after, value: "10" }
+                append_action: ADD_IF_ABSENT
+              - header: { key: cache-control, value: no-store }
+              - header:
+                  key: content-security-policy
+                  value: "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+              body: { inline_string: "<!doctype html><html lang='en'><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><meta http-equiv='refresh' content='10'><meta name='robots' content='noindex'><title>Under maintenance</title><style>body{font:18px/1.6 system-ui,sans-serif;max-width:34rem;margin:15vh auto;padding:0 1.5rem;color:#222;background:#fff}h1{font-size:1.5rem}</style></head><body><main><h1>Under maintenance</h1><p>We are updating this service. It will be back in a moment, and this page will reload by itself.</p><p lang='pt-BR'>Em manutenção. Estamos atualizando este serviço. Ele volta em instantes, e esta página recarrega sozinha.</p><p lang='es'>En mantenimiento. Estamos actualizando este servicio. Volverá en unos instantes y esta página se recargará sola.</p></main></body></html>" }
+              body_format_override: { text_format: "%LOCAL_REPLY_BODY%", content_type: "text/html; charset=utf-8" }
+            - filter: { response_flag_filter: { flags: [ FI ] } }
+              status_code: 503
+              headers_to_add:
+              - header: { key: retry-after, value: "10" }
+                append_action: ADD_IF_ABSENT
+              - header: { key: cache-control, value: no-store }
+              body: { inline_string: '{"error":"temporarily_unavailable","reason":"unavailable.MAINTENANCE"}' }
+              body_format_override: { text_format: "%LOCAL_REPLY_BODY%", content_type: application/json }
             - filter: { and_filter: { filters: [ { status_code_filter: { comparison: { op: EQ, value: { default_value: 429, runtime_key: possessio.l7.status_429 } } } }, { response_flag_filter: { flags: [ RL ] } } ] } }
               headers_to_add:
               - header: { key: retry-after, value: "1" }
@@ -194,6 +217,13 @@ static_resources:
           # possessio-l7:begin pre-auth
           # S-0029: per-key token buckets before the deceive lookup, the WAF and the gate (cheapest first). The normal
           # limits always apply; the paranoia set adds to them when the posture layer switches possessio.l7.paranoia on.
+          # BK-OP63: first of all, the maintenance switch. Off (0) unless the maintenance layer says 100; then every request is
+          # answered here and none reaches the WAF, the gate or the application.
+          - name: possessio.maintenance
+            typed_config:
+              "@type": type.googleapis.com/envoy.extensions.filters.http.fault.v3.HTTPFault
+              abort: { http_status: 503, percentage: { numerator: 0, denominator: HUNDRED } }
+              abort_percent_runtime: possessio.maintenance.percent
           - name: possessio.l7.identity
             typed_config:
               "@type": type.googleapis.com/envoy.extensions.filters.http.header_mutation.v3.HeaderMutation

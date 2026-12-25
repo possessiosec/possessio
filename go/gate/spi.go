@@ -26,7 +26,13 @@ type Context struct {
 	// Upstream são os cabeçalhos que o gate escreveria para o backend nesta passagem (a asserção
 	// possessio-context). Só para o BrowserFlow, que os leva quando ele mesmo vai à aplicação (login, logout).
 	Upstream map[string]string
+	// Finding is where an extension writes what it found, for the decision log; never nil inside the gate.
+	Finding *Finding
 }
+
+// Finding is what an extension saw in the request against a contract (BK-G96): the action (would_deny, deny or
+// failed), the type of the violation and the declared field. Never the value sent (BK-G14).
+type Finding struct{ Action, Type, Field string }
 
 // ModuleResult é o resultado de um ProofModule. Recusa é 401 ou 403; 401 com Challenge pede nova prova.
 type ModuleResult struct {
@@ -79,7 +85,7 @@ type DecisionExtension interface {
 
 func (g *Gate) context(e *eval) *Context {
 	c := &Context{Request: e.req, Mode: e.mode, HTU: e.htu, Subject: e.sub(), X5tS256: e.x5t, Claims: e.claims,
-		AMR: append([]string(nil), e.amr...), Failure: e.failure, Path: e.path}
+		AMR: append([]string(nil), e.amr...), Failure: e.failure, Path: e.path, Finding: &e.finding}
 	if e.route != nil {
 		c.RouteID = e.route.ID
 	}

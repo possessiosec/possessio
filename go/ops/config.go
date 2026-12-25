@@ -276,5 +276,42 @@ func (c *Config) Profile() (capacity.Profile, []capacity.Service, error) {
 		}
 		lists = append(lists, l)
 	}
-	return p, capacity.Merge(lists...), nil
+	return p, capacity.Enabled(capacity.Merge(lists...), hostSetting), nil
+}
+
+// hostSetting is a key of host.env, where the environment wins, as in start.sh.
+func hostSetting(name string) string {
+	if v := os.Getenv(name); v != "" {
+		return v
+	}
+	path := os.Getenv("POSSESSIO_HOST_ENV")
+	if path == "" {
+		path = "/etc/possessio/host.env"
+	}
+	b, err := readInstallerFile(path)
+	if err != nil {
+		return ""
+	}
+	v := ""
+	for ln := range strings.Lines(string(b)) {
+		if r, ok := strings.CutPrefix(strings.TrimSpace(ln), name+"="); ok {
+			v = r
+		}
+	}
+	return v
+}
+
+// readInstallerFile reads through the root of the file's directory, as the other tools do: a link
+// that leaves the directory is refused.
+func readInstallerFile(path string) ([]byte, error) {
+	p, err := filepath.Abs(path)
+	if err != nil {
+		return nil, err
+	}
+	r, err := os.OpenRoot(filepath.Dir(p))
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = r.Close() }() // read-only root: nothing to lose on close
+	return r.ReadFile(filepath.Base(p))
 }

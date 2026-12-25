@@ -68,12 +68,15 @@ type Config struct {
 	PostureRoot string
 	GateConfig  string         // possessio-gate.json, read-only: protected applications on the map
 	GateSources []netip.Prefix // the gate's addresses: peers in them are drawn as the gate
+	GuardDir    string         // folder of the signed contracts file (go/guard), read-only; empty = contracts off
+	EgressDir   string         // status.json and egress.jsonl of possessio-egress, read-only; empty = off
 	// Agent enrollment (S-0042): directory shared with the collector, its URL and key pin for the command, packages.
 	EnrollDir, CollectorURL, CollectorPin, PackagesDir string
 	// InstallURL is the one-command sensor installer shown with an enroll code (empty: only the enroll command).
 	InstallURL   string
 	Traffic      *traffic.Stats // gate decision log and WAF log; nil = not configured
 	SyncBundle   string         // the gate's applied bundle.json, read-only (policy in force)
+	SyncTrust    string         // public trust file (possessio-gate sync-trust), read-only: verifies SyncBundle's signatures
 	Telemetry    *Telemetry     // SIEM destinations API; nil = the SIEM screen says not configured
 	OIDC         *OIDC          // company sign-in; nil = passkeys only
 	AppsFile     string         // the installer's apps.env, read-only (protected applications)
@@ -137,10 +140,12 @@ type Server struct {
 	invites    map[string]*invite // sha256(token) -> invite
 	bootstrap  string             // the first operator's token, while nobody is enrolled
 	ceremonies map[string]*ceremony
-	sessions   map[string]*session // sha256(cookie) -> session
+	sessions   map[string]*session // sha256(cookie) -> session; also in sessionsFile
 	loginTimes []time.Time
 	loginMu    sync.Mutex // one assertion check at a time: the counter check is atomic
 	logMu      sync.Mutex
+	sessMu     sync.Mutex // one write of sessionsFile at a time
+	sessBad    bool       // the last write failed; under sessMu
 
 	supportBusy sync.Mutex // one support package at a time
 	supportMu   sync.Mutex
@@ -174,8 +179,10 @@ type ceremony struct {
 
 type session struct {
 	operator  string
+	passkeys  string // the operator's passkeys at sign-in (operators.passkeySet)
 	created   time.Time
 	seen      time.Time
+	saved     time.Time // seen as last written to sessionsFile
 	passkeyAt time.Time // passkey sign-in with user verification; zero for SSO (BK-RSUP18)
 }
 
@@ -215,6 +222,9 @@ func New(cfg Config) (*Server, error) {
 	}
 	if err := s.loadLearn(); err != nil {
 		return nil, err
+	}
+	if err := s.loadSessions(); err != nil {
+		s.audit("sessions", "", "failed", "unreadable") // everybody signs in again
 	}
 	if s.rsi, err = newRSInstalls(cfg.RemoteSupportState, cfg.RemoteSupportPkgDir); err != nil {
 		return nil, err
@@ -300,8 +310,11 @@ func (s *Server) audit(event, operator, result, reason string) {
 	_ = json.NewEncoder(s.cfg.Log).Encode(line) // cópia na saída de erro (docker logs)
 }
 
-// Close writes the pending checkpoint of the console's trail.
-func (s *Server) Close() error { return s.trail.Close() }
+// Close writes the sessions and the pending checkpoint of the console's trail.
+func (s *Server) Close() error {
+	s.saveSessions()
+	return s.trail.Close()
+}
 
 // Handler serves the console.
 func (s *Server) Handler() http.Handler {
@@ -319,6 +332,14 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("/api/siem/preview", s.withSession(s.siemPreview))
 	mux.HandleFunc("/api/posture", s.withSession(s.posture))
 	mux.HandleFunc("/api/l7", s.withSession(s.l7View))
+	mux.HandleFunc("/api/install", s.withSession(s.installView))
+	mux.HandleFunc("/api/pki", s.withSession(s.pkiView))
+	mux.HandleFunc("/api/devices", s.withSession(s.enrolledView))
+	mux.HandleFunc("/api/challenge", s.withSession(s.challengeView))
+	mux.HandleFunc("/api/guard", s.withSession(s.guardView))
+	mux.HandleFunc("/api/egress", s.withSession(s.egressView))
+	mux.HandleFunc(guardPreviewPath, s.withSession(s.guardPreview))
+	mux.HandleFunc("/api/parameters", s.withSession(s.parametersView))
 	mux.HandleFunc("/api/map", s.withSession(s.mapView))
 	mux.HandleFunc("/api/traffic", s.withSession(s.traffic))
 	mux.HandleFunc("/api/history", s.withSession(s.historyView))
@@ -331,12 +352,14 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("/api/profile/command", s.withSession(s.profileCommand))
 	mux.HandleFunc("/api/profile/file", s.withSession(s.profileFile))
 	mux.HandleFunc("/api/policy", s.withSession(s.policyView))
+	mux.HandleFunc("/api/policy/status", s.withSession(s.policyStatus))
 	mux.HandleFunc("/api/reonboard/devices", s.withSession(s.devicesView))
 	mux.HandleFunc("/api/setup", s.withSession(s.setupView))
 	mux.HandleFunc("/api/setup/preview", s.withSession(s.setupPreview))
 	mux.HandleFunc("/api/setup/done", s.withSession(s.setupDone))
 	mux.HandleFunc("/api/apps", s.withSession(s.appsView))
 	mux.HandleFunc("/api/apps/preview", s.withSession(s.appsPreview))
+	mux.HandleFunc("/api/promote/preview", s.withSession(s.promotePreview))
 	mux.HandleFunc("/api/ban", s.withSession(s.banView))
 	mux.HandleFunc("/api/ban/preview", s.withSession(s.banPreview))
 	mux.HandleFunc("/api/deception", s.withSession(s.deceptionView))
@@ -417,7 +440,11 @@ func (s *Server) guard(next http.Handler) http.Handler {
 				http.Error(w, "forbidden", http.StatusForbidden)
 				return
 			}
-			r.Body = http.MaxBytesReader(w, r.Body, maxBody)
+			limit := int64(maxBody)
+			if r.URL.Path == guardPreviewPath { // a contract to check; read only after the session is known
+				limit = maxContractBody
+			}
+			r.Body = http.MaxBytesReader(w, r.Body, limit)
 		default:
 			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 			return
@@ -457,16 +484,21 @@ func (s *Server) withSession(f func(http.ResponseWriter, *http.Request, string))
 		key := digest(c.Value)
 		s.mu.Lock()
 		se := s.sessions[key]
-		if se != nil && (now.Sub(se.seen) > SessionIdle || now.Sub(se.created) > SessionMax) {
+		if se != nil && (se.expired(now) || se.passkeys == "" || se.passkeys != s.ops.passkeySet(se.operator)) {
 			delete(s.sessions, key)
 			se = nil
 		}
 		var op string
+		touch := false
 		if se != nil {
 			se.seen = now
 			op = se.operator
+			touch = now.Sub(se.saved) >= sessionTouch
 		}
 		s.mu.Unlock()
+		if touch {
+			s.saveSessions()
+		}
 		if se == nil {
 			fail(w, http.StatusUnauthorized, "signin")
 			return
@@ -480,7 +512,7 @@ func (s *Server) startSession(w http.ResponseWriter, operator string, passkey bo
 	now := s.cfg.Now()
 	s.mu.Lock()
 	for k, se := range s.sessions { // drop expired, then keep the table bounded
-		if now.Sub(se.seen) > SessionIdle || now.Sub(se.created) > SessionMax {
+		if se.expired(now) {
 			delete(s.sessions, k)
 		}
 	}
@@ -493,12 +525,13 @@ func (s *Server) startSession(w http.ResponseWriter, operator string, passkey bo
 		}
 		delete(s.sessions, oldest)
 	}
-	se := &session{operator: operator, created: now, seen: now}
+	se := &session{operator: operator, passkeys: s.ops.passkeySet(operator), created: now, seen: now}
 	if passkey {
 		se.passkeyAt = now
 	}
 	s.sessions[digest(tok)] = se
 	s.mu.Unlock()
+	s.saveSessions()
 	http.SetCookie(w, &http.Cookie{Name: SessionCookie, Value: tok, Path: "/", HttpOnly: true, Secure: true,
 		SameSite: http.SameSiteStrictMode, MaxAge: int(SessionMax / time.Second)})
 }
@@ -524,6 +557,7 @@ func (s *Server) logout(w http.ResponseWriter, r *http.Request, op string) {
 	s.mu.Lock()
 	delete(s.sessions, digest(c.Value))
 	s.mu.Unlock()
+	s.saveSessions()
 	http.SetCookie(w, &http.Cookie{Name: SessionCookie, Value: "", Path: "/", HttpOnly: true, Secure: true, SameSite: http.SameSiteStrictMode, MaxAge: -1})
 	s.audit("logout", op, "ok", "")
 	writeJSON(w, http.StatusOK, map[string]string{"result": "ok"})
@@ -904,15 +938,7 @@ func (s *Server) revoke(w http.ResponseWriter, r *http.Request, op string) {
 		fail(w, http.StatusInternalServerError, "store")
 		return
 	}
-	if gone {
-		s.mu.Lock()
-		for k, se := range s.sessions {
-			if se.operator == in.Name {
-				delete(s.sessions, k)
-			}
-		}
-		s.mu.Unlock()
-	}
+	s.endSessions(func(se *session) bool { return se.operator == in.Name })
 	s.audit("revoke", op, "ok", in.Name+"/"+in.Passkey)
 	writeJSON(w, http.StatusOK, map[string]bool{"operator_removed": gone})
 }

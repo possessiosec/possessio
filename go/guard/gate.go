@@ -34,6 +34,7 @@ func FromGate(q *gate.CheckRequest) *Request {
 		r.Body(q.Body)
 	} else {
 		r.HeadersOnly()
+		r.cut = len(q.Body) > 0
 	}
 	return r
 }
@@ -47,10 +48,14 @@ func (x GateExtension) Review(ctx *gate.Context, proposed gate.Decision) (*gate.
 	if d.Forwards() {
 		return nil, nil
 	}
+	return refusal(d, proposed), nil
+}
+
+func refusal(d Decision, proposed gate.Decision) *gate.Decision {
 	kind := "deny"
 	if d.Action == StepUp {
 		kind = "challenge"
 	}
 	return &gate.Decision{Kind: kind, Status: d.Status, Reason: d.GateReason(), Mode: proposed.Mode, RouteID: proposed.RouteID,
-		Remove: proposed.Remove, ResponseHeaders: map[string]string{"content-type": "application/json"}, Body: d.ResponseBody()}, nil
+		Remove: proposed.Remove, ResponseHeaders: map[string]string{"content-type": "application/json"}, Body: d.ResponseBody()}
 }

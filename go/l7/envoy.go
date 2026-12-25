@@ -48,7 +48,7 @@ func CheckEnvoy(text string, normal, paranoia Profile) error {
 		if !contains(names, FilterLimit) {
 			continue
 		}
-		want := []string{FilterIdentity, FilterLimit, FilterLimitParanoia, "envoy.filters.http.ext_proc",
+		want := []string{FilterMaintenance, FilterIdentity, FilterLimit, FilterLimitParanoia, "envoy.filters.http.ext_proc",
 			"envoy.filters.http.ext_authz", FilterDeviceLimit, FilterDeviceLimitParanoia, "envoy.filters.http.router"}
 		got := names
 		if i := index(names, "possessio.deceive_lookup"); i >= 0 {

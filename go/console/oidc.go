@@ -402,6 +402,7 @@ func (s *Server) unlinkSSO(w http.ResponseWriter, r *http.Request, op string) {
 		fail(w, code, "unlink")
 		return
 	}
+	s.endSessions(func(se *session) bool { return se.operator == in.Name && se.passkeyAt.IsZero() }) // the ones the company opened
 	s.audit("sso_unlink", op, "ok", in.Name+" "+in.ID)
 	writeJSON(w, http.StatusOK, map[string]string{"result": "ok"})
 }

@@ -157,7 +157,7 @@ sudo sh possessio-install.sh --version <version> --release-url https://<release>
 
 ## 4. 观察与拦截
 
-一切从**观察模式**开始，始终拒绝的内容除外（格式错误的请求、流量限制、IIS/ASP.NET 平台的拒绝规则）。
+一切从**观察模式**开始，始终拒绝的内容除外（格式错误的请求、流量限制、IIS/ASP.NET 平台的拒绝规则）。流量限制：单个客户端地址可一次发送 200 个请求，之后每秒 100 个；超出时边缘返回 429，观察模式下同样如此。控制台的 "Traffic limits" 页面显示被拒绝的数量。
 
 | 部分 | 何时开始拦截 |
 |---|---|
@@ -166,11 +166,17 @@ sudo sh possessio-install.sh --version <version> --release-url https://<release>
 | 任何处于观察模式的路由 | 观察模式有负责人，最长 30 天到期。到期后切换为拦截，并在到期前 7 天和 1 天发出提醒。 |
 | 浏览器签名（与浏览器绑定的 cookie） | 由运维人员在确认用户浏览器已注册密钥后决定。 |
 
+**立即拦截。** 无需等待：运行 `sudo /opt/possessio/current/deploy/container/apps.sh promote <应用>` 可让某个应用进入拦截模式，运行 `sudo /opt/possessio/current/deploy/container/waf-promote.sh now` 可让 WAF 进入拦截模式。两者都会先显示观察期间本应拒绝的请求，然后再询问。"Protected applications" 和 "WAF" 界面上有按钮，可生成同样的命令。
+
 **SIEM。** 遥测从首次启动起就已启用，在你于控制台添加目标之前不会发送任何数据（[操作方法](telemetry.md)）。
 
 **设备历史。** 控制台的 "Device history" 页面从首次启动起即可使用：以假名显示每台设备在过去 24 小时内的操作，保存在页面自身会校验的签名链中。要关闭它，请在 `/etc/possessio/host.env` 中加入 `POSSESSIO_HISTORY=off`，并运行 `sudo /opt/possessio/current/deploy/hardening/compose/start.sh`。每天超过约 45,000 个请求时，最早的记录会提前移除；如何提高上限见 [device-history.md §8.1](../../spec/suite/device-history.md#81-default-installation)。
 
 **浏览器策略（CSP）。** 控制台的 "Browser policy (CSP)" 页面从观察模式开始：边缘只添加两个仅报告的响应头（`Content-Security-Policy-Report-Only` 和 `Reporting-Endpoints`，浏览器报告发往同一主机的 `/__possessio/csp-report`），学习每个应用加载的内容，不拦截任何请求。之后每条路由会自动开始拦截（默认 `POSSESSIO_CSP_PROMOTE=attack`）：在干净窗口之后（学习 14 天，最后 7 天无变化），以及边缘处于攻击状态时立即生效。如需手动批准，请在 `/etc/possessio/host.env` 中设置 `POSSESSIO_CSP_PROMOTE=off`：路由会显示为 "ready"，等待您用 `/opt/possessio/current/deploy/container/csp.sh` 审阅并批准，步骤见 [csp.md §12](../../spec/suite/csp.md#12-default-installation-bk-cp55-bk-cp57-bk-cp73-bk-cp74)；`csp.sh rollback` 可撤销自动生成的版本，之后该路由等待您处理。设置 `POSSESSIO_CSP=off` 则全部关闭。修改后请运行 `sudo /opt/possessio/current/deploy/hardening/compose/start.sh`。
+
+**按应用的契约。** "Contracts (guard)" 页面初始没有任何契约。契约列出应用每条路由接受的内容；将其粘贴到该页面，控制台会进行检查，并给出在本服务器上运行的命令：`sudo /opt/possessio/current/deploy/container/guard.sh apply 文件`。契约使用安装时生成的密钥签名（`guard-operator.key`，位于密钥目录和配置备份中），未经该签名而被修改的文件会被拒绝。在运行 `sudo /opt/possessio/current/deploy/container/guard.sh promote 应用` 之前，契约只记录它会拒绝的请求；`demote 应用` 和 `undo` 可恢复，无需重启。在 `/etc/possessio/host.env` 中设置 `POSSESSIO_GUARD=off` 并运行 `sudo /opt/possessio/current/deploy/hardening/compose/start.sh` 即可关闭。限制：[guard.md §17](../../spec/suite/guard.md#17-installed-gate-the-signed-local-file)。
+
+**输出防护（可选）。** 默认关闭。它读取您选定路由的响应，并在某个响应把一个客户的数据交给另一个客户时进行记录。它能识别您在账户中放置的诱饵记录，以及您在 JSON 响应中声明的所有者字段；其他数据会直接通过，不留记录。"Egress guard" 页面给出示例文件和步骤：`sudo /opt/possessio/current/deploy/container/egress.sh apply 应用 文件`、`canary 客户`、`owners 应用 文件` 和 `on`。在运行 `sudo /opt/possessio/current/deploy/container/egress.sh promote 应用` 之前，它不会拦截任何内容；该命令会显示将被拦截的内容，并要求至少已读取 1000 个响应；`demote 应用` 可恢复。在拦截模式下，受保护路由上超过 64 KiB 的页面会被拒绝。`sudo /opt/possessio/current/deploy/container/egress.sh off` 可将其关闭。对受保护的应用，请求延迟的中位数增加不到 1 毫秒；其他应用不受影响。发现结果也会发送到您登记的 SIEM 目标。它需要额外 192 MiB 内存。限制：[output-content.md §10](../../spec/suite/output-content.md#10-in-the-installation)。
 
 **运维。** Start、Storage 和 Updates 页面的数据来自 `possessio-ops`，它作为 systemd 服务在服务器上运行，只做测量，不删除任何内容。若要在安装之后启用自动更新，请运行 `sudo /opt/possessio/current/deploy/container/units.sh auto-update`。在 `/etc/possessio/host.env` 中设置 `POSSESSIO_OPS=off` 并重新运行 `start.sh`，会停止该代理，同时也停止负责切换版本的守护程序。详见 [operations.md §12](../../spec/suite/operations.md#12-default-installation-bk-op55-to-bk-op59)。
 
@@ -184,7 +190,9 @@ sudo sh possessio-install.sh --version <version> --release-url https://<release>
 
 - **让防护退出流量路径：** 把 DNS 或 CDN 回源重新指向旧服务器。所需时间等于 DNS 的 TTL；使用 Cloudflare 代理时只需几秒。
 - **停止整套服务：** `sudo /opt/possessio/current/deploy/hardening/compose/start.sh --down`。
-- **把某个应用切回观察模式：** 编辑 `/etc/possessio/apps.env`（控制台会生成该文件），然后在虚拟机上运行 `sudo deploy/container/apps.sh apply`；它会显示差异并保存旧版本。
+- **把某个应用切回观察模式：** `sudo /opt/possessio/current/deploy/container/apps.sh demote <应用>`（14 天；`--days N`，最多 30 天）。它会显示差异并保存旧版本。
+- **把 WAF 切回观察模式：** `sudo /opt/possessio/current/deploy/container/waf-promote.sh demote`；自动切换会推迟 7 天。
+- **原样撤销上一次 promote 或 demote：** `sudo /opt/possessio/current/deploy/container/apps.sh undo` 逐字节恢复 `apps.env`（每个应用的模式、负责人和期限），`sudo /opt/possessio/current/deploy/container/waf-promote.sh undo` 对 WAF 的模式和观察计时做同样的恢复。
 - 重装之前先保存虚拟机日志。
 
 没有卸载命令。要从头开始，请新建一台虚拟机。
@@ -262,6 +270,8 @@ sudo test -d /srv/possessio/vault && sudo /opt/possessio/current/deploy/containe
 - **尚未提供：** 设备证书没有吊销列表（CRL）；被吊销的设备之所以被拒绝，是因为 gate 读取登记库，而不是依据证书。下一阶段将以 step-ca 作为设备 CA。
 
 `devices.sh status` 显示状态；`devices.sh off` 关闭（之后运行 `apps.sh apply` 移除路由）。
+
+要处理某一台设备，请在“设备”页面复制其 id，然后在服务器上运行 `sudo devices.sh suspend ID`（在 `resume ID` 之前一直拒绝）或 `sudo devices.sh revoke ID`（不可恢复，执行前会询问）。每次更改都会连同您的服务器用户名记入登记库的审计记录；重复运行不会产生任何变化。gate 在每个请求时读取设备状态，因此从下一个请求起，已暂停或已吊销的设备在要求设备的路由上会被拒绝。revoke 不会结束用户在身份提供方的会话，也不影响不要求设备的路由：只有配置了 Shared Signals（`POSSESSIO_SSF_CONFIG`，发送 `session-revoked`）时才会结束；未配置时，请在身份提供方结束这些会话。
 
 ### 内部证书
 

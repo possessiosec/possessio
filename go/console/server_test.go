@@ -48,10 +48,15 @@ type rig struct {
 
 func newRig(t *testing.T, dir string) *rig {
 	t.Helper()
+	return newRigAt(t, dir, time.Date(2026, 11, 29, 18, 0, 0, 0, time.UTC))
+}
+
+func newRigAt(t *testing.T, dir string, at time.Time) *rig {
+	t.Helper()
 	if dir == "" {
 		dir = t.TempDir()
 	}
-	clk := &clock{t: time.Date(2026, 11, 29, 18, 0, 0, 0, time.UTC)}
+	clk := &clock{t: at}
 	st := collectorlog.NewStore()
 	log := &bytes.Buffer{}
 	srv, err := New(Config{Origin: origin, StateDir: dir, Store: st, Source: collectorlog.NewTailer(filepath.Join(dir, "none.jsonl"), st),
@@ -431,8 +436,8 @@ func TestScreensCatalog(t *testing.T) {
 		if s.ID == "sensors" && !s.Available {
 			t.Fatal("sensors screen not available")
 		}
-		if s.ID == "containment" && s.Available {
-			t.Fatal("a spec-only component shown as available")
+		if s.Code == CodeSpec && s.Available {
+			t.Fatalf("%s: a spec-only component shown as available", s.ID)
 		}
 		if s.ID == "profile" && !s.Available { // sensor-learn.md (S-0051)
 			t.Fatal("learned profile screen not available")

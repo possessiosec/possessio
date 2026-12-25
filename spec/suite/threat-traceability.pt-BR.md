@@ -6,12 +6,12 @@
 
 A tabela é uma busca por identificadores. **Atacada pela bateria**: um caso da bateria cita a ameaça. **Citada por testes**: algum teste cita a ameaça. **Testes das regras dela**: algum teste cita ao menos uma das regras que a mitigam. **Só no modelo formal**: só o Lean a cita. **Sem teste automatizado**: nada a cita; é lacuna de cobertura, não falha conhecida. Um teste que cita uma ameaça mostra que alguém escreveu um teste com ela em mente, não que o teste basta. Parte das ameaças foi escrita depois do caso de bateria que as cita.
 
-**844 ameaças** definidas em tabela, 403 delas com nota de risco antes da mitigação.
+**888 ameaças** definidas em tabela, 406 delas com nota de risco antes da mitigação.
 
 | | atacada pela bateria | citada por testes | testes das regras dela | só no modelo formal | sem teste automatizado |
 |---|---|---|---|---|---|
-| Todas | 69 | 381 | 239 | 4 | 151 |
-| Com nota de risco | 61 | 156 | 142 | 4 | 40 |
+| Todas | 69 | 417 | 250 | 4 | 148 |
+| Com nota de risco | 61 | 158 | 143 | 4 | 40 |
 
 | ST | Ameaça | Risco | Regras | Bateria | Testes que citam | Regras com teste | Lean | Estado |
 |---|---|---|---|---|---|---|---|---|
@@ -306,12 +306,12 @@ A tabela é uma busca por identificadores. **Atacada pela bateria**: um caso da 
 | ST-337 | Um deploy legítimo durante o congelamento é desfeito e a aplicação quebra | — | 2 | — | — | 2/2 | — | testes das regras dela |
 | ST-338 | O atacante usa o congelamento para negar serviço: inunda a pasta web de arquivos para a cura consumir o servidor | — | 2 | — | 1 | 2/2 | — | citada por testes |
 | ST-339 | A cópia boa no coletor vaza o código-fonte da aplicação e segredos embutidos | — | 2 | — | — | 2/2 | — | testes das regras dela |
-| ST-340 | Um atacante autenticado ou um agente de IA enumera ids de registro e lê outras contas por uma checagem de autorização quebrada no backend | — | 3 | — | — | 0/3 | — | sem teste automatizado |
-| ST-341 | O atacante pede uma representação que muda o canário (compressão, exportação em base64, imagem, campo parcial) | — | 2 | — | — | 0/2 | — | sem teste automatizado |
-| ST-342 | Respostas enormes ou em streaming para passar sem inspeção | — | 1 | — | — | 0/1 | — | sem teste automatizado |
+| ST-340 | Um atacante autenticado ou um agente de IA enumera ids de registro e lê outras contas por uma checagem de autorização quebrada no backend | — | 3 | — | — | 1/3 | — | testes das regras dela |
+| ST-341 | O atacante pede uma representação que muda o canário (compressão, exportação em base64, imagem, campo parcial) | — | 2 | — | — | 1/2 | — | testes das regras dela |
+| ST-342 | Respostas enormes ou em streaming para passar sem inspeção | — | 1 | — | — | 1/1 | — | testes das regras dela |
 | ST-343 | Um `x-possessio-user` ou cookie de sessão forjado faz a guarda achar que a resposta é da vítima | — | 2 | — | — | 1/2 | — | testes das regras dela |
-| ST-344 | Um canário errado (cadastrado para o dono errado, compartilhado mas listado para um só) bloqueia um usuário legítimo | — | 2 | — | — | 0/2 | — | sem teste automatizado |
-| ST-345 | Os valores dos canários vazam por log ou telemetria e o atacante aprende a evitá-los | — | 1 | — | — | 0/1 | — | sem teste automatizado |
+| ST-344 | Um canário errado (cadastrado para o dono errado, compartilhado mas listado para um só) bloqueia um usuário legítimo | — | 2 | — | — | 1/2 | — | testes das regras dela |
+| ST-345 | Os valores dos canários vazam por log ou telemetria e o atacante aprende a evitá-los | — | 1 | — | — | 1/1 | — | testes das regras dela |
 | ST-346 | Esgotamento de memória com muitas sessões ou portadores em quarentena | — | 2 | — | — | 0/2 | — | sem teste automatizado |
 | ST-347 | O atacante espalha a enumeração por muitas contas ou aparelhos | — | 1 | — | — | 0/1 | — | sem teste automatizado |
 | ST-348 | Uma conta privilegiada é tomada e usada para ler tudo | — | 1 | — | — | 0/1 | — | sem teste automatizado |
@@ -604,6 +604,7 @@ A tabela é uma busca por identificadores. **Atacada pela bateria**: um caso da 
 | ST-767 | O arquivo de estado diz `enforce` sem observação, ou outro modelo é instalado em `enforce`, ou a chave em uso não é a do aprendizado do modelo (rot… | — | 2 | — | 2 | 2/2 | — | citada por testes |
 | ST-768 | O modelo custa caro por pedido, ou o arquivo de modelo é enorme | — | 2 | — | — | 2/2 | — | testes das regras dela |
 | ST-769 | Um NUL ou outro byte de controle, em percent-encoding (`%00`, `%2500`, `%u0000`) no caminho, na query, num cabeçalho ou num corpo de formulário ou … | High | 2 | — | 2 | 2/2 | — | citada por testes |
+| ST-770 | Um aviso do Envoy que afeta a versão fixada passa despercebido além do prazo do BK-EX50, ou o vigia é levado a não dizer nada (API alterada, página… | — | 6 | — | 1 | 6/6 | — | citada por testes |
 | ST-771 | Quem controla a borda (falha nova no Envoy) manda pedidos direto à aplicação legada | — | 3 | — | 2 | 3/3 | — | citada por testes |
 | ST-772 | A borda controlada reaproveita ou adapta uma marca que viu: reenvio, outro método, outro caminho, query ou corpo trocados, marca velha, outro usuár… | — | 5 | — | 4 | 5/5 | — | citada por testes |
 | ST-773 | A borda controlada pede ao gate uma marca para um pedido que ela monta | — | 2 | — | 2 | 2/2 | — | citada por testes |
@@ -854,8 +855,51 @@ A tabela é uma busca por identificadores. **Atacada pela bateria**: um caso da 
 | ST-1191 | A ponte, que roda como root, fica numa versão velha com falha conhecida enquanto a pilha se atualiza, ou uma atualização liga uma ponte que o opera… | — | 1 | — | 2 | 1/1 | — | citada por testes |
 | ST-1192 | Alguém com acesso ao host apaga o segmento mais novo ou corta as últimas linhas, e o que sobra da cadeia ainda confere | High | 3 | — | 1 | 3/3 | ✓ | citada por testes |
 | ST-1193 | Depois de um rollback, um serviço que só a versão recusada tinha continua no ar, com o acesso dele a logs e segredos, fora de qualquer versão em uso | — | 0 | — | 1 | 0/0 | — | citada por testes |
+| ST-1194 | Quem lê a pasta de estado, uma cópia de segurança ou uma cópia velha de `sessions.json` entra como operador, ou uma sessão encerrada volta com o pr… | — | 2 | — | 2 | 1/2 | — | citada por testes |
+| ST-1195 | Um admin com pressa, ou invadido, põe uma aplicação ou o WAF em bloqueio e usuários legítimos são recusados, ou usa a volta para deixar a aplicação… | — | 3 | — | 4 | 3/3 | — | citada por testes |
+| ST-1196 | Um id de aparelho ou nome de operador forjado (copiado de uma tela ou de um chamado) roda SQL ou comando como root, ou muda outro aparelho | Medium | 1 | — | 5 | 1/1 | — | citada por testes |
+| ST-1197 | Um aparelho é revogado ou suspenso direto no banco: sem linha de auditoria, com a cadeia de hash quebrada, certificados ainda válidos e o provedor … | Medium | 3 | — | 1 | 3/3 | ✓ | citada por testes |
+| ST-1198 | Uma console invadida, ou um admin com pressa, faz revogar aparelhos legítimos: o comando da tela traz outro aparelho, ou um comando repetido faz ma… | Medium | 2 | — | — | 2/2 | — | testes das regras dela |
 | ST-1200 | O desvio em observação esconde um arquivo legítimo da aplicação porque a expressão pega um caminho real (`/static/.env.js`, `/datasets/data.zip`) | — | 2 | — | 1 | 2/2 | — | citada por testes |
 | ST-1201 | Quem escreve a trilha (o contêiner da história, que tem a chave de assinatura, ou quem grava só na pasta dele) corta o fim e apaga a âncora, ou põe… | High | 2 | — | 4 | 2/2 | — | citada por testes |
+| ST-1220 | Uma falha num componente fixado que não é o Envoy passa despercebida: componente que ninguém vigia, projeto que publica fora do repositório, ou fon… | — | 3 | — | 1 | 3/3 | — | citada por testes |
+| ST-1221 | O próprio vigia vira a entrada: imagem envenenada roda no job que escreve, plano adulterado escreve outra coisa no repositório, ou a troca quebra o… | — | 3 | — | 2 | 3/3 | — | citada por testes |
+| ST-1222 | Durante a troca de um componente, um pedido chega à aplicação sem passar pelo WAF ou pelo gate | — | 0 | — | 6 | 0/0 | — | citada por testes |
+| ST-1223 | Dois gates, o que sai e o que chega, escrevem juntos o registro de decisões: corrente quebrada, alarme falso de adulteração, linha perdida | — | 0 | — | 1 | 0/0 | — | citada por testes |
+| ST-1224 | A página de manutenção fica no ar depois de uma atualização interrompida, ou quem escreve na pasta de runtime (o gate) a liga | — | 0 | — | 1 | 0/0 | — | citada por testes |
+| ST-1225 | O desvio para o segundo Envoy fica para trás e a porta aponta para um contêiner que não existe mais | — | 0 | — | 1 | 0/0 | — | citada por testes |
+| ST-1226 | Uma versão nova que se diz pronta, mas decide errado, recebe todo o tráfego em meio minuto | — | 0 | — | — | 0/0 | — | sem teste automatizado |
+| ST-1227 | Trocar o Redis esvazia a memória das provas já usadas, e uma prova capturada segundos antes é aceita mais uma vez | — | 0 | — | — | 0/0 | — | sem teste automatizado |
 | ST-1253 | Um ban decidido pela evidência de uma aplicação bloqueia o endereço em outros nomes da mesma zona que o Possessio não protege (outro site, outra eq… | — | 4 | — | 1 | 4/4 | — | citada por testes |
 | ST-1254 | Um nome escrito na expressão da regra muda o que ela casa (aspas ou chave que fecham o conjunto e acrescentam `or true`), e um ban bloqueia todo mu… | — | 4 | — | 2 | 4/4 | — | citada por testes |
 | ST-1255 | A reconciliação e uma ação do fail2ban mudam a mesma regra personalizada ao mesmo tempo e um ban se perde, ou um plano cheio para os bans | — | 3 | — | 4 | 3/3 | — | citada por testes |
+| ST-1260 | Quem consegue gravar na pasta dos contratos, ou uma cópia restaurada de outro lugar, afrouxa um contrato ou põe um em `enforce` para recusar usuári… | — | 2 | — | 5 | 2/2 | — | citada por testes |
+| ST-1261 | O arquivo é apagado ou danificado para desligar os contratos | — | 2 | — | 3 | 2/2 | — | citada por testes |
+| ST-1262 | Um arquivo adulterado vira válido no próximo comando do operador, que assina o que estiver lá | — | 1 | — | 1 | 1/1 | — | citada por testes |
+| ST-1263 | Quem chama enche o corpo além do que a borda entrega ao gate, e o contrato não vê a violação | — | 1 | — | 1 | 1/1 | — | citada por testes |
+| ST-1264 | Um defeito no código dos contratos derruba uma aplicação que só está em observação | — | 1 | — | 1 | 1/1 | — | citada por testes |
+| ST-1265 | Um arquivo mais antigo e mais largo, com assinatura válida, é posto de volta | — | 2 | — | 2 | 2/2 | — | citada por testes |
+| ST-1266 | Um operador com pressa promove um contrato que não corresponde à aplicação, e usuários legítimos são recusados | — | 1 | — | 1 | 1/1 | — | citada por testes |
+| ST-1267 | Uma console tomada muda um contrato, ou mostra em vigor um que não está | — | 1 | — | 1 | 1/1 | — | citada por testes |
+| ST-1268 | Dado pessoal ou segredo chega ao log e ao SIEM por um achado do contrato | — | 1 | — | 1 | 1/1 | — | citada por testes |
+| ST-1269 | Ligar a guarda em observação já muda o que o cliente recebe: resposta retida, streaming quebrado, página grande recusada | — | 4 | — | 5 | 4/4 | — | citada por testes |
+| ST-1270 | O serviço para ou não consegue ler algo, e uma aplicação que só observa cai junto | — | 2 | — | 2 | 2/2 | — | citada por testes |
+| ST-1271 | Um usuário que a guarda não conseguiu identificar aparece como anônimo, o operador promove, e clientes legítimos são recusados | — | 1 | — | 2 | 1/1 | — | citada por testes |
+| ST-1272 | Um operador com pressa, ou um arquivo danificado, põe a guarda em `enforce` cedo demais ou a desliga em silêncio | — | 3 | — | 3 | 3/3 | — | citada por testes |
+| ST-1273 | Uma falha na subida da pilha (certificado, arquivo) tira o filtro da borda, e uma aplicação em `enforce` roda sem ele | — | 1 | — | 2 | 1/1 | — | citada por testes |
+| ST-1274 | Quem lê a console, os logs ou a tela do administrador aprende os canários e os evita | — | 3 | — | 4 | 3/3 | — | citada por testes |
+| ST-1275 | Muitas respostas grandes ao mesmo tempo esgotam a memória do serviço | — | 1 | — | 1 | 1/1 | — | citada por testes |
+| ST-1276 | O arquivo de logins diz quem usou a aplicação, num disco roubado ou numa cópia dos dados, ou o guarda além do prazo | — | 1 | — | 2 | 1/1 | — | citada por testes |
+| ST-1277 | Quem consegue escrever na pasta de dados vincula o próprio cookie a outro cliente, e a guarda o toma pelo dono do dado | — | 1 | — | 4 | 1/1 | — | citada por testes |
+| ST-1278 | O arquivo guardado, danificado ou sem a chave, impede o serviço de subir ou o faz confiar no usuário errado | — | 1 | — | 1 | 1/1 | — | citada por testes |
+| ST-1279 | Os achados levam dado de cliente ao SIEM, ou uma enxurrada deles esconde o que importa | — | 2 | — | 2 | 2/2 | — | citada por testes |
+| ST-1280 | Quem consegue escrever na pasta de dados repõe um arquivo de logins mais antigo da mesma aplicação e instalação, e logins já encerrados voltam | — | 1 | — | — | 1/1 | — | testes das regras dela |
+| ST-1281 | Um arquivo de logins recusado é sobrescrito na gravação seguinte, e o rastro da adulteração some | — | 1 | — | 1 | 1/1 | — | citada por testes |
+| ST-1282 | Uma rotação da CA interna muda a instalação no AAD, e nenhum login guardado abre mais | — | 1 | — | — | 1/1 | — | testes das regras dela |
+| ST-1283 | O arquivo passado ao `egress.sh owners` muda entre a conferência e a cópia, e entra em vigor um arquivo não conferido | — | 1 | — | 1 | 1/1 | — | citada por testes |
+| ST-1284 | O `egress.sh undo` falha no meio (disco cheio, sinal) e deixa a guarda de uma aplicação com arquivos de duas versões | — | 1 | — | — | 1/1 | — | testes das regras dela |
+| ST-1285 | Em observação o serviço responde 503 a uma mensagem fora de ordem, e o Envoy a entrega ao cliente | — | 2 | — | — | 2/2 | — | testes das regras dela |
+| ST-1286 | Em observação o formulário de login fica retido no buffer da borda (`BUFFERED_PARTIAL`) até o serviço responder, e um serviço travado atrasa o login | — | 2 | — | — | 2/2 | — | testes das regras dela |
+| ST-1287 | Um `promote` logo depois do `apply`, antes de o gate carregar o contrato novo, conta pedidos anteriores a ele (o log inteiro, ou desde um contrato … | — | 1 | — | 1 | 1/1 | — | citada por testes |
+| ST-1292 | Reiniciar ou atualizar o Docker do servidor, pelo sistema ou à mão, para a unidade da pilha e remove todos os contêineres: as aplicações ficam fora… | — | 0 | — | 1 | 0/0 | — | citada por testes |
+| ST-1294 | Atualizar à mão, rodando o instalador de novo, apaga a configuração do gate: a rota protegida volta para monitor e aceita pedido sem prova, e o usu… | — | 0 | — | 1 | 0/0 | — | citada por testes |

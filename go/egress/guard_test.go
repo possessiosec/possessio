@@ -5,6 +5,7 @@ package egress
 
 import (
 	"errors"
+	"maps"
 	"strings"
 	"testing"
 	"time"
@@ -44,8 +45,13 @@ func (f fakeCtx) Verify(v []string, method, htu string) (map[string]any, error) 
 	if strings.ContainsAny(htu, "?#") || !strings.HasPrefix(htu, "https://app.example.com/") {
 		return nil, errors.New("htu")
 	}
-	return f.claims, nil
+	c := map[string]any{"checks": "passed"}
+	maps.Copy(c, f.claims)
+	return c, nil
 }
+
+// canaryEnforced: what an operator has after promoting the canary family.
+var canaryEnforced = Modes{Canary: ModeEnforce, OwnerField: ModeMonitor}
 
 type harness struct {
 	g    *Guard
@@ -64,7 +70,7 @@ func newHarness(t *testing.T, claims map[string]any) *harness {
 		t.Fatal(err)
 	}
 	h := &harness{now: time.Date(2026, 11, 29, 12, 0, 0, 0, time.UTC)}
-	h.g = New(cfg, o, DefaultModes(), Options{Context: fakeCtx{claims}, Clock: func() time.Time { return h.now },
+	h.g = New(cfg, o, canaryEnforced, Options{Context: fakeCtx{claims}, Clock: func() time.Time { return h.now },
 		Log: func(s string) { h.logs = append(h.logs, s) }, Key: []byte("test-key")})
 	return h
 }
@@ -281,7 +287,10 @@ func TestUninspectable(t *testing.T) {
 		t.Fatal("oversized body is refused")
 	}
 	h.g.SwapModes(Modes{Canary: ModeMonitor, OwnerField: ModeMonitor})
-	x, _ = h.g.Request(req("GET", "/conta/", "possessio-context", "valid"))
+	x, v = h.g.Request(req("GET", "/conta/", "possessio-context", "valid"))
+	if v.StripAcceptEncoding || !v.WantResponseBody {
+		t.Fatal("observation reads the body and leaves accept-encoding alone (ST-1269)")
+	}
 	if v = h.g.ResponseHeaders(x, 200, [][2]string{{"content-encoding", "br"}}); v.Block {
 		t.Fatal("monitor records and passes")
 	}
@@ -296,6 +305,10 @@ func TestUnreadableRequestFailsClosed(t *testing.T) {
 	h := newHarness(t, nil)
 	if _, v := h.g.Request(Request{Headers: [][2]string{{":method", "GET"}}}); !v.Block || v.Status != 503 {
 		t.Fatal("missing :path must be refused")
+	}
+	h.g.SwapModes(DefaultModes())
+	if _, v := h.g.Request(Request{Headers: [][2]string{{":method", "GET"}}}); v.Block {
+		t.Fatal("observation refuses nothing")
 	}
 }
 
@@ -354,7 +367,7 @@ func TestConfigValidation(t *testing.T) {
 		t.Fatal("no off mode")
 	}
 	m, err := ParseModes([]byte(`{"owner_field":"enforce"}`))
-	if err != nil || m.Canary != ModeEnforce || m.OwnerField != ModeEnforce {
+	if err != nil || m.Canary != ModeMonitor || m.OwnerField != ModeEnforce {
 		t.Fatalf("modes %+v %v", m, err)
 	}
 }

@@ -8,6 +8,7 @@
 //	possessio-gate              sobe o gate
 //	possessio-gate healthcheck  sonda /healthz no loopback (imagem sem shell nem curl)
 //	possessio-gate jwks         imprime o JWKS público da asserção (para o possessio-relay, BK-RY33)
+//	possessio-gate guard ...    confere ou monta o arquivo de contratos (deploy/container/guard.sh, BK-G94); sem chave
 package main
 
 import (
@@ -25,7 +26,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
-	"possessiosec.com/possessio/go/internal/rotfile"
+	"possessiosec.com/possessio/go/internal/handover"
 	"strings"
 	"sync/atomic"
 	"time"
@@ -195,12 +196,18 @@ func main() {
 		}
 		os.Exit(checkSSFRedis(lookup, os.Stdout))
 	}
+	if len(os.Args) > 1 && os.Args[1] == "sync-trust" {
+		os.Exit(syncTrust(os.Args[2:], os.Stderr))
+	}
 	if len(os.Args) > 1 && os.Args[1] == "healthcheck" {
 		port, ok := lookup("POSSESSIO_GATE_HEALTH_PORT")
 		if !ok {
 			port = "9003"
 		}
 		os.Exit(healthcheck(port))
+	}
+	if len(os.Args) > 1 && os.Args[1] == "guard" {
+		os.Exit(guardCommand(os.Args[2:], os.Stdout, os.Stderr))
 	}
 	p, err := plan(lookup)
 	if err != nil {
@@ -277,8 +284,10 @@ func main() {
 	// log de decisão sempre ligado (BK-X31): uma linha JSON por decisão em stdout, encadeada por hash a partir
 	// do hash da configuração, para o coletor do SIEM
 	// POSSESSIO_DECISION_LOG_FILE grava num arquivo só de acréscimo (0600) que o possessio-telemetry segue (S-0019)
-	var logOut io.Writer = os.Stdout
-	genesis := cfg.Hash
+	// Só um gate por vez escreve no arquivo: na troca lado a lado, quem chega guarda as linhas em memória até quem sai
+	// largar a trava, e então continua a corrente (BK-OP62).
+	openLog := func() (io.Writer, string) { return os.Stdout, cfg.Hash }
+	stopWaiting := func() {}
 	if path, ok := lookup("POSSESSIO_DECISION_LOG_FILE"); ok && path != "" {
 		// gira sozinho por tamanho e idade (S-0055, BK-LG02); o possessio-telemetry segue o nome através da rotação
 		// e a cota de disco do possessio-ops apaga os arquivos antigos
@@ -286,22 +295,24 @@ func main() {
 		if err != nil {
 			fatal("log de decisão", err)
 		}
-		f, err := rotfile.Open(path, maxB, maxAge, nil) // POSSESSIO_DECISION_LOG_FILE, do operador
+		shared, err := openShared(path, maxB, maxAge, 0) // POSSESSIO_DECISION_LOG_FILE, do operador
 		if err != nil {
 			fatal("log de decisão", err)
 		}
 		// roda depois de audit.Close (defer em ordem inversa), com o log já drenado; perda no fechamento vai para o stderr
-		defer func() {
-			if err := f.Close(); err != nil {
-				log.Printf("possessio-gate: log de decisão: %s", logSafe(err.Error()))
+		defer shared.close()
+		stopWaiting = shared.cancel
+		openLog = func() (io.Writer, string) {
+			w, own := shared.open()
+			if own {
+				return w, cfg.Hash
 			}
-		}()
-		// continua a corrente do arquivo: um reinício não é quebra (audit.chain_broken só para dano de verdade)
-		genesis = resumeChain(path, cfg.Hash)
-		logOut = f
+			// continua a corrente do arquivo: um reinício não é quebra (audit.chain_broken só para dano de verdade)
+			return w, resumeChain(path, cfg.Hash)
+		}
 	}
-	audit := gate.NewJSONDecisionLog(logOut, 65536, genesis)
-	defer audit.Close()
+	audit := gate.NewJSONDecisionLogFrom(openLog, 65536)
+	defer func() { stopWaiting(); audit.Close() }()
 	opts := gate.Options{Audit: audit}
 	// feed da história do aparelho (S-0043, BK-DH19): só com POSSESSIO_HISTORY_FEED_FILE; caminho normalizado e nomes
 	// da query, nunca valores; o log de decisão continua sem caminho (BK-S4)
@@ -310,17 +321,16 @@ func main() {
 		if err != nil {
 			fatal("feed de histórico", err)
 		}
-		f, err := rotfile.Open(path, maxB, maxAge, nil) // POSSESSIO_HISTORY_FEED_FILE, do operador
+		// o possessio-history segue o arquivo ao vivo: um giro anterior basta (BK-DH19)
+		shared, err := openShared(path, maxB, maxAge, 1) // POSSESSIO_HISTORY_FEED_FILE, do operador
 		if err != nil {
 			fatal("feed de histórico", err)
 		}
-		f.Keep = 1 // o possessio-history segue o arquivo ao vivo: um giro anterior basta (BK-DH19)
-		feed := gate.NewHistoryFeed(f, 65536)
+		feed := gate.NewHistoryFeedFrom(func() io.Writer { w, _ := shared.open(); return w }, 65536)
 		defer func() {
+			shared.cancel()
 			feed.Close()
-			if err := f.Close(); err != nil {
-				log.Printf("possessio-gate: feed de histórico: %s", logSafe(err.Error()))
-			}
+			shared.close()
 		}()
 		opts.HistoryFeed = feed
 	}
@@ -401,6 +411,11 @@ func main() {
 		go ro.run(context.Background())
 		log.Printf("possessio-gate: re-onboarding com passkey ligado (S-0018): páginas em /.possessio/onboard e /.possessio/passkey")
 	}
+	// contratos por aplicação (BK-G94): arquivo local assinado pelo operador; sem arquivo válido o gate segue sem eles
+	if gw := startGuard(lookup, audit, clock); gw != nil {
+		opts.Extensions = append(opts.Extensions, gw.ext)
+		go gw.run(context.Background(), reloadEvery(lookup))
+	}
 	g := gate.NewWith(cfg, clock, replay, registry, key, opts)
 	gateRef.Store(g)
 	go lic.Run(context.Background(), time.Hour)
@@ -452,12 +467,14 @@ func main() {
 		log.Printf("possessio-gate (Go): sync do plano de controle ligado para a org %s", sync.fetcher.Org())
 	}
 
+	// SIGTERM: avisa a borda, continua respondendo até ela desviar e só então termina, com o log drenado (BK-OP61)
+	leave := handover.OnTerm()
 	lis, err := net.Listen("tcp", net.JoinHostPort(p.listen, p.grpcPort))
 	if err != nil {
 		fatal("porta do ext_authz", err)
 	}
 	go func() {
-		mux := healthMux()
+		mux := healthMux(leave)
 		// Com prazos: um cliente lento no health não segura goroutines para sempre (slowloris).
 		srv := &http.Server{
 			Addr:              "127.0.0.1:" + p.health,
@@ -503,17 +520,18 @@ func main() {
 	if err != nil {
 		fatal("porta de decisão HTTP", err)
 	}
+	decisionSrv := &http.Server{Handler: (&httpapi.Server{Adapter: adapter, Callers: callers}).Handler(),
+		ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 10 * time.Second, WriteTimeout: 10 * time.Second}
+	leave.HTTP(decisionSrv)
 	go func() {
-		srv := &http.Server{Handler: (&httpapi.Server{Adapter: adapter, Callers: callers}).Handler(),
-			ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 10 * time.Second, WriteTimeout: 10 * time.Second}
 		var err error
 		if tc != nil {
-			srv.TLSConfig = tc.Clone()
-			err = srv.ServeTLS(decision, "", "")
+			decisionSrv.TLSConfig = tc.Clone()
+			err = decisionSrv.ServeTLS(decision, "", "")
 		} else {
-			err = srv.Serve(decision)
+			err = decisionSrv.Serve(decision)
 		}
-		if err != nil {
+		if !errors.Is(err, http.ErrServerClosed) {
 			fatal("listener de decisão HTTP", err)
 		}
 	}()
@@ -524,17 +542,18 @@ func main() {
 	if err != nil {
 		fatal("porta do listener interno", err)
 	}
+	internalSrv := &http.Server{Handler: (&internalapi.Server{Gate: g, Callers: callers, Clock: clock, SSF: ssfPush}).Handler(),
+		ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 10 * time.Second, WriteTimeout: 10 * time.Second, IdleTimeout: 30 * time.Second}
+	leave.HTTP(internalSrv)
 	go func() {
-		srv := &http.Server{Handler: (&internalapi.Server{Gate: g, Callers: callers, Clock: clock, SSF: ssfPush}).Handler(),
-			ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 10 * time.Second, WriteTimeout: 10 * time.Second, IdleTimeout: 30 * time.Second}
 		var err error
 		if itc != nil {
-			srv.TLSConfig = itc.Clone()
-			err = srv.ServeTLS(internal, "", "")
+			internalSrv.TLSConfig = itc.Clone()
+			err = internalSrv.ServeTLS(internal, "", "")
 		} else {
-			err = srv.Serve(internal)
+			err = internalSrv.Serve(internal)
 		}
-		if err != nil {
+		if !errors.Is(err, http.ErrServerClosed) {
 			fatal("listener interno", err)
 		}
 	}()
@@ -542,10 +561,10 @@ func main() {
 	ext := &envoy.ExtAuthz{Adapter: adapter, Callers: callers}
 	if tc != nil {
 		log.Printf("possessio-gate (Go): ext_authz mTLS %s, decisão HTTPS %s, kid %s, config %s", lis.Addr(), decision.Addr(), key.Kid, cfg.Hash)
-		err = envoy.Serve(lis, ext, grpc.Creds(credentials.NewTLS(tc)), grpc.ConnectionTimeout(5*time.Second))
+		err = envoy.ServeUntil(leave, lis, ext, grpc.Creds(credentials.NewTLS(tc)), grpc.ConnectionTimeout(5*time.Second))
 	} else {
 		log.Printf("possessio-gate (Go, laboratório): ext_authz %s, decisão HTTP %s, kid %s, config %s", lis.Addr(), decision.Addr(), key.Kid, cfg.Hash)
-		err = envoy.Serve(lis, ext)
+		err = envoy.ServeUntil(leave, lis, ext)
 	}
 	if err != nil {
 		fatal("ext_authz", err)
@@ -632,9 +651,15 @@ func challengeKeys(lookup func(string) (string, bool)) ([]byte, [][]byte, error)
 }
 
 // healthMux é o listener de saúde, separado dos de decisão: só /healthz, nunca faz proxy nem decide (BK-E46).
-func healthMux() *http.ServeMux {
+func healthMux(d *handover.Drainer) *http.ServeMux {
 	mux := http.NewServeMux()
-	mux.HandleFunc("/healthz", func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte("ok")) })
+	mux.HandleFunc("/healthz", func(w http.ResponseWriter, _ *http.Request) {
+		if !d.Ready() { // saindo (BK-OP61): ainda responde a quem está ligado, mas não quer pedido novo
+			http.Error(w, "leaving", http.StatusServiceUnavailable)
+			return
+		}
+		_, _ = w.Write([]byte("ok"))
+	})
 	return mux
 }
 

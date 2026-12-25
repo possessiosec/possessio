@@ -81,22 +81,7 @@ func (o *operators) save() error {
 	if err != nil {
 		return err
 	}
-	tmp := operatorsFile + ".tmp"
-	f, err := o.root.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o600)
-	if err != nil {
-		return err
-	}
-	if _, err = f.Write(b); err == nil {
-		err = f.Sync()
-	}
-	if cerr := f.Close(); err == nil {
-		err = cerr
-	}
-	if err != nil {
-		_ = o.root.Remove(tmp) // o original continua íntegro
-		return err
-	}
-	return o.root.Rename(tmp, operatorsFile)
+	return writeState(o.root, operatorsFile, b)
 }
 
 func (o *operators) count() int {

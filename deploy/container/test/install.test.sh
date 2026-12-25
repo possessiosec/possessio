@@ -275,6 +275,13 @@ echo "== capacidade (S-0047, BK-OP01, BK-OP02)"
 host "$R" ubuntu 24.04 apparmor
 STUBENV=$DOCKER run "$BD" check
 h_expect "16 GB, 4 núcleos e 200 GiB: capacidade ok" 0 "(precisa 7,5 GiB com o canário)"
+STUBENV="$DOCKER POSSESSIO_EGRESS=on" run "$BD" check
+h_expect "guarda de saída ligada soma os 192 MiB dela (BK-CD85)" 0 "(precisa 7,69 GiB com o canário)"
+mkdir -p "$R/etc/possessio"; echo 'POSSESSIO_EGRESS=on' >"$R/etc/possessio/host.env"
+STUBENV=$DOCKER run "$BD" check; h_expect "e o mesmo pelo host.env" 0 "(precisa 7,69 GiB com o canário)"
+echo 'POSSESSIO_EGRESS=off' >"$R/etc/possessio/host.env"
+STUBENV=$DOCKER run "$BD" check; h_expect "desligada não soma" 0 "(precisa 7,5 GiB com o canário)"
+rm -f "$R/etc/possessio/host.env"; rmdir "$R/etc/possessio"
 echo "MemTotal:       6291456 kB" >"$R/proc/meminfo"
 printf 'processor\t: 0\nprocessor\t: 1\n' >"$R/proc/cpuinfo"
 STUBENV="$DOCKER STUB_DF_KIB=52428800" run "$BD" check
@@ -378,11 +385,14 @@ h_expect "apply SELinux com systemd" 0 "pronto:"
 grep -qx 'POSSESSIO_SECOPT_ENVOY=label=type:container_t' "$R/etc/possessio/host.env" && h_pass "SELinux: container_t em toda zona" || h_failed "SELinux host.env"
 [ "$(grep -c '^semanage fcontext' "$STUB_LOG")" -ge 4 ] && grep -q "^restorecon -R $R/srv/possessio" "$STUB_LOG" && h_pass "contextos persistentes e restorecon" || h_failed "semanage" "$(cat "$STUB_LOG")"
 grep -q apparmor_parser "$STUB_LOG" && h_failed "SELinux não chama apparmor_parser" || h_pass "SELinux não chama apparmor_parser"
-grep -q 'Requires=docker.service' "$R/etc/systemd/system/possessio-stack.service" && grep -q '^systemctl daemon-reload' "$STUB_LOG" && h_pass "unidade systemd instalada e habilitada" || h_failed "systemd"
+grep -q '^Wants=docker.service network-online.target$' "$R/etc/systemd/system/possessio-stack.service" && grep -q '^After=docker.service ' "$R/etc/systemd/system/possessio-stack.service" && ! grep -q '^Requires=' "$R/etc/systemd/system/possessio-stack.service" && grep -q '^systemctl daemon-reload' "$STUB_LOG" && h_pass "unidade systemd instalada e habilitada" || h_failed "systemd"
 grep -q '^ExecStart=/opt/possessio/current/deploy/container/support-spool.sh run$' "$R/etc/systemd/system/possessio-support-spool.service" &&
   grep -q '^OnUnitActiveSec=5min$' "$R/etc/systemd/system/possessio-support-spool.timer" && grep -q '^systemctl enable possessio-support-spool.timer' "$STUB_LOG" &&
   h_pass "pacote de suporte: timer do support-spool instalado e habilitado (BK-SUP14)" || h_failed "timer do support-spool"
 [ -d "$R/srv/possessio/support-spool" ] && h_pass "pasta do support-spool criada (BK-SUP13)" || h_failed "pasta do support-spool"
+if [ -d "$R/etc/possessio/sync-trust" ] && [ -z "$(ls -A "$R/etc/possessio/sync-trust")" ]; then
+  h_pass "pasta das chaves públicas do pacote criada vazia (BK-CO39)"
+else h_failed "pasta sync-trust"; fi
 # Log do WAF para a console pelo journal (BK-CO22): o perfil AppArmor do WAF nega write() mesmo com `a` (ensaio
 # amd64). O WAF não toca arquivo nenhum: grava na saída padrão, o Docker leva ao journal com a etiqueta
 # possessio-waf e uma unidade do host (root) copia para /srv/possessio/waf-log/waf.log, que a console lê só leitura.
@@ -439,8 +449,67 @@ case "$u" in *PrivateNetwork*|*RestrictAddressFamilies*) h_failed "Podman sem re
 # O units.sh roda como root a cada subida: numa pasta de outro dono, não toca em arquivo nenhum (seguiria um link plantado).
 echo intacto >"$H_TMP/alvo"; chmod 0644 "$H_TMP/alvo"; rm -f "$H_TMP/rw/srv/possessio/tetragon-log/tetragon.log"; ln -s "$H_TMP/alvo" "$H_TMP/rw/srv/possessio/tetragon-log/tetragon.log"
 rw /etc/possessio/secrets >/dev/null; case "$(ls -l "$H_TMP/alvo")" in -rw-r--r--*) h_pass "link plantado na pasta do Tetragon não é seguido" ;; *) h_failed "seguiu o link" ;; esac
+# BK-CO39: sync ligado no host.env ganha a unidade que recopia só o pacote aplicado, como 65532, a cada troca; desligado,
+# nenhuma, e a de antes sai.
+SU="$H_TMP/rw/etc/systemd/system/possessio-sync-bundle"
+mkdir -p "$H_TMP/sybin"; printf '#!/bin/sh\necho "systemctl $*" >>"%s"\n' "$H_TMP/sy.log" >"$H_TMP/sybin/systemctl"; chmod +x "$H_TMP/sybin/systemctl"
+sy() { : >"$H_TMP/sy.log"; printf '%s\n' "$@" >"$H_TMP/rw/etc/possessio/host.env"; PATH="$H_TMP/sybin:$PATH" POSSESSIO_HOST_ROOT="$H_TMP/rw" sh "$C/units.sh" ensure --install >/dev/null 2>&1; }
+sy "POSSESSIO_SECRETS_DIR=/etc/possessio/secrets"
+[ ! -e "$SU.path" ] && [ ! -e "$SU.service" ] && ! grep -q sync-bundle "$H_TMP/sy.log" && h_pass "sync desligado: sem unidade da cópia do pacote" || h_failed "unidade do sync sem sync" "$(cat "$H_TMP/sy.log")"
+sy "POSSESSIO_SYNC_CONFIG=/etc/possessio/sync/sync.json"
+if grep -qx 'PathChanged=/srv/possessio/sync-state/bundle.json' "$SU.path" && grep -qx 'Unit=possessio-sync-bundle.service' "$SU.path" \
+  && grep -qx 'ExecStart=/bin/sh /opt/possessio/current/deploy/container/service-setup.sh copy sync' "$SU.service" \
+  && grep -qx 'User=65532' "$SU.service" && grep -qx 'CapabilityBoundingSet=' "$SU.service" && grep -qx 'PrivateNetwork=yes' "$SU.service" \
+  && grep -qx 'ProtectSystem=strict' "$SU.service" && [ "$(grep '^ReadWritePaths=' "$SU.service")" = 'ReadWritePaths=/srv/possessio/sync-bundle' ] \
+  && ! grep -q '\$' "$SU.path" "$SU.service"; then
+  h_pass "sync ligado: path acompanha o bundle.json e a cópia roda como 65532, só escrevendo na pasta da console"
+else h_failed "unidade da cópia do pacote" "$(cat "$SU.path" "$SU.service" 2>&1)"; fi
+grep -q 'enable --now --no-block possessio-sync-bundle.path' "$H_TMP/sy.log" && h_pass "path da cópia do pacote ligado" || h_failed "path não ligado" "$(cat "$H_TMP/sy.log")"
+sy "POSSESSIO_SECRETS_DIR=/etc/possessio/secrets"
+[ ! -e "$SU.path" ] && [ ! -e "$SU.service" ] && grep -q 'disable --now possessio-sync-bundle.path' "$H_TMP/sy.log" \
+  && h_pass "sync desligado depois: a unidade sai" || h_failed "unidade do sync ficou" "$(cat "$H_TMP/sy.log")"
 # Backup da configuração (S-0072, BK-BKP13): pacote com o binário liga o timer; sem ele, avisa e segue.
 h_expect "pacote sem o binário avisa que não há backup automático" 0 "sem chaves nem backup automático"
+# BK-OP112: servidor sem a conta 65532 (Ubuntu 24.04 de fábrica) ganha grupo e conta antes das unidades, e as que estavam
+# em laço sobem; quem já a tem, com qualquer nome, fica como está; sem conseguir criar, nenhuma unidade é escrita.
+ac() { # ac <raiz> <grupos> <contas>: roda o units.sh nessa raiz, com groupadd e useradd que gravam nos arquivos dela
+  A="$H_TMP/$1"; mkdir -p "$A/etc/possessio" "$A/etc/systemd/system"; printf '%s\n' "$2" >"$A/etc/group"; printf '%s\n' "$3" >"$A/etc/passwd"
+  : >"$A/log"; mkdir -p "$A/bin"; printf '#!/bin/sh\necho "systemctl $*" >>"%s"\n' "$A/log" >"$A/bin/systemctl"
+  printf '#!/bin/sh\n[ ! -e "%s/quebrado" ] || exit 10\necho "groupadd $*" >>"%s/log"\necho possessio-svc:x:65532: >>"%s/etc/group"\n' "$A" "$A" "$A" >"$A/bin/groupadd"
+  printf '#!/bin/sh\necho "useradd $*" >>"%s/log"\necho possessio-svc:x:65532:65532::/nonexistent:/usr/sbin/nologin >>"%s/etc/passwd"\n' "$A" "$A" >"$A/bin/useradd"
+  chmod +x "$A/bin/"*; h_run env PATH="$A/bin:$PATH" POSSESSIO_HOST_ROOT="$A" sh "$C/units.sh" ensure --install; }
+ac semconta 'root:x:0:' 'root:x:0:0::/root:/bin/sh'
+if grep -q '^groupadd --system --root [^ ]* --gid 65532 possessio-svc$' "$A/log" && grep -q '^useradd .*--uid 65532 --gid 65532 .*--shell /usr/sbin/nologin possessio-svc$' "$A/log" \
+  && [ "$(grep -n 'useradd\|systemctl enable' "$A/log" | head -1 | cut -d: -f2 | cut -d' ' -f1)" = useradd ]; then h_pass "servidor sem a conta 65532: grupo e conta criados antes das unidades"
+else h_failed "conta 65532" "$(cat "$A/log")"; fi
+grep -q 'restart --no-block possessio-tetragon-log.service' "$A/log" && h_pass "unidade em laço sobe sem reiniciar o servidor" || h_failed "unidade parada" "$(cat "$A/log")"
+# Toda conta das unidades escritas existe nessa raiz depois do units.sh: User= no passwd, Group= e SupplementaryGroups=
+# no group (systemd-journal é do próprio systemd e não está na raiz de teste).
+miss=""
+for kv in $(grep -hoE '^(User|Group|SupplementaryGroups)=.*' "$A"/etc/systemd/system/*.service | tr ' ' '\n' | sort -u); do
+  k=${kv%%=*} v=${kv#*=}; [ "$k:$v" = SupplementaryGroups:systemd-journal ] && continue
+  case $k in User) db=passwd ;; *) db=group ;; esac
+  cut -d: -f1,3 "$A/etc/$db" | tr ':' '\n' | grep -qx "$v" || miss="$miss $kv"
+done
+[ -z "$miss" ] && h_pass "servidor sem a conta 65532: toda conta das unidades existe depois do units.sh" || h_failed "unidade com conta que ninguém cria:$miss"
+ac comoutra 'nonroot:x:65532:' 'nonroot:x:65532:65532::/:/bin/false'
+! grep -q 'groupadd\|useradd\|restart' "$A/log" && [ -f "$A/etc/systemd/system/possessio-certs.service" ] && h_pass "número já em uso com outro nome: nada é criado" || h_failed "mexeu na conta que existia" "$(cat "$A/log")"
+mkdir -p "$H_TMP/semgrupo"; : >"$H_TMP/semgrupo/quebrado"; ac semgrupo 'root:x:0:' 'root:x:0:0::/root:/bin/sh'
+h_expect "sem conseguir criar o grupo, para e diz como criar" 1 "groupadd --system --gid 65532"
+[ -z "$(ls "$A/etc/systemd/system")" ] && h_pass "e não escreve unidade que ficaria em laço" || h_failed "unidades escritas" "$(ls "$A/etc/systemd/system")"
+# Estático (BK-OP112): toda conta citada nas unidades de qualquer roteiro do instalador é root, a 65532 que o units.sh
+# cria antes de escrever a primeira unidade, ou o grupo systemd-journal do próprio systemd. Conta nova sem criação
+# reprova aqui, e não no servidor com 216/GROUP ou 217/USER.
+miss=""
+for f in "$C"/*.sh; do
+  for kv in $(grep -hE "^[[:space:]'\"]*(User|Group|SupplementaryGroups)=" "$f" | tr -d "'\"" | tr -s ' \t' '\n\n' | grep '='); do
+    case $kv in User=root|User=0|User=65532|Group=root|Group=0|Group=65532|SupplementaryGroups=systemd-journal) ;; *) miss="$miss ${f##*/}:$kv" ;; esac
+  done
+done
+acc=$(grep -n '^account || exit 1$' "$C/units.sh" | head -1 | cut -d: -f1); w1=$(grep -n '^ *write "' "$C/units.sh" | head -1 | cut -d: -f1)
+[ -z "$miss" ] && [ -n "$acc" ] && [ -n "$w1" ] && [ "$acc" -lt "$w1" ] \
+  && h_pass "toda conta das unidades é criada antes da primeira unidade (root, 65532 ou systemd-journal)" \
+  || h_failed "conta das unidades sem criação" "fora da lista:$miss; account na linha ${acc:-?}, primeira unidade na ${w1:-?}"
 [ -d "$R/srv/possessio/backup" ] && h_pass "pasta das cópias criada" || h_failed "pasta das cópias"
 PKG="$H_TMP/pkg"; mkdir -p "$PKG/bin" "$PKG/tools/ci"; cp -R "$H_ROOT/deploy" "$PKG/"; cp "$H_ROOT/tools/ci/versions.env" "$PKG/tools/ci/"
 printf '#!/bin/sh\n[ $# = 1 ] && { echo "backup init" >&2; exit 2; }\necho "ops $*" >>"$STUB_LOG"\n' >"$PKG/bin/possessio-ops-linux-amd64"; chmod +x "$PKG/bin/possessio-ops-linux-amd64"
@@ -468,6 +537,14 @@ U="$R/etc/systemd/system"
 grep -q 'update.sh fetch' "$U/possessio-update-fetch.service" && grep -q 'OnUnitActiveSec=6h' "$U/possessio-update-fetch.timer" \
   && grep -q 'update.sh exec' "$U/possessio-update-exec.service" && grep -q 'DirectoryNotEmpty=/var/lib/possessio/update/switch' "$U/possessio-update-exec.path" \
   && grep -q 'possessio-ops run -config /etc/possessio/ops.json' "$U/possessio-ops.service" && h_pass "units da busca, do executor e da guarda" || h_failed "units do auto-update"
+grep -qx 'StartLimitIntervalSec=0' "$U/possessio-update-exec.service" && h_pass "executor sem limite de partidas (BK-OP113)" || h_failed "limite de partidas"
+# Quem só atualiza passa pelo ensure: a unidade antiga é refeita, e o path parado volta.
+sed -i.bak 's/^Wants=docker.service network-online.target/Requires=docker.service/' "$U/possessio-stack.service" && rm -f "$U/possessio-stack.service.bak"
+sed -i.bak '/StartLimit/d' "$U/possessio-update-exec.service" && rm -f "$U/possessio-update-exec.service.bak"; cp "$STUB_LOG" "$H_TMP/antes.log"
+env -i PATH="$(bin uname systemctl)" HOME="$H_TMP" STUB_LOG="$STUB_LOG" POSSESSIO_HOST_ROOT="$R" "$SH" "$C/units.sh" ensure --install >/dev/null 2>&1
+grep -qx 'StartLimitIntervalSec=0' "$U/possessio-update-exec.service" && grep -q 'start --no-block possessio-update-exec.path' "$STUB_LOG" && h_pass "atualização refaz a unidade e religa o path parado" || h_failed "ensure não refez" "$(tail -20 "$STUB_LOG")"
+grep -qx 'Wants=docker.service' "$U/possessio-stack.service" && ! grep -q '^Requires=' "$U/possessio-stack.service" && grep -q '^ExecStop=' "$U/possessio-stack.service" && h_pass "e a unidade da pilha deixa de cair com o Docker (BK-OP119, ST-1292)" || h_failed "unidade da pilha" "$(cat "$U/possessio-stack.service")"
+cp "$H_TMP/antes.log" "$STUB_LOG"
 grep -q 'enable --now possessio-update-fetch.timer possessio-update-exec.path' "$STUB_LOG" && h_pass "timer e path habilitados" || h_failed "enable auto-update" "$(cat "$STUB_LOG")"
 grep -q '"url":"https://app1.example.com:8443/"' "$R/etc/possessio/ops.json" && grep -q '"strategy": "in-place"' "$R/etc/possessio/ops.json" \
   && h_pass "ops.json com a sonda da aplicação pelo caminho real e estratégia in-place" || h_failed "ops.json" "$(cat "$R/etc/possessio/ops.json" 2>&1)"
@@ -582,7 +659,15 @@ printf '%s' "$H_OUT" | grep -q '^warn|host.ssh.keys' && h_pass "sem chave SSH a 
 
 STUBENV="STUB_DOCKER_VERSION=27.3.1" hp "$BH" harden --dry-run
 h_expect "daemon.json de terceiros não é sobrescrito" 1 "não é da suíte"
-rm -f "$R/etc/docker/daemon.json"; # BK-CD44: com Tetragon no host o kptr_restrict esperado é 1 (o agente lê kallsyms); sem, 2.
+# BK-CD87: rodar de novo não reinicia o Docker, a não ser que a configuração mude ou ainda não esteja em vigor.
+sed -n '/^      put 0644 "\$j" <<EOF$/,/^EOF$/{/EOF$/d;s/\$se$//;p;}' "$C/host-prepare.sh" >"$R/etc/docker/daemon.json"; echo x >"$R/etc/docker/daemon.json.possessio"
+STUBENV="STUB_DOCKER_VERSION=27.3.1 STUB_DOCKER_LIVE=true" hp "$BH" harden --dry-run
+printf '%s' "$H_OUT" | grep -q "reinicia o Docker" && h_failed "Docker reiniciado à toa" "$H_OUT" || h_pass "configuração igual e em vigor: o Docker não é reiniciado"
+STUBENV="STUB_DOCKER_VERSION=27.3.1 STUB_DOCKER_LIVE=false" hp "$BH" harden --dry-run
+printf '%s' "$H_OUT" | grep -q "reinicia o Docker" && h_pass "igual, mas fora de vigor: reinicia" || h_failed "não reiniciou fora de vigor" "$H_OUT"
+echo '{ "live-restore": false }' >"$R/etc/docker/daemon.json"; STUBENV="STUB_DOCKER_VERSION=27.3.1 STUB_DOCKER_LIVE=true" hp "$BH" harden --dry-run
+printf '%s' "$H_OUT" | grep -q "reinicia o Docker" && h_pass "configuração mudou: reinicia" || h_failed "não reiniciou com mudança" "$H_OUT"
+rm -f "$R/etc/docker/daemon.json" "$R/etc/docker/daemon.json.possessio"; # BK-CD44: com Tetragon no host o kptr_restrict esperado é 1 (o agente lê kallsyms); sem, 2.
 sed 's/^kernel.kptr_restrict = 2/kernel.kptr_restrict = 1/' "$H_TMP/sysctl.base" >"$H_TMP/sysctl.tet"
 mkdir -p "$R/etc/tetragon"
 STUBENV="STUB_SERVICES_OK=1 STUB_SYSCTL_OK=1 STUB_BASELINE_SYSCTL=$H_TMP/sysctl.tet STUB_SSHD_OK=1 STUB_DOCKER_VERSION=27.3.1" hp "$BH" status
@@ -735,7 +820,7 @@ unset -f ln
 # S-0064 (BK-CA06, ST-906): o certificado público respondido passa por check-cert-curves.sh com --borda-publica (só a
 # cadeia que os navegadores veem cai no corte do Chrome) e a recusa para o wizard; o autoassinado de teste é P-384.
 # (o wizard tem dois blocos com esse if: o das perguntas e o que instala; vale o que instala o certificado)
-tls=$(awk '/^if \[ "\$POSSESSIO_TLS" = files \]; then$/{on=1; b=""} on{b=b $0 "\n"} on&&/^fi$/{on=0; if (b ~ /install -m 0644 "\$POSSESSIO_TLS_CERT"/) {printf "%s", b; exit}}' "$C/wizard.sh")
+tls=$(awk '/^(el)?if \[ "\$POSSESSIO_TLS" = files \]; then$/{on=1; b=""} on{b=b $0 "\n"} on&&/^fi$/{on=0; if (b ~ /install -m 0644 "\$POSSESSIO_TLS_CERT"/) {printf "%s", b; exit}}' "$C/wizard.sh")
 printf '%s\n' "$tls" | grep -q 'check-cert-curves.sh" --borda-publica "$POSSESSIO_TLS_CERT" 2>&1) || die' \
   && h_pass "certificado público conferido com --borda-publica, recusa para o wizard" || h_failed "certificado público sem --borda-publica ou sem die"
 printf '%s\n' "$tls" | grep -q 'ec_paramgen_curve:P-384' && ! printf '%s\n' "$tls" | grep -q 'ec_paramgen_curve:P-256' \

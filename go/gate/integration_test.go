@@ -1,6 +1,8 @@
 // Copyright 2026 Under Protection
 // SPDX-License-Identifier: AGPL-3.0-only
 
+//go:build redisint
+
 package gate
 
 import (
@@ -11,11 +13,12 @@ import (
 )
 
 // Integração com Redis e PostgreSQL de verdade sobre mTLS (BK-H50), contra os contêineres que
-// deploy/hardening/test/mtls.test.sh sobe com POSSESSIO_HARDENING_DOCKER=1. Pulado sem POSSESSIO_IT_TLS_DIR.
+// deploy/hardening/test/mtls.test.sh sobe com POSSESSIO_HARDENING_DOCKER=1. Roda só com a tag redisint; com a tag e
+// sem as variáveis, falha em vez de se pular.
 func TestIntegrationRealRedisAndPostgresOverMutualTLS(t *testing.T) {
 	dir := os.Getenv("POSSESSIO_IT_TLS_DIR")
 	if dir == "" {
-		t.Skip("POSSESSIO_IT_TLS_DIR ausente (rode deploy/hardening/test/mtls.test.sh com POSSESSIO_HARDENING_DOCKER=1)")
+		t.Fatal("POSSESSIO_IT_TLS_DIR ausente (rode deploy/hardening/test/mtls.test.sh com POSSESSIO_HARDENING_DOCKER=1)")
 	}
 	gateTLS := TLSFiles{CA: filepath.Join(dir, "gate/ca.crt"), Cert: filepath.Join(dir, "gate/gate.crt"), Key: filepath.Join(dir, "gate/gate.key")}
 

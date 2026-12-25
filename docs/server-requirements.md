@@ -109,7 +109,7 @@ An authenticated endpoint that turns a CSR into a certificate after proving that
 With first-device step-up turned off (`POSSESSIO_ENROLL_FIRST_DEVICE_STEP_UP=false`; it is on by default), someone with the password can enroll a device before the user does. With it on, that takes the second factor too. Either way, the user is then refused with the old, unbound client on every route, in every mode, and revoking the hostile device does not change that: a revoked device still counts as enrolled. Recover in this order:
 
 1. At the identity provider: reset the credential and revoke the sessions and tokens of the account. This is what stops the intruder on routes that require only a bound token; the gate does not look up the device there.
-2. Revoke the hostile device (`POST /v1/operator/devices/{id}/revoke`). This stops it on routes that require a device.
+2. Revoke the hostile device (`devices.sh revoke ID` on the server, or `POST /v1/operator/devices/{id}/revoke`). This stops it on routes that require a device.
 3. The user signs in again with step-up authentication and enrolls their own device. Without step-up, nobody enrolls a new device on that account.
 
 The sequence is exercised by `TestRecoveryAfterHostileFirstEnrollment` (`go/gate/recovery_hostile_test.go`), with the real enrollment service, device registry and gate.

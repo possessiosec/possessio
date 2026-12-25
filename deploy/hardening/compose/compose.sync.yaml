@@ -1,0 +1,43 @@
+# Copyright 2026 Under Protection
+# SPDX-License-Identifier: AGPL-3.0-only
+#
+# Sync do plano de controle (control-plane-sync.md, BK-R10..R17) em produção, com a tela Política e pacotes da console
+# (BK-CO39). Não faz parte do padrão: o start.sh só soma este arquivo ao compose.production.yaml quando o host.env tem
+# POSSESSIO_SYNC_CONFIG=/etc/possessio/sync/sync.json (o arquivo do operador, em ${POSSESSIO_CONFIG_DIR}/sync). Sem ele
+# a pilha sobe como antes: o gate só com possessio-gate.json e a console sem -sync-bundle.
+#
+# - O gate lê a pasta do sync só leitura (sync.json, certificado, chave e CA do control plane, caminhos em
+#   /etc/possessio/sync) e grava o estado em /var/lib/possessio-sync, que é o stateDir do sync.json. Essa pasta é só do
+#   gate: tem a âncora e o registro, além do pacote.
+# - A console recebe só o bundle.json aplicado, só leitura, de uma pasta à parte (${POSSESSIO_DATA_DIR}/sync-bundle) que
+#   só tem a cópia dele. Quem copia é a unidade possessio-sync-bundle do host (units.sh), como o usuário 65532, a cada
+#   troca do pacote; o start.sh copia uma vez na subida. Montar o arquivo do stateDir direto não serve: o gate grava por
+#   rename, e o arquivo montado ficaria preso ao pacote de quando a console subiu.
+# - -sync-bundle entra pelo entrypoint, não pelo command: o Compose troca o command inteiro, e este arquivo se soma
+#   tanto ao da produção quanto ao da matrícula (compose.enroll.yaml). O entrypoint é o da imagem
+#   (deploy/container/images/go-service.Dockerfile) mais a opção; go/console/compose_test.go confere os dois.
+
+x-hardening: &hardening
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true", "${POSSESSIO_SECOPT_DEFAULT:-apparmor=possessio-default}"]
+  restart: unless-stopped
+  logging: { driver: json-file, options: { max-size: "10m", max-file: "5" } }
+
+services:
+  gate:
+    <<: *hardening
+    user: "65532:65532"
+    environment:
+      POSSESSIO_SYNC_CONFIG: /etc/possessio/sync/sync.json
+    volumes:
+      - ${POSSESSIO_CONFIG_DIR:-/etc/possessio}/sync:/etc/possessio/sync:ro
+      - ${POSSESSIO_DATA_DIR:-/srv/possessio}/sync-state:/var/lib/possessio-sync
+
+  console:
+    <<: *hardening
+    user: "65532:65532"
+    entrypoint: ["/possessio-console", "-sync-bundle", "/var/lib/possessio-sync-bundle/bundle.json"]
+    volumes:
+      # Só a cópia do pacote aplicado, só leitura; nunca o stateDir do gate (âncora, registro, estado).
+      - ${POSSESSIO_DATA_DIR:-/srv/possessio}/sync-bundle:/var/lib/possessio-sync-bundle:ro

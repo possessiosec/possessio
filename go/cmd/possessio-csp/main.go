@@ -19,6 +19,7 @@ package main
 
 import (
 	"bufio"
+	"crypto/tls"
 	"encoding/json"
 	"errors"
 	"flag"
@@ -33,6 +34,7 @@ import (
 
 	"possessiosec.com/possessio/go/csp"
 	"possessiosec.com/possessio/go/gate"
+	"possessiosec.com/possessio/go/internal/handover"
 )
 
 func main() {
@@ -208,6 +210,29 @@ func usage() {
 	os.Exit(2)
 }
 
+// end closes the process after its server: nil is a drain that finished (BK-OP61).
+func end(err error) {
+	if err != nil {
+		fail(err)
+	}
+}
+
+// readyMux is the health listener: /readyz answers while new requests may still come here, and 503 from the moment
+// the process says it is leaving (BK-OP61), so the edge stops choosing it.
+func readyMux(leave *handover.Drainer, body func() []any, logger *log.Logger) *http.ServeMux {
+	mux := http.NewServeMux()
+	mux.HandleFunc("/readyz", func(w http.ResponseWriter, _ *http.Request) {
+		if !leave.Ready() {
+			http.Error(w, "leaving", http.StatusServiceUnavailable)
+			return
+		}
+		if _, err := fmt.Fprintln(w, body()...); err != nil {
+			logger.Printf("possessio-csp: readyz: %v", err) // o cliente já foi embora; não há a quem responder
+		}
+	})
+	return mux
+}
+
 func fail(err error) {
 	fmt.Fprintln(os.Stderr, "possessio-csp:", err)
 	os.Exit(1)
@@ -284,6 +309,7 @@ func draft(p *csp.Policy, cs []csp.Candidate) *csp.Policy {
 
 func serve(dir, events string, maxBytes, learn int64, listen, health string, tf tlsFlags) {
 	logger := log.New(os.Stdout, "", log.LstdFlags|log.LUTC)
+	leave := handover.OnTerm()
 	store := csp.Store{Dir: dir}
 	p, err := store.Current()
 	if err != nil {
@@ -319,29 +345,29 @@ func serve(dir, events string, maxBytes, learn int64, listen, health string, tf 
 			}
 		}
 	}()
-	go func() {
-		mux := http.NewServeMux()
-		mux.HandleFunc("/readyz", func(w http.ResponseWriter, _ *http.Request) {
-			if _, err := fmt.Fprintln(w, "ok version", s.Policy().Version); err != nil {
-				logger.Printf("possessio-csp: readyz: %v", err)
-			}
-		})
-		srv := &http.Server{Addr: health, Handler: mux, ReadHeaderTimeout: 2 * time.Second}
-		logger.Printf("possessio-csp: health %v", srv.ListenAndServe())
-	}()
 	lis, err := net.Listen("tcp", listen)
 	if err != nil {
 		fail(err)
 	}
-	if tf.cert == "" {
-		fail(csp.Serve(lis, s)) // só no loopback (planListen)
+	var cfg *tls.Config
+	if tf.cert != "" {
+		if cfg, err = gate.ServerTLS(gate.TLSFiles{CA: tf.clientCA, Cert: tf.cert, Key: tf.key}); err != nil {
+			fail(err)
+		}
 	}
-	cfg, err := gate.ServerTLS(gate.TLSFiles{CA: tf.clientCA, Cert: tf.cert, Key: tf.key})
-	if err != nil {
-		fail(err)
+	// /readyz só depois da porta do ext_proc aberta e do certificado lido: antes disso a borda escolheria uma instância
+	// que não responde, ou que morre no passo seguinte (BK-OP64, ST-1222).
+	go func() {
+		mux := readyMux(leave, func() []any { return []any{"ok version", s.Policy().Version} }, logger)
+		srv := &http.Server{Addr: health, Handler: mux, ReadHeaderTimeout: 2 * time.Second}
+		logger.Printf("possessio-csp: health %v", srv.ListenAndServe())
+	}()
+	if cfg == nil {
+		end(csp.Serve(leave, lis, s)) // só no loopback (planListen)
+		return
 	}
 	logger.Printf("possessio-csp: ext_proc mTLS %s, callers %s", lis.Addr(), tf.callers)
-	fail(csp.ServeTLS(lis, s, cfg, tf.callerSet()))
+	end(csp.ServeTLS(leave, lis, s, cfg, tf.callerSet()))
 }
 
 // tlsFlags: mTLS do ext_proc (BK-H50), no mesmo padrão do possessio-waf.

@@ -13,14 +13,20 @@ import (
 	extprocv3 "github.com/envoyproxy/go-control-plane/envoy/service/ext_proc/v3"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials/insecure"
+	"google.golang.org/grpc/metadata"
 	"google.golang.org/grpc/test/bufconn"
 	"google.golang.org/protobuf/proto"
 )
 
 func epClient(t *testing.T, g *Guard) extprocv3.ExternalProcessorClient {
 	t.Helper()
+	return epClientFor(t, NewExtProc(g))
+}
+
+func epClientFor(t *testing.T, ep *ExtProc) extprocv3.ExternalProcessorClient {
+	t.Helper()
 	lis := bufconn.Listen(1 << 20)
-	go func() { _ = Serve(lis, NewExtProc(g)) }()
+	go func() { _ = Serve(lis, ep) }()
 	conn, err := grpc.NewClient("passthrough:///bufnet",
 		grpc.WithContextDialer(func(context.Context, string) (net.Conn, error) { return lis.Dial() }),
 		grpc.WithTransportCredentials(insecure.NewCredentials()))
@@ -56,8 +62,18 @@ func (s stream) send(m *extprocv3.ProcessingRequest) *extprocv3.ProcessingRespon
 	return r
 }
 
+// open is a stream from the synchronous filter, which sends its mode as metadata like the generated edge.
 func open(t *testing.T, c extprocv3.ExternalProcessorClient) stream {
-	s, err := c.Process(context.Background())
+	return openMode(t, c, "enforce")
+}
+
+// openMode opens a stream with these values of the mode metadata (none, one or several).
+func openMode(t *testing.T, c extprocv3.ExternalProcessorClient, modes ...string) stream {
+	ctx := context.Background()
+	for _, m := range modes {
+		ctx = metadata.AppendToOutgoingContext(ctx, ModeMetadata, m)
+	}
+	s, err := c.Process(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -89,14 +105,14 @@ func TestExtProcCoveredLeakBlocked(t *testing.T) {
 	s := open(t, c)
 	r := s.send(reqHeaders(true, ":path", "/conta/?id=2", "possessio-context", "valid", "accept-encoding", "gzip"))
 	rh := r.GetRequestHeaders()
-	if rh == nil || !proto.Equal(r.GetModeOverride(), ModeCovered) {
-		t.Fatalf("covered route asks for the buffered response body: %v", r)
+	if rh == nil || r.GetModeOverride() != nil {
+		t.Fatalf("the body mode is asked for with the response headers: %v", r)
 	}
 	if rm := rh.GetResponse().GetHeaderMutation().GetRemoveHeaders(); len(rm) != 1 || rm[0] != "accept-encoding" {
 		t.Fatalf("accept-encoding must be removed: %v", rh)
 	}
-	if r = s.send(respHeaders(":status", "200", "content-type", "text/html")); r.GetResponseHeaders() == nil {
-		t.Fatalf("headers continue: %v", r)
+	if r = s.send(respHeaders(":status", "200", "content-type", "text/html")); r.GetResponseHeaders() == nil || !proto.Equal(r.GetModeOverride(), ModeCovered) {
+		t.Fatalf("headers continue and the body is held: %v", r)
 	}
 	r = s.send(respBody("<td>" + canB + "</td>"))
 	if ir := r.GetImmediateResponse(); ir == nil || ir.GetStatus().GetCode() != 403 || string(ir.GetBody()) != "forbidden\n" {
@@ -152,14 +168,15 @@ func TestExtProcPartialBodyFailsClosed(t *testing.T) {
 	s.send(respHeaders(":status", "200"))
 	r := s.send(&extprocv3.ProcessingRequest{Request: &extprocv3.ProcessingRequest_ResponseBody{
 		ResponseBody: &extprocv3.HttpBody{Body: []byte("part"), EndOfStream: false}}})
-	if ir := r.GetImmediateResponse(); ir == nil || ir.GetStatus().GetCode() != 503 {
-		t.Fatalf("streamed body is refused: %v", r)
+	if ir := r.GetImmediateResponse(); ir == nil || ir.GetStatus().GetCode() != 403 {
+		t.Fatalf("a body larger than the edge holds is refused: %v", r)
 	}
 }
 
 func TestOverrideModesAreDistinct(t *testing.T) {
-	if proto.Equal(ModeLogin, ModeCovered) || ModeLogin.GetRequestBodyMode() != filterv3.ProcessingMode_BUFFERED ||
-		ModeCovered.GetResponseBodyMode() != filterv3.ProcessingMode_BUFFERED {
+	if proto.Equal(ModeLogin, ModeCovered) || ModeLogin.GetRequestBodyMode() != filterv3.ProcessingMode_BUFFERED_PARTIAL ||
+		ModeCovered.GetResponseBodyMode() != filterv3.ProcessingMode_BUFFERED_PARTIAL ||
+		ModeObserve.GetResponseBodyMode() != filterv3.ProcessingMode_STREAMED {
 		t.Fatal("override modes")
 	}
 }

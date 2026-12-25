@@ -284,6 +284,12 @@ func (a *Agent) Round(ctx context.Context) (Status, error) {
 	st.Machine = Machine{CPUs: host.CPUs, Load1: load1(), Mem: host.Mem, MemAvailable: host.MemAvailable,
 		DiskTotal: host.DiskTotal, DiskFree: host.DiskFree, Inodes: host.Inodes, InodesFree: host.InodesFree}
 
+	// What is turned on may have changed since the last round (egress.sh on).
+	if _, svcs, err := a.cfg.Profile(); err != nil {
+		errs = append(errs, "perfil de capacidade: "+err.Error())
+	} else {
+		a.svcs = svcs
+	}
 	snap, qev, err := a.quotas.Enforce()
 	if err != nil {
 		errs = append(errs, err.Error())

@@ -21,6 +21,7 @@ HARD="$BUNDLE/deploy/hardening"
 . "$HERE/lib/ui.sh"
 RISK_TEXT_FILE="$HERE/software-kms-risk.txt"
 . "$HERE/lib/software-risk.sh"
+. "$HERE/lib/upgrade.sh"
 
 answers="" yes=0 allow_reboot=0
 while [ $# -gt 0 ]; do
@@ -45,7 +46,9 @@ ui_init
 if [ -t 1 ] && [ -z "$answers" ] && [ "$yes" = 0 ] && [ "${UI_PLAIN:-0}" != 1 ] && (: </dev/tty) 2>/dev/null; then UI_INTERACTIVE=1; fi
 done_step() { grep -qx "$1" "$STATE_DIR/state" 2>/dev/null; }
 mark() { done_step "$1" || echo "$1" >>"$STATE_DIR/state"; }
-die() { ui_err "$1"; ui_info "registro completo: $UI_LOG"; exit "${2:-1}"; }
+# back: numa atualização, até a troca começar, a versão que continua no ar; parar antes disso volta a apontar para ela.
+back=""
+die() { [ -z "$back" ] || ln -sfn "$back" /opt/possessio/current; ui_err "$1"; ui_info "registro completo: $UI_LOG"; exit "${2:-1}"; }
 TOTAL=9
 
 # Respostas: só chaves conhecidas, sem executar o arquivo (BK-CD67). Valem também as salvas de uma rodada anterior.
@@ -175,6 +178,13 @@ if sh "$HERE/fail2ban-install.sh" can-install >/dev/null 2>&1 || command -v fail
 fi
 if [ -n "$blocks" ]; then printf '%s\n' "$blocks" | sed 's/^  \[BLOQ \] */    /' >&2; die "este host não pode receber a pilha ainda (itens acima)"; fi
 ui_ok "host aceito (CPU, distribuição, runtime, LSM e seccomp)"
+
+# Instalação que já existe (BK-CD87): daqui em diante é uma atualização, e a configuração fica.
+over=0 prev_ver=$(up_version)
+if up_installed; then
+  over=1; ui_info "este host já tem o Possessio${prev_ver:+ $prev_ver}: atualização; aplicações, configuração do gate, modos e certificados ficam"
+fi
+up_wants || die "não consegui corrigir a unidade possessio-stack; nada foi mudado neste host"
 
 # ------------------------------------------------------------------ 2. atualizações
 ui_step 2 $TOTAL "Aplicar todas as atualizações do sistema"
@@ -358,6 +368,7 @@ ui_ok "respostas guardadas em $STATE_DIR/answers.env (servem de --answers em out
 
 # ------------------------------------------------------------------ 6. runtime
 ui_step 6 $TOTAL "Preparar o runtime de contêiner"
+[ "$over" = 0 ] || back=$prev_ver
 ui_run "perfis de LSM, seccomp, diretórios, cosign e serviço systemd" sh "$HERE/install.sh" apply --install-cosign --systemd --idp "${POSSESSIO_IDP:-none}" \
   ${POSSESSIO_ACCEPT_NO_LSM:+--accept-no-lsm} ${POSSESSIO_SIGNER_ISSUER:+--signer-issuer "$POSSESSIO_SIGNER_ISSUER"} \
   ${POSSESSIO_SIGNER_IDENTITY:+--signer-identity "$POSSESSIO_SIGNER_IDENTITY"} ${POSSESSIO_TRUST_POLICY:+--trust-policy "$POSSESSIO_TRUST_POLICY"} \
@@ -386,7 +397,10 @@ install -m 0440 -o 0 -g 65532 "$CA/envoy/envoy.key" "$PKI/envoy/"; install -m 04
 # Borda pública: o certificado respondido, ou um autoassinado com os nomes das aplicações. Vai para edge.crt/edge.key:
 # envoy.crt/envoy.key acima são do Envoy no mTLS interno (WAF e gate só aceitam a CA interna). Gravar o público por
 # cima deles fazia o WAF recusar o Envoy (unknown CA) e todo pedido virar 500.
-if [ "$POSSESSIO_TLS" = files ]; then
+edge_was=$(cksum "$PKI/envoy/edge.crt" 2>/dev/null || true) edge_nm=""; [ "${POSSESSIO_ENROLL_DEVICES:-off}" = on ] && edge_nm=$POSSESSIO_ENROLL_DEVICES_HOST
+if up_edge_stays "$PKI/envoy/edge.crt" "$PKI/envoy/edge.key" "$POSSESSIO_TLS" "${POSSESSIO_TLS_CERT:-}" "$edge_nm"; then
+  ui_ok "certificado público mantido (vale até $(openssl x509 -in "$PKI/envoy/edge.crt" -noout -enddate | cut -d= -f2))"
+elif [ "$POSSESSIO_TLS" = files ]; then
   # S-0064 (BK-CA06): é a cadeia que os navegadores veem; CA P-256 avisa e, a partir do corte do Chrome
   # (cutoff em check-cert-curves.sh), é recusada.
   curves=$(bash "$HARD/check-cert-curves.sh" --borda-publica "$POSSESSIO_TLS_CERT" 2>&1) || die "certificado público recusado: $curves"
@@ -400,9 +414,15 @@ else
   chown 0:65532 "$PKI/envoy/edge.key"; chmod 0440 "$PKI/envoy/edge.key"; chmod 0644 "$PKI/envoy/edge.crt"
   ui_warn "certificado público autoassinado (teste): troque por um de verdade antes de abrir para clientes"
 fi
+# O Envoy só lê o certificado ao subir: numa atualização, um certificado novo pede a troca dele.
+[ "$over" = 0 ] || [ "$edge_was" = "$(cksum "$PKI/envoy/edge.crt")" ] || : >/etc/possessio/envoy-recreate.pending
 # CA de aparelhos: enquanto a PKI de aparelhos (step-ca) não existe, a interna ocupa o arquivo; as rotas estão em monitor.
 [ -f "$PKI/envoy/device-ca.crt" ] || install -m 0644 "$CA/ca.crt" "$PKI/envoy/device-ca.crt"
-w() { install -m "$1" -o "$2" -g "$2" /dev/stdin "$SEC/$3"; }
+# Segredo igual não é regravado: o contêiner no ar monta o arquivo, e um arquivo novo no lugar não chegaria a ele.
+w() {
+  cat >"$SEC/.w" && chmod 0600 "$SEC/.w" || die "não consegui gravar em $SEC"
+  cmp -s "$SEC/.w" "$SEC/$3" || install -m "$1" -o "$2" -g "$2" "$SEC/.w" "$SEC/$3"; rm -f "$SEC/.w"
+}
 for k in redis-gate-password postgres-gate-password; do [ -f "$SEC/$k" ] || openssl rand -hex 24 | tr -d '\n' | w 0400 65532 "$k"; done
 # Segredo do desafio externo (Turnstile ou reCAPTCHA): vazio até o admin gravar com apps.sh challenge-secret.
 [ -f "$SEC/challenge-secret" ] || w 0400 65532 challenge-secret </dev/null
@@ -411,7 +431,7 @@ for k in redis-gate-password postgres-gate-password; do [ -f "$SEC/$k" ] || open
 [ -f "$SEC/deceive-key" ] || openssl rand -hex 32 | tr -d '\n' | w 0400 65532 deceive-key
 [ -f "$SEC/postgres-admin-password" ] || openssl rand -hex 24 | tr -d '\n' | w 0400 70 postgres-admin-password
 h=$(openssl dgst -sha256 -r "$SEC/redis-gate-password" | cut -d' ' -f1)
-printf 'user default off\nuser health on nopass -@all +ping\nuser possessio-gate on #%s ~possessio:jti:* ~possessio:appsess:* -@all +set +getex +auth +ping\n' "$h" | w 0400 65532 redis-users.acl
+[ -f "$SEC/redis-users.acl" ] || printf 'user default off\nuser health on nopass -@all +ping\nuser possessio-gate on #%s ~possessio:jti:* ~possessio:appsess:* -@all +set +getex +auth +ping\n' "$h" | w 0400 65532 redis-users.acl
 w 0400 65532 gate-tls.key <"$CA/gate/gate.key"; w 0400 65532 redis-tls.key <"$CA/redis/redis.key"
 w 0400 65532 collector-tls.key <"$CA/collector/collector.key"; w 0600 70 postgres-tls.key <"$CA/postgres/postgres.key"
 # Telemetria e SIEM (BK-T83): certificados dela e da console, chave de pseudônimo e pastas. A chave da trilha sai da
@@ -464,15 +484,22 @@ else
 } >/etc/possessio/apps.env
 fi
 chmod 0644 /etc/possessio/apps.env
-sh "$HERE/apps.sh" render /etc/possessio/apps.env /etc/possessio/possessio-gate.json /etc/possessio/envoy.yaml "$CUR/deploy/hardening/mtls/envoy-production.yaml" \
-  /etc/possessio/compose.relay.yaml 2>>"$UI_LOG" || die "aplicações inválidas (veja o registro)"
+# Numa atualização o gate.json fica como está: nele estão as chaves do provedor de identidade e o que o operador mudou.
+if [ "$over" = 1 ]; then up_edge >>"$UI_LOG" 2>&1 || die "a borda não foi gerada de novo (veja o registro); a de antes continua no ar"
+else sh "$HERE/apps.sh" render /etc/possessio/apps.env /etc/possessio/possessio-gate.json /etc/possessio/envoy.yaml "$CUR/deploy/hardening/mtls/envoy-production.yaml" \
+  /etc/possessio/compose.relay.yaml 2>>"$UI_LOG" || die "aplicações inválidas (veja o registro)"; fi
 install -d -m 0755 /etc/possessio/relay
 install -d -m 0700 -o 65532 -g 65532 /srv/possessio/relay
 chmod 0644 /etc/possessio/possessio-gate.json /etc/possessio/envoy.yaml
 # Só na primeira vez: rodar o assistente de novo não rebaixa um WAF já promovido (BK-WAF35, só um humano rebaixa).
 [ -f /etc/possessio/possessio-waf.json ] || printf '{"mode":"monitor"}\n' >/etc/possessio/possessio-waf.json; chmod 0644 /etc/possessio/possessio-waf.json
 "$CUR/deploy/hardening/check-edge-tls.sh" - </etc/possessio/envoy.yaml >>"$UI_LOG" 2>&1 || die "configuração da borda não passou no check-edge-tls"
-ui_ok "borda: $(sed -n 's/^POSSESSIO_APPS=//p' /etc/possessio/apps.env) aplicação(ões), TLS restrito, WAF e gate antes do destino; gate em monitor até $exp"
+gate_txt="em monitor até $exp" waf_txt="monitor: registra, não bloqueia ainda"
+if [ "$over" = 1 ]; then
+  gate_txt="como estava, rota a rota (veja os modos na console)"
+  waf_txt="como estava: $(sed -n 's/.*"mode" *: *"\([a-z]*\)".*/\1/p' /etc/possessio/possessio-waf.json | head -1)"
+fi
+ui_ok "borda: $(sed -n 's/^POSSESSIO_APPS=//p' /etc/possessio/apps.env) aplicação(ões), TLS restrito, WAF e gate antes do destino; gate $gate_txt"
 # Decisões para o start.sh: segredos persistentes, configuração gerada, Vault local.
 kms_env=POSSESSIO_LOCAL_VAULT=1
 [ "$POSSESSIO_KMS" = cloud ] && kms_env="POSSESSIO_GATE_ASSERTION_KEY=$POSSESSIO_KMS_REF"
@@ -487,8 +514,14 @@ ui_step 8 $TOTAL "Verificar a assinatura de cada imagem e subir a pilha"
 svcs="envoy waf gate redis postgres collector console telemetry history csp csp-auto"
 [ "${POSSESSIO_IDP:-none}" = keycloak ] && svcs="$svcs keycloak"
 [ "${POSSESSIO_ENROLL_DEVICES:-off}" = on ] && svcs="$svcs enroll"
-# shellcheck disable=SC2086  # svcs é uma lista de serviços
-"$CUR/deploy/hardening/compose/start.sh" $svcs >>"$UI_LOG" 2>&1 &
+[ "${POSSESSIO_EGRESS:-off}" = on ] && svcs="$svcs egress"
+# Atualização: a pilha inteira, relays também, na ordem da troca sem queda, e com volta se a versão nova não subir.
+back=""
+if [ "$over" = 1 ]; then up_start "$prev_ver" >>"$UI_LOG" 2>&1 &
+else
+  # shellcheck disable=SC2086  # svcs é uma lista de serviços
+  "$CUR/deploy/hardening/compose/start.sh" $svcs >>"$UI_LOG" 2>&1 &
+fi
 pid=$!
 want=$(printf '%s' "$svcs" | wc -w | tr -d ' ')
 while kill -0 "$pid" 2>/dev/null; do
@@ -496,11 +529,16 @@ while kill -0 "$pid" 2>/dev/null; do
   ui_bar "$up" "$want" "contêineres de pé"; sleep 2
 done
 wait "$pid"; rc=$?; ui_bar_done
+if [ "$rc" != 0 ] && [ "$over" = 1 ] && [ "$(up_version)" = "$prev_ver" ]; then
+  [ "$rc" = 1 ] || die "a versão nova não subiu, e a volta para $prev_ver também falhou: rode sudo $CUR/deploy/hardening/compose/start.sh"
+  die "a versão nova não subiu; este host segue com a $prev_ver (veja o motivo no registro)"
+fi
 [ "$rc" = 0 ] || die "start.sh recusou ou falhou (veja verify/assinatura no registro)"
 # Serviço desligado ou sem como preparar não sobe, e a pilha fica com um a menos; o start.sh diz o motivo.
 has() { [ -n "$(docker ps -aq --filter label=possessio.component="$1" 2>/dev/null)" ]; }
 tel=1; has telemetry || { tel=0; want=$((want - 1)); }
 for s in history csp csp-auto; do has "$s" || want=$((want - 1)); done
+[ "$over" = 0 ] || want=$(docker ps -q --filter label=possessio.component | wc -l | tr -d ' ')
 ui_ok "$(grep -c '^ok: ' "$UI_LOG" 2>/dev/null || echo 0) verificação(ões) de assinatura e digest aceitas antes de subir"
 i=0
 while [ $i -lt 60 ]; do
@@ -512,7 +550,8 @@ done
 ui_bar_done
 # Relays (BK-RY33): com o gate de pé, o JWKS público dele; depois um relay por aplicação, em observação.
 relays=$(sed -n 's/^POSSESSIO_APP_[1-9]_NAME=/relay-/p' /etc/possessio/apps.env | tr '\n' ' ')
-if [ -f /etc/possessio/compose.relay.yaml ]; then
+if [ "$over" = 1 ] && [ -s /etc/possessio/relay/gate-jwks.json ]; then :  # subiram com a pilha
+elif [ -f /etc/possessio/compose.relay.yaml ]; then
   if ! "$CUR/deploy/hardening/compose/start.sh" --gate-jwks >/etc/possessio/relay/gate-jwks.json 2>>"$UI_LOG" \
     || ! grep -q '"kty":"EC"' /etc/possessio/relay/gate-jwks.json; then die "não consegui o JWKS do gate para os relays"; fi
   chmod 0644 /etc/possessio/relay/gate-jwks.json
@@ -568,8 +607,9 @@ else ui_summary_row "chave do gate" warn "KMS VIRTUAL (Vault local, em software)
 if [ "${POSSESSIO_IDP:-none}" = keycloak ]; then ui_summary_row "login" ok "Keycloak da suíte"; else ui_summary_row "login" ok "interno (passkey no gate)"; fi
 if [ "${POSSESSIO_ENROLL_DEVICES:-off}" = on ]; then ui_summary_row "matrícula de aparelhos" ok "https://$POSSESSIO_ENROLL_DEVICES_HOST, CA de aparelhos em arquivo (step-ca é o próximo passo)"
 else ui_summary_row "matrícula de aparelhos" off "desligada (sudo devices.sh setup liga)"; fi
-ui_summary_row "WAF (OWASP CRS)" warn "monitor: registra, não bloqueia ainda"
-ui_summary_row "gate (DPoP, mTLS)" warn "monitor até $exp, dono $POSSESSIO_MODE_OWNER"
+ui_summary_row "WAF (OWASP CRS)" warn "$waf_txt"
+if [ "$over" = 1 ]; then ui_summary_row "gate (DPoP, mTLS)" warn "$gate_txt"
+else ui_summary_row "gate (DPoP, mTLS)" warn "monitor até $exp, dono $POSSESSIO_MODE_OWNER"; fi
 if [ -f /etc/possessio/advisor/advisor.json ] && [ ! -f /etc/possessio/advisor/timer.off ]; then ui_summary_row "conselheira de IA" ok "ligada, uma rodada por hora; só sugere, você aprova"
 else ui_summary_row "conselheira de IA" off "desligada (opcional); ligue pela console, tela Conselheira de IA"; fi
 fw=$( (ufw status 2>/dev/null | head -1) || (firewall-cmd --state 2>/dev/null) ); ui_summary_row "firewall do host" ok "${fw:-ativo}; entrada: $ssh_port, 8443, 9443"

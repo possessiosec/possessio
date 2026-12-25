@@ -601,6 +601,11 @@ func TestElevation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// Aqui contam os relógios das elevações; o da sessão (60 x 20 ms = 1,2 s) acabava com ela no meio do teste numa
+	// máquina carregada. O fim da sessão pelo tempo tem o seu próprio teste (EndReason "expired").
+	b.mu.Lock()
+	b.s.timer.Stop()
+	b.mu.Unlock()
 	c, err := dial(info.URL, k, info.HostKey, Account)
 	if err != nil {
 		t.Fatal(err)
@@ -688,13 +693,20 @@ func TestElevation(t *testing.T) {
 	go func() { o, _, _ := runCmd(t, c, `possessio-elevate why`); done <- o }()
 	r = pending()
 	b.mu.Lock()
-	b.s.info.Expires = time.Now().Add(100 * time.Millisecond)
+	// 30 minutos de 1 s passam do fim da sessão, daqui a 5 s: o teto corta. Com 100 ms de sessão, a leitura abaixo
+	// perdia a corrida para o relógio da elevação numa máquina carregada.
+	b.cfg.MinuteUnit = time.Second
+	b.s.info.Expires = time.Now().Add(5 * time.Second)
 	b.mu.Unlock()
 	if err := b.Decide(r.ID, DecideElevate30, "ana"); err != nil {
 		t.Fatal(err)
 	}
 	<-done
-	if e := b.Status().Session.Elevation; e == nil || e.Until.After(b.Status().Session.Expires) {
+	cur := b.Status()
+	if cur.Session == nil {
+		t.Fatal("session ended before its time")
+	}
+	if e := cur.Session.Elevation; e == nil || e.Until.After(cur.Session.Expires) {
 		t.Fatalf("elevation past the session: %+v", e)
 	}
 	_ = b.Stop("ana")

@@ -22,6 +22,24 @@ h_not_called "digest-pinned não chama cosign" "envoyproxy/envoy"
 
 STUB_COSIGN_UNSIGNED="$SUITE" h_run "$S" --policy "$P" "$SUITE"; h_expect "imagem sem assinatura é recusada" 1 "assinatura"
 STUB_COSIGN_NOATTEST="$SUITE" h_run "$S" --policy "$P" "$SUITE"; h_expect "imagem sem atestação é recusada" 1 "atestação"
+# Hora só no carimbo assinado (Redis e Postgres da Chainguard): passa, com a mesma identidade e o mesmo emissor, e sem
+# desligar o log. Sem hora nenhuma, ou assinada por outro, continua recusada.
+: >"$STUB_LOG"
+STUB_COSIGN_TSA="$CG" h_run "$S" --policy "$P" "$SUITE" "$CG"; h_expect "hora só no carimbo assinado: passa, ao lado de uma com a hora no log" 0
+h_called "o carimbo é conferido com a identidade" "cosign verify --use-signed-timestamps --certificate-identity-regexp ^https://github"
+h_not_called "sem afrouxar a conferência" "insecure"
+STUB_COSIGN_TSA="$SUITE" h_run "$S" --policy "$P" "$SUITE"; h_expect "atestações com a hora só no carimbo: passam" 0
+STUB_COSIGN_UNSIGNED="$CG" h_run "$S" --policy "$P" "$CG"; h_expect "sem hora provada ou sem a assinatura esperada: recusada nas duas tentativas" 1 "assinatura válida"
+STUB_COSIGN_TSA="$CG" STUB_COSIGN_UNSIGNED="$CG" h_run "$S" --policy "$P" "$CG"; h_expect "carimbo de tempo não salva assinatura de outro" 1 "assinatura válida"
+# O carimbo certo não dispensa o log nem a identidade: fora do log, ou assinada por outra identidade, recusa nas duas
+# tentativas, na imagem e na atestação; e nenhuma tentativa desliga o log, o SCT ou a infraestrutura pública.
+: >"$STUB_LOG"
+STUB_COSIGN_TSA="$CG" STUB_COSIGN_NOTLOG="$CG" h_run "$S" --policy "$P" "$CG"; h_expect "carimbo de tempo não salva assinatura fora do log" 1 "transparency log"
+[ "$(grep -c "^cosign verify .*$CG" "$STUB_LOG")" = 2 ] && h_pass "fora do log: as duas tentativas foram feitas e recusaram" || h_failed "tentativas fora do log" "$(cat "$STUB_LOG")"
+STUB_COSIGN_TSA="$CG" STUB_COSIGN_OTHERID="$CG" h_run "$S" --policy "$P" "$CG"; h_expect "carimbo de tempo não salva identidade diferente" 1 "expected identities"
+STUB_COSIGN_TSA="$SUITE" STUB_COSIGN_NOTLOG="$SUITE" h_run "$S" --policy "$P" "$SUITE"; h_expect "atestação fora do log recusada também com o carimbo" 1 "assinatura válida"
+h_not_called "nenhuma tentativa desliga a infraestrutura pública" "private-infrastructure"
+h_not_called "nenhuma tentativa ignora o log ou o SCT" "--insecure-ignore"
 # Homologação na Magalu: imagens da release privadas no registro. A mensagem tem de dizer isso, não "sem assinatura".
 STUB_COSIGN_PRIVATE="$SUITE" h_run "$S" --policy "$P" "$SUITE"; h_expect "registro que exige login é dito como imagem privada" 1 "imagem não é pública"
 POSSESSIO_SIGNER_IDENTITY='' h_run "$S" --policy "$P" "$SUITE"; h_expect "sem identidade configurada falha fechado" 1 "POSSESSIO_SIGNER_IDENTITY"

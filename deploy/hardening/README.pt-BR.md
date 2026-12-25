@@ -14,6 +14,7 @@ status de cada regra no §5. Scripts em bash 3.2, rodados da raiz do repositóri
 | `sign.sh`, `verify.sh`, `trust-policy.txt` | Assinatura de imagens (cosign keyless, SBOM CycloneDX + SPDX, provenance SLSA v1) e verificação por política (BK-H20, BK-H22). Versões das ferramentas de `tools/ci/versions.env` |
 | `images/` | Dockerfiles multi-stage em bases Chainguard por digest, sem shell, usuário 65532 (BK-H10) |
 | `compose/` | Perfil de produção e `start.sh`, que recusa tag e imagem não verificada antes do `docker compose up` |
+| `compose/rollover.sh` | Usado pelo `start.sh`: troca o gate, o WAF, a política do navegador e o Envoy lado a lado, e liga a página de manutenção quando o componente só pode ser trocado no lugar ([operations.pt-BR.md §13](../../spec/suite/operations.pt-BR.md)). `POSSESSIO_ROLLOVER=off` desliga |
 | `k8s/` | Base Kustomize e overlay de produção: PodSecurity restricted, securityContext, sidecars do SPIRE e do Vault Agent, NetworkPolicy default-deny (BK-H51), Kyverno verifyImages e require-digest |
 | `apparmor/`, `seccomp/` | Perfil `possessio-default`; perfis da borda `possessio-envoy`, `possessio-waf` e seccomp `envoy.json`, `possessio-waf.json`, `possessio-gate.json` (BK-EX30, BK-EX31, BK-EX38) |
 | `tetragon/` | `TracingPolicy` por componente (`possessio-<componente>-<motivo>`), monitor e enforce (BK-H31) |

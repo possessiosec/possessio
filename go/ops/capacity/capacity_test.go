@@ -12,7 +12,14 @@ import (
 
 const GiB = int64(1) << 30
 
+// realProfile is what a host with the defaults runs: no optional service.
 func realProfile(t *testing.T) (Profile, []Service) {
+	t.Helper()
+	p, all := shippedProfile(t)
+	return p, Enabled(all, func(string) string { return "" })
+}
+
+func shippedProfile(t *testing.T) (Profile, []Service) {
 	t.Helper()
 	root := filepath.Join("..", "..", "..", "deploy", "hardening")
 	f, err := os.Open(filepath.Clean(filepath.Join(root, "capacity.conf")))
@@ -40,6 +47,7 @@ func realProfile(t *testing.T) (Profile, []Service) {
 // numbers the installer test also checks hold here.
 func TestRealProfileInstall(t *testing.T) {
 	p, svcs := realProfile(t)
+	_, all := shippedProfile(t)
 	if len(svcs) != 11 {
 		t.Fatalf("serviços = %d, quero 11: %+v", len(svcs), svcs)
 	}
@@ -51,6 +59,14 @@ func TestRealProfileInstall(t *testing.T) {
 	// 4,25 GiB em execução + 1,25 GiB de canário (sem redis, postgres, telemetria, história e CSP) + 2 GiB do sistema.
 	if r.Need.Mem != 7*GiB+512*MiB {
 		t.Fatalf("memória = %s, quero 7,5 GiB", Human(r.Need.Mem))
+	}
+	// BK-CD85: a guarda de saída é opcional; ligada, soma os 192 MiB dela uma vez, porque o canário usa a mesma.
+	on := Enabled(all, func(k string) string { return map[string]string{"POSSESSIO_EGRESS": "on"}[k] })
+	if w := Install(p, on, big); len(on) != 12 || w.Need.Mem != r.Need.Mem+192*MiB {
+		t.Fatalf("com a guarda de saída: %d serviços, %s", len(on), Human(w.Need.Mem))
+	}
+	if off := Enabled(all, func(string) string { return "off" }); len(off) != 11 {
+		t.Fatalf("desligada conta: %d serviços", len(off))
 	}
 	// 4 versões de imagem (6 GiB) + cotas sem o engano (63 GiB) + reserva (4 GiB).
 	if r.Need.Disk != 73*GiB {

@@ -23,7 +23,7 @@ The HTTP layer validates the access token and the DPoP proof with `possessio-ser
 | `enroll` | DPoP, challenge, CSR, attestation (optional only when the reduced level is allowed); step-up when the user has ever had a device, revoked ones included, and also on the first enrollment when `firstDeviceStepUp` is on (the `possessio-enroll` binary turns it on by default) | new opaque `device_id`, certificate, registry record, audit, notification to the other devices | BK-A10..A13, A15, A16, A18, A19 |
 | `renew` | current certificate over mTLS + DPoP of a `jkt` of the device, CSR with a new key | new certificate for the same `device_id`; old serial revoked after the grace period | BK-A14, A18, A19 |
 | `rebind` | current certificate over mTLS + DPoP of the new key, same `sub` | new `jkt` current, old one previous | BK-A19 |
-| `suspend`, `resume` | operator | `active` ↔ `suspended`; the gate refuses a suspended device | BK-A31 |
+| `suspend`, `resume` | operator | `active` ↔ `suspended`; the gate refuses a suspended device; asking for the state the device already has changes nothing and adds no audit line | BK-A31, BK-CD82 |
 | `revoke` | user or operator | `revoked` (final), CA revokes the current and pending serials, IdP notified | BK-A30, S5 |
 | `sweep` | periodic | revokes serials whose grace ended; retries what the CA refused | BK-A14 |
 

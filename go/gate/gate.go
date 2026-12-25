@@ -275,10 +275,11 @@ type eval struct {
 	device         *server.DeviceRecord
 	amr            []string
 	challenge      bool
-	path           string // caminho normalizado, sem a query
-	sigExempt      bool   // bilhete do navegador assinado dispensa o desafio (BK-BS52)
-	profile        string // perfil de conformidade do caminho (S-0063); vazio fora dele
-	interaction    string // x-fapi-interaction-id devolvido (S-0063)
+	path           string  // caminho normalizado, sem a query
+	sigExempt      bool    // bilhete do navegador assinado dispensa o desafio (BK-BS52)
+	profile        string  // perfil de conformidade do caminho (S-0063); vazio fora dele
+	finding        Finding // what an extension found against a contract
+	interaction    string  // x-fapi-interaction-id devolvido (S-0063)
 }
 
 func (e *eval) fail(reason string, status int, h map[string]string) {

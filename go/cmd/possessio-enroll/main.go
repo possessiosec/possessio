@@ -209,6 +209,13 @@ func attestation(lab bool) enroll.PlatformAttestation {
 }
 
 func main() {
+	if len(os.Args) > 1 { // o serviço não tem argumentos: qualquer um é a linha de comando do operador (BK-CD82)
+		if os.Args[1] != "operator" {
+			_, _ = os.Stderr.WriteString(operatorUsage + "\n")
+			os.Exit(2)
+		}
+		os.Exit(operatorCommand(os.Args[2:], env("POSSESSIO_ENROLL_OPERATOR_LISTEN", "127.0.0.1:9444"), os.Stdout, os.Stderr))
+	}
 	log.SetFlags(log.LUTC | log.Ldate | log.Ltime)
 	lab := env("POSSESSIO_ENROLL_LAB", "false") == "true"
 	clock := time.Now

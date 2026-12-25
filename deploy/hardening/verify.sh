@@ -67,6 +67,17 @@ policy_for() {
   return 1
 }
 
+# keyless <comando do cosign e argumentos>: a assinatura precisa estar no log de transparência e ter a hora provada por
+# terceiro. O log antigo dá a hora na própria entrada; o novo não dá, e quem assina junta o carimbo de uma autoridade de
+# tempo, que o cosign só confere com --use-signed-timestamps. Com a opção ele deixa de aceitar a hora do log antigo, por
+# isso são duas tentativas. Identidade, emissor e log são exigidos nas duas; sem nenhuma das horas, as duas recusam.
+keyless() {
+  local v=$1; shift
+  "$cosign" "$v" "$@" >/dev/null 2>"${TMPDIR:-/tmp}/verify.$$" && return 0
+  grep -qiE 'authentication required|UNAUTHORIZED|denied: ' "${TMPDIR:-/tmp}/verify.$$" && return 1
+  "$cosign" "$v" --use-signed-timestamps "$@" >/dev/null 2>>"${TMPDIR:-/tmp}/verify.$$"
+}
+
 bad=0
 for ref in "${refs[@]}"; do
   if ! h_has_digest "$ref"; then
@@ -119,7 +130,7 @@ for ref in "${refs[@]}"; do
     continue
   fi
   need_cosign || exit 1
-  if ! "$cosign" verify --certificate-identity-regexp "$identity" --certificate-oidc-issuer "$issuer" "$ref" >/dev/null 2>"${TMPDIR:-/tmp}/verify.$$"; then
+  if ! keyless verify --certificate-identity-regexp "$identity" --certificate-oidc-issuer "$issuer" "$ref"; then
     if grep -qiE 'authentication required|UNAUTHORIZED|denied: ' "${TMPDIR:-/tmp}/verify.$$"; then
       echo "recusado: $ref: o registro exige login, a imagem não é pública (a release precisa publicar as imagens abertas)"
     else
@@ -132,7 +143,7 @@ for ref in "${refs[@]}"; do
   ok=1
   if [ "$attest" != - ]; then
     for t in $(printf '%s' "$attest" | tr ',' ' '); do
-      if ! "$cosign" verify-attestation --type "$t" --certificate-identity-regexp "$identity" --certificate-oidc-issuer "$issuer" "$ref" >/dev/null 2>"${TMPDIR:-/tmp}/verify.$$"; then
+      if ! keyless verify-attestation --type "$t" --certificate-identity-regexp "$identity" --certificate-oidc-issuer "$issuer" "$ref"; then
         echo "recusado: $ref sem atestação $t válida: $(tail -1 "${TMPDIR:-/tmp}/verify.$$")"
         ok=0
       fi

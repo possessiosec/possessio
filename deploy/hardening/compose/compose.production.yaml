@@ -62,7 +62,9 @@ services:
     <<: *hardening
     image: ${POSSESSIO_WAF_IMAGE:?referência registry/possessio/waf@sha256:... assinada}
     user: "65532:65532"
-    labels: { possessio.component: waf }
+    # Troca lado a lado (BK-OP61): avisa a borda, continua respondendo por 6 s e termina o que tem na mão.
+    labels: { possessio.component: waf, possessio.handover: "1" }
+    stop_grace_period: 30s
     security_opt: ["no-new-privileges:true", "seccomp=${POSSESSIO_SECCOMP_DIR:-/etc/possessio/seccomp}/possessio-waf.json", "${POSSESSIO_SECOPT_WAF:-apparmor=possessio-waf}"]
     # ext_proc só em mTLS, e só para o SPIFFE ID do Envoy (BK-H50, S-0028); certificado relido quando renovado.
     entrypoint: ["/possessio-waf", "serve", "-listen", "0.0.0.0:9192", "-health", "0.0.0.0:9004", "-mode-file", "/etc/possessio/possessio-waf.json", "-tls-cert", "/etc/possessio/tls/waf.crt", "-tls-key", "/etc/possessio/tls/waf.key", "-tls-client-ca", "/etc/possessio/tls/ca.crt", "-tls-callers", "spiffe://example.org/possessio/envoy"]
@@ -84,7 +86,9 @@ services:
     # kernel só permite a membro do grupo. Sem isso o lchown voltava EPERM, a postura inicial não nascia e a borda
     # respondia 429 a todo cliente logo depois da instalação (ensaio do simulador de operador, v0.1.18).
     group_add: ["1729"]
-    labels: { possessio.component: gate }
+    # Troca lado a lado (BK-OP61): avisa a borda, continua respondendo por 6 s e termina o que tem na mão.
+    labels: { possessio.component: gate, possessio.handover: "1" }
+    stop_grace_period: 30s
     # Uma perna na edge (ext_authz do Envoy), outra na core (dados) e a saída para o KMS.
     networks: [edge, core, kms]
     environment:
@@ -96,6 +100,9 @@ services:
       POSSESSIO_HISTORY_FEED_MAX_BYTES: "16777216"
       POSSESSIO_HISTORY_FEED_MAX_AGE: 1h
       POSSESSIO_GATE_CONFIG: /etc/possessio/possessio-gate.json
+      # Contratos por aplicação (BK-G94): arquivo assinado pelo operador, em observação até o guard.sh promote; vazio com
+      # POSSESSIO_GUARD=off.
+      POSSESSIO_GUARD_DIR: ${POSSESSIO_GUARD_DIR-/etc/possessio/guard}
       POSSESSIO_GATE_LISTEN: 0.0.0.0
       # Referência à chave no KMS, não a chave (BK-H40). Credencial do Vault em arquivo, escrita pelo Vault Agent.
       # POSSESSIO_GATE_ASSERTION_KEY no host.env troca o destino (awskms, gcpkms, azurekv, ocikms; softkms só com o
@@ -119,6 +126,8 @@ services:
     secrets: [vault-token, gate-tls-key, redis-gate-password, postgres-gate-password, challenge-secret]
     volumes:
       - ${POSSESSIO_CONFIG_DIR:-/etc/possessio}/possessio-gate.json:/etc/possessio/possessio-gate.json:ro
+      # Contratos, assinatura e a chave pública; a privada fica nos segredos do root e não entra em contêiner nenhum.
+      - ${POSSESSIO_CONFIG_DIR:-/etc/possessio}/guard:/etc/possessio/guard:ro
       # KMS virtual (S-0045): chaves cifradas e aceite de risco, só leitura; vazios quando a chave está num KMS.
       - ${POSSESSIO_CONFIG_DIR:-/etc/possessio}/keys:/etc/possessio/keys:ro
       - ${POSSESSIO_CONFIG_DIR:-/etc/possessio}/risk:/etc/possessio/risk:ro
@@ -218,8 +227,14 @@ services:
       - ${POSSESSIO_DATA_DIR:-/srv/possessio}/envoy-runtime:/etc/envoy/runtime:ro
       - ${POSSESSIO_CONFIG_DIR:-/etc/possessio}/apps.env:/etc/possessio/apps.env:ro
       - ${POSSESSIO_CONFIG_DIR:-/etc/possessio}/possessio-gate.json:/etc/possessio/possessio-gate.json:ro
+      # Contratos por aplicação (BK-CO48): a console confere a assinatura com a pública; quem assina é o guard.sh.
+      - ${POSSESSIO_CONFIG_DIR:-/etc/possessio}/guard:/etc/possessio/guard:ro
       # Bloqueio de atacantes (S-0052): só leitura; o ban.sh reescreve no mesmo inode, então a console vê na hora.
       - ${POSSESSIO_CONFIG_DIR:-/etc/possessio}/ban.env:/etc/possessio/ban.env:ro
+      # Política e pacotes (BK-CO39): só as chaves públicas da raiz do pacote, gravadas por possessio-gate sync-trust a
+      # partir do POSSESSIO_SYNC_CONFIG, só leitura e só aqui. Pasta vazia (instalação padrão, sem plano de controle):
+      # a console mostra o pacote como não verificado (no_trust). Nunca a configuração do sync nem a chave do gate.
+      - ${POSSESSIO_CONFIG_DIR:-/etc/possessio}/sync-trust:/etc/possessio/sync-trust:ro
       # Proteção na frente: lista do fornecedor e situação da última atualização (provider.sh), só leitura.
       - ${POSSESSIO_CONFIG_DIR:-/etc/possessio}/providers:/etc/possessio/providers:ro
       # Só o aceite de risco do KMS virtual (S-0045), nunca as chaves: o banner fixa enquanto houver chave em software.
@@ -242,6 +257,8 @@ services:
       - ${POSSESSIO_DATA_DIR:-/srv/possessio}/csp-policy:/etc/possessio/csp:ro
       - ${POSSESSIO_DATA_DIR:-/srv/possessio}/csp-log:/var/log/possessio-csp:ro
       - ${POSSESSIO_DATA_DIR:-/srv/possessio}/csp-state:/var/lib/possessio-csp:ro
+      # Guarda de saída (S-0038, BK-CO49): situação e achados, sem valor nenhum. Os registros-isca nunca entram aqui.
+      - ${POSSESSIO_DATA_DIR:-/srv/possessio}/egress-log:/var/log/possessio-egress:ro
       # Operação (S-0047, BK-OP55): só a cópia do status que o possessio-ops do host grava; o estado e a chave da
       # trilha dele ficam noutra pasta.
       - ${POSSESSIO_DATA_DIR:-/srv/possessio}/ops:/var/lib/possessio-ops:ro
@@ -259,7 +276,7 @@ services:
       # Identidade que assina a release, no comando de instalação da ponte do suporte remoto.
       POSSESSIO_SIGNER_IDENTITY: "${POSSESSIO_SIGNER_IDENTITY:-}"
       POSSESSIO_SIGNER_ISSUER: "${POSSESSIO_SIGNER_ISSUER:-}"
-    command: ["-listen", "0.0.0.0:9440", "-origin", "http://localhost:9440", "-collector-log", "/var/log/possessio/collector.jsonl", "-state", "/var/lib/possessio-console", "-heartbeat", "60s", "-backup-dir", "/var/lib/possessio/backup", "-gate-log", "/var/log/possessio-gate/decisions.log", "-gate-config", "/etc/possessio/possessio-gate.json", "-apps-file", "/etc/possessio/apps.env", "-ban-file", "/etc/possessio/ban.env", "-providers-dir", "/etc/possessio/providers", "-posture-root", "/etc/envoy/runtime", "-edge-config", "/etc/possessio/envoy.yaml", "-internal-ca", "/etc/possessio/tls/ca.crt", "-keys-risk", "/etc/possessio/risk/software-risk.json", "-waf-log", "/var/log/possessio-waf/waf.log", "-edge-log", "/var/log/possessio-edge/refused.log", "-support-spool", "/var/log/possessio-support", "-advisor-dir", "/etc/possessio/advisor", "-advisor-state", "/var/lib/possessio/advisor", "-history-dir", "${POSSESSIO_HISTORY_DIR-/var/lib/possessio-history}", "-history-pub", "/etc/possessio/history/signing.pub.pem", "-history-requests", "/var/lib/possessio-history-requests", "-ops-status", "${POSSESSIO_OPS_STATUS-/var/lib/possessio-ops/ops-status.json}", "-csp-dir", "${POSSESSIO_CSP_DIR-/etc/possessio/csp}", "-csp-events", "${POSSESSIO_CSP_EVENTS-/var/log/possessio-csp/csp.jsonl}", "-csp-state", "${POSSESSIO_CSP_STATE-/var/lib/possessio-csp}", "-remote-support-socket", "${POSSESSIO_REMOTE_SUPPORT_SOCKET-/run/possessio/remote-support.sock}", "-remote-support-state", "${POSSESSIO_REMOTE_SUPPORT_STATE-/var/lib/possessio-console/remote-support}", "-remote-support-pkg-dir", "/opt/possessio/remote-support", "-telemetry-url", "${POSSESSIO_TELEMETRY_URL-https://telemetry:9300}", "-telemetry-cert", "/etc/possessio/tls/console.crt", "-telemetry-key", "/run/secrets/console-telemetry-key", "-telemetry-ca", "/etc/possessio/tls/ca.crt"]
+    command: ["-listen", "0.0.0.0:9440", "-origin", "http://localhost:9440", "-collector-log", "/var/log/possessio/collector.jsonl", "-state", "/var/lib/possessio-console", "-heartbeat", "60s", "-backup-dir", "/var/lib/possessio/backup", "-gate-log", "/var/log/possessio-gate/decisions.log", "-gate-config", "/etc/possessio/possessio-gate.json", "-guard-dir", "${POSSESSIO_GUARD_DIR-/etc/possessio/guard}", "-egress-dir", "${POSSESSIO_EGRESS_DIR:-}", "-apps-file", "/etc/possessio/apps.env", "-ban-file", "/etc/possessio/ban.env", "-sync-trust", "/etc/possessio/sync-trust/trust.json", "-providers-dir", "/etc/possessio/providers", "-posture-root", "/etc/envoy/runtime", "-edge-config", "/etc/possessio/envoy.yaml", "-internal-ca", "/etc/possessio/tls/ca.crt", "-keys-risk", "/etc/possessio/risk/software-risk.json", "-waf-log", "/var/log/possessio-waf/waf.log", "-edge-log", "/var/log/possessio-edge/refused.log", "-support-spool", "/var/log/possessio-support", "-advisor-dir", "/etc/possessio/advisor", "-advisor-state", "/var/lib/possessio/advisor", "-history-dir", "${POSSESSIO_HISTORY_DIR-/var/lib/possessio-history}", "-history-pub", "/etc/possessio/history/signing.pub.pem", "-history-requests", "/var/lib/possessio-history-requests", "-ops-status", "${POSSESSIO_OPS_STATUS-/var/lib/possessio-ops/ops-status.json}", "-csp-dir", "${POSSESSIO_CSP_DIR-/etc/possessio/csp}", "-csp-events", "${POSSESSIO_CSP_EVENTS-/var/log/possessio-csp/csp.jsonl}", "-csp-state", "${POSSESSIO_CSP_STATE-/var/lib/possessio-csp}", "-remote-support-socket", "${POSSESSIO_REMOTE_SUPPORT_SOCKET-/run/possessio/remote-support.sock}", "-remote-support-state", "${POSSESSIO_REMOTE_SUPPORT_STATE-/var/lib/possessio-console/remote-support}", "-remote-support-pkg-dir", "/opt/possessio/remote-support", "-telemetry-url", "${POSSESSIO_TELEMETRY_URL-https://telemetry:9300}", "-telemetry-cert", "/etc/possessio/tls/console.crt", "-telemetry-key", "/run/secrets/console-telemetry-key", "-telemetry-ca", "/etc/possessio/tls/ca.crt"]
     # Cliente mTLS da telemetria (tela SIEM); com POSSESSIO_TELEMETRY_URL vazio a console sobe sem ela (BK-T84).
     secrets: [console-telemetry-key]
     deploy: { resources: { limits: { cpus: "1", memory: 128M, pids: 128 } } }
@@ -276,7 +293,7 @@ services:
     user: "65532:65532"
     labels: { possessio.component: telemetry }
     networks: [telemetry, siem]
-    entrypoint: ["/possessio-telemetry", "run", "-config", "/etc/possessio/telemetry.json"]
+    entrypoint: ["/possessio-telemetry", "run", "-config", "/etc/possessio/telemetry.json", "-egress-log", "/var/log/possessio-egress/egress.jsonl"]
     environment:
       # Abaixo do limite do contêiner: com o SIEM fora e a fila cheia, o coletor de lixo aperta antes do OOM.
       GOMEMLIMIT: 200MiB
@@ -290,6 +307,8 @@ services:
       - ${POSSESSIO_DATA_DIR:-/srv/possessio}/tetragon-log:/var/log/possessio-tetragon:ro
       # Eventos da história do aparelho: congelamentos, âncoras da cadeia e perdas (BK-DH18).
       - ${POSSESSIO_DATA_DIR:-/srv/possessio}/history-events:/var/log/possessio-history:ro
+      # Achados da guarda de saída, sem valores (BK-T88); a pasta existe mesmo com ela desligada.
+      - ${POSSESSIO_DATA_DIR:-/srv/possessio}/egress-log:/var/log/possessio-egress:ro
       # Destinos SIEM, posição dos logs, spool e trilha de auditoria.
       - ${POSSESSIO_DATA_DIR:-/srv/possessio}/telemetry:/var/lib/possessio-telemetry
     deploy: { replicas: "${POSSESSIO_TELEMETRY_REPLICAS:-1}", resources: { limits: { cpus: "1", memory: 256M, pids: 128 } } }
@@ -327,9 +346,11 @@ services:
     <<: *hardening
     image: ${POSSESSIO_TELEMETRY_IMAGE:?referência registry/possessio/telemetry@sha256:... assinada}
     user: "65532:65532"
-    labels: { possessio.component: csp }
+    # Troca lado a lado (BK-OP61): avisa a borda, continua respondendo por 6 s e termina o que tem na mão.
+    labels: { possessio.component: csp, possessio.handover: "1" }
+    stop_grace_period: 30s
     networks: [edge]
-    entrypoint: ["/possessio-csp", "serve", "-dir", "/etc/possessio/csp", "-events", "/var/log/possessio-csp/csp.jsonl", "-events-max-bytes", "8388608", "-listen", "0.0.0.0:9193", "-tls-cert", "/etc/possessio/tls/csp.crt", "-tls-key", "/etc/possessio/tls/csp.key", "-tls-client-ca", "/etc/possessio/tls/ca.crt", "-tls-callers", "spiffe://example.org/possessio/envoy"]
+    entrypoint: ["/possessio-csp", "serve", "-dir", "/etc/possessio/csp", "-events", "/var/log/possessio-csp/csp.jsonl", "-events-max-bytes", "8388608", "-listen", "0.0.0.0:9193", "-health", "0.0.0.0:9005", "-tls-cert", "/etc/possessio/tls/csp.crt", "-tls-key", "/etc/possessio/tls/csp.key", "-tls-client-ca", "/etc/possessio/tls/ca.crt", "-tls-callers", "spiffe://example.org/possessio/envoy"]
     environment:
       GOMEMLIMIT: 64MiB
     volumes:
@@ -356,6 +377,26 @@ services:
       - ${POSSESSIO_DATA_DIR:-/srv/possessio}/csp-state:/var/lib/possessio-csp
       - ${POSSESSIO_DATA_DIR:-/srv/possessio}/envoy-runtime:/etc/envoy/runtime:ro
     deploy: { replicas: "${POSSESSIO_CSP_REPLICAS:-1}", resources: { limits: { cpus: "0.5", memory: 48M, pids: 64 } } }
+
+  # Guarda de saída (S-0038, BK-QC10..QC18): opcional, zero réplicas até POSSESSIO_EGRESS=on e uma aplicação com arquivo em
+  # egress/. ext_proc depois do gate, em mTLS só para o Envoy; lê a resposta das rotas declaradas e registra a que leva
+  # dados de outro cliente. Só bloqueia depois de egress.sh promote.
+  egress:
+    <<: *hardening
+    image: ${POSSESSIO_TELEMETRY_IMAGE:?referência registry/possessio/telemetry@sha256:... assinada}
+    user: "65532:65532"
+    labels: { possessio.component: egress }
+    networks: [edge]
+    entrypoint: ["/possessio-egress", "serve", "-dir", "/etc/possessio/egress", "-log-dir", "/var/log/possessio-egress", "-state-dir", "/var/lib/possessio-egress", "-state-key", "/etc/possessio/egress/state.key", "-context-jwks", "/etc/possessio/egress/gate-jwks.json", "-listen", "0.0.0.0:9193", "-tls-cert", "/etc/possessio/tls/egress.crt", "-tls-key", "/etc/possessio/tls/egress.key", "-tls-client-ca", "/etc/possessio/tls/ca.crt", "-tls-callers", "spiffe://example.org/possessio/envoy"]
+    environment:
+      GOMEMLIMIT: 160MiB
+    volumes:
+      - ${POSSESSIO_CONFIG_DIR:-/etc/possessio}/egress:/etc/possessio/egress:ro
+      - ${POSSESSIO_DATA_DIR:-/srv/possessio}/egress-log:/var/log/possessio-egress
+      # Quem entrou pelo login da aplicação, cifrado (BK-QC19); a chave fica na pasta de configuração. Só este serviço monta.
+      - ${POSSESSIO_DATA_DIR:-/srv/possessio}/egress-state:/var/lib/possessio-egress
+      - ${POSSESSIO_PKI_DIR:-/etc/possessio/pki}/egress:/etc/possessio/tls:ro
+    deploy: { replicas: "${POSSESSIO_EGRESS_REPLICAS:-0}", resources: { limits: { cpus: "1", memory: 192M, pids: 128 } } }
 
 # Zonas (BK-EX34, conferidas por deploy/hardening/check-edge-isolation.sh): public = entrada da internet e saída
 # para o backend (envoy; keycloak só com compose.keycloak.yaml); edge = interna, só envoy, waf, csp e a perna do gate; core = interna, gate, Redis e

@@ -482,7 +482,8 @@ detect_capacity() {
   data=${POSSESSIO_DATA_DIR:-/var/lib/possessio} d="$ROOT$data"
   while [ ! -d "$d" ] && [ "$d" != / ] && [ -n "$d" ]; do d=$(dirname "$d"); done
   free=""; has df && free=$(df -Pk "$d" 2>/dev/null | awk 'NR == 2 { print $4 }')
-  out=$(awk -v mem="${mem:-}" -v cpus="${cpus:-0}" -v free="${free:-}" -v want="$deceive" '
+  on=" "; [ "${POSSESSIO_EGRESS:-$(prev_env POSSESSIO_EGRESS)}" = on ] && on=" POSSESSIO_EGRESS "
+  out=$(awk -v on="$on" -v mem="${mem:-}" -v cpus="${cpus:-0}" -v free="${free:-}" -v want="$deceive" '
     function ceil(x) { return (x == int(x)) ? x : int(x) + 1 }
     function human(k,   g, s) { # KiB -> texto, arredondado para cima (igual a capacity.Human)
       if (k < 1048576) return ceil(k / 1024) " MiB"
@@ -497,6 +498,10 @@ detect_capacity() {
     /^services:/ { ins = 1; next }
     /^[^ #]/ { ins = 0; next }
     ins && /^  [a-z0-9][a-z0-9-]*:[ \t]*$/ { svc = $1; sub(/:$/, "", svc); next }
+    # opcional, zero réplicas por padrão (NOME_REPLICAS:-0): só entra na conta com NOME=on (BK-CD85)
+    ins && match($0, /replicas: "[$][{][A-Z_]+_REPLICAS:-0[}]"/) {
+      k = substr($0, RSTART + 13, RLENGTH - 13); sub(/_REPLICAS.*/, "", k)
+      if (index(on, " " k " ") == 0) { svc = ""; next } }
     ins && /limits:/ && svc != "" {
       m = $0; sub(/.*memory:[ \t]*/, "", m); u = m; sub(/[^0-9].*/, "", m); sub(/^[0-9]+/, "", u); u = substr(u, 1, 1)
       kib = m * (u == "G" ? 1048576 : (u == "M" ? 1024 : 1)); blue += kib; if (!(svc in shared)) green += kib; svc = "" }
@@ -555,7 +560,7 @@ detect_capacity() {
 detect_bundle() { # o que o perfil precisa e vem do operador ou do Vault Agent (BK-CD26)
   c="$HARD/compose/compose.production.yaml"
   kc=""; [ "$idp" = keycloak ] && kc="$HARD/compose/compose.keycloak.yaml"
-  for f in "$c" ${kc:+"$kc"} "$HARD/compose/start.sh" "$HERE/telemetry-setup.sh" "$HERE/service-setup.sh" "$HERE/csp.sh" "$HERE/tetragon-log.sh" "$HERE/certs.sh" "$HERE/units.sh" "$HARD/verify.sh" "$HARD/trust-policy.txt" "$HARD/seccomp/envoy.json" \
+  for f in "$c" ${kc:+"$kc"} "$HARD/compose/start.sh" "$HERE/telemetry-setup.sh" "$HERE/service-setup.sh" "$HERE/csp.sh" "$HERE/guard.sh" "$HERE/egress.sh" "$HERE/tetragon-log.sh" "$HERE/certs.sh" "$HERE/units.sh" "$HARD/verify.sh" "$HARD/trust-policy.txt" "$HARD/seccomp/envoy.json" \
            "$HARD/seccomp/possessio-waf.json" "$HARD/seccomp/possessio-relay.json" "$HARD/apparmor/possessio-default" \
            "$HARD/apparmor/possessio-envoy" "$HARD/apparmor/possessio-waf" "$HARD/apparmor/possessio-relay" \
            "$BUNDLE/tools/ci/versions.env"; do
@@ -671,6 +676,11 @@ apply_dirs() { # BK-CD21, BK-CD26
     | write 0644 /etc/possessio/ban.env
   # Lista do fornecedor na frente (provider.sh): a pasta existe desde a instalação para a console montar só leitura.
   mkd 0755 0:0 /etc/possessio/providers
+  # Contratos por aplicação (BK-G94): gate e console montam só leitura; quem grava é o guard.sh (root).
+  mkd 0755 0:0 /etc/possessio/guard
+  # Chaves públicas da raiz do pacote do plano de controle (BK-CO39): a pasta existe vazia para a console montar só
+  # leitura; quem liga o sync grava trust.json com possessio-gate sync-trust. Vazia, a console diz "não verificado".
+  mkd 0755 0:0 /etc/possessio/sync-trust
   # Conselheira de IA (S-0067, opcional e desligada): a pasta existe para a console montar só leitura; a chave da API
   # vai para /etc/possessio/secrets pelo advisor.sh key, nunca para cá.
   mkd 0755 0:0 /etc/possessio/advisor
@@ -856,9 +866,10 @@ apply_systemd() { # BK-CD28
 # Gerado por deploy/container/install.sh (S-0040).
 [Unit]
 Description=Possessio protection stack (Compose, verified images only)
-Requires=$after
+# Wants, não Requires: com Requires, parar ou reiniciar o Docker (também o apt, ao atualizá-lo) pararia esta unidade antes, e
+# o ExecStop removeria os contêineres que o live-restore mantém no ar (BK-OP119).
+Wants=$after network-online.target
 After=$after network-online.target
-Wants=network-online.target
 
 [Service]
 Type=oneshot

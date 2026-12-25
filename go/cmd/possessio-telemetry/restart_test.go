@@ -33,13 +33,16 @@ func TestRestartSendsEachEventOnce(t *testing.T) {
 	defer func() { _ = ln.Close() }()
 	var mu sync.Mutex
 	var got bytes.Buffer
+	var readers sync.WaitGroup
 	go func() {
 		for {
 			c, err := ln.Accept()
 			if err != nil {
 				return
 			}
+			readers.Add(1)
 			go func() {
+				defer readers.Done()
 				b := make([]byte, 4096)
 				for {
 					n, err := c.Read(b)
@@ -59,6 +62,24 @@ func TestRestartSendsEachEventOnce(t *testing.T) {
 	line := func(n int) string {
 		return `{"v":1,"seq":` + strconv.Itoa(n) + `,"ts":"2027-01-15T08:00:00Z","decision":"deny","status":401,"reason":"proof.MISSING","rid":"rid-` + strconv.Itoa(n) + `","prev":"p","hash":"p"}` + "\n"
 	}
+	// O gate só acrescenta ao log. Reescrever o arquivo inteiro com a telemetria rodando passa por um instante em que
+	// ele está vazio: o seguidor vê truncamento, volta ao começo e manda de novo, certo para um log de fato truncado.
+	appendLine := func(n int) {
+		t.Helper()
+		f, err := os.OpenFile(filepath.Clean(gate), os.O_APPEND|os.O_WRONLY, 0o600)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := f.WriteString(line(n)); err != nil {
+			t.Fatal(err)
+		}
+		if err := f.Close(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	ready := make(chan struct{}, 8)
+	followed = func() { ready <- struct{}{} }
+	defer func() { followed = func() {} }()
 	cfg := `{"tenant":"tenant-a","host":"h","lab":true,"pseudonym_key_ref":"file:` + write(t, dir, "p.key", bytes.Repeat([]byte("k"), 32)) + `",
 "audit":{"dir":"` + dir + `/audit","id":"tel","key_id":"k1","signing_key_ref":"file:` + dir + `/audit.key"},
 "store":"` + dir + `/siem.json","spool_dir":"` + dir + `/spool",
@@ -73,6 +94,7 @@ func TestRestartSendsEachEventOnce(t *testing.T) {
 		ctx, cancel := context.WithCancel(context.Background())
 		done := make(chan error, 1)
 		go func() { done <- run(ctx, c) }()
+		<-ready
 		for i := 0; ; i++ {
 			mu.Lock()
 			ok := strings.Contains(got.String(), `"`+last+`"`)
@@ -92,9 +114,9 @@ func TestRestartSendsEachEventOnce(t *testing.T) {
 	}
 	write(t, dir, "decisions.log", []byte(line(1)+line(2)))
 	session("rid-2")
-	write(t, dir, "decisions.log", []byte(line(1)+line(2)+line(3)))
+	appendLine(3)
 	session("rid-3")
-	write(t, dir, "decisions.log", []byte(line(1)+line(2)+line(3)+line(4)))
+	appendLine(4)
 	if err := os.Rename(gate, gate+".1"); err != nil {
 		t.Fatal(err)
 	}
@@ -105,8 +127,8 @@ func TestRestartSendsEachEventOnce(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
 	go func() { done <- run(ctx, c) }()
-	time.Sleep(200 * time.Millisecond)
-	write(t, dir, "decisions.log", []byte(line(5)+line(6)+line(7)))
+	<-ready // o fim de onde segue já foi marcado: o que vier agora é novo
+	appendLine(7)
 	for i := 0; ; i++ {
 		mu.Lock()
 		ok := strings.Contains(got.String(), `"rid-7"`)
@@ -123,7 +145,15 @@ func TestRestartSendsEachEventOnce(t *testing.T) {
 	if err := <-done; err != nil {
 		t.Fatal(err)
 	}
-	time.Sleep(50 * time.Millisecond)
+	// run fecha as conexões ao sair: depois que cada leitor viu o fim, tudo o que foi enviado está em got.
+	_ = ln.Close()
+	closed := make(chan struct{})
+	go func() { readers.Wait(); close(closed) }()
+	select {
+	case <-closed:
+	case <-time.After(10 * time.Second):
+		t.Fatal("conexão com o SIEM continuou aberta depois de run sair")
+	}
 	mu.Lock()
 	defer mu.Unlock()
 	for n := 1; n <= 7; n++ {

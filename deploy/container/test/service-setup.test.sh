@@ -117,6 +117,13 @@ apps "x\$(touch $T/injetado)"; : >"$STUB_LOG"; h_run sh "$E" ensure csp; h_not_c
 [ ! -e "$T/injetado" ] && h_pass "nem o comando do endereço roda" || h_failed "comando do endereço rodou"
 openssl ecparam -name secp384r1 -genkey -noout -out "$T/k" 2>/dev/null; cp "$T/k" "$T/pki/csp/k"; mv -f "$T/pki/csp/k" "$T/pki/csp/csp.key"
 h_run sh "$E" ensure csp; h_expect "chave que não casa: não sobe" 1 "não casam"
+# guarda de saída: a chave que cifra quem entrou é criada uma vez, fora da pasta de dados (BK-QC19, ST-1277)
+apps intra.example.com; h_run sh "$E" ensure egress; h_expect "guarda de saída preparada, sem aplicação" 0
+K="$T/etc/egress/state.key"; [ "$(mode "$K")" = 600 ] && grep -Eqx '[0-9a-f]{64}' "$K" && h_pass "chave de 32 bytes, 0600" || h_failed "state.key" "$(ls -la "$T/etc/egress")"
+[ "$(mode "$T/data/egress-state")" = 700 ] && [ -z "$(ls -A "$T/data/egress-state")" ] && h_pass "pasta dos logins 0700, sem a chave" || h_failed "egress-state"
+s0=$(cat "$K"); chmod 0644 "$K"; h_run sh "$E" ensure egress; [ "$(cat "$K")" = "$s0" ] && h_pass "a chave não é refeita" || h_failed "chave refeita"
+[ "$(mode "$K")" = 600 ] && h_pass "chave de antes, legível por outros, volta a 0600" || h_failed "modo da chave de antes" "$(mode "$K")"
+printf '%s' "$H_OUT" | grep -q "$s0" && h_failed "chave na saída do comando" || h_pass "a chave não aparece na saída"
 # csp.sh: o operador muda a política pela imagem verificada, sem rede
 O="$H_ROOT/deploy/container/csp.sh"; : >"$STUB_LOG"
 h_run sh "$O" status; h_expect "csp.sh status" 0; h_called "política só leitura no status" "csp-policy:/etc/possessio/csp:ro"
@@ -147,4 +154,47 @@ mkdir -p "$H_TMP/rs-tree/deploy" && cp -R "$H_ROOT/deploy/container" "$H_TMP/rs-
 POSSESSIO_RUN_DIR="$H_TMP/rs-run" POSSESSIO_TELEMETRY_OWNER=$(id -u):$(id -g) h_run sh "$H_TMP/rs-tree/deploy/container/service-setup.sh" placeholders support
 h_expect "placeholders do suporte remoto" 0
 [ "$(mode "$H_TMP/rs-tree/remote-support")" = 755 ] && [ "$(mode "$H_TMP/rs-run")" = 750 ] && h_pass "pasta do pacote 0755 e do soquete 0750" || h_failed "modos do suporte remoto" "$(mode "$H_TMP/rs-tree/remote-support") $(mode "$H_TMP/rs-run")"
+# BK-CO39: sync do plano de controle. ensure sync cria as pastas do contêiner, copia só o bundle.json aplicado e refaz a
+# confiança pública pela imagem do gate; copy sync (a unidade possessio-sync-bundle, sem root) só copia, sem seguir link.
+if ! dd if=/dev/null of=/dev/null iflag=nofollow,nonblock 2>/dev/null; then
+  if command -v gdd >/dev/null 2>&1; then mkdir -p "$H_TMP/ddbin"; ln -s "$(command -v gdd)" "$H_TMP/ddbin/dd"; PATH="$H_TMP/ddbin:$PATH"
+  else h_failed "falta dd com iflag=nofollow (GNU coreutils) para testar a cópia do pacote"; fi
+fi
+GATE=registry.example.com/possessio/gate@sha256:1111111111111111111111111111111111111111111111111111111111111111
+fresh sync; mkdir -p "$T/etc/sync"; echo '{"enabled":true}' >"$T/etc/sync/sync.json"
+h_run sh "$E" ensure sync; h_expect "sync sem a imagem do gate por digest não fica pronto" 1 "sem POSSESSIO_GATE_IMAGE por digest"
+[ "$(mode "$T/data/sync-state")" = 700 ] && [ "$(mode "$T/data/sync-bundle")" = 700 ] && h_pass "pastas do sync 0700 mesmo sem a imagem" || h_failed "pastas do sync"
+[ ! -e "$T/etc/sync-trust/trust.json" ] && h_pass "sem imagem, sem confiança" || h_failed "confiança sem imagem"
+: >"$STUB_LOG"
+POSSESSIO_GATE_IMAGE=$GATE h_run sh "$E" ensure sync; h_expect "ensure sync com a imagem do gate" 0
+h_called "sync-trust sem rede, sem capability, sem root, pasta do sync só leitura" "run --rm --pull never --network none --read-only --cap-drop ALL --security-opt no-new-privileges --user $(id -u):$(id -g) -v $T/etc/sync:/etc/possessio/sync:ro -v $T/etc/.sync-trust."
+[ "$(mode "$T/etc/sync-trust/trust.json")" = 644 ] && [ "$(mode "$T/etc/sync-trust")" = 755 ] && h_pass "trust.json 0644 numa pasta 0755" || h_failed "modos da confiança"
+[ -z "$(find "$T/etc/sync-trust" -mindepth 1 ! -name trust.json)" ] && h_pass "pasta da confiança só com trust.json" || h_failed "sobras na pasta da confiança" "$(ls -A "$T/etc/sync-trust")"
+POSSESSIO_GATE_IMAGE=registry.example.com/possessio/gate:latest h_run sh "$E" ensure sync; h_expect "imagem do gate por tag é recusada" 1 "por digest"
+h_run env -u POSSESSIO_HOST_ROOT sh "$E" copy sync; h_expect "copy sync roda sem root e sem pacote não faz nada" 0
+[ -z "$(ls -A "$T/data/sync-bundle")" ] && h_pass "sem pacote aplicado, pasta da console vazia" || h_failed "copiou sem pacote"
+printf '{"payload":"v1"}' >"$T/data/sync-state/bundle.json"; echo ancora >"$T/data/sync-state/anchor.json"; echo log >"$T/data/sync-state/changes.log"
+h_run env -u POSSESSIO_HOST_ROOT sh "$E" copy sync; h_expect "copy sync copia o pacote aplicado" 0
+[ "$(ls -A "$T/data/sync-bundle")" = bundle.json ] && cmp -s "$T/data/sync-state/bundle.json" "$T/data/sync-bundle/bundle.json" \
+  && h_pass "só o bundle.json chega à pasta da console, igual" || h_failed "cópia do pacote" "$(ls -A "$T/data/sync-bundle")"
+[ "$(mode "$T/data/sync-bundle/bundle.json")" = 644 ] && h_pass "cópia 0644" || h_failed "modo da cópia"
+echo segredo >"$H_TMP/segredo"; rm "$T/data/sync-state/bundle.json"; ln -s "$H_TMP/segredo" "$T/data/sync-state/bundle.json"
+h_run env -u POSSESSIO_HOST_ROOT sh "$E" copy sync; h_expect "link plantado no estado do gate é recusado" 1 "ilegível"
+grep -q segredo "$T/data/sync-bundle/bundle.json" && h_failed "seguiu o link" || h_pass "o link não é seguido e a cópia anterior fica"
+[ "$(ls -A "$T/data/sync-bundle")" = bundle.json ] && h_pass "sem temporário para trás" || h_failed "temporário" "$(ls -A "$T/data/sync-bundle")"
+rm "$T/data/sync-state/bundle.json"; head -c 1100000 /dev/zero >"$T/data/sync-state/bundle.json"
+h_run env -u POSSESSIO_HOST_ROOT sh "$E" copy sync; h_expect "pacote maior que 1 MiB é recusado" 1 "ilegível"
+[ "$(cat "$T/data/sync-bundle/bundle.json")" = '{"payload":"v1"}' ] && h_pass "a cópia anterior fica" || h_failed "cópia trocada pelo grande"
+rm "$T/data/sync-state/bundle.json"; mkdir "$T/data/sync-state/bundle.json"
+h_run env -u POSSESSIO_HOST_ROOT sh "$E" copy sync; h_expect "pasta no lugar do pacote é recusada" 1 "ilegível"
+rmdir "$T/data/sync-state/bundle.json"; printf '{"payload":"v2"}' >"$T/data/sync-state/bundle.json"
+POSSESSIO_GATE_IMAGE=$GATE h_run sh "$E" ensure sync; h_expect "ensure sync recopia o pacote novo" 0
+[ "$(cat "$T/data/sync-bundle/bundle.json")" = '{"payload":"v2"}' ] && h_pass "a subida leva o pacote novo à console" || h_failed "pacote novo"
+cp "$T/etc/sync-trust/trust.json" "$H_TMP/trust.antes"
+STUB_SYNC_TRUST_FAIL=1 POSSESSIO_GATE_IMAGE=$GATE h_run sh "$E" ensure sync; h_expect "sync-trust que falha sai 1 e diz" 1 "sync-trust falhou"
+cmp -s "$T/etc/sync-trust/trust.json" "$H_TMP/trust.antes" && h_pass "a confiança anterior fica" || h_failed "falha trocou a confiança"
+STUB_SYNC_TRUST_PRIV=1 POSSESSIO_GATE_IMAGE=$GATE h_run sh "$E" ensure sync; h_expect "confiança com membro d é recusada" 1 "sync-trust falhou"
+cmp -s "$T/etc/sync-trust/trust.json" "$H_TMP/trust.antes" && ! grep -q '"d"' "$T/etc/sync-trust/trust.json" && h_pass "JWK com d não chega à pasta da console" || h_failed "JWK com d chegou" "$(cat "$T/etc/sync-trust/trust.json")"
+[ -z "$(find "$T/etc" -maxdepth 1 -name '.sync-trust*')" ] && h_pass "sem pasta temporária depois da falha" || h_failed "sobrou temporário" "$(ls -A "$T/etc")"
+unset POSSESSIO_CONFIG_DIR POSSESSIO_SECRETS_DIR POSSESSIO_DATA_DIR
 h_done

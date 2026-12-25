@@ -15,7 +15,7 @@ Perder o servidor significa refazer à mão aplicações, modos, certificados, o
 | Parte | Pasta | Fica de fora |
 |---|---|---|
 | `config` | `/etc/possessio` | `backup/` (a metade das chaves que é do servidor), `seccomp/` (vem com a versão) |
-| `console` | `<dados>/console` | `audit/` (uma trilha antiga sobre uma nova apagaria evidência) |
+| `console` | `<dados>/console` | `audit/` (uma trilha antiga sobre uma nova apagaria evidência), `sessions.json` (uma restauração não pode pôr ninguém dentro) |
 | `install` | `/var/lib/possessio-install` | nada |
 | `vault` | `<dados>/vault` (armazenamento selado e chave que o abre) | logs e temporários do próprio Vault |
 | `db` | um dump de todos os bancos do PostgreSQL e das contas dele: aparelhos cadastrados, revogações e sessões guardadas no servidor | nada |

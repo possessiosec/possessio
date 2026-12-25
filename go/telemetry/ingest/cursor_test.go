@@ -92,6 +92,39 @@ func TestTailFromEndOnlyOnFirstStart(t *testing.T) {
 	tl.Close()
 }
 
+// BK-T85: o fim é o da partida, não o do primeiro Poll. Linha escrita nesse intervalo (posições ilegíveis, telemetria
+// subindo devagar) é nova e sai; antes, o primeiro Poll pulava para o fim e ela se perdia.
+func TestTailFromEndIsTheEndAtStart(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "decisions.log")
+	put(t, p, "old\n")
+	tl := NewTail(p, true)
+	f, err := os.OpenFile(filepath.Clean(p), os.O_APPEND|os.O_WRONLY, 0o600)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.WriteString("between\n"); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.Close(); err != nil {
+		t.Fatal(err)
+	}
+	want(t, "escrito antes do primeiro Poll", tl, "between")
+	tl.Close()
+
+	tl = NewTail(p, true)
+	if err := os.Rename(p, p+".1"); err != nil {
+		t.Fatal(err)
+	}
+	put(t, p, "rotated-1\n")
+	want(t, "girado antes do primeiro Poll: o arquivo novo é todo novo", tl, "rotated-1")
+	tl.Close()
+
+	tl = NewTail(p, true)
+	put(t, p, "t\n") // truncado e reescrito no mesmo inode antes do primeiro Poll
+	want(t, "truncado antes do primeiro Poll", tl, "t")
+	tl.Close()
+}
+
 func TestCursorsRefuseGarbageAndOtherPath(t *testing.T) {
 	d := t.TempDir()
 	f := filepath.Join(d, "cursors.json")

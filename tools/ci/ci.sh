@@ -46,7 +46,7 @@ GO_MODULES=$(cd "$ROOT" && git ls-files "*go.mod" | grep -v /testdata/ | sed "s#
 # Tags de testes de integração que precisam de serviço do laboratório (Redis real em TLS mútuo...): os arquivos com
 # a tag compilam em toda rodada da lane go (vet, também com GOOS=linux) e rodam só no laboratório. A lane lista nas
 # notas cada arquivo que compila sem rodar.
-GO_INT_TAGS="redisint"
+GO_INT_TAGS="redisint pgint stepcaint"
 ALWAYS_LANES="policy secrets sast deps"
 ALL_LANES="policy secrets sast deps go fuzz jvm contract vectors formal web rn flutter swift android hardening"
 
@@ -413,6 +413,15 @@ lane_hardening() { # S-0011: scripts de deploy/hardening (feat/hardening); sem r
     say "lane hardening: sem java, o Envoy gerado pela CLI não seria conferido (modo estrito)"; return 1
   else
     printf 'sem java: Envoy gerado pela CLI não conferido\n' >> "$LANE_DIR/notes"
+  fi
+  # BK-CR01: os servidores têm OpenSSL 3.0 (Ubuntu 22.04 e 24.04, Debian 12), que recusa assinar com a CA sem pedido;
+  # um OpenSSL mais novo deixaria certs.test e start.test passarem com a renovação quebrada. Na CI é exigido; aqui fica
+  # anotado no resumo.
+  local ossl; ossl=$(openssl version 2>/dev/null | awk '{print $2}')
+  if [ "${GITHUB_ACTIONS:-}" = true ]; then
+    case "$ossl" in 3.0.*) ;; *) say "lane hardening: OpenSSL ${ossl:-ausente}, e certs.test e start.test precisam do 3.0 dos servidores"; return 1 ;; esac
+  else
+    case "$ossl" in 3.0.*) ;; *) printf 'OpenSSL %s: certs.test e start.test não provam o 3.0 dos servidores (a CI prova)\n' "${ossl:-ausente}" >> "$LANE_DIR/notes" ;; esac
   fi
   bash "$d/test/run.sh"
   # S-0040: instalador da pilha em contêiner e trava do SO (hosts falsos, sem rede).

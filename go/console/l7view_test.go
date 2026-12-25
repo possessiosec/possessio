@@ -117,3 +117,65 @@ func TestL7View(t *testing.T) {
 		t.Fatalf("normal layer: %+v", v)
 	}
 }
+
+// MON-03, BK-L7-66: the screen says how many requests the limits refused, from the copy of the edge output, and does
+// not count a 429 of the application nor a line it cannot read.
+func TestL7ViewShowsWhatWasLimited(t *testing.T) {
+	r := newRig(t, "")
+	c := r.enroll(softauthn.New("localhost", origin), "operator")
+	limited := func() *l7Limited {
+		t.Helper()
+		var v struct {
+			Limited *l7Limited `json:"limited"`
+		}
+		if res := r.do("GET", "/api/l7", nil, c, nil); res.code != 200 || json.Unmarshal(res.body, &v) != nil {
+			t.Fatalf("%d %s", res.code, res.body)
+		}
+		return v.Limited
+	}
+	if limited() != nil {
+		t.Fatal("numbers with nothing to read")
+	}
+	r.srv.cfg.SupportSpool = t.TempDir()
+	if limited() != nil {
+		t.Fatal("numbers before the first copy")
+	}
+	lines := strings.Join([]string{
+		`2026-11-29T17:00:00.1Z {"request_id":"a","code":200,"flags":"-","source":"198.51.100.7"}`,
+		`2026-11-29T17:00:01.1Z {"request_id":"b","code":429,"flags":"RL","source":"198.51.100.7"}`,
+		`2026-11-29T17:00:03.1Z {"request_id":"c","code":429,"flags":"RL","source":"198.51.100.7"}`,
+		`2026-11-29T17:00:02.1Z {"request_id":"d","code":429,"flags":"RL","source":"203.0.113.9"}`,
+		`2026-11-29T17:00:04.1Z {"request_id":"e","code":429,"flags":"-","source":"203.0.113.10"}`,
+		`2026-11-29T17:00:05Z possessio-edge refused ip=203.0.113.9 peer=203.0.113.9 code=403 by=possessio_waf rid=x`,
+		`cut {"code":429,"flags":"RL"}`,
+	}, "\n")
+	if err := os.WriteFile(filepath.Join(r.srv.cfg.SupportSpool, l7SpoolFile), []byte(lines), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	m := limited()
+	if m == nil || m.Requests != 5 || m.Limited != 3 || m.Sources != 2 || len(m.Top) != 2 || m.Top[0] != (l7Source{"198.51.100.7", 2}) {
+		t.Fatalf("%+v", m)
+	}
+	if m.Last == nil || m.Last.Second() != 3 || m.From.Second() != 0 || m.To.Second() != 4 {
+		t.Fatalf("window %+v", m)
+	}
+	// MON-03: the counts are for every operator, the client addresses only for an admin.
+	r.srv.ops.mu.Lock()
+	r.srv.ops.list[0].Role = RoleApprover
+	r.srv.ops.mu.Unlock()
+	res := r.do("GET", "/api/l7", nil, c, nil)
+	if res.code != 200 || strings.Contains(string(res.body), "198.51.100.7") || strings.Contains(string(res.body), "203.0.113.9") {
+		t.Fatalf("approver sees client addresses: %d %s", res.code, res.body)
+	}
+	if m = limited(); m == nil || m.Limited != 3 || m.Sources != 2 || len(m.Top) != 0 || !m.TopHidden {
+		t.Fatalf("approver %+v", m)
+	}
+	r.srv.ops.mu.Lock()
+	r.srv.ops.list[0].Role = RoleAdmin
+	r.srv.ops.mu.Unlock()
+	// The name of the copy is the component label of the edge in the production Compose.
+	b, err := os.ReadFile(filepath.Join("..", "..", "deploy", "hardening", "compose", "compose.production.yaml"))
+	if err != nil || !strings.Contains(string(b), "possessio.component: "+strings.TrimSuffix(l7SpoolFile, ".log")+" ") {
+		t.Fatalf("edge label: %v", err)
+	}
+}

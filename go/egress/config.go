@@ -30,14 +30,23 @@ const (
 	ModeEnforce Mode = "enforce"
 )
 
-// Modes holds the mode of each family (BK-QC31): canary relations start in enforce, owner fields in monitor.
+// Modes holds the mode of each family (BK-QC31): both start in monitor, and the operator promotes each one.
 type Modes struct {
 	Canary     Mode `json:"canary"`
 	OwnerField Mode `json:"owner_field"`
 }
 
 // DefaultModes is the starting point of a new deployment (BK-QC31).
-func DefaultModes() Modes { return Modes{Canary: ModeEnforce, OwnerField: ModeMonitor} }
+func DefaultModes() Modes { return Modes{Canary: ModeMonitor, OwnerField: ModeMonitor} }
+
+// observing: nothing of this deployment blocks, so nothing it fails to read may block either (BK-QC15).
+func (m Modes) observing() bool { return m.Canary != ModeEnforce && m.OwnerField != ModeEnforce }
+
+// enforces: some relation of the route is in enforce, so its responses are held until the verdict (BK-QC13).
+func (m Modes) enforces(r *Route) bool {
+	return (m.Canary == ModeEnforce && (r.has(CrossAccount) || r.has(NoAnonymousData))) ||
+		(m.OwnerField == ModeEnforce && r.has(OwnerField))
+}
 
 // ParseModes reads the mode file; a missing family keeps its default.
 func ParseModes(b []byte) (Modes, error) {
@@ -60,8 +69,8 @@ type Route struct {
 	ID           string     `json:"id"`
 	Prefix       string     `json:"prefix"`
 	Relations    []Relation `json:"relations"`
-	OwnerFields  []string   `json:"owner_fields"`
-	PrivilegedOK bool       `json:"privileged_ok"`
+	OwnerFields  []string   `json:"owner_fields,omitempty"`
+	PrivilegedOK bool       `json:"privileged_ok,omitempty"`
 	paths        [][]step
 }
 
@@ -80,7 +89,7 @@ type Session struct {
 	UserField       string `json:"user_field"`
 	Cookie          string `json:"cookie"`
 	SuccessLocation string `json:"success_location"`
-	Lifetime        string `json:"lifetime"`
+	Lifetime        string `json:"lifetime,omitempty"`
 	lifetime        time.Duration
 }
 
@@ -88,16 +97,16 @@ type Session struct {
 type Context struct {
 	Issuer   string `json:"issuer"`
 	Audience string `json:"audience"`
-	Origin   string `json:"origin"` // public origin the gate signs in htu; default :scheme://:authority
+	Origin   string `json:"origin,omitempty"` // public origin the gate signs in htu; default :scheme://:authority
 }
 
 // Config is the possessio-egress configuration.
 type Config struct {
 	Routes     []*Route `json:"routes"`
-	Session    *Session `json:"session"`
-	Context    *Context `json:"context"`
-	MaxBody    int      `json:"max_body"`
-	Quarantine string   `json:"quarantine"`
+	Session    *Session `json:"session,omitempty"`
+	Context    *Context `json:"context,omitempty"`
+	MaxBody    int      `json:"max_body,omitempty"`
+	Quarantine string   `json:"quarantine,omitempty"`
 	quarantine time.Duration
 }
 

@@ -196,3 +196,32 @@ Medido no piloto, sem metas inventadas (os limites são definidos antes dos test
 | R4 | DLP no corpo da resposta | Orçamento de buffer; política de streaming |
 | R5 | Capabilities de objeto a partir de fontes de entitlement | Aplicações reais para validar |
 | R6 | Ajuste dos limites de prontidão do BK-G65 por tipo de aplicação | Taxa de falso positivo medida nos pilotos do M10 |
+
+## 17. Gate instalado: o arquivo local assinado
+
+Na instalação em contêiner não há plano de controle, então os contratos vêm de um arquivo no servidor da proteção, assinado com uma chave do operador. Vem ligado e sem contrato nenhum, e todo contrato começa em observação. `POSSESSIO_GUARD=off` no `host.env` desliga.
+
+| ID | Requisito |
+|---|---|
+| BK-G94 | O gate lê `contracts.json` (`possessio-guard-file/1`: sequência e, por aplicação, um modo e um conjunto de contratos `possessio-guard/1`), `contracts.json.sig` (ECDSA P-256 sobre o SHA-256 dos bytes) e `operator.pub` da pasta em `POSSESSIO_GUARD_DIR`, na partida, a cada minuto e no SIGHUP. Cada arquivo é aberto uma vez e lido para a memória, no máximo 4 MiB; a assinatura é conferida sobre os bytes lidos, antes do parse do conteúdo, e são esses mesmos bytes que passam pelo parse (`go/guard/local_fifo_test.go`). Com `POSSESSIO_GUARD=off` o gate recebe `POSSESSIO_GUARD_DIR` vazio, não confere contrato nenhum e grava `guard-off` no log de decisão encadeado. Arquivo sem assinatura, alterado, inválido ou que não é mais novo que o em vigor não muda nada e vira alarme no log de decisão (`guard-refused`); sem nenhum aceito desde a partida, o gate roda sem contratos e avisa. O contrato só recusa com a aplicação em `enforce` no arquivo **e** no gate (`go/guard/local.go`, `go/cmd/possessio-gate/guard.go`). |
+| BK-G95 | No gate instalado, o pedido cujo corpo a borda não entregou inteiro viola o contrato que lê o corpo (413 `body_not_inspected`), assim como a falta do corpo que a rota exige. Rotas declaradas opacas ficam de fora. |
+| BK-G96 | O log de decisão registra o que o contrato achou na linha do pedido: `contract_action` (`would_deny`, `deny`, `failed`), `contract_type` e `contract_field`, um caminho declarado. Campo que o contrato não declara aparece no nível acima, porque o nome vem de quem chamou. Nunca um valor. Falha do contrato em observação nunca recusa; em `enforce` responde 503. |
+
+O que detecta: pedido a uma rota declarada com campo não declarado, tipo errado, valor fora dos limites, parâmetro repetido ou codificação ambígua. Dispara com `{"sku":"ABC-1234","quantity":2,"is_admin":true}` quando a rota só declara `sku` e `quantity`; não dispara com o mesmo corpo sem `is_admin`. **Falso positivo:** nenhum é esperado quando o contrato corresponde à aplicação; o quanto corresponde só se sabe pelo tráfego dela, por isso o `guard.sh promote` mostra quantos pedidos observados o contrato recusaria e pede ao menos 1000.
+
+Custo, medido em 2026-12-23 num Apple M1 Pro (`BenchmarkLocalContracts`, 6 rodadas de 10.000 pedidos, uma rota com corpo JSON): 5,3 a 5,7 µs num pedido conforme e 1,4 a 1,5 µs numa violação. A decisão inteira do gate, com a prova DPoP, vai de cerca de 185 µs para cerca de 195 µs. Não foi medido em servidor nem sob carga.
+
+Limites: uma chave de operador assina, então as duas partes do BK-R14 não são exigidas aqui. A maior sequência fica na memória do gate: depois de reiniciar, um arquivo mais antigo com assinatura válida é aceito. Pedidos em rotas `reonboard` e nos caminhos da assinatura do navegador do próprio Possessio não passam pelos contratos. Patches virtuais não fazem parte deste arquivo.
+
+| ID | Ameaça | Mitigação | Regras |
+|---|---|---|---|
+| ST-1260 | Quem consegue gravar na pasta dos contratos, ou uma cópia restaurada de outro lugar, afrouxa um contrato ou põe um em `enforce` para recusar usuários legítimos | Só valem bytes assinados com a chave do operador; chave 0400 do root, em contêiner nenhum. **Residual:** o root do servidor pode trocar a chave e o arquivo | BK-G94, BK-CD83 |
+| ST-1261 | O arquivo é apagado ou danificado para desligar os contratos | A última versão aceita segue em vigor; alarme no log encadeado, na console e no SIEM. **Residual:** se o gate reiniciar antes do conserto, roda sem contratos | BK-G94, BK-CO48 |
+| ST-1262 | Um arquivo adulterado vira válido no próximo comando do operador, que assina o que estiver lá | Todo comando parte de um arquivo com a assinatura conferida; só o `sign` aceita outro conteúdo, depois de mostrá-lo inteiro | BK-CD83 |
+| ST-1263 | Quem chama enche o corpo além do que a borda entrega ao gate, e o contrato não vê a violação | Corpo que não foi visto inteiro já é violação | BK-G95 |
+| ST-1264 | Um defeito no código dos contratos derruba uma aplicação que só está em observação | Falha em observação é registrada e o pedido passa; 503 só em `enforce` | BK-G96 |
+| ST-1265 | Um arquivo mais antigo e mais largo, com assinatura válida, é posto de volta | A sequência precisa crescer; o `guard.sh` nunca reaproveita uma, nem depois de o arquivo ser apagado. **Residual:** o piso do gate se perde ao reiniciar | BK-G94, BK-CD83 |
+| ST-1266 | Um operador com pressa promove um contrato que não corresponde à aplicação, e usuários legítimos são recusados | Observação primeiro; contagem do que seria recusado e mínimo de pedidos; `undo` e `demote` sem reiniciar | BK-CD83 |
+| ST-1267 | Uma console tomada muda um contrato, ou mostra em vigor um que não está | A console monta a pasta só leitura e não tem chave; confere ela mesma a assinatura e mostra o que o gate diz ter carregado; os comandos só levam nomes já conhecidos | BK-CO48 |
+| ST-1268 | Dado pessoal ou segredo chega ao log e ao SIEM por um achado do contrato | Só o tipo e o caminho declarado; nome não declarado não é escrito | BK-G96 |
+| ST-1287 | Um `promote` logo depois do `apply`, antes de o gate carregar o contrato novo, conta pedidos anteriores a ele (o log inteiro, ou desde um contrato mais antigo): o mínimo passa sem nada observado, e usuários legítimos são recusados | Só conta quando a última carga no log de decisão é a do arquivo em vigor, a partir da linha em que o contrato da aplicação entrou, também nos arquivos girados; senão não conta nada e recusa, qualquer que seja o mínimo. **Residual:** o `--force` pula a observação, e avisa | BK-CD83 |

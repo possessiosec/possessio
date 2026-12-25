@@ -8,6 +8,7 @@
 #   sudo certs.sh renew --files                  # só os arquivos; o apply fica para depois (start.sh)
 #   sudo certs.sh apply                          # recarrega ou reinicia os serviços com renovação pendente
 #   certs.sh check                               # validade da CA e dos certificados; 0 em dia, 3 com aviso
+#   sudo certs.sh list                           # nome e validade de cada certificado, para a tela PKI da console
 #   sudo certs.sh rotate-ca --yes [--drop-old]   # CA nova, com chave nova, e todos os certificados reemitidos
 #
 # A chave de cada serviço nunca muda: só o certificado é assinado de novo, com o mesmo nome, por 365 dias. Por isso o pin
@@ -34,7 +35,7 @@ WAIT=${POSSESSIO_CERTS_WAIT:-90}
 
 # serviço | certificado instalado | chave (só para conferir o par quando o certificado está ilegível)
 leaves() {
-  for s in envoy waf csp; do echo "$s|$PKI/$s/$s.crt|$PKI/$s/$s.key"; done
+  for s in envoy waf csp egress; do echo "$s|$PKI/$s/$s.crt|$PKI/$s/$s.key"; done
   for s in gate redis collector postgres keycloak; do echo "$s|$PKI/$s/$s.crt|$SEC/$s-tls.key"; done
   echo "console|$PKI/console/console.crt|$SEC/console-telemetry.key"
   echo "telemetry|$SEC/telemetry-tls.crt|$SEC/telemetry-tls.key"
@@ -44,7 +45,7 @@ leaves() {
 }
 # serviço | cópia da CA que ele confere (device-ca.crt só enquanto a CA interna ocupa o lugar da CA de aparelhos)
 ca_copies() {
-  for s in envoy waf csp gate redis collector postgres keycloak console enroll; do echo "$s|$PKI/$s/ca.crt"; done
+  for s in envoy waf csp egress gate redis collector postgres keycloak console enroll; do echo "$s|$PKI/$s/ca.crt"; done
   echo "envoy|$PKI/envoy/device-ca.crt"
   echo "telemetry|$SEC/telemetry-client-ca.crt"
   echo "vault|$DATA/vault/ca.crt"
@@ -74,7 +75,8 @@ mark() { echo "$1 $(date -u +%Y-%m-%dT%H:%M:%S)" >>"$PENDING"; }
 swap() { mark "$1" && replace "$2" "$3" && mark "$1"; } # marca antes (queda no meio) e depois (hora certa)
 
 paired() { k=$(openssl pkey -in "$2" -pubout 2>/dev/null) && [ -n "$k" ] && [ "$(pub "$1")" = "$k" ]; } # paired <crt> <chave>
-# sign <certificado de base> <crt da CA> <chave da CA> <saída>: mesmo nome, mesma chave e mesmos usos; extensões refeitas,
+# sign <certificado de base> <crt da CA> <chave da CA> <saída> [chave pública]: mesmo nome, mesmos usos e a mesma chave (ou a
+# pública dada, para o certificado que não casa com a chave instalada); extensões refeitas,
 # porque o identificador da CA antiga copiado impediria a verificação depois de uma troca de CA.
 sign() {
   text=$(openssl x509 -in "$1" -noout -text) || return 1
@@ -82,9 +84,16 @@ sign() {
   [ -n "$san" ] || return 1
   eku=serverAuth; case "$text" in *"Client Authentication"*) eku=serverAuth,clientAuth ;; esac
   printf 'subjectAltName=%s\nextendedKeyUsage=%s\nkeyUsage=critical,digitalSignature\nbasicConstraints=critical,CA:FALSE\n' "$san" "$eku" >"$4.ext"
-  openssl x509 -in "$1" -clrext -extfile "$4.ext" -CA "$2" -CAkey "$3" -set_serial "$(serial)" -days "$LEAF_DAYS" -sha384 -out "$4" 2>/dev/null || return 1
-  rm -f "$4.ext"
-  same_key "$1" "$4" && issued_by "$2" "$4" && ! due "$4" $((LEAF_DAYS - 2))
+  # O openssl 3.0 (Ubuntu 22.04 e 24.04, Debian 12) só assina com a CA a partir de um pedido. O pedido leva o nome e uma
+  # chave descartável; a chave pública do certificado entra no lugar dela, sem precisar da privada.
+  name=$(openssl x509 -in "$1" -noout -subject -nameopt compat | sed 's/^subject= *//')
+  case "$name" in /*) ;; *) return 1 ;; esac
+  rc=1
+  if { if [ -n "${5:-}" ]; then cat "$5"; else pub "$1"; fi; } >"$4.spki" && openssl req -new -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -keyout /dev/null -subj "$name" -out "$4.csr" 2>/dev/null \
+    && openssl x509 -req -in "$4.csr" -force_pubkey "$4.spki" -extfile "$4.ext" -CA "$2" -CAkey "$3" -set_serial "$(serial)" -days "$LEAF_DAYS" -sha384 -out "$4" 2>/dev/null; then rc=0; fi
+  rm -f "$4.ext" "$4.spki" "$4.csr"
+  [ "$rc" = 0 ] || return 1
+  { [ -n "${5:-}" ] || same_key "$1" "$4"; } && issued_by "$2" "$4" && ! due "$4" $((LEAF_DAYS - 2))
 }
 
 extend() { # extend <crt da CA> <chave> <dias> <hash>: mesma chave e mesmo nome, validade nova
@@ -102,11 +111,10 @@ repair() { # repair <serviço> <instalado> <chave>: certificado da CA interna re
   mkdir -p "$CA/$1" || return 1
   n="$CA/$1/.new.crt"
   if ! { openssl pkey -in "$3" -pubout -out "$n.pub" 2>/dev/null \
-    && openssl x509 -in "$2" -force_pubkey "$n.pub" -CA "$CA/ca.crt" -CAkey "$CA/ca.key" -set_serial "$(serial)" -days "$LEAF_DAYS" -sha384 -out "$n.b" 2>/dev/null \
-    && sign "$n.b" "$CA/ca.crt" "$CA/ca.key" "$n" && paired "$n" "$3" && mv -f "$n" "$CA/$1/$1.crt" && swap "$1" "$CA/$1/$1.crt" "$2"; }; then
-    rm -f "$n" "$n.b" "$n.pub"; say "não consegui refazer o par de $1"; return 1
+    && sign "$2" "$CA/ca.crt" "$CA/ca.key" "$n" "$n.pub" && paired "$n" "$3" && mv -f "$n" "$CA/$1/$1.crt" && swap "$1" "$CA/$1/$1.crt" "$2"; }; then
+    rm -f "$n" "$n.pub"; say "não consegui refazer o par de $1"; return 1
   fi
-  rm -f "$n.b" "$n.pub"
+  rm -f "$n.pub"
   say "AVISO: certificado de $1 não casava com a chave; refeito para a chave instalada"
 }
 
@@ -131,7 +139,7 @@ renew_leaf() { # renew_leaf <serviço> <instalado> <chave>
     fi
   fi
   case "$1" in
-    waf|csp|console|telemetry|gate) replace "$src" "$2" || return 1 ;; # releem o certificado sozinhos; WAF, CSP e gate só reiniciam pela CA
+    waf|csp|egress|console|telemetry|gate) replace "$src" "$2" || return 1 ;; # releem o certificado sozinhos; WAF, CSP e gate só reiniciam pela CA
     envoy) { [ -e "$2.prev" ] || cp -p "$2" "$2.prev"; } && swap "$1" "$src" "$2" || return 1 ;; # o que a borda tem em memória
     *) swap "$1" "$src" "$2" || return 1 ;;
   esac
@@ -193,7 +201,7 @@ apply() {
   engine || return 1
   "$eng" ps -q >/dev/null 2>&1 || { say "$eng não responde: aplicação fica pendente"; return 1; }
   failed=0
-  for s in postgres vault redis collector keycloak enroll waf csp gate envoy; do
+  for s in postgres vault redis collector keycloak enroll waf csp egress gate envoy; do
     at=$(sed -n "s/^$s //p" "$PENDING" | tail -1)
     [ -n "$at" ] || continue
     # depois de uma falha só a borda segue, e só quando o certificado dela em memória está a menos de 7 dias do fim
@@ -250,6 +258,21 @@ check() {
   return "$rc"
 }
 
+# list: uma linha por certificado, com hora, para a console (support-spool.sh). Só nome, tipo e validade: nem caminho, nem chave.
+list() {
+  now=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+  { [ ! -s "$CA/ca.crt" ] || echo "internal-ca|ca|$CA/ca.crt"
+    echo "devices-ca|ca|$PKI/enroll/device-ca.crt"
+    echo "edge-public|public|$PKI/envoy/edge.crt"
+    leaves | sed 's/^\([^|]*\)|\([^|]*\)|.*/\1|service|\2/'; } | while IFS='|' read -r s t c; do
+    [ -e "$c" ] || continue
+    self=no
+    if ! readable "$c"; then echo "$now certificate name=$s kind=$t unreadable"; continue; fi
+    [ "$t" != public ] || [ "$(openssl x509 -in "$c" -noout -subject_hash)" != "$(openssl x509 -in "$c" -noout -issuer_hash)" ] || self=yes
+    echo "$now certificate name=$s kind=$t self_signed=$self not_after=\"$(until_ "$c")\""
+  done
+}
+
 restore() { # restore <backup>: volta cada arquivo guardado
   while IFS='|' read -r n s f; do swap "$s" "$1/$n" "$f" || return 1; done <"$1/files"
   for f in ca.key ca.crt; do cp -p "$1/$f" "$CA/$f.new" && mv -f "$CA/$f.new" "$CA/$f" || return 1; done
@@ -303,14 +326,14 @@ rotate() {
 }
 
 cmd=${1:-}; [ $# -gt 0 ] && shift
-case "$cmd" in renew|apply|rotate-ca|check) ;; *) sed -n '7,11p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;; esac
+case "$cmd" in renew|apply|rotate-ca|check|list) ;; *) sed -n '7,12p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;; esac
 command -v openssl >/dev/null 2>&1 || fail "openssl ausente"
 # issued_by precisa de verify -no_check_time (OpenSSL 1.1.0 ou mais novo). Sem ele (LibreSSL do macOS) todo certificado
 # parece de outra CA e nada se renova; melhor recusar dizendo por quê.
 openssl verify -help 2>&1 | grep -q -- -no_check_time \
   || fail "o openssl daqui ($(openssl version 2>/dev/null)) não tem verify -no_check_time: use OpenSSL 1.1 ou mais novo"
 umask 077
-if [ "$cmd" = check ]; then check; exit $?; fi
+if [ "$cmd" = check ] || [ "$cmd" = list ]; then "$cmd"; exit $?; fi
 [ "$(id -u)" = 0 ] || [ -n "${POSSESSIO_HOST_ROOT:-}" ] || fail "rode como root (sudo)"
 mkdir -p "$CA"
 # uma execução por vez: a subida da pilha e o timer podem coincidir

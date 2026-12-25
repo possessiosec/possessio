@@ -14,6 +14,7 @@ its §5. Scripts are bash 3.2, run from the repository root, exit 0 = ok and 1 =
 | `sign.sh`, `verify.sh`, `trust-policy.txt` | Image signing (cosign keyless, CycloneDX + SPDX SBOM, SLSA v1 provenance) and verification by policy (BK-H20, BK-H22). Pinned tool versions from `tools/ci/versions.env` |
 | `images/` | Multi-stage Dockerfiles on Chainguard bases by digest, no shell, user 65532 (BK-H10) |
 | `compose/` | Production profile and `start.sh`, which refuses tags and unverified images before `docker compose up` |
+| `compose/rollover.sh` | Used by `start.sh`: replaces the gate, the WAF, the browser policy and Envoy side by side, and turns on the maintenance page when a component can only be replaced in place ([operations.md §13](../../spec/suite/operations.md)). `POSSESSIO_ROLLOVER=off` turns it off |
 | `k8s/` | Kustomize base and production overlay: PodSecurity restricted, securityContext, SPIRE and Vault Agent sidecars, NetworkPolicy default-deny (BK-H51), Kyverno verifyImages and require-digest |
 | `apparmor/`, `seccomp/` | `possessio-default` profile; edge profiles `possessio-envoy`, `possessio-waf` and seccomp `envoy.json`, `possessio-waf.json`, `possessio-gate.json` (BK-EX30, BK-EX31, BK-EX38) |
 | `tetragon/` | `TracingPolicy` per component (`possessio-<component>-<reason>`), monitor and enforce (BK-H31) |

@@ -30,8 +30,9 @@ type RedisReplayCache struct {
 }
 
 type redisConn struct {
-	c net.Conn
-	r *bufio.Reader
+	c   net.Conn
+	r   *bufio.Reader
+	tcp net.Conn // a de baixo: em TLS, c não deixa espiar o socket
 }
 
 // NewRedisReplayCache com até maxConns conexões ociosas.
@@ -70,13 +71,18 @@ func (r *RedisReplayCache) FirstSeen(jkt, jti string, ttl time.Duration) (bool, 
 }
 
 func (r *RedisReplayCache) take() (*redisConn, error) {
-	select {
-	case c := <-r.idle:
-		if err := c.c.SetDeadline(time.Now().Add(r.Timeout)); err == nil {
-			return c, nil
+	for {
+		select {
+		case c := <-r.idle:
+			// Um Redis trocado ou reiniciado fecha as ociosas: usar uma delas recusaria um pedido bom (BK-E44).
+			if err := c.c.SetDeadline(time.Now().Add(r.Timeout)); err == nil && alive(c.tcp) {
+				return c, nil
+			}
+			_ = c.c.Close() // conexão ociosa que não aceita prazo ou já fechada: descarta e tenta outra
+			continue
+		default:
 		}
-		_ = c.c.Close() // conexão ociosa que não aceita prazo: descarta e abre outra
-	default:
+		break
 	}
 	tcp, err := r.dial()
 	if err != nil {
@@ -96,7 +102,7 @@ func (r *RedisReplayCache) take() (*redisConn, error) {
 		}
 		nc = tc
 	}
-	c := &redisConn{nc, bufio.NewReader(nc)}
+	c := &redisConn{nc, bufio.NewReader(nc), tcp}
 	if err := nc.SetDeadline(time.Now().Add(r.Timeout)); err != nil {
 		_ = nc.Close()
 		return nil, err

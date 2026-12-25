@@ -15,6 +15,7 @@ type Request struct {
 	headers        [][2]string
 	body           []byte
 	headersOnly    bool
+	cut            bool // chegou só uma parte do corpo
 	failOnBodyRead bool
 }
 

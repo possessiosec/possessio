@@ -15,7 +15,7 @@ It is **not** an image of the machine. The memory of Redis stays out: it holds s
 | Part | Folder | Left out |
 |---|---|---|
 | `config` | `/etc/possessio` | `backup/` (the server's half of the keys), `seccomp/` (comes with the release) |
-| `console` | `<data>/console` | `audit/` (an older trail over a newer one would erase evidence) |
+| `console` | `<data>/console` | `audit/` (an older trail over a newer one would erase evidence), `sessions.json` (a restore must not sign anyone in) |
 | `install` | `/var/lib/possessio-install` | nothing |
 | `vault` | `<data>/vault` (sealed storage and unseal key) | the Vault's own logs and temporary files |
 | `db` | a dump of every PostgreSQL database and its roles: enrolled devices, revocations and server-side sessions | nothing |

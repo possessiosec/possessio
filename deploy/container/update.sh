@@ -108,6 +108,13 @@ need_cosign() {
   [ "$cv" = "$COSIGN_VERSION" ] || die "cosign ${cv:-?} diferente do fixado $COSIGN_VERSION"
 }
 
+# behind <versão em execução>: ela foi instalada à mão, e a guarda, parada, ainda responde por uma mais antiga (BK-OP123).
+behind() {
+  st="$UDIR/state.json"; [ -f "$st" ] && [ -f "$INST/$1/.release-digest" ] || return 1
+  known=$(sed -n '/^  "current": {/,/^  }/s/^ *"version": "\([^"]*\)".*/\1/p' "$st" | head -1)
+  is_version "$known" && newer "$1" "$known" && [ "$(field phase "$st")" = idle ] && ! grep -q '^  "asked": {' "$st"
+}
+
 cmd_fetch() {
   lock
   cur=$(current_version)
@@ -116,8 +123,21 @@ cmd_fetch() {
   case "$tag" in v*) ;; *) die "tag fora do padrão vX.Y.Z: $tag" ;; esac
   v=${tag#v}
   is_version "$v" || die "tag fora do padrão vX.Y.Z: $tag"
-  if ! newer "$v" "$cur"; then say "nada novo (em execução $cur, mais nova no canal $v)"; return 0; fi
-  if [ -f "$INST/$v/.release-digest" ]; then say "$v já foi verificada e oferecida; a guarda decide"; return 0; fi
+  if ! newer "$v" "$cur"; then
+    behind "$cur" || { say "nada novo (em execução $cur, mais nova no canal $v)"; return 0; }
+    v=$cur
+  fi
+  if [ -f "$INST/$v/.release-digest" ]; then
+    # Já conferida e guardada. Sem oferta pendente, com a guarda parada e sem a marca de ruim, a oferta se perdeu ou foi
+    # recusada porque outra atualização estava em curso: é feita de novo (BK-OP122).
+    digest=$(cat "$INST/$v/.release-digest"); ph=$(field phase "$UDIR/state.json" 2>/dev/null)
+    if [ -e "$UDIR/offer.json" ] || [ "${ph:-idle}" != idle ] || ! printf '%s\n' "$digest" | grep -Eqx 'sha256:[0-9a-f]{64}' \
+      || grep -qsF -e "\"version\": \"$v\"" -e "\"digest\": \"$digest\"" "$UDIR/bad.json"; then
+      say "$v já foi verificada e oferecida; a guarda decide"; return 0
+    fi
+    put_json "$UDIR" offer.json "{\"version\":\"$v\",\"digest\":\"$digest\"}" || die "não consegui gravar a oferta"
+    say "$v estava guardada sem oferta: oferecida de novo ($digest)"; return 0
+  fi
   need_cosign
   tmp=$(mktemp -d "${TMPDIR:-/tmp}/possessio-update.XXXXXX")
   b="$tmp/possessio-stack-$v.tar.gz"
@@ -280,6 +300,31 @@ cmd_exec() {
     n=$((n + 1))
   done
   [ "$n" -gt 0 ] || say "sem pedidos"
+  # Solta a trava antes de esperar, e o trap com ela: na saída ele soltaria a de quem a pegou nesse meio tempo.
+  trap - EXIT INT TERM; rmdir "$LOCK" 2>/dev/null
+  settle
+}
+
+# settle (BK-OP113): espera a guarda ler as respostas. A unidade do systemd dispara enquanto a pasta das trocas não está
+# vazia: sair antes a faria disparar de novo na hora, várias vezes por segundo, até o systemd parar de atender e o
+# pedido seguinte, que pode ser o da volta, ficar sem executor. Pedido novo encerra a espera. Com a guarda parada a
+# resposta fica, e a unidade roda uma vez a cada 10 s.
+settle() {
+  i=0 left=1
+  while [ "$i" -lt "${POSSESSIO_UPDATE_SETTLE:-20}" ]; do
+    for f in "$SDIR"/request-*.json; do [ ! -e "$f" ] || return 0; done
+    left=""; for f in "$SDIR"/* "$SDIR"/.[!.]*; do [ ! -e "$f" ] || left=1; done
+    [ -n "$left" ] || break
+    i=$((i + 1)); sleep 0.5
+  done
+  # A versão nova trouxe outra guarda, e o units.sh não a reiniciou no meio do pedido (BK-OP58). Respondido e lido, ela
+  # entra: senão a versão nova seria observada pela guarda da anterior até a próxima partida.
+  O=${POSSESSIO_OPS_DIR:-/var/lib/possessio/ops}
+  [ -z "$left" ] && [ -e "$O/.restart" ] || return 0
+  sleep 1 # a guarda grava o estado logo depois de ler a resposta
+  for f in "$SDIR"/request-*.json; do [ ! -e "$f" ] || return 0; done
+  systemctl restart --no-block possessio-ops.service && rm -f "$O/.restart" && say "guarda reiniciada na versão em uso"
+  return 0
 }
 
 cmd_status() {

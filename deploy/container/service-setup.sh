@@ -11,14 +11,20 @@
 #                                                # POSSESSIO_HISTORY=off, apaga também o que só ela lia
 #   sudo service-setup.sh ensure csp             # idem; na saída, como a borda trata a falta dele: o modo do filtro
 #                                                # (open ou closed) e APP=open|closed de cada aplicação
+#   sudo service-setup.sh ensure egress          # idem (S-0038, só com POSSESSIO_EGRESS=on); na saída, APP=open|closed
 #   sudo service-setup.sh placeholders ops       # pasta do status do possessio-ops, que a console monta (BK-OP55)
 #   sudo service-setup.sh placeholders support   # pastas que a console monta para o suporte remoto (BK-RSUP19)
+#   sudo service-setup.sh ensure sync            # sync do plano de controle ligado (BK-CO39): pastas, cópia do pacote
+#                                                # aplicado e confiança pública da console; sai 0 só com tudo refeito
+#   service-setup.sh copy sync                   # só a cópia do pacote (unidade possessio-sync-bundle, usuário 65532)
 #
 # history (S-0043, BK-DH21, BK-DH22): $SECRETS/history-keyring (chave dos pseudônimos) e $SECRETS/history-signing.key
 # (ML-DSA-65 + Ed25519), gerados pela imagem verificada, sem rede; a pública fica em $CONF/history/signing.pub.pem, com o
 # history.json; a trilha em $DATA/history e os eventos para o SIEM em $DATA/history-events.
 # csp (S-0054, BK-CP55, BK-CP73): certificado do serviço pela CA interna em $PKI/csp e, pela imagem verificada, uma
 # versão só de observação para cada aplicação do apps.env que a política em $DATA/csp-policy ainda não cobre.
+# sync (BK-CO39): $DATA/sync-state é o stateDir do gate (só dele); $DATA/sync-bundle só tem a cópia do bundle.json, que
+# a console monta só leitura; $CONF/sync-trust/trust.json sai de possessio-gate sync-trust, pela imagem do gate.
 # Com os segredos em /run (somem no reinício) não gera nada: diz o que falta, e quem opera entrega os arquivos.
 set -eu
 CONF=${POSSESSIO_CONFIG_DIR:-/etc/possessio}
@@ -196,26 +202,76 @@ ops_placeholders() {
   mkdir -p "$DATA/ops" && chmod 0750 "$DATA/ops" && chgrp "${OWNER#*:}" "$DATA/ops"
 }
 
+# ---------------------------------------------------------------- sync
+# Pastas do contêiner (65532): o gate grava o estado, e a console lê a cópia. Compose criaria as duas como root.
+sync_placeholders() { own_dir sync-state && own_dir sync-bundle; }
+
+# sync_copy: só o bundle.json que o gate aplicou vai para a pasta que a console monta, por arquivo temporário e rename
+# na mesma pasta (a console vê o pacote anterior ou o novo, nunca a metade). O stateDir é escrito pelo gate: dd abre sem
+# seguir link (nofollow) e sem esperar em FIFO (nonblock), e lê no máximo um pouco mais que MaxBundleBytes (1 MiB, o
+# maior pacote que o gate grava); link, pasta ou arquivo maior não passa, e a cópia anterior fica.
+sync_copy() {
+  src=$DATA/sync-state/bundle.json dst=$DATA/sync-bundle
+  [ -e "$src" ] || [ -h "$src" ] || return 0 # nenhum pacote aplicado ainda: a tela diz que não há
+  t=$(mktemp "$dst/.bundle.XXXXXX") || return 1
+  if [ -f "$src" ] && [ ! -h "$src" ] && dd if="$src" of="$t" iflag=nofollow,nonblock bs=65536 count=17 2>/dev/null && [ "$(wc -c <"$t")" -le 1048576 ] \
+    && chmod 0644 "$t" && mv -f "$t" "$dst/bundle.json"; then return 0; fi
+  rm -f "$t"; say "pacote aplicado ilegível em $src (link, pasta ou maior que 1 MiB): a console fica com a cópia anterior"
+  return 1
+}
+
+# sync_trust: possessio-gate sync-trust pela imagem do gate verificada, contêiner descartável sem rede, que lê a pasta
+# do sync só leitura (configuração e certificado; a chave não é lida) e só escreve numa pasta vazia. O arquivo passa
+# para a pasta da console por cópia do root e rename, 0644, e nunca com membro "d" (chave privada de JWK).
+sync_trust() {
+  img=${POSSESSIO_GATE_IMAGE:-}
+  printf '%s' "$img" | grep -Eq '@sha256:[0-9a-f]{64}$' || { say "sem POSSESSIO_GATE_IMAGE por digest"; return 1; }
+  eng=docker; [ "${POSSESSIO_RUNTIME:-$(hv POSSESSIO_RUNTIME)}" = podman ] && eng=podman
+  command -v "$eng" >/dev/null 2>&1 || { say "$eng ausente"; return 1; }
+  out=$CONF/sync-trust
+  [ -d "$out" ] || { mkdir -p "$out" && chmod 0755 "$out"; } || return 1
+  d=$(mktemp -d "$CONF/.sync-trust.XXXXXX") || return 1
+  rc=1
+  if chown "$OWNER" "$d" && "$eng" run --rm --pull never --network none --read-only --cap-drop ALL \
+      --security-opt no-new-privileges --user "$OWNER" -v "$CONF/sync:/etc/possessio/sync:ro" -v "$d:/out" \
+      --entrypoint /possessio-gate "$img" sync-trust -config /etc/possessio/sync/sync.json -out /out/trust.json >&2 \
+    && [ -f "$d/trust.json" ] && [ ! -h "$d/trust.json" ] && [ -s "$d/trust.json" ] \
+    && ! grep -q '"d"[[:space:]]*:' "$d/trust.json"; then
+    t=$(mktemp "$out/.trust.XXXXXX") && cat "$d/trust.json" >"$t" && chmod 0644 "$t" && mv -f "$t" "$out/trust.json" && rc=0
+    [ "$rc" = 0 ] || rm -f "$t"
+  fi
+  rm -rf "$d"
+  [ "$rc" = 0 ] || say "possessio-gate sync-trust falhou: a console fica com a confiança anterior, ou sem ela (no_trust)"
+  return "$rc"
+}
+
+sync_ensure() {
+  sync_placeholders || fail "não consegui criar as pastas do sync"
+  sync_copy || true # a cópia anterior fica; a unidade possessio-sync-bundle tenta de novo na próxima troca
+  sync_trust || fail "confiança pública da console não refeita"
+}
+
 # ---------------------------------------------------------------- csp
 csp_placeholders() { own_dir csp-policy && own_dir csp-log && own_dir csp-state && mkdir -p "$PKI/csp"; }
 
-csp_cert() { # par do serviço na mesma forma do WAF: pasta do root, chave lida pelo grupo do contêiner
-  if [ ! -s "$PKI/csp/csp.crt" ] || [ ! -s "$PKI/csp/csp.key" ] || [ ! -s "$PKI/csp/ca.crt" ]; then
-    [ -s "$CONF/ca/ca.key" ] && [ -s "$CONF/ca/ca.crt" ] || { say "sem a CA interna do instalador em $CONF/ca: entregue $PKI/csp/csp.crt, csp.key e ca.crt"; return 1; }
-    [ -s "$CONF/ca/csp/csp.crt" ] || POSSESSIO_CERT_DAYS=365 bash "$HERE/../hardening/mtls/lab-ca.sh" "$CONF/ca" csp >/dev/null || return 1
+edge_cert() { # edge_cert csp|egress: par do serviço na mesma forma do WAF: pasta do root, chave lida pelo grupo do contêiner
+  c=$1
+  if [ ! -s "$PKI/$c/$c.crt" ] || [ ! -s "$PKI/$c/$c.key" ] || [ ! -s "$PKI/$c/ca.crt" ]; then
+    [ -s "$CONF/ca/ca.key" ] && [ -s "$CONF/ca/ca.crt" ] || { say "sem a CA interna do instalador em $CONF/ca: entregue $PKI/$c/$c.crt, $c.key e ca.crt"; return 1; }
+    [ -s "$CONF/ca/$c/$c.crt" ] || POSSESSIO_CERT_DAYS=365 bash "$HERE/../hardening/mtls/lab-ca.sh" "$CONF/ca" "$c" >/dev/null || return 1
     g=${POSSESSIO_TELEMETRY_OWNER:-0:65532}
-    chown "$g" "$PKI/csp" && chmod 0750 "$PKI/csp" || return 1
-    for f in csp.key csp.crt ca.crt; do rm -f "$PKI/csp/$f"; done
-    cp "$CONF/ca/csp/csp.crt" "$CONF/ca/ca.crt" "$PKI/csp/" && chmod 0644 "$PKI/csp/csp.crt" "$PKI/csp/ca.crt" \
-      && cp "$CONF/ca/csp/csp.key" "$PKI/csp/csp.key" && chown "$g" "$PKI/csp/csp.key" && chmod 0440 "$PKI/csp/csp.key" || return 1
+    chown "$g" "$PKI/$c" && chmod 0750 "$PKI/$c" || return 1
+    for f in "$c.key" "$c.crt" ca.crt; do rm -f "${PKI:?}/${c:?}/$f"; done
+    cp "$CONF/ca/$c/$c.crt" "$CONF/ca/ca.crt" "$PKI/$c/" && chmod 0644 "$PKI/$c/$c.crt" "$PKI/$c/ca.crt" \
+      && cp "$CONF/ca/$c/$c.key" "$PKI/$c/$c.key" && chown "$g" "$PKI/$c/$c.key" && chmod 0440 "$PKI/$c/$c.key" || return 1
   fi
-  a=$(openssl x509 -in "$PKI/csp/csp.crt" -noout -pubkey 2>/dev/null) && [ "$a" = "$(openssl pkey -in "$PKI/csp/csp.key" -pubout 2>/dev/null)" ] \
-    || { say "certificado e chave não casam: $PKI/csp"; return 1; }
+  a=$(openssl x509 -in "$PKI/$c/$c.crt" -noout -pubkey 2>/dev/null) && [ "$a" = "$(openssl pkey -in "$PKI/$c/$c.key" -pubout 2>/dev/null)" ] \
+    || { say "certificado e chave não casam: $PKI/$c"; return 1; }
 }
 
 csp_ensure() {
   csp_placeholders || fail "não consegui criar as pastas da CSP"
-  csp_cert || fail "certificado da CSP não preparado"
+  edge_cert csp || fail "certificado da CSP não preparado"
   av() { sed -n "s/^POSSESSIO_APP_$1=//p" "$CONF/apps.env" 2>/dev/null | tail -1; }
   set --
   n=1
@@ -236,13 +292,60 @@ csp_ensure() {
   echo "$e"
 }
 
+# ---------------------------------------------------------------- guarda de saída
+egress_placeholders() {
+  own_dir egress-log && own_dir egress-state && mkdir -p "$PKI/egress" || return 1
+  [ -d "$CONF/egress" ] || { mkdir -p "$CONF/egress" && chmod 0750 "$CONF/egress" && chgrp "${OWNER#*:}" "$CONF/egress"; }
+}
+
+# Chave que cifra quem entrou pelo login da aplicação (BK-QC19): criada uma vez, fora da pasta de dados, 0600 do
+# usuário do contêiner (o serviço recusa chave que outro lê). Uma entregue pelo operador fica, com o dono e o modo
+# acertados.
+egress_key() {
+  k="$CONF/egress/state.key"
+  if [ ! -s "$k" ]; then
+    t="$CONF/egress/.state.key.$$"
+    { openssl rand -hex 32 >"$t" && [ "$(wc -c <"$t")" -ge 64 ] && mv -f "$t" "$k"; } || { rm -f "$t"; return 1; }
+  fi
+  chown "$OWNER" "$k" && chmod 0600 "$k"
+}
+
+# Na saída, APP=open|closed de cada aplicação com guarda: closed (sem o serviço, 503) só onde alguma relação bloqueia.
+egress_ensure() {
+  egress_placeholders || fail "não consegui criar as pastas da guarda de saída"
+  egress_key || say "chave da guarda de saída não criada: depois de um reinício, quem entrou pelo login da aplicação fica sem identificação até entrar de novo"
+  edge_cert egress || fail "certificado da guarda de saída não preparado"
+  out=""
+  for f in "$CONF"/egress/*/egress.json; do
+    [ -f "$f" ] || continue
+    d=${f%/egress.json} id=${f%/egress.json}; id=${id##*/}
+    printf '%s\n' "$id" | grep -Eqx '[a-z][a-z0-9-]{0,30}' || continue
+    n=$(sed -n "s/^POSSESSIO_APP_\([0-9]\)_NAME=$id\$/\1/p" "$CONF/apps.env" 2>/dev/null | head -1) h=""
+    [ -z "$n" ] || h=$(sed -n "s/^POSSESSIO_APP_${n}_HOST=//p" "$CONF/apps.env" | tail -1)
+    printf '%s\n' "$h" | grep -Eqx '[A-Za-z0-9.-]+' || { say "$id tem guarda de saída e não está no apps.env: fica de fora"; continue; }
+    # O endereço mudou no apps.env: sem isto o serviço não acharia a aplicação, e as respostas passariam sem leitura.
+    if ! grep -Fq "\"origin\": \"https://$h\"" "$f"; then
+      t="$d/.new.$$"
+      { sed "s|\"origin\": \"[^\"]*\"|\"origin\": \"https://$h\"|" "$f" >"$t" && chgrp "${OWNER#*:}" "$t" && chmod 0440 "$t" && mv -f "$t" "$f"; } \
+        || fail "não consegui trocar o endereço de $id na guarda de saída"
+      say "guarda de saída de $id agora em $h"
+    fi
+    m=open; grep -qs '"enforce"' "$d/mode.json" && m=closed
+    out="$out${out:+ }$id=$m"
+  done
+  echo "$out"
+}
+
 cmd=${1:-} svc=${2:-}
 case "$cmd:$svc" in
-  ensure:history|placeholders:history|placeholders:support|placeholders:ops|ensure:csp|placeholders:csp) ;;
-  *) sed -n '5,14p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;
+  ensure:history|placeholders:history|placeholders:support|placeholders:ops|ensure:csp|placeholders:csp|ensure:sync|placeholders:sync|copy:sync|ensure:egress|placeholders:egress) ;;
+  *) sed -n '5,17p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;
 esac
-[ "$(id -u)" = 0 ] || [ -n "${POSSESSIO_HOST_ROOT:-}" ] || fail "rode como root (sudo)"
 umask 077
+# A cópia do pacote roda como o usuário do contêiner (unidade possessio-sync-bundle): não precisa de root, e sem ele
+# um link plantado no stateDir não alcança nada que o 65532 não leia.
+if [ "$cmd" = copy ]; then sync_copy; exit; fi
+[ "$(id -u)" = 0 ] || [ -n "${POSSESSIO_HOST_ROOT:-}" ] || fail "rode como root (sudo)"
 case "$cmd" in
   ensure) "${svc}_ensure" ;;
   placeholders) "${svc}_placeholders" || fail "não consegui criar os arquivos de $svc" ;;

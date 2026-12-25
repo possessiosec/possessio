@@ -58,7 +58,7 @@ placeholders() { # o Compose não cria o contêiner sem o arquivo do segredo; va
 # montar pasta que não existe; o Docker a criaria como root.
 mounts() {
   mkdir -p "$PKI/console" || return 1
-  for x in tetragon-log history-events; do
+  for x in tetragon-log history-events egress-log; do
     [ -d "$DATA/$x" ] && continue
     mkdir -p "$DATA/$x" && chmod 0700 "$DATA/$x" && chown "$OWNER" "$DATA/$x" || return 1
   done

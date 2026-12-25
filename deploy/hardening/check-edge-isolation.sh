@@ -46,7 +46,7 @@ done
 # shellcheck disable=SC2016
 out=$(awk '
 function refuse(where, msg) { printf "recusado: %s: %s\n", where, msg; nbad++ }
-function isedge(c) { return c == "envoy" || c == "waf" || c == "csp" }
+function isedge(c) { return c == "envoy" || c == "waf" || c == "csp" || c == "egress" }
 function issens(c) { return c ~ /^(redis|postgres|postgresql|step-ca|ca|pki|vault|kms|spire-server)$/ }
 function ip2n(s,    a) { split(s, a, "."); return ((a[1] * 256 + a[2]) * 256 + a[3]) * 256 + a[4] }
 function plen(c) { return index(c, "/") ? substr(c, index(c, "/") + 1) + 0 : 32 }

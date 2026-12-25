@@ -7,8 +7,13 @@
 //	possessio-egress serve  -config egress.json -owners owners.json [-mode-file egress-mode.json]
 //	                        [-context-jwks gate-jwks.json] [-listen 127.0.0.1:9193] [-health 127.0.0.1:9005]
 //	                        [-tls-cert … -tls-key … -tls-client-ca … -tls-callers spiffe://…]
+//	possessio-egress serve  -dir /etc/possessio/egress -log-dir /var/log/possessio-egress [-context-jwks …] …
+//	                        one directory per application (egress.json, owners.json, mode.json), picked by host
+//	possessio-egress prepare -app <name> -origin https://<host>  <egress.json   checks and fills in the context
+//	possessio-egress owners  <owners.json                                       checks the canaries
+//	possessio-egress status  -log-dir DIR [-app <name>]                         what a running serve saw
 //	possessio-egress canary -owner <subject>
-//	possessio-egress check  -config egress.json -owners owners.json [-mode-file egress-mode.json]
+//	possessio-egress check  -config egress.json -owners owners.json [-mode-file egress-mode.json] | -dir DIR
 package main
 
 import (
@@ -41,21 +46,67 @@ func main() {
 		health := fs.String("health", "127.0.0.1:9005", "readiness HTTP address (/readyz)")
 		cfgPath := fs.String("config", "", "configuration JSON (routes, session, context, limits)")
 		ownersPath := fs.String("owners", "", "owners file: canaries, aliases, privileged; re-read every 10 s")
-		modePath := fs.String("mode-file", "", `JSON {"canary":"enforce","owner_field":"monitor"}; re-read every 10 s`)
+		modePath := fs.String("mode-file", "", `JSON {"canary":"monitor","owner_field":"monitor"}, the default; re-read every 10 s`)
 		jwks := fs.String("context-jwks", "", "the gate's JWKS file, to verify possessio-context (BK-QC11)")
+		dir := fs.String("dir", "", "one directory per application, picked by the host of the request; replaces -config and -owners")
+		logDir := fs.String("log-dir", "", "with -dir: directory of egress.jsonl (findings, without values) and status.json")
+		stateDir := fs.String("state-dir", "", "with -dir: where the logins of the application are kept, sealed, between restarts")
+		stateKey := fs.String("state-key", "", "with -state-dir: file with the key, 32 bytes or more in hexadecimal")
+		hold := fs.Int("hold-limit", 64<<10, "with -dir: how much of a response the edge can hold; larger ones are recorded as refused by enforce")
 		tf := tlsFlags{}
 		fs.StringVar(&tf.cert, "tls-cert", "", "server certificate (SPIFFE SVID)")
 		fs.StringVar(&tf.key, "tls-key", "", "server key")
 		fs.StringVar(&tf.clientCA, "tls-client-ca", "", "CA of the callers")
 		fs.StringVar(&tf.callers, "tls-callers", "", "comma-separated SPIFFE IDs allowed to call (Envoy)")
 		_ = fs.Parse(os.Args[2:])
-		if *cfgPath == "" || *ownersPath == "" {
+		if (*dir == "") == (*cfgPath == "" || *ownersPath == "") || (*dir != "" && *logDir == "") || (*stateDir == "") != (*stateKey == "") || (*stateDir != "" && *dir == "") {
 			usage()
 		}
 		if err := planListen(*listen, tf); err != nil {
 			fail(err)
 		}
+		if *dir != "" {
+			serveSet(*listen, *health, *dir, *logDir, *jwks, *stateDir, *stateKey, *hold, tf)
+		}
 		serve(*listen, *health, *cfgPath, *ownersPath, *modePath, *jwks, tf)
+	case "prepare":
+		fs := flag.NewFlagSet("prepare", flag.ExitOnError)
+		app := fs.String("app", "", "application name")
+		origin := fs.String("origin", "", "public origin the gate signs, https://host")
+		issuer := fs.String("issuer", "https://gate.internal", "issuer the gate signs")
+		_ = fs.Parse(os.Args[2:])
+		b, err := readStdin()
+		if err != nil {
+			fail(err)
+		}
+		out, err := egress.Prepare(b, *app, *issuer, *origin)
+		if err != nil {
+			fail(err)
+		}
+		if _, err := os.Stdout.Write(out); err != nil {
+			fail(err)
+		}
+	case "owners":
+		b, err := readStdin()
+		if err != nil {
+			fail(err)
+		}
+		o, err := egress.ParseOwners(b)
+		if err != nil {
+			fail(err)
+		}
+		fmt.Printf("ok canaries=%d\n", o.Len())
+	case "status":
+		fs := flag.NewFlagSet("status", flag.ExitOnError)
+		logDir := fs.String("log-dir", "", "directory where serve writes status.json")
+		app := fs.String("app", "", "only this application")
+		_ = fs.Parse(os.Args[2:])
+		if *logDir == "" {
+			usage()
+		}
+		if err := printStatus(os.Stdout, *logDir, *app, time.Now()); err != nil {
+			fail(err)
+		}
 	case "canary":
 		fs := flag.NewFlagSet("canary", flag.ExitOnError)
 		owner := fs.String("owner", "", "subject that owns the record where the canary is planted")
@@ -75,7 +126,12 @@ func main() {
 		cfgPath := fs.String("config", "", "configuration JSON")
 		ownersPath := fs.String("owners", "", "owners file")
 		modePath := fs.String("mode-file", "", "mode file")
+		dir := fs.String("dir", "", "one directory per application")
 		_ = fs.Parse(os.Args[2:])
+		if *dir != "" {
+			checkSet(*dir)
+			return
+		}
 		cfg, owners, modes, err := load(*cfgPath, *ownersPath, *modePath)
 		if err != nil {
 			fail(err)
@@ -87,7 +143,7 @@ func main() {
 }
 
 func usage() {
-	fmt.Fprintln(os.Stderr, "usage: possessio-egress serve -config FILE -owners FILE [-mode-file FILE] [-context-jwks FILE] | canary -owner SUBJECT | check -config FILE -owners FILE")
+	fmt.Fprintln(os.Stderr, "usage: possessio-egress serve -config FILE -owners FILE [-mode-file FILE] [-context-jwks FILE] | serve -dir DIR -log-dir DIR [-state-dir DIR -state-key FILE] | prepare -app NAME -origin ORIGIN | owners | canary -owner SUBJECT | check -config FILE -owners FILE | check -dir DIR")
 	os.Exit(2)
 }
 
@@ -152,14 +208,7 @@ func serve(listen, health, cfgPath, ownersPath, modePath, jwks string, tf tlsFla
 		if jwks == "" {
 			fail(errors.New("config names a context: -context-jwks is required"))
 		}
-		opts.Context = &pcontext.Verifier{
-			Keys: server.NewJwksResolver(func() (string, error) {
-				b, err := os.ReadFile(filepath.Clean(jwks)) // operator file named on the command line
-				return string(b), err
-			}, 30*time.Second, time.Now),
-			Issuer: cfg.Context.Issuer, Audience: cfg.Context.Audience, Clock: time.Now,
-			Replay: server.NewMemoryReplayCache(time.Now),
-		}
+		opts.Context = verifier(*cfg.Context, jwks)
 	}
 	g := egress.New(cfg, owners, modes, opts)
 	logger.Printf("possessio-egress: routes=%d canaries=%d canary=%s owner_field=%s", len(cfg.Routes), owners.Len(), modes.Canary, modes.OwnerField)
@@ -181,22 +230,42 @@ func serve(listen, health, cfgPath, ownersPath, modePath, jwks string, tf tlsFla
 			}
 		}
 	}()
-	go func() {
-		mux := http.NewServeMux()
-		mux.HandleFunc("/readyz", func(w http.ResponseWriter, _ *http.Request) {
-			m := g.Modes()
-			if _, err := fmt.Fprintln(w, "ok", m.Canary, m.OwnerField, g.Quarantined()); err != nil {
-				logger.Printf("possessio-egress: readyz: %v", err)
-			}
-		})
-		srv := &http.Server{Addr: health, Handler: mux, ReadHeaderTimeout: 2 * time.Second}
-		logger.Printf("possessio-egress: health %v", srv.ListenAndServe())
-	}()
+	go serveHealth(logger, health, func() string {
+		m := g.Modes()
+		return fmt.Sprintln("ok", m.Canary, m.OwnerField, g.Quarantined())
+	})
+	listenAndServe(logger, listen, egress.NewExtProc(g), tf)
+}
+
+func verifier(c egress.Context, jwks string) egress.ContextVerifier {
+	return &pcontext.Verifier{
+		Keys: server.NewJwksResolver(func() (string, error) {
+			b, err := os.ReadFile(filepath.Clean(jwks)) // operator file named on the command line
+			return string(b), err
+		}, 30*time.Second, time.Now),
+		Issuer: c.Issuer, Audience: c.Audience, Clock: time.Now,
+		Replay: server.NewMemoryReplayCache(time.Now),
+		// The guard tells an identity the gate did not prove from no identity at all (BK-QC16), and uses neither.
+		AcceptFailedChecks: true,
+	}
+}
+
+func serveHealth(logger *log.Logger, addr string, state func() string) {
+	mux := http.NewServeMux()
+	mux.HandleFunc("/readyz", func(w http.ResponseWriter, _ *http.Request) {
+		if _, err := fmt.Fprint(w, state()); err != nil {
+			logger.Printf("possessio-egress: readyz: %v", err)
+		}
+	})
+	srv := &http.Server{Addr: addr, Handler: mux, ReadHeaderTimeout: 2 * time.Second}
+	logger.Printf("possessio-egress: health %v", srv.ListenAndServe())
+}
+
+func listenAndServe(logger *log.Logger, listen string, s *egress.ExtProc, tf tlsFlags) {
 	lis, err := net.Listen("tcp", listen)
 	if err != nil {
 		fail(err)
 	}
-	s := egress.NewExtProc(g)
 	if tf.cert == "" {
 		fail(egress.Serve(lis, s)) // loopback only (planListen)
 	}
@@ -204,6 +273,7 @@ func serve(listen, health, cfgPath, ownersPath, modePath, jwks string, tf tlsFla
 	if err != nil {
 		fail(err)
 	}
+	logger.Printf("possessio-egress: ext_proc mTLS %s, callers %s", lis.Addr(), tf.callers)
 	fail(egress.ServeTLS(lis, s, tcfg, tf.callerSet()))
 }
 

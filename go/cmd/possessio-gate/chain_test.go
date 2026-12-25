@@ -105,7 +105,7 @@ func TestMainResumesDecisionLogChain(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(string(b), "gate.NewJSONDecisionLog(logOut, 65536, genesis)") || !strings.Contains(string(b), "genesis = resumeChain(path, cfg.Hash)") {
+	if !strings.Contains(string(b), "gate.NewJSONDecisionLogFrom(openLog, 65536)") || !strings.Contains(string(b), "return w, resumeChain(path, cfg.Hash)") {
 		t.Error("main.go does not resume the decision log chain from POSSESSIO_DECISION_LOG_FILE")
 	}
 }

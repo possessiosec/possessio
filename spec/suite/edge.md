@@ -87,7 +87,7 @@ See [architecture.md §8](architecture.md#8-layouts-with-a-load-balancer-in-fron
 | BK-E41 | Behind an L7 balancer that terminates mTLS, the proxy accepts XFCC only over mTLS from the balancer's certificate (pinned by SPKI or by issuing CA plus subject). |
 | BK-E42 | The public origin is configuration. Forwarded host and port from the balancer are accepted only if they match it. |
 | BK-E43 | In multi-tier edges, every hop accepts only the previous hop and removes identity headers it did not write; the first hop that terminates client TLS is the only writer of certificate identity. |
-| BK-E44 | `jti`, nonce state and challenges are kept in one shared cache across all instances, with atomic set-if-absent and TTL ≥ the proof window. |
+| BK-E44 | `jti`, nonce state and challenges are kept in one shared cache across all instances, with atomic set-if-absent and TTL ≥ the proof window. A connection the cache closed (restart, replacement) is discarded before use, so no good request is refused for it. |
 | BK-E45 | No component relies on sticky sessions for security. |
 | BK-E46 | Health checks use a separate listener outside mTLS and outside the gate; the health listener never proxies to the backend. |
 | BK-E48 | Behind a third-party CDN or WAF, certificate identity is trusted only over origin-pull mTLS authenticated as that CDN account (its client certificate, not its IP ranges); otherwise the device mTLS host bypasses the CDN (layout L4a) or uses TCP passthrough (L4c). |

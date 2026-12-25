@@ -218,3 +218,32 @@ Measured in the pilot, without invented targets (thresholds are set before testi
 | R4 | Response body DLP | Buffering budget; streaming policy |
 | R5 | Object capabilities from entitlement sources | Real applications to validate against |
 | R6 | Tuning the readiness thresholds of BK-G65 per kind of application | Measured false positive rate from M10 pilots |
+
+## 17. Installed gate: the signed local file
+
+In the container installation there is no control plane, so the contracts come from one file on the protection server, signed with a key of the operator. It is on by default with no contract in it, and every contract starts in observation. `POSSESSIO_GUARD=off` in `host.env` turns it off.
+
+| ID | Requirement |
+|---|---|
+| BK-G94 | The gate reads `contracts.json` (`possessio-guard-file/1`: sequence and, per application, a mode and a `possessio-guard/1` contract set), `contracts.json.sig` (ECDSA P-256 over the SHA-256 of the bytes) and `operator.pub` from the folder in `POSSESSIO_GUARD_DIR`, at start, every minute and on SIGHUP. Each file is opened once and read into memory, at most 4 MiB; the signature is checked over the bytes read, before the content is parsed, and those same bytes are the ones parsed (`go/guard/local_fifo_test.go`). With `POSSESSIO_GUARD=off` the gate gets an empty `POSSESSIO_GUARD_DIR`, has no contract check at all and writes `guard-off` in the chained decision log. A file that is unsigned, altered, invalid or not newer than the one in force changes nothing and is an alarm in the decision log (`guard-refused`); with none accepted since the start, the gate runs without contracts and says so. A contract refuses only when the application is in `enforce` in the file **and** in the gate (`go/guard/local.go`, `go/cmd/possessio-gate/guard.go`). |
+| BK-G95 | In the installed gate, a request whose body the edge did not hand over whole violates a contract that reads the body (413 `body_not_inspected`), and so does a missing body the route requires. Routes declared opaque are exempt. |
+| BK-G96 | The decision log records what the contract found on the line of the request: `contract_action` (`would_deny`, `deny`, `failed`), `contract_type` and `contract_field`, a declared field path. A field the contract does not declare is reported at its parent, because its name comes from the caller. Never a value. A failure of the contract while observing never refuses; in `enforce` it answers 503. |
+
+What it detects: a request to a declared route with an undeclared field, a wrong type, a value outside its limits, a repeated parameter or an ambiguous encoding. Fires on `{"sku":"ABC-1234","quantity":2,"is_admin":true}` when the route declares only `sku` and `quantity`; does not fire on the same body without `is_admin`. **False positives:** none are expected when the contract matches the application; how well it matches is only known from its own traffic, so `guard.sh promote` shows how many observed requests the contract would refuse and asks for at least 1000 of them.
+
+Cost, measured on 2026-12-23 on an Apple M1 Pro (`BenchmarkLocalContracts`, 6 runs of 10,000 requests, one route with a JSON body): 5.3 to 5.7 µs for a conforming request and 1.4 to 1.5 µs for a violation. The whole decision of the gate, with the DPoP proof, goes from about 185 µs to about 195 µs. Not measured on a server or under load.
+
+Limits: one operator key signs, so the two parties of BK-R14 are not enforced here. The highest sequence is kept in the gate's memory: after a restart, an older file that was validly signed is accepted. Requests on `reonboard` routes and Possessio's own browser-signature paths do not go through contracts. Virtual patches are not part of this file.
+
+| ID | Threat | Mitigation | Rules |
+|---|---|---|---|
+| ST-1260 | Someone who can write the contracts folder, or a copy restored from elsewhere, loosens a contract or puts one in `enforce` to refuse legitimate users | Only bytes signed with the operator's key count; key 0400 for root, in no container. **Residual:** root on the server can replace the key and the file | BK-G94, BK-CD83 |
+| ST-1261 | The file is deleted or damaged to turn the contracts off | The last accepted version stays in force; alarm in the chained log, the console and the SIEM. **Residual:** if the gate restarts before the repair, it runs without contracts | BK-G94, BK-CO48 |
+| ST-1262 | An altered file is made valid by the operator's next command, which signs what is there | Every command starts from a file whose signature was verified; only `sign` takes another content, after showing all of it | BK-CD83 |
+| ST-1263 | The caller pads the body past what the edge hands to the gate, so the contract sees no violation | A body not seen whole is itself a violation | BK-G95 |
+| ST-1264 | A defect in the contract code takes down an application that is only being observed | Failure while observing is recorded and the request passes; 503 only in `enforce` | BK-G96 |
+| ST-1265 | An older, looser file with a valid signature is put back | Sequence must grow; `guard.sh` never reuses one, not even after the file is deleted. **Residual:** the floor of the gate is lost at restart | BK-G94, BK-CD83 |
+| ST-1266 | A hurried operator promotes a contract that does not match the application, and legitimate users are refused | Observation first; count of what would be refused and a minimum of requests; `undo` and `demote` with no restart | BK-CD83 |
+| ST-1267 | A console that is taken over changes a contract, or shows as in force one that is not | The console mounts the folder read-only and has no key; it verifies the signature itself and shows what the gate says it loaded; commands carry only names already known | BK-CO48 |
+| ST-1268 | Personal data or secrets reach the log and the SIEM through a contract finding | Type and declared path only; an undeclared name is not written | BK-G96 |
+| ST-1287 | `promote` right after `apply`, before the gate loads the new contract, counts requests from before it (the whole log, or since an older contract), so the minimum passes with nothing observed and legitimate users are refused | Counts only when the last load in the decision log is of the file in force, from the line where the contract of the application came in, across rotated files; otherwise it counts nothing and refuses, whatever the minimum. **Residual:** `--force` skips the observation, and says so | BK-CD83 |

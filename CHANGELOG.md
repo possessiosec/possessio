@@ -7,16 +7,223 @@ Formato [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/), versionamen
 ### Corrigido (instalação parada por falta do SQL, branch `fix/pacote-sql-current`)
 
 - A instalação e a atualização copiavam o pacote para `/opt/possessio/<versão>` sem `deploy/sql`, e o `start.sh` parava com "gate-read-side.sql fora do pacote" (v0.1.26 numa máquina limpa). A cópia leva a pasta, e os testes conferem a cópia, não só o tar.
+### Corrigido (promote do guard antes da carga, ST-1287, branch `fix/guard-promote-desde-carga`)
+
+- `guard.sh promote` só conta pedidos a partir da carga do contrato em vigor pelo gate. Logo depois de um `apply`, antes dessa carga, ele contava o log inteiro (ou desde o contrato anterior) e aceitava bloquear sem observação. Agora não conta nada e recusa: "o gate ainda não carregou este contrato". `--force` segue promovendo, com o aviso. `status` diz o mesmo.
+- A contagem passa a incluir os arquivos girados do log de decisão. Antes, ela só via o arquivo atual, de até 24 h.
+### Atenção: quem está na v0.1.28 precisa rodar o comando de instalação uma vez
+
+- **Na v0.1.28, em servidores sem o grupo 65532 (como o Ubuntu 24.04 de fábrica), a guarda da atualização automática não sobe, então a v0.1.29 não chega sozinha.** Rode uma vez o comando de instalação do README no servidor: ele cria a conta `possessio-svc` (65532), refaz as unidades e religa as que estavam paradas, e mantém a configuração que já existe (BK-CD87). Depois disso a atualização automática volta a valer (BK-OP112, BK-OP113).
+
+### Corrigido (atualizar à mão com o instalador, BK-CD87, BK-CD88, BK-OP123, ST-1294, branch `fix/instalador-por-cima`)
+
+- Rodar o instalador sobre uma instalação que já existe regravava a configuração do gate: sumiam as chaves do provedor de identidade, e uma rota em bloqueio voltava para monitor. Agora a configuração, o certificado público e os usuários do Redis ficam.
+- O mesmo acontecia com o `apps.sh apply`, que apagava as chaves do provedor de identidade a cada mudança de aplicação. Agora só as rotas das aplicações, a origem padrão e o desafio mudam; a rota posta à mão fica.
+- O `apps.sh apply` recriava tudo a cada vez, também sem mudança, com até 36 s de página de manutenção ou alguns segundos de erro. Agora só troca o que mudou, com o gate lado a lado, e a matrícula de aparelhos não leva mais as aplicações para a página.
+- O instalador reiniciava o Docker mesmo sem mudança, a aplicação ficava fora e a versão antiga voltava por cima da nova. Agora a troca é a mesma da atualização automática, e se a versão nova não sobe a anterior volta.
+- A versão instalada à mão passa a ser observada pela guarda da atualização automática.
+
+### Corrigido (Docker reiniciado ou atualizado, BK-OP119, ST-1292, branch `fix/docker-nao-derruba`)
+
+- Parar, reiniciar ou atualizar o Docker do servidor, também pelas atualizações automáticas do sistema, derrubava a proteção inteira: a unidade da pilha exigia o Docker, e o systemd removia os contêineres antes. Agora eles continuam no ar. Quem já instalou tem a unidade corrigida na próxima subida.
+
+### Corrigido (renovação dos certificados internos no OpenSSL 3.0, BK-CR01, branch `fix/certs-openssl30`)
+
+- No Ubuntu 22.04 e 24.04 e no Debian 12, que trazem o OpenSSL 3.0, os certificados internos não eram renovados: um ano depois da instalação os componentes deixariam de se falar e a proteção pararia. O `certs.sh` avisava, mas não conseguia assinar. Agora renova também neles.
+
+### Corrigido (dois gates com regras diferentes, BK-OP125)
+
+- A troca lado a lado do gate só acontece quando o gate no ar lê o mesmo `possessio-gate.json`. Arquivo gravado depois da partida dele: troca no lugar, sob a página de manutenção, para nunca haver um gate com a regra velha atendendo ao lado de um com a nova. O `apps.sh apply` não regrava um `possessio-gate.json` igual.
+
+### Corrigido (apply que afrouxava sem aviso, BK-CD89)
+
+- `apps.sh apply` com um `apps.env` que diz `monitor` para uma rota que está em bloqueio no gate em uso agora para, diz qual rota e mostra o comando `apps.sh demote`. Só segue com `--allow-demote`; `demote` e `undo` já o passam. Apertar continua sem trava.
+
+### Corrigido (versão esquecida pela atualização automática, BK-OP122)
+
+- Uma versão que saía enquanto a anterior ainda estava nas 48 h de observação era recusada pela guarda e nunca mais oferecida: a busca a via já conferida e guardada e parava ali. Agora, com a guarda parada, sem oferta pendente e sem a marca de ruim, ela é oferecida de novo com o digest conferido.
+
+### Corrigido (gate parado respondia 403, BK-L7-27, branch `fix/borda-503-gate-parado`)
+
+- Na borda instalada, com o gate parado ou reiniciando o cliente recebia 403, que um app lê como credencial inválida, e com o WAF parado, 500. Agora recebe 503 com `Retry-After`, como na borda de referência. Nada passa sem conferência, antes ou depois.
+
+### Corrigido (serviços do servidor sem a conta 65532, BK-OP112, branch `fix/grupo-65532`)
+
+- Em servidores sem o grupo 65532, como o Ubuntu 24.04 de fábrica, o agente de operação, a guarda da atualização automática e as cópias de log não subiam (`status=216/GROUP`): a tela de operação ficava sem dados e nenhuma versão era instalada sozinha. O instalador e a subida da pilha criam a conta `possessio-svc` antes das unidades. Quem já instalou precisa atualizar uma vez pelo comando de instalação, ou criar o grupo com `sudo groupadd --system --gid 65532 possessio-svc`; depois disso a atualização automática volta a valer.
+### Corrigido (conferência das imagens com carimbo de tempo assinado, BK-H22, branch `fix/cosign-timestamps`)
+
+- O `verify.sh` recusava imagens cuja hora de assinatura vem de uma autoridade de tempo, e não do log: é o caso das versões novas do Redis e do Postgres, e a pilha que as trouxesse não subiria. As duas formas passam, com a mesma identidade, o mesmo emissor e o log exigidos; sem hora provada continua recusada.
+### Corrigido (executor das trocas parado pelo systemd, BK-OP113, branch `fix/executor-em-laco`)
+
+- Depois da primeira troca, o systemd podia parar o executor por excesso de partidas, e o pedido seguinte da guarda, também o de volta, ficava sem resposta. O executor passa a esperar a guarda ler a resposta, e a unidade não tem mais esse limite.
+- A versão nova era observada pela guarda da anterior até o servidor reiniciar. A guarda nova entra assim que a troca é respondida.
+### Corrigido (CI roda os testes com Redis e PostgreSQL reais, branch `fix/ci-pgint`)
+
+- A lane hardening da CI ganha um passo com `POSSESSIO_HARDENING_DOCKER=1` que roda `mtls.test.sh` (gate com Redis e PostgreSQL reais em mTLS, tag `redisint`) e o novo `deploy/hardening/test/pgint.test.sh` (os `TestPostgres*` de `go/enroll`, tag `pgint`). Antes nenhuma lane da CI comum ligava as provas em Docker, e os testes com essas tags só compilavam.
+- `pgint.test.sh` sobe a imagem do PostgreSQL que o compose já fixa por digest (`images.lock`), só em 127.0.0.1, com `--rm`, sem capacidades e só leitura, e a derruba por trap. Falha se menos de 8 `TestPostgres*` passarem ou se algum se pular, para o teste com tag nunca passar sem rodar.
+
+### Corrigido (testes de PostgreSQL da matrícula, branch `fix/enroll-pg-tag`)
+
+- Os 8 testes `TestPostgres*` de `go/enroll` que pedem PostgreSQL real se pulavam quando faltava `POSSESSIO_TEST_PG_URL`. Agora ficam em `postgres_test.go` com a tag `pgint` e falham sem a variável, em vez de se pular; saíram de `tools/ci/go-skips.txt`. `GO_INT_TAGS` passa a `redisint pgint`, então a lane go compila esses testes (também com `GOOS=linux`) e os lista como "compila sem rodar".
+- Nenhum teste de contêiner roda esses 8 ainda: o PostgreSQL do `mtls.test.sh` só aceita os papéis do gate e da matrícula em TLS mútuo, e os testes criam e apagam tabelas. Para rodar: `POSSESSIO_TEST_PG_URL=postgres://... go test -tags pgint -run TestPostgres ./enroll/` contra um banco descartável, com um papel dono do esquema.
+### Adicionado (guarda de saída no SIEM, BK-QC19, BK-T88, BK-CD85, branch `fix/egress-siem`)
+
+- Os achados da guarda de saída vão para a telemetria e para os destinos SIEM, com gravidade e CWE, sem valor de cliente.
+- Quem entrou pelo login da aplicação continua identificado depois de um reinício da guarda de saída, até o prazo daquele login. O arquivo é cifrado, com a chave fora da pasta de dados.
+- A conferência do instalador e o `possessio-ops` somam os 192 MiB da guarda de saída quando ela está ligada, e não os exigem quando está desligada.
+- Revisão: o arquivo dos logins fica preso também à instalação (SHA-256 da CA interna no AAD); a chave `state.key` passa a 0600 do usuário do contêiner, e o serviço recusa chave que outro lê.
+- Revisão: o ingest da telemetria só leva ao SIEM atributo da guarda de saída no formato que o serviço escreve (HMAC, nomes, identidade conhecida).
+- Revisão: o `restart_test.go` da telemetria volta ao da base; a correção do teste sob carga é a do 3581bfde.
+
+### Adicionado (guarda de saída opcional, S-0038, BK-QC16 a BK-QC18, BK-CD84, BK-CO49, branch `feat/egress-opcional`)
+
+- A guarda de saída (`possessio-egress`) entra no instalador, desligada por padrão. Ligada com `egress.sh on`, registra quando uma rota escolhida entrega a um cliente os dados de outro, pelos registros-isca ou pelo campo de dono declarado, e não bloqueia.
+- `egress.sh promote APP` passa a bloquear, depois de mostrar o que seria bloqueado e com pelo menos 1.000 respostas lidas; `demote` e `undo` voltam.
+- A tela Guarda de saída mostra o que foi visto, os últimos achados e como ligar. Antes aparecia como indisponível.
+- Modificado: os registros-isca também começam em observação (antes, em bloqueio), e em observação nada é retido nem recusado, nem quando o serviço para.
+- `csp-edge` e `egress-edge` do `apps.sh` convivem na mesma borda, em qualquer ordem.
+- Revisão: em observação o pedido segue com o `accept-encoding` que veio (antes a guarda o tirava e o cliente recebia a resposta sem compressão); só rota com relação em bloqueio pede resposta sem compressão.
+- Revisão: `promote` abaixo de 1.000 respostas recusa também sem `--yes`, e situação com mais de um minuto (serviço parado) não conta; `egress.sh` trava contra dois comandos que mudam a guarda ao mesmo tempo (`$CONF/egress.lock`).
+- Revisão: `egress.sh owners` lê o arquivo uma vez só, e o que foi conferido é o que entra (ST-1283); arquivo de logins recusado vira `APP.state.recusado` antes de ser sobrescrito, e o alarme o cita (ST-1281). Os riscos que ficam abertos estão no modelo de ameaças: arquivo antigo reposto (ST-1280), rotação da CA interna (ST-1282) e `undo` não atômico (ST-1284). ST-1285 e ST-1286 fecham com o filtro de observação.
+- Decisão: em observação a borda liga o filtro `possessio.egress_observe`, com `observability_mode: true`: o Envoy manda a cópia de pedido e resposta sem esperar o serviço, e um serviço travado não atrasa mais a resposta. Cada filtro manda o seu modo no metadado `x-possessio-egress-mode` (`observe` ou `enforce`), e é ele que diz ao serviço se pode recusar; divergência com o `observability_mode` do pedido gera alarme e vale o metadado. Sem metadado válido, stream síncrono é recusado com 503 (falha fechada) e stream de observação é lido como observação, os dois com alarme. Na observação o serviço nunca recusa e guarda só o login (até 64 KiB) e a resposta coberta. Em bloqueio segue o filtro síncrono, com `message_timeout: 0.5s` e 503 sem o serviço.
+- Decisão: em observação o serviço lê uma cópia descomprimida da resposta `gzip` ou `deflate`, com teto de 1 MiB de saída e razão de 100:1; acima disso, ou com stream cortado, a resposta é ininspecionável. A resposta do cliente segue intocada, e a aplicação que comprime junta as 1.000 respostas do `promote` sem `--force`. `br` segue ilegível; `enforce` nunca descomprime.
+- Revisão: os 4 testes `TestStepCA*` de `go/pki` ficam atrás da tag `stepcaint` e falham sem o step-ca, sem `t.Skip` em tempo de execução; `GO_INT_TAGS` passa a `redisint pgint stepcaint` e saem 4 linhas de `tools/ci/go-skips.txt`. Os de PostgreSQL seguem a `fix/enroll-pg-tag`.
+- Revisão: o arquivo de logins e o `host.env` são lidos sem `#nosec`: cada conversão de inteiro tem checagem explícita antes, e o `host.env` é lido pela raiz do diretório.
+### Documentado (`.env` no caminho, BK-WAF69, branch `fix/waf-env-js`)
+
+- O WAF recusa `.env` em qualquer ponto do caminho, inclusive `/static/.env.js`, pela lista de arquivos restritos do CRS (regra 930130). É de propósito e agora está na especificação, com teste. Um front que publica configuração com esse nome deve usar outro, como `env.js`.
+
+### Adicionado (contratos por aplicação no gate instalado, BK-G94 a BK-G96, BK-CD83, BK-CO48, branch `feat/guard-padrao`)
+
+- O gate instalado confere os pedidos contra contratos por aplicação, lidos de um arquivo local assinado com a chave do operador. Vem ligado, sem contrato, e todo contrato começa em observação: registra o que recusaria e não bloqueia. `POSSESSIO_GUARD=off` desliga.
+- `guard.sh` aplica, promove, desfaz e remove contratos no servidor. Arquivo sem assinatura ou alterado é recusado, com alarme, e a última versão aceita segue valendo.
+- A tela Contratos mostra a assinatura, o contrato em vigor e o que ele recusaria, e prepara o comando. Antes aparecia como indisponível.
+- O log de decisão e o SIEM ganham `contract_action`, `contract_type` e `contract_field`, sem valores.
+- `POSSESSIO_GUARD=off` fica registrado no log de decisão encadeado (`guard-off`), não só na saída do gate.
+- `guard.sh` faz uma mudança por vez (trava na pasta dos contratos) e recusa guardar a chave do operador dentro da pasta que gate e console montam.
+
+### Alterado (testes de integração)
+
+- O teste do gate com Redis e PostgreSQL reais em mTLS roda só com a tag `redisint`, como os outros desse tipo, e falha sem o laboratório em vez de se pular.
+### Corrigido (console lê o pacote aplicado, branch `fix/console-sync-bundle`)
+
+- Com o sync do plano de controle ligado (`POSSESSIO_SYNC_CONFIG=/etc/possessio/sync/sync.json` no `host.env`), o `start.sh` soma o `compose.sync.yaml`: o gate recebe a configuração do sync só leitura e a pasta de estado dele, e a console recebe `-sync-bundle` apontando para uma cópia só leitura só do `bundle.json` aplicado, numa pasta própria. Antes nenhum compose passava o pacote, e a tela Política e pacotes nunca o mostrava. A pasta de estado do gate (âncora, registro) continua só dele.
+- A unidade `possessio-sync-bundle.path` recopia o pacote a cada troca, como o usuário 65532, sem seguir link e com no máximo 1 MiB: o gate grava por rename, e montar o próprio arquivo deixaria a console presa ao pacote de quando subiu.
+- Toda subida com o sync ligado (a instalação e cada atualização passam pelo `start.sh`) refaz `/etc/possessio/sync-trust/trust.json` com `possessio-gate sync-trust`, pela imagem do gate já verificada, sem rede. Se falhar, a subida avisa e segue, e a tela diz que a console não tem o arquivo de confiança. Com o sync desligado nada muda.
+
+### Corrigido (console verifica o pacote, branch `fix/console-verifica-pacote`)
+
+- A tela Política e pacotes confere de verdade a assinatura do pacote aplicado (`-sync-bundle`) com o verificador do próprio gate (`cpsync.VerifySignatures`): "Verificado pela console" só quando confere com a raiz de confiança; senão "Não verificado pela console", em destaque, com o motivo (sem arquivo de confiança, arquivo inválido, sem assinatura, assinatura que não confere, chave de outra raiz, outra organização, pacote que o gate recusaria).
+- `possessio-gate sync-trust -config POSSESSIO_SYNC_CONFIG -out ARQUIVO` grava o arquivo público de confiança: só a organização do certificado do gate, as raízes, as segundas partes e os algoritmos, em JSON canônico. JWK com `d` ou membro fora da lista pública recusa tudo. URL, certificado e chave do gate nunca entram.
+- A console ganha `-sync-trust`; o Compose monta `/etc/possessio/sync-trust` só leitura e só na console, e o instalador cria a pasta vazia. Sem plano de controle nada muda: a tela diz que a console não tem o arquivo de confiança.
+
+### Corrigido (console: demote sem dono e pacote não verificado, branch `fix/console-demote-policy`)
+
+- O demote que a console prepara para uma aplicação sem dono vem com `--owner '<seu-e-mail>'` e um aviso para o admin trocar pelo próprio e-mail; antes o comando falhava por falta de dono. O `apps.sh` recusa o marcador como está, sem mexer em nada.
+- A tela Política e pacotes diz, em destaque, que o pacote não foi verificado pela console: o gate confere a assinatura antes de aplicar, mas a console não tem a raiz de confiança.
+
+### Adicionado (revogar, suspender e reativar aparelho, BK-CD82, BK-CO47, branch `feat/aparelhos-revogar`)
+
+- `devices.sh revoke`, `suspend` e `resume` mudam um aparelho do cadastro no servidor, pelo `possessio-enroll`, com a linha na auditoria encadeada. Repetir o comando não muda nada; revogar pergunta antes e não tem volta.
+- A tela Aparelhos mostra o comando pronto do aparelho escolhido. A console continua sem gravar no cadastro.
+- `POST /v1/operator/devices/{id}/suspend` e `resume` respondem 200 quando o aparelho já está no estado pedido (antes, 409).
+- `devices.sh setup` recusa valor com quebra de linha, que entrava no `host.env` como outra linha.
+
+
+### Modificado (telas Contratos e Guarda de saída, BK-CO46, branch `feat/telas-guard-saida`)
+
+- As telas Contratos e Guarda de saída explicam o que cada parte faria, o que protege hoje e que não há o que ligar nesta versão, em vez de só "ainda não".
+
+### Adicionado (tela Contenção e cura, BK-CO45, branch `feat/tela-contencao`)
+
+- A tela Contenção e cura mostra, por servidor legado, a trava de saída, as conexões recusadas e os arquivos web devolvidos, e diz como ligar. Antes dizia que isso não existia no produto.
+- Corrigido: a console perdia a linha da simulação da trava de saída, porque a lista do que seria bloqueado vem em outro formato.
+
+### Adicionado (tela Parâmetros, BK-CO44, branch `feat/tela-parametros`)
+
+- A tela Parâmetros reúne os valores com que a instalação roda, diz quais são padrão e onde se muda cada um. Antes aparecia como indisponível.
+
+### Adicionado (tela Desafio anti-robô, BK-CO43, branch `feat/tela-desafio`)
+
+- A tela Desafio anti-robô mostra como ele está configurado, se está agindo agora e quantos desafios houve, por motivo. Antes aparecia como indisponível.
+
+### Adicionado (tela Política e pacotes, BK-CO39, branch `feat/tela-politica`)
+
+- A tela Política e pacotes diz de onde vêm as regras em vigor, quais rotas bloqueiam e quando termina a observação de cada uma. Antes aparecia como indisponível.
+
+### Adicionado (tela Aparelhos, BK-CO38, branch `feat/tela-aparelhos`)
+
+- A tela Aparelhos mostra quantos celulares estão cadastrados, em que estado e as últimas mudanças, sem o usuário; com a matrícula desligada, diz o que é preciso e como ligar. Antes aparecia como indisponível.
+
+### Adicionado (tela PKI, BK-CO37, branch `feat/tela-pki`)
+
+- A tela PKI mostra até quando vale cada certificado (público, CAs e entre serviços), avisa antes do fim e diz como tirar o acesso de um aparelho. Antes aparecia como indisponível.
+- `certs.sh list` dá nome, tipo e validade de cada certificado, sem caminho nem chave.
+
+### Adicionado (tela Instalação, BK-CO36, branch `feat/tela-instalacao`)
+
+- A tela Instalação mostra a versão, o estado e a imagem de cada serviço e as partes opcionais, com o comando para ligar a que está desligada. Antes aparecia como indisponível.
+
+### Documentação (roadmap reauditado, branch `docs/roadmap-reauditado`)
+
+- O roadmap foi conferido linha por linha contra o código e ganhou a coluna "Default installation": o que vem ligado, o que é opcional e o que é código que os serviços instalados ainda não carregam (guard, desvio no gate, guarda de saída). Telemetria, história do aparelho, política do navegador, operação, suporte remoto, engano com arquivos e certificados que se renovam saem do "ainda não". Em inglês e pt-BR; as versões em espanhol e chinês avisam que estão atrás.
+
+### Corrigido (limites de tráfego visíveis, BK-L7-66, branch `fix/limites-visiveis`)
+
+- A tela Limites de tráfego diz que os limites da borda recusam sempre, também em observação, com o valor por endereço (200 de uma vez, 100 por segundo), e mostra quantos pedidos foram recusados, de quais endereços e em que período. Antes, um 429 da borda não aparecia em tela nenhuma.
+- O simulador de operador mandava uma rajada com 40 pedidos ao mesmo tempo, que uma aplicação lenta segurava abaixo do limite, e concluía que o limite talvez não agisse. Agora manda 400 ao mesmo tempo, mede a duração e só acusa falha quando a rajada passou do limite.
+
+### Adicionado (bloquear agora, BK-CO35, BK-CD81, BK-WAF68, branch `feat/promover-agora`)
+
+- `apps.sh promote` e `apps.sh demote` põem uma aplicação em bloqueio e a voltam para observação sem editar o `apps.env` à mão; `waf-promote.sh now` faz o mesmo com o WAF. Os dois mostram antes o que a observação teria recusado e perguntam; `--yes` no WAF recusa acima do teto de falsos positivos.
+- As telas Aplicações protegidas e WAF têm um botão que prepara o comando e o que desfaz. A console continua sem gravar no servidor (ST-1195).
+
+### Corrigido (sessão da console, BK-CO34, branch `fix/console-sessao-persistente`)
+
+- Aplicar uma mudança no servidor (`apps.sh apply`) recria a console, e todo operador saía. As sessões ficam agora também na pasta de estado: só o SHA-256 do cookie, com o prazo de antes (30 minutos ociosa, 8 horas no máximo). Sair encerra de vez, trocar ou revogar passkey encerra as sessões do operador, e arquivo danificado significa que ninguém está dentro. O arquivo não entra na cópia de segurança (ST-1194).
 
 ### Corrigido (ban na Cloudflare só nos nomes protegidos, BK-BAN33..BAN38, branch `fix/ban-cloudflare-por-host`)
 
 - O ban na Cloudflare passa a valer, por padrão, só nos nomes das aplicações protegidas: em vez de uma regra IP Access na zona inteira, o `possessio-cfban` põe o endereço numa regra personalizada do WAF da zona (`(ip.src in {...} and http.host in {...})`, fase `http_request_firewall_custom`), uma regra por jail e modo com muitos endereços. Um ban decidido pela evidência de uma aplicação não bloqueia mais o participante, ou o cliente, em outros nomes da mesma zona que o Possessio não protege. Chaves novas do `ban.env`: `POSSESSIO_BAN_CF_SCOPE=hosts|zone` e `POSSESSIO_BAN_CF_HOSTS` (a console preenche com os endereços públicos do `apps.env`). IPv6 bloqueia o `/64`, salvo quando ele encosta numa faixa que nunca é bloqueada. Sem lugar para a regra (teto de 10 regras da integração, limite do plano ou outra recusa), o ban cai para a regra IP Access da zona, com aviso no log do fail2ban, e o `ban.sh sync` o leva de volta quando houver lugar. Uma trava por servidor evita que o timer e o fail2ban sobrescrevam a mesma regra. Desligar a regra `possessio-ban:<jail>` no painel da Cloudflare para o bloqueio sem deploy.
 - Quem atualiza com um `ban.env` sem `POSSESSIO_BAN_CF_SCOPE` continua com o ban na zona inteira, como antes; o `ban.sh apply` (pelo `check` e pelo `verify`) diz isso a cada execução. Para limitar, prepare o `ban.env` de novo na console (ou acrescente `POSSESSIO_BAN_CF_SCOPE=hosts` e `POSSESSIO_BAN_CF_HOSTS=...`), dê ao token também Zone · Zone WAF · Read e Edit e aplique com `ban.sh apply`, que reconcilia na hora. Ameaças ST-1253 a ST-1255.
 - Revisão do escopo de nomes: qualquer falha da regra personalizada (token sem Zone WAF, ponto de entrada ilegível, 429 ou 5xx depois das novas tentativas, resposta malformada, limite do plano, teto de 10 regras) cai para a regra IP Access da zona com aviso e motivo no log do fail2ban e no `ban.sh sync`, em vez de deixar o endereço sem bloqueio; o unban tira as duas formas mesmo quando uma falha; a expressão só é escrita com nomes no formato DNS (TLD IDN em A-label aceito); a trava padrão sai de `/run/lock` (gravável por qualquer usuário local) para `/run/possessio-cfban.lock`, e um ban que não consegue a trava vai para a zona; a console avisa quando o `ban.env` em vigor é de zona.
+### Corrigido (telemetria no reinício, branch `fix/telemetria-reinicio`)
+
+- Um log seguido do fim (o Tetragon sempre, os outros quando o arquivo de posições está ilegível, e as entradas do `possessio-history`) marcava o fim no primeiro Poll, não na partida. Linha escrita entre a subida e a primeira leitura se perdia e não chegava ao SIEM. O fim agora é o da partida; se o arquivo foi girado ou truncado nesse intervalo, o novo é lido desde o começo.
+- `TestRestartSendsEachEventOnce` falhava sob carga com rid-5 e rid-6 em dobro: o teste reescrevia o log inteiro com a telemetria rodando, e o seguidor via o instante do arquivo vazio como truncamento. O teste agora só acrescenta, como o gate, e espera a marca da posição de partida em vez de dormir 200 ms.
+
+### Adicionado (troca de componente sem derrubar o tráfego, BK-OP61..BK-OP68, ST-1222..ST-1227, branch `feat/troca-sem-queda`)
+
+- O `start.sh` troca gate, WAF e política do navegador com o novo ao lado do antigo, e o Envoy com um segundo Envoy atendendo a porta enquanto o dele é recriado. Vale para a atualização automática, a volta e o `apps.sh apply`. Uma versão que não fica pronta é retirada com a antiga ainda atendendo.
+- Redis, PostgreSQL e o que mais só pode ter uma instância são trocados com a página "em manutenção" no ar: 503 com `Retry-After`, dada pela borda antes de tudo; nenhum pedido chega à aplicação sem a proteção.
+- Gate, WAF e `possessio-csp` param sem perder o que têm na mão. Antes morriam no SIGTERM, com as linhas da fila do registro de decisões.
+- `POSSESSIO_ROLLOVER=off` no `host.env` volta à troca no lugar.
+
+### Corrigido (revisão da troca sem queda, mesma branch)
+
+- Um `start.sh` morto no meio da troca (timeout do systemd, Ctrl-C) deixava o gate, o WAF ou a CSP novos no ar ao lado dos antigos. A saída agora retira o novo, e o antigo continua.
+- O antigo só sai quando o novo passou na observação inteira, sem oscilar, e o Envoy da porta já o escolhe. Antes bastava o Docker dizer que estava pronto.
+- Se o Envoy da porta não voltasse pronto na troca da borda, o desvio para o segundo Envoy saía e a porta fechava. Agora o desvio e o segundo Envoy ficam, com alarme, até o da porta estar pronto.
+- Uma instância nova fica fora da conta do Envoy, panic incluído, até passar no primeiro teste de saúde; o `/readyz` do WAF e da CSP só sobe com a porta aberta e o certificado lido.
+
+### Corrigido (Vault local, mesma branch)
+
+- Com o Vault local, todo `start.sh` numa pilha no ar recriava parados os contêineres que mudaram antes de subir os novos. Esse passo agora só roda com o gate parado.
+
+### Corrigido (instalação parada por falta do SQL, branch `fix/pacote-sql-current`)
+
+- A instalação e a atualização copiavam o pacote para `/opt/possessio/<versão>` sem `deploy/sql`, e o `start.sh` parava com "gate-read-side.sql fora do pacote" (v0.1.26 numa máquina limpa). A cópia leva a pasta, e os testes conferem a cópia, não só o tar.
 
 ### Corrigido (CI, job swift sem runner, branch `fix/ci-swift-runner`)
 
 - O job swift do `ci.yml` e do `release.yml` roda em `macos-15-intel` (Xcode 16, Swift 6.1) com timeout de 45 minutos: no pool macOS arm64 (`macos-26`) o GitHub cancelava o job sem runner por falta de capacidade, e a CI e a liberação não fechavam. O job continua obrigatório no `ci-gate` e antes do build da liberação; `tools/ci/test/swift-job.test.sh` confere isso.
+
+### Adicionado (vigia de componentes, BK-EX61..EX72, branch `feat/vigia-componentes`)
+
+- `possessio-advisory components`: lê os avisos de segurança e as releases públicas de tudo o que a suíte fixa (Envoy, Tetragon, Keycloak, Vault, SPIRE, step-ca, cosign) e, uma vez por semana, também versão nova e imagem refeita (Redis, PostgreSQL e bases). Diz o que está pendente, com prazo por severidade (crítica 72 h, alta 7 d, média 30 d), e escreve um plano de trocas; `apply` o transforma em diff e nada é aplicado. Uma imagem nova no `images.lock` sem dono na tabela faz a rodada falhar. Sem dependência nova.
+- `deploy/hardening/component-swap.sh`: prova cada troca com as imagens de verdade antes de ela ser proposta. No PostgreSQL, a imagem nova tem de abrir os dados gravados pela antiga e a antiga tem de abrir de volta; versão maior nova é recusada, porque pede migração.
+- Workflow agendado `advisory-components`: avisos de 6 em 6 h, rotina na segunda-feira, uma prova por componente e uma issue com o relatório e o patch do que passou. O job que abre as imagens novas não escreve nem tem segredo. Alvo local: `deploy/hardening/component-watch.sh`.
+- `possessio-advisory envoy` faz a mesma leitura só para o Envoy, com as cópias do pin. Specs `envoy-advisory-watch.md` e `component-watch.md` (com par pt-BR), ameaças ST-770, ST-1220 e ST-1221.
 
 ### Corrigido (certificados internos fora do Linux, branch `fix/libressl-bash32`)
 

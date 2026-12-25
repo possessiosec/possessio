@@ -23,7 +23,7 @@ A camada HTTP valida o access token e o proof DPoP com o `possessio-server` e en
 | `enroll` | DPoP, desafio, CSR, atestação (opcional só com o nível reduzido permitido); passo a mais quando o usuário já teve aparelho, inclusive revogado, e também na primeira matrícula quando `firstDeviceStepUp` está ligado (o binário `possessio-enroll` liga por padrão) | `device_id` opaco novo, certificado, registro, auditoria, aviso aos outros aparelhos | BK-A10..A13, A15, A16, A18, A19 |
 | `renew` | certificado atual no mTLS + DPoP de um `jkt` do aparelho, CSR com chave nova | certificado novo para o mesmo `device_id`; série antiga revogada depois da carência | BK-A14, A18, A19 |
 | `rebind` | certificado atual no mTLS + DPoP da chave nova, mesmo `sub` | `jkt` novo atual, o antigo anterior | BK-A19 |
-| `suspend`, `resume` | operador | `active` ↔ `suspended`; o gate recusa aparelho suspenso | BK-A31 |
+| `suspend`, `resume` | operador | `active` ↔ `suspended`; o gate recusa aparelho suspenso; pedir o estado que o aparelho já tem não muda nada nem anexa linha à auditoria | BK-A31, BK-CD82 |
 | `revoke` | usuário ou operador | `revoked` (definitivo), a CA revoga a série atual e as pendentes, IdP avisado | BK-A30, S5 |
 | `sweep` | periódica | revoga as séries cuja carência acabou; tenta de novo o que a CA recusou | BK-A14 |
 

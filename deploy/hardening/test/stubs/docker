@@ -5,8 +5,10 @@
 echo "docker $*" >>"${STUB_LOG:-/dev/null}"
 # Telemetria (start.test.sh): registra o que o compose veria no up e responde ao gen-audit-key da imagem.
 if [ -n "${STUB_TELEMETRY:-}" ]; then
+  case " $* " in *" up -d "*) echo "GUARD dir=[${POSSESSIO_GUARD_DIR-ausente}]" >>"${STUB_LOG:-/dev/null}" ;; esac
   case " $* " in *" up -d "*) echo "HISTORY replicas=[${POSSESSIO_HISTORY_REPLICAS:-}] dir=[${POSSESSIO_HISTORY_DIR-ausente}] feed=[${POSSESSIO_HISTORY_FEED-ausente}]" >>"${STUB_LOG:-/dev/null}"
     echo "SUPPORT socket=[${POSSESSIO_REMOTE_SUPPORT_SOCKET-ausente}] state=[${POSSESSIO_REMOTE_SUPPORT_STATE-ausente}]" >>"${STUB_LOG:-/dev/null}"
+    echo "EGRESS replicas=[${POSSESSIO_EGRESS_REPLICAS:-}] dir=[${POSSESSIO_EGRESS_DIR-ausente}]" >>"${STUB_LOG:-/dev/null}"
     echo "OPS status=[${POSSESSIO_OPS_STATUS-ausente}]" >>"${STUB_LOG:-/dev/null}" ;; esac
   case " $* " in *" up -d "*) echo "CSP replicas=[${POSSESSIO_CSP_REPLICAS:-}] dir=[${POSSESSIO_CSP_DIR-ausente}] promove=[${POSSESSIO_CSP_PROPOSE:-}/${POSSESSIO_CSP_POLICY_MODE:-}/${POSSESSIO_CSP_POSTURE:-}]" >>"${STUB_LOG:-/dev/null}" ;; esac
   case " $* " in
@@ -39,9 +41,20 @@ if [ -n "${STUB_ENVOY_ID:-}" ]; then
     *" up -d "*) [ -n "${STUB_UP_FAIL:-}" ] && exit 1; [ -n "${STUB_UP_RECREATES_ENVOY:-}" ] && echo "envoy-up-$$" >"$STUB_ENVOY_ID" ;;
   esac
 fi
+# Confiança pública do sync (BK-CO39): possessio-gate sync-trust grava em /out/trust.json; STUB_SYNC_TRUST_FAIL falha,
+# STUB_SYNC_TRUST_PRIV grava um JWK com "d" (o service-setup.sh precisa recusar).
+case " $* " in
+  *" --entrypoint /possessio-gate "*" sync-trust "*)
+    [ -n "${STUB_SYNC_TRUST_FAIL:-}" ] && { echo "sync-trust: falha simulada" >&2; exit 1; }
+    out=""; for a in "$@"; do case "$a" in *:/out) out=${a%:/out} ;; esac; done
+    if [ -n "${STUB_SYNC_TRUST_PRIV:-}" ]; then printf '{"org":"acme","roots":[{"kty":"EC","d":"x"}]}\n' >"$out/trust.json"
+    else printf '{"org":"acme","roots":[{"kty":"EC","crv":"P-256","x":"AA","y":"BB"}]}\n' >"$out/trust.json"; fi
+    exit 0 ;;
+esac
 case " $* " in
   *" version --short "*) echo "${STUB_COMPOSE_VERSION:-2.29.7}"; exit 0 ;;
   *" config --images "*) cat "${STUB_DOCKER_IMAGES:-/dev/null}"; exit 0 ;;
+  *" exec -T gate /possessio-gate jwks "*) [ -n "${STUB_JWKS:-}" ] || exit 1; echo '{"keys":[{"kty":"EC","kid":"t"}]}'; exit 0 ;;
   # Cadastro (start.test.sh): PostgreSQL de pé com STUB_PG=1; o psql guarda a entrada em $STUB_LOG.psql.
   *" ps -q postgres "*) [ -n "${STUB_PG:-}" ] && echo 0123postgres; exit 0 ;;
   *" exec -T postgres pg_isready "*) [ -z "${STUB_PG_NOTREADY:-}" ]; exit ;;

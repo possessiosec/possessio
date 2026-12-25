@@ -15,6 +15,7 @@ case "$n" in
         if [ -z "${STUB_DOCKER_VERSION:-}" ] && [ -n "${STUB_DOCKER_VERSION_AFTER_START:-}" ] && [ -f "${STUB_LOG:-/nonexistent}.started" ]; then
           echo "$STUB_DOCKER_VERSION_AFTER_START"; exit 0; fi
         [ -n "${STUB_DOCKER_VERSION:-}" ] || exit 1; echo "$STUB_DOCKER_VERSION" ;;
+      "info --format {{.LiveRestoreEnabled}}") echo "${STUB_DOCKER_LIVE:-false}" ;;
       "info --format {{json .SecurityOptions}}") echo "${STUB_DOCKER_SECOPTS:-[\"name=apparmor\",\"name=seccomp,profile=builtin\",\"name=cgroupns\"]}" ;;
       "compose version --short") [ -n "${STUB_COMPOSE_VERSION:-}" ] || exit 1; echo "$STUB_COMPOSE_VERSION" ;;
       "ps --format {{.ID}}|{{.Image}}") [ -n "${STUB_DOCKER_PS:-}" ] && printf '%s\n' "$STUB_DOCKER_PS" ;;
