@@ -13,6 +13,7 @@ self="$H_TEST/pgint.test.sh"
 grep -Eq '^  "\$docker" run -d .*-p 127\.0\.0\.1::5432 ' "$self" && h_pass "PostgreSQL só em 127.0.0.1" || h_failed "PostgreSQL só em 127.0.0.1"
 grep -Eq '^  "\$docker" run -d --rm ' "$self" && h_pass "contêiner descartável (--rm)" || h_failed "contêiner descartável (--rm)"
 grep -Eq '^  trap ' "$self" && h_pass "contêiner derrubado por trap" || h_failed "contêiner derrubado por trap"
+grep -Eq 'pg_isready -h 127\.0\.0\.1 -p 5432 ' "$self" && h_pass "sonda de prontidão por TCP (o socket Unix da imagem fica em /tmp)" || h_failed "sonda de prontidão por TCP (o socket Unix da imagem fica em /tmp)"
 grep -Eq '^    "\$\(dg postgres\)" >/dev/null$' "$self" && h_pass "imagem do images.lock, a mesma do compose" || h_failed "imagem do images.lock, a mesma do compose"
 grep -Eq '^postgres +[^ ]+ +[^ ]+ +sha256:[0-9a-f]{64}$' "$H_DIR/images.lock" && h_pass "imagem do PostgreSQL fixada por digest" || h_failed "imagem do PostgreSQL fixada por digest"
 
@@ -30,9 +31,11 @@ if [ "${POSSESSIO_HARDENING_DOCKER:-0}" = 1 ]; then
     "$(dg postgres)" >/dev/null
   ok=0
   for _ in $(seq 1 60); do
-    # A imagem sobe, inicializa e reinicia: pronto de verdade só no segundo "ready to accept connections".
+    # A imagem sobe, inicializa e reinicia: pronto de verdade só no segundo "ready to accept connections". A sonda é
+    # por TCP: o socket Unix desta imagem fica em /tmp, não em /var/run/postgresql, e o servidor da inicialização
+    # não ouve TCP, então responder em 127.0.0.1 já é o servidor final.
     if [ "$("$docker" logs "$name" 2>&1 | grep -c 'ready to accept connections')" -ge 2 ] &&
-       "$docker" exec "$name" pg_isready -h /var/run/postgresql -d possessio >/dev/null 2>&1; then ok=1; break; fi
+       "$docker" exec "$name" pg_isready -h 127.0.0.1 -p 5432 -d possessio >/dev/null 2>&1; then ok=1; break; fi
     sleep 1
   done
   [ "$ok" = 1 ] && h_pass "PostgreSQL descartável no ar" || h_failed "PostgreSQL descartável no ar" "$("$docker" logs "$name" 2>&1 | tail -5)"
