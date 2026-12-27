@@ -978,6 +978,42 @@ Persistent=true
 WantedBy=timers.target
 UNIT
   act "systemctl enable --now possessio-waf-promote.timer" sh -c 'systemctl daemon-reload && systemctl enable --now possessio-waf-promote.timer'
+  # Modelo positivo do WAF (BK-PM31): mesmo molde. Só roda depois de o modelo ser ligado uma vez (POSSESSIO_POSITIVE e
+  # start.sh criam /srv/possessio/positive); desligado no host.env, a rodada não faz nada. Escreve só modelo e estado.
+  write 0644 /etc/systemd/system/possessio-positive-promote.service <<'UNIT'
+# Gerado por deploy/container/install.sh (BK-PM31). Aprende o modelo positivo do WAF, avalia e promove observe -> enforce.
+[Unit]
+Description=Possessio: aprendizado e prontidão do modelo positivo do WAF
+ConditionPathIsDirectory=/srv/possessio/positive
+After=possessio-stack.service
+
+[Service]
+Type=oneshot
+Environment=POSSESSIO_HOST_ENV=/etc/possessio/host.env
+ExecStart=/opt/possessio/current/deploy/container/positive-promote.sh run
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateNetwork=yes
+StateDirectory=possessio-positive-eval
+StateDirectoryMode=0700
+ReadWritePaths=/srv/possessio/positive
+UNIT
+  write 0644 /etc/systemd/system/possessio-positive-promote.timer <<'UNIT'
+# Gerado por deploy/container/install.sh (BK-PM31).
+[Unit]
+Description=Possessio: aprende e avalia o modelo positivo do WAF de hora em hora
+
+[Timer]
+OnBootSec=25min
+OnUnitActiveSec=1h
+RandomizedDelaySec=5min
+Persistent=true
+
+[Install]
+WantedBy=timers.target
+UNIT
+  act "systemctl enable --now possessio-positive-promote.timer" sh -c 'systemctl daemon-reload && systemctl enable --now possessio-positive-promote.timer'
 }
 
 apply_backup() { # S-0072, BK-BKP30: as chaves do backup nascem aqui, com ou sem systemd; com ele, o timer também

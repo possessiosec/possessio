@@ -77,7 +77,7 @@ install -d -m 2750 -o 65532 -g 1729 "$t/data/envoy-runtime"
 chown -R 65532:65532 "$t/data/gate-log" "$t/pki" "$t/secrets" "$t/conf/keys" "$t/conf/risk"; chmod 755 "$t" "$t/pki"
 "${dc[@]}" "${files[@]}" up -d --no-deps backend redis gate waf envoy >"$t/up.log" 2>&1 || { cat "$t/up.log"; exit 1; }
 docker network create rollover-client >/dev/null; docker run -d --name rollover-client --network rollover-client "$echoimg" >/dev/null
-POSSESSIO_EDGE_WAIT=25 zd_edge_ready "$(zd_ids envoy)" || { "${dc[@]}" "${files[@]}" logs --tail 4 gate waf; exit 1; }
+zd_edge_ready "$(zd_ids envoy)" 25 || { "${dc[@]}" "${files[@]}" logs --tail 4 gate waf; exit 1; }
 for _ in {1..20}; do zd_ready gate "$(zd_ids gate)" && break; sleep 1; done
 
 host=$(hostname -I | awk '{ print $1 }')

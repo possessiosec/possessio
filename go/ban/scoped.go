@@ -12,7 +12,9 @@ package ban
 //	(ip.src in {203.0.113.7 2001:db8:1:2::/64} and http.host in {"a.example.com" "b.example.com"})
 //
 // One rule per jail and mode holds many addresses, so the plan's rule limit (5 on Free, 20 on Pro) is not spent one
-// address at a time. A rule that is full opens another, up to MaxScopedRules for the whole integration. With no room
+// address at a time. A rule that is full opens another, up to MaxScopedRules for the whole integration. When the
+// names do not fit in one rule's host clause (maxHostsClause), they are split, sorted, into groups that each fit, and
+// an address is banned by one rule per group (BK-BAN39): with two groups, each address sits in two rules. With no room
 // (our cap, the plan's limit or any other refusal of the rule), the ban falls back to the IP Access rule of the zone
 // and says so (ErrZoneFallback): the attacker stays blocked, more widely than asked, and reconciliation moves the
 // address back to the custom rule once there is room.
@@ -27,6 +29,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"possessiosec.com/possessio/go/applimit"
 )
 
 // Scopes of a Cloudflare ban (POSSESSIO_BAN_CF_SCOPE).
@@ -44,7 +48,8 @@ const (
 	// MaxScopedRules is how many custom rules the integration keeps in the zone, every jail together: half of the
 	// Pro plan's 20, so the admin's own rules keep room. Past it a ban falls back to the zone (ErrZoneFallback).
 	MaxScopedRules = 10
-	maxCFHosts     = 32
+	// MaxCFHosts is the most names of POSSESSIO_BAN_CF_HOSTS: one per protected application (go/applimit, BK-CD92).
+	MaxCFHosts = applimit.Max
 )
 
 // ErrZoneFallback says the address could not go into a custom rule limited to the host names and was banned on the
@@ -63,11 +68,23 @@ func ValidHost(h string) bool {
 	return len(h) <= 253 && hostnameRe.MatchString(h)
 }
 
-// CheckHosts validates the host names of the hosts scope: 1..32 names, valid, no repeats, and a set short enough to
-// leave half of an expression for addresses.
+// CheckHosts validates the host names of the hosts scope: 1..MaxCFHosts names, valid, no repeats, split into host
+// groups that each leave half of an expression for addresses (hostGroups), and no more groups than MaxScopedRules: a
+// set that needs more rules per address than the integration may keep could never be banned by name.
 func CheckHosts(hosts []string) error {
-	if len(hosts) == 0 || len(hosts) > maxCFHosts {
-		return errors.New("1 to 32 host names")
+	if err := checkNames(hosts); err != nil {
+		return err
+	}
+	if g := len(hostGroups(hosts)); g > MaxScopedRules {
+		return fmt.Errorf("host names too long together: %d rules per address, the integration keeps at most %d", g, MaxScopedRules)
+	}
+	return nil
+}
+
+// checkNames: 1..MaxCFHosts lower-case DNS names, no repeats.
+func checkNames(hosts []string) error {
+	if len(hosts) == 0 || len(hosts) > MaxCFHosts {
+		return fmt.Errorf("1 to %d host names", MaxCFHosts)
 	}
 	seen := map[string]bool{}
 	for _, h := range hosts {
@@ -79,10 +96,48 @@ func CheckHosts(hosts []string) error {
 		}
 		seen[h] = true
 	}
+	return nil
+}
+
+// checkGroup validates the names of one rule: valid names (checkNames) whose clause fits maxHostsClause.
+func checkGroup(hosts []string) error {
+	if err := checkNames(hosts); err != nil {
+		return err
+	}
 	if len(hostsClause(hosts)) > maxHostsClause {
 		return errors.New("host names too long together for one rule")
 	}
 	return nil
+}
+
+// hostGroups splits the names, sorted, into consecutive groups whose host clause fits maxHostsClause (BK-BAN39). The
+// same set always gives the same groups; about 95 names of 18 characters make one group, as before the split.
+func hostGroups(hosts []string) [][]string {
+	hs := slices.Clone(hosts)
+	slices.Sort(hs)
+	var out [][]string
+	var cur []string
+	for _, h := range hs {
+		if len(cur) > 0 && len(hostsClause(append(slices.Clone(cur), h))) > maxHostsClause {
+			out = append(out, cur)
+			cur = nil
+		}
+		cur = append(cur, h)
+	}
+	if len(cur) > 0 {
+		out = append(out, cur)
+	}
+	return out
+}
+
+// groupOf returns the index of the group with exactly these names, or -1 (a rule written for other names: stale).
+func groupOf(groups [][]string, hosts []string) int {
+	for i, g := range groups {
+		if sameHosts(g, hosts) {
+			return i
+		}
+	}
+	return -1
 }
 
 // hostsClause writes the host part of the expression with the names sorted, so the same set always reads the same.
@@ -273,8 +328,11 @@ func (c *Client) ScopedRules(ctx context.Context, jail string) ([]ScopedRule, er
 // parenthesis, space or non-ASCII letter can reach the expression), every address in the canonical form parseEntry
 // reads back, the action and the jail (BK-BAN34). A Client built without ParseEnv cannot write a rule with a name
 // that would change the meaning of the expression.
-func (c *Client) ruleBody(ps []netip.Prefix, mode, jail string, enabled bool) (map[string]any, error) {
+func (c *Client) ruleBody(ps []netip.Prefix, hosts []string, mode, jail string, enabled bool) (map[string]any, error) {
 	if err := CheckHosts(c.Hosts); err != nil {
+		return nil, errors.New("ban: " + err.Error())
+	}
+	if err := checkGroup(hosts); err != nil {
 		return nil, errors.New("ban: " + err.Error())
 	}
 	if !Modes[mode] || !jailRe.MatchString(jail) {
@@ -285,13 +343,14 @@ func (c *Client) ruleBody(ps []netip.Prefix, mode, jail string, enabled bool) (m
 			return nil, errors.New("ban: address not in the form of a custom rule")
 		}
 	}
-	return map[string]any{"action": mode, "expression": Expression(ps, c.Hosts), "description": Note(jail), "enabled": enabled}, nil
+	return map[string]any{"action": mode, "expression": Expression(ps, hosts), "description": Note(jail), "enabled": enabled}, nil
 }
 
-// putRule writes the addresses of one rule with the current host names; an empty set deletes the rule. The rule
+// putRule writes the addresses of one rule with these host names (a group of the current ones, or the rule's own on an
+// unban); an empty set deletes the rule. The rule
 // stays enabled or disabled as it was: disabling a rule of the integration at Cloudflare is the switch that stops
 // its blocking without a deploy, and the integration never turns it back on (BK-BAN37).
-func (c *Client) putRule(ctx context.Context, rsID, id string, ps []netip.Prefix, mode, jail string, enabled bool) error {
+func (c *Client) putRule(ctx context.Context, rsID, id string, ps []netip.Prefix, hosts []string, mode, jail string, enabled bool) error {
 	if !idRe.MatchString(rsID) || !idRe.MatchString(id) {
 		return errors.New("ban: invalid rule id")
 	}
@@ -303,7 +362,7 @@ func (c *Client) putRule(ctx context.Context, rsID, id string, ps []netip.Prefix
 		}
 		return err
 	}
-	body, err := c.ruleBody(ps, mode, jail, enabled)
+	body, err := c.ruleBody(ps, hosts, mode, jail, enabled)
 	if err != nil {
 		return err
 	}
@@ -313,8 +372,8 @@ func (c *Client) putRule(ctx context.Context, rsID, id string, ps []netip.Prefix
 
 // createRule adds a rule at the end of the entrypoint, creating the entrypoint when the zone has none. The
 // entrypoint is created with POST, which fails when one exists, never with PUT, which would replace the admin's rules.
-func (c *Client) createRule(ctx context.Context, rsID string, ps []netip.Prefix, mode, jail string) error {
-	body, err := c.ruleBody(ps, mode, jail, true)
+func (c *Client) createRule(ctx context.Context, rsID string, ps []netip.Prefix, hosts []string, mode, jail string) error {
+	body, err := c.ruleBody(ps, hosts, mode, jail, true)
 	if err != nil {
 		return err
 	}
@@ -366,73 +425,150 @@ func sameHosts(a, b []string) bool { return hostsClause(a) == hostsClause(b) }
 
 func containsPrefix(ps []netip.Prefix, p netip.Prefix) bool { return slices.Contains(ps, p) }
 
-// place puts prefixes into the rules of the jail and mode: first into readable rules with room (a rule whose host
-// names are stale is rewritten with the current ones; a disabled rule is filled and stays disabled), then into new rules while the integration is under
-// MaxScopedRules. It returns the prefixes it could not place because Cloudflare refused (noRoom) or there was no
-// room, with the last reason (nil: the integration's cap); any other failure (401, network) is returned as an error.
+// place puts prefixes into the rules of the jail and mode, once per host group (BK-BAN39): an address is banned by
+// name only when every group has it. It returns the prefixes some group could not take because Cloudflare refused
+// (noRoom) or there was no room, with the last reason (nil: the integration's cap); any other failure (401, network)
+// is returned as an error. A prefix that some groups took and another did not still goes back as left: the caller
+// bans it on the zone, and the rules that hold it stay until reconciliation finds room for the missing group.
 func (c *Client) place(ctx context.Context, rsID string, rules []ScopedRule, ps []netip.Prefix, mode, jail string) ([]netip.Prefix, error, error) {
-	left := slices.Clone(ps)
+	groups := hostGroups(c.Hosts)
+	rules = slices.Clone(rules) // updated as rules are written, so the next group sees them
+	n := len(rules)
+	failed := map[netip.Prefix]bool{}
 	var why error
-	for _, r := range rules {
+	todo := ps
+	for gi, g := range groups {
+		// Each group may open its share of the rules still free, so the first group cannot take every rule and leave
+		// the others none (an address in some groups only is banned on the zone anyway). The next group only gets the
+		// prefixes every group before it holds.
+		room := max(MaxScopedRules-n, 0) / (len(groups) - gi)
+		left, w, err := c.placeGroup(ctx, &rsID, &rules, &n, n+room, groups, g, todo, mode, jail)
+		if err != nil {
+			return nil, nil, err
+		}
+		if w != nil {
+			why = w
+		}
+		var next []netip.Prefix
+		for _, p := range left {
+			failed[p] = true
+		}
+		for _, p := range todo {
+			if !failed[p] {
+				next = append(next, p)
+			}
+		}
+		todo = next
+	}
+	var left []netip.Prefix
+	for _, p := range ps {
+		if failed[p] {
+			left = append(left, p)
+		}
+	}
+	return left, why, nil
+}
+
+// placeGroup puts prefixes into the rules of one host group: first into readable rules of the group with room (a rule
+// written for names that are no longer a group is rewritten for this one; a disabled rule is filled and stays
+// disabled), then into new rules while the integration is under limit (its share of MaxScopedRules). A prefix the
+// group already holds is not written again.
+func (c *Client) placeGroup(ctx context.Context, rsID *string, rules *[]ScopedRule, n *int, limit int, groups [][]string, g []string, ps []netip.Prefix, mode, jail string) ([]netip.Prefix, error, error) {
+	rs := *rules
+	if *rsID == "" && len(rs) > 0 { // an earlier group created the entrypoint: its id for this group's rules
+		id, _, err := c.entrypoint(ctx)
+		if err != nil {
+			if noRoom(err) {
+				return ps, err, nil
+			}
+			return nil, nil, err
+		}
+		*rsID = id
+	}
+	held := map[netip.Prefix]bool{}
+	for _, r := range rs {
+		if r.Jail == jail && r.Mode == mode && r.Readable && sameHosts(r.Hosts, g) {
+			for _, p := range r.Prefixes {
+				held[p] = true
+			}
+		}
+	}
+	var left []netip.Prefix
+	for _, p := range ps {
+		if !held[p] {
+			left = append(left, p)
+		}
+	}
+	var why error
+	for i, r := range rs {
 		if len(left) == 0 {
 			break
 		}
 		if r.Jail != jail || r.Mode != mode || !r.Readable {
 			continue
 		}
+		same := sameHosts(r.Hosts, g)
+		if !same && groupOf(groups, r.Hosts) >= 0 {
+			continue // a rule of another group
+		}
 		cur := slices.Clone(r.Prefixes)
 		var rest []netip.Prefix
 		for _, p := range left {
 			if containsPrefix(cur, p) {
-				continue
+				continue // already in this rule (one written for older names)
 			}
-			if len(Expression(append(slices.Clone(cur), p), c.Hosts)) <= MaxExpression {
+			if len(Expression(append(slices.Clone(cur), p), g)) <= MaxExpression {
 				cur = append(cur, p)
 			} else {
 				rest = append(rest, p)
 			}
 		}
-		if len(cur) == len(r.Prefixes) && sameHosts(r.Hosts, c.Hosts) {
+		if len(cur) == len(r.Prefixes) && same {
 			left = rest
 			continue
 		}
-		if err := c.putRule(ctx, rsID, r.ID, cur, mode, jail, r.Enabled); err != nil {
+		if err := c.putRule(ctx, *rsID, r.ID, cur, g, mode, jail, r.Enabled); err != nil {
 			if !noRoom(err) {
 				return nil, nil, err
 			}
 			why = err
 			continue // this rule cannot be rewritten; try the next one or a new one
 		}
+		rs[i].Prefixes, rs[i].Hosts = cur, slices.Clone(g)
 		left = rest
 	}
-	n := len(rules)
 	for len(left) > 0 {
-		if n >= MaxScopedRules {
+		if *n >= limit || *n >= MaxScopedRules {
+			*rules = rs
 			return left, why, nil
 		}
 		var chunk []netip.Prefix
-		for len(left) > 0 && len(Expression(append(slices.Clone(chunk), left[0]), c.Hosts)) <= MaxExpression {
+		for len(left) > 0 && len(Expression(append(slices.Clone(chunk), left[0]), g)) <= MaxExpression {
 			chunk, left = append(chunk, left[0]), left[1:]
 		}
-		if err := c.createRule(ctx, rsID, chunk, mode, jail); err != nil {
+		if err := c.createRule(ctx, *rsID, chunk, g, mode, jail); err != nil {
 			if !noRoom(err) {
 				return nil, nil, err
 			}
+			*rules = rs
 			return append(chunk, left...), err, nil // the plan's limit or another refusal: no room
 		}
-		n++
-		if rsID == "" && len(left) > 0 { // the entrypoint now exists: its id for the next rule
+		*n++
+		rs = append(rs, ScopedRule{Jail: jail, Mode: mode, Prefixes: chunk, Hosts: slices.Clone(g), Enabled: true, Readable: true, Updated: time.Now()})
+		if *rsID == "" && len(left) > 0 { // the entrypoint now exists: its id for the next rule
 			id, _, err := c.entrypoint(ctx)
 			if err != nil {
+				*rules = rs
 				if noRoom(err) {
 					return left, err, nil
 				}
 				return nil, nil, err
 			}
-			rsID = id
+			*rsID = id
 		}
 	}
-	return nil, nil, nil
+	*rules = rs
+	return nil, why, nil
 }
 
 // banHosts is Ban in the hosts scope. Any failure of the custom rule path that the IP Access rule may not share
@@ -479,28 +615,38 @@ func (c *Client) unbanCustom(ctx context.Context, a netip.Addr, jail string) (in
 	if err != nil {
 		return 0, err
 	}
-	n := 0
+	// With several host groups (BK-BAN39) one address sits in one rule per group: it counts once per mode.
+	type entry struct {
+		mode string
+		p    netip.Prefix
+	}
+	gone := map[entry]bool{}
 	var errs []error
 	for _, r := range rules {
 		if r.Jail != jail || !r.Readable {
 			continue
 		}
-		var keep []netip.Prefix
+		var keep, out []netip.Prefix
 		for _, p := range r.Prefixes {
 			if !p.Contains(a) {
 				keep = append(keep, p)
+			} else {
+				out = append(out, p)
 			}
 		}
-		if len(keep) == len(r.Prefixes) {
+		if len(out) == 0 {
 			continue
 		}
-		if err := c.putRule(ctx, rsID, r.ID, keep, r.Mode, jail, r.Enabled); err != nil {
+		// The rule keeps its own names: an unban only takes the address out, it never widens or moves a rule.
+		if err := c.putRule(ctx, rsID, r.ID, keep, r.Hosts, r.Mode, jail, r.Enabled); err != nil {
 			errs = append(errs, err) // the other rules of the jail still lose the address
 			continue
 		}
-		n += len(r.Prefixes) - len(keep)
+		for _, p := range out {
+			gone[entry{r.Mode, p}] = true
+		}
 	}
-	return n, errors.Join(errs...)
+	return len(gone), errors.Join(errs...)
 }
 
 // syncHosts is Sync in the hosts scope: addresses that are no longer banned go (unless their rule changed within
@@ -535,9 +681,34 @@ func (c *Client) syncHosts(ctx context.Context, jail, mode string, banned []neti
 		zr.Zone, zr.Why = len(banned), safe(fallback(err))
 		return zr, zerr
 	}
+	// A rule written for names that are no longer a group (the names changed) is rewritten in place for a group: the
+	// one with the fewest rules of its jail and mode, so one group of names reads exactly as before the split.
+	groups := hostGroups(c.Hosts)
+	per := map[string][]int{} // mode -> rules per group, of this jail
+	for _, r := range rules {
+		if r.Jail == jail && r.Readable {
+			if per[r.Mode] == nil {
+				per[r.Mode] = make([]int, len(groups))
+			}
+			if gi := groupOf(groups, r.Hosts); gi >= 0 {
+				per[r.Mode][gi]++
+			}
+		}
+	}
 	for _, r := range rules {
 		if r.Jail != jail || !r.Readable {
 			continue
+		}
+		target := r.Hosts
+		if groupOf(groups, r.Hosts) < 0 {
+			cnt, best := per[r.Mode], 0
+			for gi := range cnt {
+				if cnt[gi] < cnt[best] {
+					best = gi
+				}
+			}
+			cnt[best]++
+			target = groups[best]
 		}
 		young := r.Updated.IsZero() || now.Sub(r.Updated) < MinAge
 		var keep []netip.Prefix
@@ -553,10 +724,14 @@ func (c *Client) syncHosts(ctx context.Context, jail, mode string, banned []neti
 				rep.Removed++
 			}
 		}
-		if len(keep) == len(r.Prefixes) && sameHosts(r.Hosts, c.Hosts) {
+		if len(keep) == len(r.Prefixes) && sameHosts(r.Hosts, target) {
 			continue
 		}
-		if err := c.putRule(ctx, rsID, r.ID, keep, r.Mode, jail, r.Enabled); err != nil {
+		// With longer names than before, what no longer fits leaves this rule; the wanted ones go back below.
+		for len(keep) > 0 && len(Expression(keep, target)) > MaxExpression {
+			keep = keep[:len(keep)-1]
+		}
+		if err := c.putRule(ctx, rsID, r.ID, keep, target, r.Mode, jail, r.Enabled); err != nil {
 			return rep, err
 		}
 	}
@@ -564,17 +739,26 @@ func (c *Client) syncHosts(ctx context.Context, jail, mode string, banned []neti
 	if rsID, rules, err = c.entrypoint(ctx); err != nil {
 		return rep, err
 	}
-	have := map[netip.Prefix]bool{}
-	for _, r := range rules {
-		if r.Jail == jail && r.Mode == mode && r.Readable {
-			for _, p := range r.Prefixes {
-				have[p] = true
+	// Kept: every host group already holds the address (BK-BAN39).
+	have := map[netip.Prefix]int{}
+	for gi, g := range groups {
+		in := map[netip.Prefix]bool{}
+		for _, r := range rules {
+			if r.Jail == jail && r.Mode == mode && r.Readable && sameHosts(r.Hosts, g) {
+				for _, p := range r.Prefixes {
+					in[p] = true
+				}
+			}
+		}
+		for p := range in {
+			if have[p] == gi {
+				have[p] = gi + 1
 			}
 		}
 	}
 	var missing []netip.Prefix
 	for _, p := range order {
-		if have[p] {
+		if have[p] == len(groups) {
 			rep.Kept++
 		} else {
 			missing = append(missing, p)
@@ -644,7 +828,7 @@ func (c *Client) PurgeScoped(ctx context.Context, jail string) (int, error) {
 		if jail != "" && r.Jail != jail {
 			continue
 		}
-		if err := c.putRule(ctx, rsID, r.ID, nil, r.Mode, r.Jail, r.Enabled); err != nil {
+		if err := c.putRule(ctx, rsID, r.ID, nil, nil, r.Mode, r.Jail, r.Enabled); err != nil {
 			return n, err
 		}
 		n++

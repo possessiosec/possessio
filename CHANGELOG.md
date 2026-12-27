@@ -12,6 +12,13 @@ Formato [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/), versionamen
 - As provas em Docker da lane hardening (`mtls.test.sh`), que rodaram pela primeira vez no GitHub com a v0.1.30, falhavam em dois pontos. A imagem de teste do gate (`deploy/hardening/images/gate-go.Dockerfile`) compila agora no `golang:1.27.5` fixado em `images.lock`, a versão do `go.mod`; o `chainguard/go` fixado era anterior a ela. A validação do Envoy de produção monta a pasta da camada de runtime (`/etc/envoy/runtime`), que o Envoy vigia já na validação e que o instalador cria em produção. Se a imagem não compilar, o teste agora mostra o erro do `go build` em vez de escondê-lo; foi assim que apareceu a causa: o `.dockerignore` da imagem só deixava entrar arquivos `.go`, e o gate embute outros (`go:embed` em `bsig`, `license` e `reonboard`). O contexto leva o módulo `go/` inteiro, e o `images.test.sh` confere isso contra o `go list` das dependências do `possessio-gate`.
 - `pgint.test.sh`: a sonda de prontidão do PostgreSQL descartável passa a ser por TCP (`pg_isready -h 127.0.0.1`). O socket Unix da imagem fica em `/tmp`, e a sonda por `/var/run/postgresql` nunca respondia, embora o banco estivesse no ar e os testes `pgint` passassem.
 - `tools/ci/test/runner-pin.test.sh`, na lane policy, prova as três coisas: sem `ubuntu-latest`, hardening no 24.04 nos dois workflows com o build esperando por ela, e shellcheck fixo antes de cada lane.
+### Corrigido (volta da atualização com a borda de antes, branch `fix/volta-envoy`)
+
+- Na atualização pelo instalador por cima, a borda (`/etc/possessio/envoy.yaml`) era refeita pela versão nova antes da subida. Se a versão nova não subia, a de antes voltava com a borda nova, que ela não conhece (por exemplo, a checagem do gate por `grpc_health_check`). Agora a borda de antes fica guardada até a subida decidir: na volta, ela é reposta e o Envoy é recriado com ela; se a nova sobe, a cópia some. `upgrade.test.sh` prova a volta, a subida, a falha das duas e a borda igual; cinco mutantes morrem.
+### Corrigido (matrícula do Android com Key Attestation, BK-A18, branch `fix/enroll-android-key`)
+
+- Nenhum aparelho Android conseguia concluir a matrícula com atestação: o `possessio-enroll` calculava o desafio com o SPKI da chave mTLS, que no Android só existe depois de o desafio ser fixado, e a cadeia da outra via do SDK (`attest()`) era de outra chave. Tudo era recusado com `ATTESTATION_INVALID`. Agora o hash de `android-key` leva `-` e a folha da cadeia precisa ser a chave mTLS do aparelho. O App Attest não muda.
+- A cadeia de aparelhos que saíram de fábrica com uma emissão anterior da raiz RSA do Google era recusada (`chain`): a chave é a da raiz fixada, mas o certificado é outro. Achado num moto g22 físico (Android 12, raiz de 2021). Outra emissão autoassinada, com o mesmo nome e a mesma chave da raiz configurada, agora só sai do fim da cadeia; a âncora e o prazo dela continuam os da raiz fixada (BK-B18). Mesmo nome com outra chave segue recusado.
 
 ### Corrigido (instalação parada por falta do SQL, branch `fix/pacote-sql-current`)
 
@@ -21,9 +28,37 @@ Formato [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/), versionamen
 
 - `guard.sh promote` só conta pedidos a partir da carga do contrato em vigor pelo gate. Logo depois de um `apply`, antes dessa carga, ele contava o log inteiro (ou desde o contrato anterior) e aceitava bloquear sem observação. Agora não conta nada e recusa: "o gate ainda não carregou este contrato". `--force` segue promovendo, com o aviso. `status` diz o mesmo.
 - A contagem passa a incluir os arquivos girados do log de decisão. Antes, ela só via o arquivo atual, de até 24 h.
+### Adicionado (até 128 aplicações por borda, BK-CD84, BK-BAN39, branch `feat/apps-sem-teto`)
+### Adicionado (até 128 aplicações por borda, BK-CD92, BK-BAN39, branch `feat/apps-sem-teto`)
+
+- Uma borda protege até 128 aplicações (antes, 9). O número vem de um lugar só: `go/applimit` no Go e `deploy/container/lib/apps-max.sh` nos scripts do instalador, conferidos por teste. `apps.sh`, o assistente, a console, o `guard.sh` e o `possessio-cfban trap suggest` aceitam índices de dois e três dígitos, sempre na ordem do arquivo (`APP_2` antes de `APP_10`); 129 aplicações, ou uma chave acima do teto, são recusadas com o teto na mensagem. A licença continua só avisando quando passa do que ela permite.
+- O `apps.sh` passa os hosts virtuais ao awk por arquivo: com mais de umas 35 aplicações, no Linux, a variável de ambiente passaria de 128 KiB e a borda não seria gerada. A configuração gerada para até 9 aplicações sai igual byte a byte. A leitura do `apps.env` deixou de abrir dois processos por linha.
+- O ban na Cloudflare por nome aceita até 128 nomes (antes, 32). Nomes que não cabem numa regra são repartidos em grupos, uma regra por grupo, dentro do teto de 10 regras da integração; sem lugar, o bloqueio continua caindo para a zona inteira com aviso. Medição da borda com 10, 50 e 100 aplicações em `deploy/lab/apps-ceiling`.
+### Adicionado (modelo positivo do WAF na instalação, BK-PM29..PM33, ST-1350..ST-1352, branch `feat/modelo-positivo-instalacao`)
+
+- O modelo positivo do WAF pode ser ligado na instalação padrão, desligado por padrão: `POSSESSIO_POSITIVE=learn` no `host.env` cria uma vez a chave HMAC da instalação (64 hex, 0400, numa pasta que sobrevive ao reinício e nunca trocada) e soma o `compose.positive.yaml`, com as opções `-positive-*` no WAF. Desligado, o WAF sobe exatamente como antes.
+- O timer `possessio-positive-promote` aprende de hora em hora (com `learn`) e avalia o modelo em vigor; com `observe`, promove sozinho só pela política de sempre (72 h do mesmo modelo, 10 000 pedidos de 50 origens, 0,1 % de recusas hipotéticas). `positive-promote.sh now --reason` promove à mão sem baixar nenhum piso e grava quem e por quê; `demote` volta a observar; `undo` devolve o estado de antes, byte a byte.
+- Documentação do guia de autoinstalação em inglês, português, espanhol e chinês simplificado (`docs/self-install.md`, `docs/pt-BR/`, `docs/es/`, `docs/zh-Hans/`).
+
+### Corrigido (modelo positivo congelado no primeiro modelo em `learn`, BK-PM34, PMT-26, branch `fix/positive-shapes-learn`)
+
+- Com `POSSESSIO_POSITIVE=learn`, o WAF parava de registrar a forma dos pedidos assim que o timer gravava o primeiro modelo, e as rodadas seguintes davam sempre "learned the same model": o modelo ficava congelado no primeiro, ao contrário do que a documentação diz. Agora o `compose.positive.yaml` passa `-positive-shapes` ao WAF, ligado pelo `start.sh` só em `learn`; em `observe` continua desligado, para o journal não crescer. O defeito estava só na branch `feat/modelo-positivo-instalacao`, ainda sem versão publicada.
+
 ### Atenção: quem está na v0.1.28 precisa rodar o comando de instalação uma vez
 
 - **Na v0.1.28, em servidores sem o grupo 65532 (como o Ubuntu 24.04 de fábrica), a guarda da atualização automática não sobe, então a v0.1.29 não chega sozinha.** Rode uma vez o comando de instalação do README no servidor: ele cria a conta `possessio-svc` (65532), refaz as unidades e religa as que estavam paradas, e mantém a configuração que já existe (BK-CD87). Depois disso a atualização automática volta a valer (BK-OP112, BK-OP113).
+
+### Adicionado (WebSocket e long polling por aplicação, BK-WS01 a BK-WS07, ST-1300 a ST-1302, branch `fix/socketio-websocket`)
+
+- Aplicações com WebSocket, como as que usam socket.io ou SignalR, recebiam 403 (`upgrade_failed`) da borda, e o long polling que espera mais de 15 s pela resposta recebia 504. Agora há duas opções por aplicação no `apps.env`, as duas desligadas por padrão: `POSSESSIO_APP_n_WEBSOCKET=on` e `POSSESSIO_APP_n_IDLE_TIMEOUT` (segundos, de 5 a 60; padrão 15). O assistente de instalação pergunta o WebSocket, e a tela "Aplicações protegidas" da console muda as duas; o admin aplica com `apps.sh apply`.
+- Com o WebSocket ligado, o handshake passa pelo WAF e pelo gate como qualquer pedido da aplicação; as mensagens depois dele não, então a aplicação precisa conferi-las. Cada aplicação tem no máximo 256 WebSockets, 60 s de inatividade e 1 h por conexão, e os handshakes de um mesmo endereço têm balde próprio. As outras aplicações continuam recusando o upgrade.
+- Numa aplicação com WebSocket e com a guarda de saída, a rota de WebSocket fica sem a guarda (BK-WS07): as mensagens depois do handshake não passam por ela, como já não passam pelo WAF nem pelo gate. O `apps.sh check` e o `apps.sh egress-edge` avisam; as outras rotas da aplicação continuam com a guarda.
+- Sem as opções, a borda gerada é a mesma de antes, byte a byte.
+### Corrigido (testes shell iguais em sh e em bash, branch `fix/installer-test-posix`)
+
+- `sh installer.test.sh` no macOS dava 386/388: no `/bin/sh` de lá (bash em modo POSIX) `VAR=x funcao` deixa `VAR` posta depois da função, e o caso seguinte do `promote --force` herdava o mínimo inválido. A CI chama os testes com `bash` e não via. Rodados com `sh`, o rollover dava 34/68, o devices 59/73, o waf-promote 63/71 e o support-spool 17/21.
+- `deploy/hardening/test/lib.sh` recomeça o teste em bash quando ele começou em sh (e para com a mensagem se o bash continuar em modo POSIX) e traz `h_env VAR=valor... comando`, que põe as variáveis só durante a chamada de uma função do teste. As 46 linhas com atribuição antes de função que vazava para a chamada seguinte, em cinco suítes, passaram a usar `h_env`; `heal.sh` e `fuzz.test.sh` repõem à vista; `zd_edge_ready` recebe o prazo como argumento em vez de `POSSESSIO_EDGE_WAIT=$1` antes da chamada.
+- Novo `deploy/container/test/func-prefix-assign.sh` (com teste e mutantes), no `run.sh`: aponta `VAR=x funcao` seguida de outra chamada da mesma função que não repõe `VAR`, fora de comentário, here-document e subshell.
 
 ### Corrigido (atualizar à mão com o instalador, BK-CD87, BK-CD88, BK-OP123, ST-1294, branch `fix/instalador-por-cima`)
 
@@ -102,6 +137,9 @@ Formato [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/), versionamen
 ### Documentado (`.env` no caminho, BK-WAF69, branch `fix/waf-env-js`)
 
 - O WAF recusa `.env` em qualquer ponto do caminho, inclusive `/static/.env.js`, pela lista de arquivos restritos do CRS (regra 930130). É de propósito e agora está na especificação, com teste. Um front que publica configuração com esse nome deve usar outro, como `env.js`.
+### Corrigido (grep que sai cedo sob pipefail)
+
+- Testes e scripts com `pipefail` não usam mais `algo | grep -q` (nem `-m`, `-L`): o grep saía no primeiro casamento, quem escrevia levava SIGPIPE e o passo falhava à toa. Viraram `grep ... <<<"$saida"` ou a saída guardada antes. `deploy/container/test/pipefail-grep.sh` proíbe o padrão no repositório, e o `run.sh` o roda.
 
 ### Adicionado (contratos por aplicação no gate instalado, BK-G94 a BK-G96, BK-CD83, BK-CO48, branch `feat/guard-padrao`)
 

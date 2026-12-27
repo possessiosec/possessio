@@ -117,7 +117,7 @@ func (s *Server) currentChallenge() (ChallengeSetting, error) {
 	if s.cfg.AppsFile == "" {
 		return def, errNotConfigured
 	}
-	raw, err := readCapped(s.cfg.AppsFile, 64<<10)
+	raw, err := readCapped(s.cfg.AppsFile, appsFileMax)
 	if err != nil {
 		return def, err
 	}
@@ -334,7 +334,7 @@ func (s *Server) setupPreview(w http.ResponseWriter, r *http.Request, op string)
 		fail(w, http.StatusMethodNotAllowed, "method")
 		return
 	}
-	body, err := io.ReadAll(io.LimitReader(r.Body, maxBody))
+	body, err := io.ReadAll(io.LimitReader(r.Body, maxAppsBody))
 	if err != nil {
 		fail(w, http.StatusBadRequest, "body")
 		return

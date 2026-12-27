@@ -149,7 +149,8 @@ pids+=($!)
 sleep 1
 code=$(curl --noproxy '*' -s -o /dev/null -w '%{http_code}' "http://localhost:$CPORT/api/sensors")
 [ "$code" = 401 ] || { echo "sensors without session answered $code" >&2; exit 1; }
-curl --noproxy '*' -sf "http://localhost:$CPORT/" | grep -q 'Possessio Console'
+page=$(curl --noproxy '*' -sf "http://localhost:$CPORT/")
+grep -q 'Possessio Console' <<<"$page"
 echo "ok: collector log read by the console, API closed without a session" >&2
 if [ "$KEEP" = 1 ]; then
   echo "workdir: $W (sensor binary: $W/bin/possessio-sensor)" >&2

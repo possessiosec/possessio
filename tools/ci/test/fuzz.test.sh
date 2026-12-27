@@ -37,14 +37,15 @@ echo "fuzz: elapsed: 0s, gathering baseline coverage: 0/3 completed"; echo "ok";
 SH
 chmod +x "$work/bin/go"
 export FAKE_LOG="$work/fake.log"
-run() { PATH="$work/bin:$PATH" FUZZ_ROOT="$work/root" bash "$fuzz" --targets "$work/targets.txt" --out "$work/out" "$@" > "$work/run.log" 2>&1; }
+# run [VAR=valor...] ARGS...: roda o fuzz.sh com as variáveis só nesta chamada (VAR=x run deixaria VAR posta no sh).
+run() { local e=(); while [ $# -gt 0 ] && [[ $1 == [A-Za-z_]*=* ]]; do e+=("$1"); shift; done; env ${e[@]+"${e[@]}"} PATH="$work/bin:$PATH" FUZZ_ROOT="$work/root" bash "$fuzz" --targets "$work/targets.txt" --out "$work/out" "$@" > "$work/run.log" 2>&1; }
 
 : > "$FAKE_LOG"
 if run --time 2s; then ok "todos os alvos limpos passam"; else bad "alvos limpos falharam: $(cat "$work/run.log")"; fi
 if [ "$(grep -c 'fake go' "$FAKE_LOG")" = 2 ] && grep -q 'FuzzAlpha 2s server' "$FAKE_LOG" && grep -q 'FuzzBeta 2s server' "$FAKE_LOG"; then
   ok "cada alvo roda com o tempo pedido"; else bad "alvos/tempo errados: $(cat "$FAKE_LOG")"; fi
 
-if FUZZ_CRASH=FuzzBeta run --time 1s; then bad "crash não bloqueou"; else ok "crash bloqueia a lane"; fi
+if run FUZZ_CRASH=FuzzBeta --time 1s; then bad "crash não bloqueou"; else ok "crash bloqueia a lane"; fi
 if [ -f "$work/out/FuzzBeta/deadbeef" ]; then ok "entrada do crash guardada no relatório"; else bad "entrada do crash não foi copiada"; fi
 if grep -q 'FuzzBeta' "$work/run.log" && grep -q 'boom' "$work/run.log"; then ok "log mostra o alvo e o pânico"; else bad "log sem o pânico"; fi
 rm -rf "$work/root/go/server/testdata"
@@ -57,7 +58,7 @@ printf 'go server FuzzAlpha\ngo server FuzzBeta\ngo server FuzzGamma\ngo server 
 if run --time 1s; then bad "alvo listado que não existe passou"; else ok "alvo listado sem função bloqueia"; fi
 
 printf 'go server FuzzAlpha\ngo server FuzzBeta\ngo server FuzzGamma\n' > "$work/targets.txt"
-if FUZZ_NOTHING=FuzzBeta run --time 1s; then bad "alvo que não fuzzou nada passou"; else ok "alvo sem execução (build tag, nome errado) bloqueia"; fi
+if run FUZZ_NOTHING=FuzzBeta --time 1s; then bad "alvo que não fuzzou nada passou"; else ok "alvo sem execução (build tag, nome errado) bloqueia"; fi
 grep -q 'FuzzBeta não rodou' "$work/run.log" && ok "alvo sem execução é nomeado" || bad "alvo sem execução não aparece no log"
 
 rm -f "$work/root/go/server/x_test.go"; printf '# vazio\n' > "$work/targets.txt"

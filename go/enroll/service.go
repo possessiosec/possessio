@@ -67,6 +67,9 @@ func NewEnrollmentService(d Deps) (*EnrollmentService, error) {
 
 var b64 = base64.RawURLEncoding
 
+// androidKeyFormat é o formato em que a chave atestada tem de ser a própria chave mTLS (BK-A18).
+const androidKeyFormat = "android-key"
+
 // NewChallenge é o desafio de uso único ligado ao jkt de quem pediu (BK-A11).
 func (s *EnrollmentService) NewChallenge(c Caller) (Challenge, error) {
 	if err := c.valid(); err != nil {
@@ -253,7 +256,13 @@ func (s *EnrollmentService) CompleteAttestation(c Caller, presentedX5t, challeng
 		case s.d.InstalledKey == nil:
 			return refuse(AttestationRequired)
 		}
-		hash, err = ClientDataHash(challenge, c.JKT, d.SPKIS256)
+		// Na Key Attestation a chave atestada é a própria chave mTLS, e o Keystore fixa o desafio ao criá-la, quando o
+		// SPKI ainda não existe: o hash leva "-" (BK-B8) e o SPKI é conferido na folha da cadeia, logo abaixo.
+		spki := d.SPKIS256
+		if e.Format == androidKeyFormat {
+			spki = "-"
+		}
+		hash, err = ClientDataHash(challenge, c.JKT, spki)
 		if err != nil {
 			return refuseBy(AttestationInvalid, err)
 		}
@@ -265,6 +274,9 @@ func (s *EnrollmentService) CompleteAttestation(c Caller, presentedX5t, challeng
 	res, verr := s.d.InstalledKey.VerifyInstalledKey(e, hash, now)
 	if verr == nil && res.Level != Attested {
 		verr = errors.New("nível não atestado")
+	}
+	if verr == nil && e.Format == androidKeyFormat && res.AttestedSPKI == nil {
+		verr = errors.New("a atestação não diz qual chave foi atestada")
 	}
 	if verr == nil && res.AttestedSPKI != nil {
 		h := sha256.Sum256(res.AttestedSPKI)

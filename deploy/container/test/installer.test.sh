@@ -37,7 +37,7 @@ if [ "$(uname -s)" = Linux ] && command -v sha256sum >/dev/null; then
   run_boot sh "$C/bootstrap.sh" --bundle "$T/possessio-stack-9.9.9.tar.gz" --key "$T/lab.pub"
   h_expect "sem arquivo de assinatura nada é instalado" 1 "sem assinatura nada é instalado"
   : >"$T/possessio-stack-9.9.9.tar.gz.sigstore.json"
-  STUB_BAD_SIG=1 run_boot sh "$C/bootstrap.sh" --bundle "$T/possessio-stack-9.9.9.tar.gz" --key "$T/lab.pub"
+  h_env STUB_BAD_SIG=1 run_boot sh "$C/bootstrap.sh" --bundle "$T/possessio-stack-9.9.9.tar.gz" --key "$T/lab.pub"
   h_expect "assinatura inválida: nada é extraído nem executado" 1 "ASSINATURA DO PACOTE INVÁLIDA"
   [ ! -e "$T/dest/possessio-stack-9.9.9" ] && [ ! -e "$T/wizard.called" ] && h_pass "nada extraído, assistente não chamado" || h_failed "extraiu com assinatura inválida"
   run_boot sh "$C/bootstrap.sh" --bundle "$T/possessio-stack-9.9.9.tar.gz"
@@ -112,6 +112,11 @@ grep -q 'if \[ -n "${POSSESSIO_RELEASE_DIGEST:-}" \]; then' "$C/wizard.sh" \
 awk '/entry.env/{e=e?e:NR} /systemctl reboot/{r=NR} END{exit !(e && r && e<r)}' "$C/wizard.sh" && grep -q 'POSSESSIO_ENTRY_BUNDLE=$BUNDLE' "$C/wizard.sh" \
   && h_pass "identidade do assinante e digest guardados antes do reinício, presos ao mesmo pacote" || h_failed "retomada perde a identidade do assinante"
 grep -Eq 'ssh.*-L 9440.*SUDO_USER:-root' "$C/wizard.sh" && h_failed "mensagem final sugere root@" || h_pass "mensagem final sem root@ (root perde o SSH)"
+# BK-WS06: WebSocket perguntado por aplicação, desligado por padrão, aceito no arquivo de respostas e escrito no
+# apps.env só no sim (sem ele a borda gerada é a de sempre).
+grep -Fq "ui_ask \"POSSESSIO_APP_\${n}_WEBSOCKET\"" "$C/wizard.sh" && grep -Fq "off 'on|off'" "$C/wizard.sh" && grep -Fq 'PREFIX|WEBSOCKET)' "$C/wizard.sh" \
+  && grep -Fq "if [ \"\$w\" = on ]; then printf 'POSSESSIO_APP_%s_WEBSOCKET=on" "$C/wizard.sh" \
+  && h_pass "assistente pergunta o WebSocket (padrão off) e só escreve o on" || h_failed "pergunta do WebSocket no assistente"
 # A borda gerada passa no check-edge-tls: os marcadores existem no modelo de produção.
 grep -q '# possessio:routes-begin' "$H_ROOT/deploy/hardening/mtls/envoy-production.yaml" && grep -q '# possessio:backends-end' "$H_ROOT/deploy/hardening/mtls/envoy-production.yaml" \
   && h_pass "modelo da borda com marcadores de rotas e destinos" || h_failed "marcadores"
@@ -158,8 +163,8 @@ done
 # Toda chave aceita no arquivo de respostas (ANS_KEYS) está na tabela do guia, em cada idioma: a persona do
 # simulador só descobriu as chaves e o DE_ACORDO lendo o wizard.sh e o erro da etapa 5.
 inner=$(sed -n "s/^ANS_KEYS='POSSESSIO_(\(.*\))'$/\1/p" "$C/wizard.sh")
-appk=$(printf '%s' "$inner" | sed -n 's/.*APP_\[1-9\]_(\([^)]*\)).*/\1/p')
-keys=$( { printf '%s' "$inner" | sed 's/APP_\[1-9\]_([^)]*)//' | tr '|' '\n' | sed '/^$/d; s/^/POSSESSIO_/'; echo
+appk=$(printf '%s' "$inner" | sed -n 's/.*APP_\[1-9\]\[0-9\]{0,2}_(\([^)]*\)).*/\1/p')
+keys=$( { printf '%s' "$inner" | sed 's/APP_\[1-9\]\[0-9\]{0,2}_([^)]*)//' | tr '|' '\n' | sed '/^$/d; s/^/POSSESSIO_/'; echo
   printf '%s' "$appk" | tr '|' '\n' | sed '/^$/d; s/^/POSSESSIO_APP_<n>_/'; } | sed '/^$/d')
 nk=$(printf '%s\n' "$keys" | grep -c .)
 for d in docs/self-install.md docs/pt-BR/self-install.md docs/es/self-install.md docs/zh-Hans/self-install.md; do
@@ -335,9 +340,9 @@ echo '{"route":"api","decision":"allow"}' >>"$U/gate-log/decisions.log"
 u promote dvwa --yes; h_expect "com 5 pedidos, --yes recusa com o número e o mínimo" 1 "dvwa(5) pedidos no log do gate; o mínimo é 1000"
 printf '%s' "$H_OUT" | grep -q "dvwa: 3 de 5 pedidos" && h_pass "mostra quantos seriam recusados" || h_failed "contagem" "$H_OUT"
 same && h_pass "nada mudou" || h_failed "mudou"
-POSSESSIO_PROMOTE_MIN_REQUESTS=5 u promote dvwa --yes; h_expect "com o mínimo atingido, --yes promove" 0 "dvwa em bloqueio"
+h_env POSSESSIO_PROMOTE_MIN_REQUESTS=5 u promote dvwa --yes; h_expect "com o mínimo atingido, --yes promove" 0 "dvwa em bloqueio"
 u undo --yes; same || h_failed "undo depois do mínimo"
-POSSESSIO_PROMOTE_MIN_REQUESTS=x u promote dvwa --yes; h_expect "mínimo que não é número" 2 "deve ser um número"
+h_env POSSESSIO_PROMOTE_MIN_REQUESTS=x u promote dvwa --yes; h_expect "mínimo que não é número" 2 "deve ser um número"
 u promote dvwa --force; h_expect "--force promove abaixo do mínimo e avisa" 0 "ATENÇÃO"
 printf '%s' "$H_OUT" | grep -q -- "--force: promovendo assim mesmo" && h_pass "--force diz que promoveu assim mesmo" || h_failed "--force" "$H_OUT"
 u undo --yes; same && h_pass "undo depois do --force" || h_failed "undo depois do --force"
@@ -978,6 +983,23 @@ ee egress-edge 'api=open;x'; [ $? = 1 ] && h_pass "egress-edge: formato recusado
 ee csp-edge closed dvwa=open api=closed; cp "$T/cspc/envoy.yaml" "$T/cspc/a.yaml"
 cp "$T/envoy.yaml" "$T/cspc/envoy.yaml"; ee csp-edge closed dvwa=open api=closed; cp "$T/cspc/envoy.yaml" "$T/cspc/so-csp.yaml"; ee egress-edge api=closed
 cmp -s "$T/cspc/envoy.yaml" "$T/cspc/a.yaml" && h_pass "CSP e guarda de saída convivem em qualquer ordem" || h_failed "ordem muda a borda" "$(diff "$T/cspc/envoy.yaml" "$T/cspc/a.yaml" | head -20)"
+# BK-WS07: na rota de WebSocket a guarda de saída fica desligada (vence o host virtual), com aviso no check e no
+# egress-edge; tirar a guarda devolve a borda byte a byte, e a rota normal da aplicação continua com ela.
+mkdir -p "$T/wsg"; printf 'POSSESSIO_APP_2_WEBSOCKET=on\n' | cat "$T/apps.env" - >"$T/wsg/apps.env"
+sh "$C/apps.sh" render "$T/wsg/apps.env" "$T/wsg/gate.json" "$T/wsg/base.yaml" >/dev/null 2>&1 && cp "$T/wsg/base.yaml" "$T/wsg/envoy.yaml"
+wsg() { POSSESSIO_HOST_ROOT=1 POSSESSIO_CONFIG_DIR=$T/wsg sh "$C/apps.sh" "$@" 2>"$T/wsg/err" >/dev/null; }
+wsr() { awk '/# possessio:websocket-route/ { f = 1 } f && /^ *- match: \{ prefix: "\/" \}$/ { exit } f' "$T/wsg/envoy.yaml"; }
+wsg egress-edge api=closed; r=$?
+if [ "$r" = 10 ] && [ "$(grep -c 'possessio-egress:begin wsroute' "$T/wsg/envoy.yaml")" = 1 ] && wsr | grep -q 'possessio-egress:begin wsroute api' \
+  && wsr | grep -q 'possessio.egress: { "@type": type.googleapis.com/envoy.extensions.filters.http.ext_proc.v3.ExtProcPerRoute, disabled: true }' \
+  && wsr | grep -q 'possessio.egress_observe: { "@type": type.googleapis.com/envoy.extensions.filters.http.ext_proc.v3.ExtProcPerRoute, disabled: true }' \
+  && grep -q 'possessio-egress:begin vhost api closed' "$T/wsg/envoy.yaml" && grep -q 'AVISO, aplicação api: a guarda de saída fica desligada na rota de WebSocket' "$T/wsg/err"; then
+  h_pass "guarda de saída desligada só na rota de WebSocket, com aviso (BK-WS07)"
+else h_failed "guarda de saída na rota de WebSocket" "rc=$r $(wsr | grep -n egress)"; fi
+wsg egress-edge api=closed; [ $? = 0 ] && [ "$(grep -c 'possessio-egress:begin wsroute' "$T/wsg/envoy.yaml")" = 1 ] && h_pass "egress-edge com WebSocket idempotente" || h_failed "egress-edge com WebSocket não idempotente"
+wsg egress-edge; cmp -s "$T/wsg/envoy.yaml" "$T/wsg/base.yaml" && h_pass "tirar a guarda devolve a borda com WebSocket byte a byte" || h_failed "borda com WebSocket não voltou"
+cp "$T/wsg/base.yaml" "$T/wsg/envoy.yaml"; wsg egress-edge dvwa=open; ! grep -q 'possessio-egress:begin wsroute' "$T/wsg/envoy.yaml" && h_pass "aplicação sem a guarda: a rota de WebSocket fica como está" || h_failed "rota de WebSocket mudou sem a guarda"
+H_OUT=$(sh "$C/apps.sh" check "$T/wsg/apps.env" 2>&1); H_RC=$?; h_expect "check avisa da rota de WebSocket sem a guarda de saída" 0 "aplicação api: WebSocket ligado; com a guarda de saída"
 dup=$(awk '/^ *- name: / { n = $3 } /^ *domains: / { v = n; d = match($0, /[^ ]/) } v != "" && /^ *typed_per_filter_config:/ && match($0, /[^ ]/) == d { c[v]++ } END { for (k in c) if (c[k] > 1) print k }' "$T/cspc/envoy.yaml")
 [ -z "$dup" ] && h_pass "sem chave repetida no host virtual" || h_failed "chave repetida" "$dup"
 "$H_ROOT/deploy/hardening/check-edge-tls.sh" "$T/cspc/envoy.yaml" >/dev/null 2>&1 && h_pass "borda com as duas passa no check-edge-tls" || h_failed "check-edge-tls com as duas"

@@ -14,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	"possessiosec.com/possessio/go/applimit"
 	"possessiosec.com/possessio/go/ban"
 	"possessiosec.com/possessio/go/bodylimit"
 	"possessiosec.com/possessio/go/jsonstrict"
@@ -52,15 +53,51 @@ type App struct {
 	// (bodylimit.Default, 64 KiB), else bodylimit.Min..bodylimit.Max. apps.sh writes the same number to the edge, the
 	// relay, the WAF and the gate.
 	BodyLimit int `json:"body_limit,omitempty"`
+	// WebSocket lets the application's clients open a WebSocket on one route of its own (BK-WS01..WS04); off by default.
+	WebSocket bool `json:"websocket,omitempty"`
+	// IdleTimeout is the idle and response timeout of the application's route, in seconds (BK-WS05): 0 means the
+	// default (idleDefault, 15 s), else idleMin..idleMax.
+	IdleTimeout int `json:"idle_timeout,omitempty"`
+}
+
+// Idle timeout of an application's route (BK-WS05): the edge's default and the range apps.sh accepts. 60 s is the
+// relay's own cut (ReadTimeout and ResponseHeaderTimeout).
+const (
+	idleDefault = 15
+	idleMin     = 5
+	idleMax     = 60
+)
+
+var appIdleRe = regexp.MustCompile(`^[1-9][0-9]?$`)
+
+func idleOK(n int) bool { return n == 0 || n >= idleMin && n <= idleMax }
+
+func idleOrDefault(n int) int {
+	if n == 0 {
+		return idleDefault
+	}
+	return n
+}
+
+func onOff(b bool) string {
+	if b {
+		return "on"
+	}
+	return "off"
 }
 
 // AppsCommand is what the admin runs on the protection server.
 const AppsCommand = "sudo /opt/possessio/current/deploy/container/apps.sh apply apps.env"
 
-const maxApps = 9
+// maxApps is the product ceiling (go/applimit, BK-CD92); a license may allow fewer, never more.
+const maxApps = applimit.Max
+
+// appsFileMax caps what the console reads of apps.env: 128 applications with every optional key and long names fit
+// in about 160 KiB.
+const appsFileMax = 256 << 10
 
 var (
-	appKeyRe   = regexp.MustCompile(`^POSSESSIO_(APPS|EDGE_(CLIENT_IP|PROXY_CIDRS|PROXY_HOPS|ORIGIN_PROOF|TRAP_HOST|TRAP_MODE|SECRET_FILES)|CHALLENGE_(PROVIDER|WHEN|SITE_KEY|HOSTNAME|ACTION)|APP_[1-9]_(NAME|HOST|BACKEND_HOST|UPSTREAM|PREFIX|MODE|OWNER|SET_AT|EXPIRES|PLATFORM|RELAY|BODY_LIMIT))$`)
+	appKeyRe   = regexp.MustCompile(`^POSSESSIO_(APPS|EDGE_(CLIENT_IP|PROXY_CIDRS|PROXY_HOPS|ORIGIN_PROOF|TRAP_HOST|TRAP_MODE|SECRET_FILES)|CHALLENGE_(PROVIDER|WHEN|SITE_KEY|HOSTNAME|ACTION)|APP_([1-9][0-9]{0,2})_(NAME|HOST|BACKEND_HOST|UPSTREAM|PREFIX|MODE|OWNER|SET_AT|EXPIRES|PLATFORM|RELAY|BODY_LIMIT|WEBSOCKET|IDLE_TIMEOUT))$`)
 	appValueRe = regexp.MustCompile(`^[A-Za-z0-9.:/@_+,-]*$`)
 	appNameRe  = regexp.MustCompile(`^[a-z][a-z0-9-]{0,30}$`)
 	appHostRe  = regexp.MustCompile(`^[A-Za-z0-9]([A-Za-z0-9-]{0,62}\.)*[A-Za-z0-9-]{1,63}$`)
@@ -71,6 +108,19 @@ var (
 	appPrefixRe      = regexp.MustCompile(`^/([A-Za-z0-9._-]+/?)*$`)
 	appOwnerRe       = regexp.MustCompile(`^[^ @]+@[^ @]+$`)
 )
+
+// appKeyOK: a known key of apps.sh, and the n of POSSESSIO_APP_n_* within 1..maxApps (apps.sh refuses the same key).
+func appKeyOK(k string) bool {
+	m := appKeyRe.FindStringSubmatch(k)
+	if m == nil {
+		return false
+	}
+	if m[4] == "" {
+		return true
+	}
+	_, ok := applimit.Index(m[4])
+	return ok
+}
 
 type appsError struct{ app, field string }
 
@@ -87,7 +137,7 @@ func parseApps(text string) ([]App, error) {
 			continue
 		}
 		k, v, ok := strings.Cut(l, "=")
-		if !ok || !appKeyRe.MatchString(k) {
+		if !ok || !appKeyOK(k) {
 			return nil, bad("file", "key")
 		}
 		if !appValueRe.MatchString(v) {
@@ -95,8 +145,8 @@ func parseApps(text string) ([]App, error) {
 		}
 		kv[k] = v
 	}
-	n, err := strconv.Atoi(kv["POSSESSIO_APPS"])
-	if err != nil || n < 1 || n > maxApps {
+	n, ok := applimit.Index(kv["POSSESSIO_APPS"]) // 1..maxApps, no leading zero: the form apps.sh accepts
+	if !ok {
 		return nil, bad("file", "count")
 	}
 	apps := make([]App, 0, n)
@@ -113,6 +163,22 @@ func parseApps(text string) ([]App, error) {
 				return nil, bad(a.Name, "body_limit")
 			}
 			a.BodyLimit = n
+		}
+		switch g("WEBSOCKET") {
+		case "", "off":
+		case "on":
+			a.WebSocket = true
+		default:
+			return nil, bad(a.Name, "websocket")
+		}
+		if v := g("IDLE_TIMEOUT"); v != "" {
+			n, err := strconv.Atoi(v)
+			if !appIdleRe.MatchString(v) || err != nil || n < idleMin || n > idleMax {
+				return nil, bad(a.Name, "idle_timeout")
+			}
+			if n != idleDefault {
+				a.IdleTimeout = n
+			}
 		}
 		m := appUpRe.FindStringSubmatch(g("UPSTREAM"))
 		if m == nil {
@@ -277,7 +343,7 @@ func readAppsKV(text string) (map[string]string, error) {
 			continue
 		}
 		k, v, ok := strings.Cut(l, "=")
-		if !ok || !appKeyRe.MatchString(k) || !appValueRe.MatchString(v) {
+		if !ok || !appKeyOK(k) || !appValueRe.MatchString(v) {
 			return nil, bad("file", "key")
 		}
 		kv[k] = v
@@ -320,6 +386,9 @@ func validateApps(apps []App) error {
 		}
 		if a.BodyLimit != 0 && bodylimit.Check(a.BodyLimit) != nil {
 			return bad(a.Name, "body_limit")
+		}
+		if !idleOK(a.IdleTimeout) {
+			return bad(a.Name, "idle_timeout")
 		}
 		// Second hop (BK-RY31), as apps.sh: block only with the route in enforce.
 		switch a.Relay {
@@ -393,6 +462,12 @@ func renderApps(apps []App) string {
 		if a.BodyLimit != 0 && a.BodyLimit != bodylimit.Default {
 			fmt.Fprintf(&b, "POSSESSIO_APP_%d_BODY_LIMIT=%d\n", n, a.BodyLimit)
 		}
+		if a.WebSocket {
+			fmt.Fprintf(&b, "POSSESSIO_APP_%d_WEBSOCKET=on\n", n)
+		}
+		if a.IdleTimeout != 0 && a.IdleTimeout != idleDefault {
+			fmt.Fprintf(&b, "POSSESSIO_APP_%d_IDLE_TIMEOUT=%d\n", n, a.IdleTimeout)
+		}
 	}
 	return b.String()
 }
@@ -405,10 +480,14 @@ type appInput struct {
 	// BodyLimit is body_limit in bytes; 0 is the default. HasBodyLimit: sent (set or back to the default); absent: keep.
 	BodyLimit    int
 	HasBodyLimit bool
+	// WebSocket and IdleTimeout (seconds; 0 or 15 is the default), with Has*: sent (set or cleared); absent: keep.
+	WebSocket, HasWebSocket bool
+	IdleTimeout             int
+	HasIdleTimeout          bool
 }
 
 // parseAppsInput reads the preview body strictly (go/jsonstrict: no duplicate member, no unknown field,
-// exact types): {"apps":[{name, host, scheme, internal, port, prefix[, owner][, days][, platform][, body_limit]}]}.
+// exact types): {"apps":[{name, host, scheme, internal, port, prefix[, owner][, days][, platform][, body_limit][, websocket][, idle_timeout]}]}.
 // body_limit is an integer number of bytes, 0 for the default; its range is checked with the rest of the list, so an
 // out-of-range value comes back as "apps: <app> body_limit" with the range on the screen.
 func parseAppsInput(text string) ([]appInput, error) {
@@ -459,6 +538,19 @@ func appsFromList(raw []any) ([]appInput, error) {
 					return nil, errors.New("apps: " + k)
 				}
 				a.BodyLimit, a.HasBodyLimit = int(n), true
+			case k == "websocket":
+				b, ok := v.(bool)
+				if !ok {
+					return nil, errors.New("apps: " + k)
+				}
+				a.WebSocket, a.HasWebSocket = b, true
+			case k == "idle_timeout":
+				// An integer only; up to 2 digits so the range check (5..60) sees the value.
+				n, ok := v.(int64)
+				if !ok || n < 0 || n > 99 {
+					return nil, errors.New("apps: " + k)
+				}
+				a.IdleTimeout, a.HasIdleTimeout = int(n), true
 			default:
 				return nil, errors.New("apps: unknown field " + k)
 			}
@@ -478,7 +570,7 @@ func (s *Server) currentApps() ([]App, error) {
 	if s.cfg.AppsFile == "" {
 		return nil, errNotConfigured
 	}
-	raw, err := readCapped(s.cfg.AppsFile, 64<<10)
+	raw, err := readCapped(s.cfg.AppsFile, appsFileMax)
 	if err != nil {
 		return nil, err
 	}
@@ -492,7 +584,7 @@ func (s *Server) currentEdge() (EdgeClient, error) {
 	if s.cfg.AppsFile == "" {
 		return EdgeClient{Mode: "direct"}, errNotConfigured
 	}
-	raw, err := readCapped(s.cfg.AppsFile, 64<<10)
+	raw, err := readCapped(s.cfg.AppsFile, appsFileMax)
 	if err != nil {
 		return EdgeClient{Mode: "direct"}, err
 	}
@@ -544,7 +636,7 @@ func (s *Server) appsView(w http.ResponseWriter, r *http.Request, _ string) {
 	for _, a := range apps {
 		rows = append(rows, row{a, modes[a.Name]})
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"configured": true, "apps": rows, "policy_source": src, "command": AppsCommand})
+	writeJSON(w, http.StatusOK, map[string]any{"configured": true, "apps": rows, "policy_source": src, "command": AppsCommand, "max_apps": maxApps})
 }
 
 // appsPreview checks a new list and returns the file, the command and what changes. Modes of existing
@@ -579,6 +671,12 @@ func (s *Server) appsPreview(w http.ResponseWriter, r *http.Request, op string) 
 		if rest, ok := strings.CutPrefix(c, "change "); ok && strings.Contains(rest, " body_limit: ") {
 			s.audit("apps_body_limit", op, "ok", strings.Replace(rest, " body_limit: ", " ", 1))
 		}
+		// BK-WS06: each WebSocket or idle timeout change is its own line too, "<app> websocket off -> on".
+		for _, f := range []string{"websocket", "idle_timeout"} {
+			if rest, ok := strings.CutPrefix(c, "change "); ok && strings.Contains(rest, " "+f+": ") {
+				s.audit("apps_edge_option", op, "ok", strings.Replace(rest, " "+f+": ", " "+f+" ", 1))
+			}
+		}
 	}
 	edge, _ := s.currentEdge()    // the edge client setting stays as it is; it changes in the ban screen (S-0052)
 	ch, _ := s.currentChallenge() // and the challenge stays as it is; it changes in the setup assistant (BK-CO32)
@@ -606,6 +704,7 @@ func (s *Server) planApps(list []appInput) ([]App, []string, error) {
 		a := App{Name: x.Name, Host: x.Host, Scheme: x.Scheme, Internal: x.Internal, Port: x.Port, Prefix: x.Prefix}
 		if o, ok := old[x.Name]; ok {
 			a.Mode, a.Owner, a.SetAt, a.Expires, a.Platform, a.BackendHost, a.Relay, a.BodyLimit = o.Mode, o.Owner, o.SetAt, o.Expires, o.Platform, o.BackendHost, o.Relay, o.BodyLimit
+			a.WebSocket, a.IdleTimeout = o.WebSocket, o.IdleTimeout
 		} else {
 			days := x.Days
 			if days == 0 {
@@ -625,6 +724,15 @@ func (s *Server) planApps(list []appInput) ([]App, []string, error) {
 		}
 		if a.BodyLimit == bodylimit.Default {
 			a.BodyLimit = 0 // the default is not written
+		}
+		if x.HasWebSocket {
+			a.WebSocket = x.WebSocket
+		}
+		if x.HasIdleTimeout {
+			a.IdleTimeout = x.IdleTimeout
+		}
+		if a.IdleTimeout == idleDefault {
+			a.IdleTimeout = 0
 		}
 		next = append(next, a)
 	}
@@ -646,7 +754,9 @@ func (s *Server) planApps(list []appInput) ([]App, []string, error) {
 		default:
 			for _, f := range []struct{ k, a, b string }{{"host", o.Host, a.Host}, {"internal", fmt.Sprintf("%s://%s:%d", o.Scheme, o.Internal, o.Port),
 				fmt.Sprintf("%s://%s:%d", a.Scheme, a.Internal, a.Port)}, {"prefix", o.Prefix, a.Prefix}, {"platform", o.Platform, a.Platform},
-				{"body_limit", strconv.Itoa(bodylimit.OrDefault(o.BodyLimit)), strconv.Itoa(bodylimit.OrDefault(a.BodyLimit))}} {
+				{"body_limit", strconv.Itoa(bodylimit.OrDefault(o.BodyLimit)), strconv.Itoa(bodylimit.OrDefault(a.BodyLimit))},
+				{"websocket", onOff(o.WebSocket), onOff(a.WebSocket)},
+				{"idle_timeout", strconv.Itoa(idleOrDefault(o.IdleTimeout)), strconv.Itoa(idleOrDefault(a.IdleTimeout))}} {
 				if f.a != f.b {
 					changes = append(changes, "change "+a.Name+" "+f.k+": "+f.a+" -> "+f.b)
 				}

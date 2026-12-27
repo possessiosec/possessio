@@ -5,6 +5,7 @@ package console
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -361,5 +362,37 @@ func TestBanViewWarnsZoneInForce(t *testing.T) {
 	js, err := os.ReadFile("static/i18n.js")
 	if err != nil || strings.Count(string(js), "'ban.warn.zone_implicit'") != 2 {
 		t.Fatal("ban.warn.zone_implicit must exist in both languages")
+	}
+}
+
+// BK-BAN33, BK-BAN39: up to 128 names typed in (one per application, the ceiling of BK-CD92) go into ban.env; 129 is
+// refused; the other lists keep their 32 items.
+func TestBanPreviewHostsCeiling(t *testing.T) {
+	r, ck, _ := newBanRig(t, "")
+	hosts := func(n int) []string {
+		var out []string
+		for i := 1; i <= n; i++ {
+			out = append(out, fmt.Sprintf("app%03d.example.com", i))
+		}
+		return out
+	}
+	b := banBody()
+	b["cf_hosts"] = hosts(128)
+	if p := r.do("POST", "/api/ban/preview", b, ck, nil); p.code != 200 || !strings.Contains(string(p.body), "app128.example.com") {
+		t.Fatalf("128 names: %d %s", p.code, p.body)
+	}
+	b = banBody()
+	b["cf_hosts"] = hosts(129)
+	if p := r.do("POST", "/api/ban/preview", b, ck, nil); p.code == 200 {
+		t.Fatalf("129 names accepted")
+	}
+	b = banBody()
+	var jails []string
+	for i := range 33 {
+		jails = append(jails, fmt.Sprintf("jail-%d", i))
+	}
+	b["jails"] = jails
+	if p := r.do("POST", "/api/ban/preview", b, ck, nil); p.code != http.StatusBadRequest {
+		t.Fatalf("33 jails: %d %s", p.code, p.body)
 	}
 }

@@ -119,11 +119,11 @@ bbbbbbbbbbbbbbbb"; do
   [ ! -s "$STUB_CALLS" ] || h_failed "chamou o Docker com id inválido" "$(cat "$STUB_CALLS")"
 done
 dev suspend "$ID" --all; h_expect "opção desconhecida" 2 "opção desconhecida"
-STUB_REFUSE=DEVICE_UNKNOWN dev suspend "$ID"; h_expect "aparelho desconhecido" 1 "não existe no cadastro"
-STUB_REFUSE=DEVICE_NOT_ACTIVE dev resume "$ID"; h_expect "revogado não volta" 1 "revogado não volta"
-STUB_REFUSE=unavailable.REGISTRY dev suspend "$ID"; h_expect "banco fora do ar não é sucesso" 1 "não confirmou"
-STUB_REPLY="ok suspend outro" dev suspend "$ID"; h_expect "confirmação de outro aparelho não é sucesso" 1 "não confirmou"
-STUB_OLD_IMAGE=1 dev revoke "$ID" --yes; h_expect "imagem antiga do possessio-enroll: recusa e diz para atualizar" 1 "não tem o comando do operador"
+h_env STUB_REFUSE=DEVICE_UNKNOWN dev suspend "$ID"; h_expect "aparelho desconhecido" 1 "não existe no cadastro"
+h_env STUB_REFUSE=DEVICE_NOT_ACTIVE dev resume "$ID"; h_expect "revogado não volta" 1 "revogado não volta"
+h_env STUB_REFUSE=unavailable.REGISTRY dev suspend "$ID"; h_expect "banco fora do ar não é sucesso" 1 "não confirmou"
+h_env STUB_REPLY="ok suspend outro" dev suspend "$ID"; h_expect "confirmação de outro aparelho não é sucesso" 1 "não confirmou"
+h_env STUB_OLD_IMAGE=1 dev revoke "$ID" --yes; h_expect "imagem antiga do possessio-enroll: recusa e diz para atualizar" 1 "não tem o comando do operador"
 [ "$(grep -c '^exec' "$STUB_CALLS")" = 1 ] && h_pass "imagem antiga: uma chamada só, que para antes do serviço" || h_failed "chamadas com imagem antiga" "$(cat "$STUB_CALLS")"
 STUB_NAMES="" dev suspend "$ID"; h_expect "matrícula fora do ar" 1 "não está no ar"
 STUB_NAMES="a

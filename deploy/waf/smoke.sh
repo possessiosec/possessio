@@ -115,7 +115,7 @@ start() { # $1 = mode; $2 = "sem-waf" para não subir o possessio-waf
       --entrypoint /possessio-waf "$envoy_image" serve -mode-file /mode.json >/dev/null || { echo "possessio-waf não subiu"; return 1; }
   fi
   for _ in $(seq 1 60); do
-    curl -s -o /dev/null "http://127.0.0.1:$port/" 2>/dev/null && { [[ "${2:-}" == sem-waf ]] || docker logs $name-waf 2>&1 | grep -q "mode=$1"; } && return 0
+    curl -s -o /dev/null "http://127.0.0.1:$port/" 2>/dev/null && { [[ "${2:-}" == sem-waf ]] || grep -q "mode=$1" <<<"$(docker logs $name-waf 2>&1)"; } && return 0
     sleep 0.5
   done
   return 1
@@ -150,7 +150,7 @@ echo "== monitor"
 start monitor || { echo "FAIL Envoy não subiu em monitor"; exit 1; }
 expect "SQLi em monitor passa (só registra)" 200 "$(code "$u/v1/accounts?id=1%27%20OR%20%271%27=%271")"
 sleep 1
-expect "monitor registra o que bloquearia" yes "$(docker logs $name-waf 2>&1 | grep -qE 'possessio-waf rule=94911[01] ' && echo yes || echo no)"
+expect "monitor registra o que bloquearia" yes "$(grep -qE 'possessio-waf rule=94911[01] ' <<<"$(docker logs $name-waf 2>&1)" && echo yes || echo no)"
 
 echo "== falha fechada"
 start enforce sem-waf || { echo "FAIL Envoy não subiu"; exit 1; }

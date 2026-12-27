@@ -115,7 +115,7 @@ func (s *Server) parametersView(w http.ResponseWriter, _ *http.Request, _ string
 }
 
 func readAppsParameters(path string) ([]parameter, error) {
-	raw, err := readCapped(path, 64<<10)
+	raw, err := readCapped(path, appsFileMax)
 	if err != nil {
 		return nil, err
 	}

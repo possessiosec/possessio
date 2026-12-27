@@ -69,14 +69,17 @@ func TestScopedRefusesBadHostBeforeWriting(t *testing.T) {
 	f, done, c := newHostsFake()
 	defer done()
 	c.Hosts = []string{`a.example.com" or true or "`}
-	if err := c.createRule(ctx, "", []netip.Prefix{netip.MustParsePrefix("203.0.113.7/32")}, "block", "j1"); err == nil {
+	if err := c.createRule(ctx, "", []netip.Prefix{netip.MustParsePrefix("203.0.113.7/32")}, c.Hosts, "block", "j1"); err == nil {
 		t.Fatal("createRule wrote a bad host")
 	}
 	c.Hosts = ctfHosts
-	if err := c.createRule(ctx, "", []netip.Prefix{netip.MustParsePrefix("203.0.113.0/24")}, "block", "j1"); err == nil {
+	if err := c.createRule(ctx, "", []netip.Prefix{netip.MustParsePrefix("203.0.113.7/32")}, []string{`a.example.com" or true or "`}, "block", "j1"); err == nil {
+		t.Fatal("createRule wrote a bad host of a group")
+	}
+	if err := c.createRule(ctx, "", []netip.Prefix{netip.MustParsePrefix("203.0.113.0/24")}, c.Hosts, "block", "j1"); err == nil {
 		t.Fatal("createRule wrote an IPv4 range")
 	}
-	if err := c.createRule(ctx, "", []netip.Prefix{netip.MustParsePrefix("203.0.113.7/32")}, "log", "j1"); err == nil {
+	if err := c.createRule(ctx, "", []netip.Prefix{netip.MustParsePrefix("203.0.113.7/32")}, c.Hosts, "log", "j1"); err == nil {
 		t.Fatal("createRule wrote an unknown action")
 	}
 	if w := writes(f); len(w) != 0 {

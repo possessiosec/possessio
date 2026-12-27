@@ -119,7 +119,7 @@ digest_of() { printf '%s\n' "$1" | sed -n '1s/.*digest=//p'; }  # da saída do g
 NOTLOADED="o gate ainda não carregou este contrato (sem registro da carga no log de decisões)"
 gate_mode() { # modo da aplicação no gate, pelo apps.env; vazio se ela não está lá
   [ -f "$CONF/apps.env" ] || return 0
-  n=$(sed -n "s/^POSSESSIO_APP_\([0-9]\)_NAME=$1\$/\1/p" "$CONF/apps.env" | head -1)
+  n=$(sed -n "s/^POSSESSIO_APP_\([1-9][0-9]\{0,2\}\)_NAME=$1\$/\1/p" "$CONF/apps.env" | head -1)
   [ -n "$n" ] || return 0
   m=$(kv "$CONF/apps.env" "POSSESSIO_APP_${n}_MODE"); echo "${m:-monitor}"
 }

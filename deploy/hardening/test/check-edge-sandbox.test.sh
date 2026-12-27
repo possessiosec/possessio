@@ -59,4 +59,6 @@ awk '{ print } /^  \/possessio-waf mr,$/ { print "  /var/log/possessio-waf/waf.l
 h_run "$S" "$H_TMP/aa/possessio-waf"; h_expect "log do WAF no perfil, mesmo só acréscimo, é recusado" 1 "waf.log"
 sed "s|^profile possessio-waf |profile possessio-outro |" "$H_TMP/aa/possessio-waf" >"$H_TMP/aa/possessio-outro"
 h_run "$S" "$H_TMP/aa/possessio-outro"; h_expect "log do WAF fora do perfil possessio-waf é recusado" 1 "waf.log"
+# O WAF abre /etc/possessio por os.OpenRoot (readOperatorFile): o perfil tem de dar leitura ao diretório, não só ao conteúdo.
+h_run grep -qx '  /etc/possessio/ r,' "$H_DIR/apparmor/possessio-waf"; h_expect "perfil do WAF lê o diretório /etc/possessio (os.OpenRoot)" 0
 h_done

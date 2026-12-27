@@ -6,12 +6,12 @@
 
 A tabela é uma busca por identificadores. **Atacada pela bateria**: um caso da bateria cita a ameaça. **Citada por testes**: algum teste cita a ameaça. **Testes das regras dela**: algum teste cita ao menos uma das regras que a mitigam. **Só no modelo formal**: só o Lean a cita. **Sem teste automatizado**: nada a cita; é lacuna de cobertura, não falha conhecida. Um teste que cita uma ameaça mostra que alguém escreveu um teste com ela em mente, não que o teste basta. Parte das ameaças foi escrita depois do caso de bateria que as cita.
 
-**888 ameaças** definidas em tabela, 406 delas com nota de risco antes da mitigação.
+**894 ameaças** definidas em tabela, 407 delas com nota de risco antes da mitigação.
 
 | | atacada pela bateria | citada por testes | testes das regras dela | só no modelo formal | sem teste automatizado |
 |---|---|---|---|---|---|
-| Todas | 69 | 417 | 250 | 4 | 148 |
-| Com nota de risco | 61 | 158 | 143 | 4 | 40 |
+| Todas | 69 | 422 | 251 | 4 | 148 |
+| Com nota de risco | 61 | 159 | 143 | 4 | 40 |
 
 | ST | Ameaça | Risco | Regras | Bateria | Testes que citam | Regras com teste | Lean | Estado |
 |---|---|---|---|---|---|---|---|---|
@@ -872,7 +872,7 @@ A tabela é uma busca por identificadores. **Atacada pela bateria**: um caso da 
 | ST-1227 | Trocar o Redis esvazia a memória das provas já usadas, e uma prova capturada segundos antes é aceita mais uma vez | — | 0 | — | — | 0/0 | — | sem teste automatizado |
 | ST-1253 | Um ban decidido pela evidência de uma aplicação bloqueia o endereço em outros nomes da mesma zona que o Possessio não protege (outro site, outra eq… | — | 4 | — | 1 | 4/4 | — | citada por testes |
 | ST-1254 | Um nome escrito na expressão da regra muda o que ela casa (aspas ou chave que fecham o conjunto e acrescentam `or true`), e um ban bloqueia todo mu… | — | 4 | — | 2 | 4/4 | — | citada por testes |
-| ST-1255 | A reconciliação e uma ação do fail2ban mudam a mesma regra personalizada ao mesmo tempo e um ban se perde, ou um plano cheio para os bans | — | 3 | — | 4 | 3/3 | — | citada por testes |
+| ST-1255 | A reconciliação e uma ação do fail2ban mudam a mesma regra personalizada ao mesmo tempo e um ban se perde, ou um plano cheio para os bans | Low | 3 | — | 4 | 3/3 | — | citada por testes |
 | ST-1260 | Quem consegue gravar na pasta dos contratos, ou uma cópia restaurada de outro lugar, afrouxa um contrato ou põe um em `enforce` para recusar usuári… | — | 2 | — | 5 | 2/2 | — | citada por testes |
 | ST-1261 | O arquivo é apagado ou danificado para desligar os contratos | — | 2 | — | 3 | 2/2 | — | citada por testes |
 | ST-1262 | Um arquivo adulterado vira válido no próximo comando do operador, que assina o que estiver lá | — | 1 | — | 1 | 1/1 | — | citada por testes |
@@ -903,3 +903,9 @@ A tabela é uma busca por identificadores. **Atacada pela bateria**: um caso da 
 | ST-1287 | Um `promote` logo depois do `apply`, antes de o gate carregar o contrato novo, conta pedidos anteriores a ele (o log inteiro, ou desde um contrato … | — | 1 | — | 1 | 1/1 | — | citada por testes |
 | ST-1292 | Reiniciar ou atualizar o Docker do servidor, pelo sistema ou à mão, para a unidade da pilha e remove todos os contêineres: as aplicações ficam fora… | — | 0 | — | 1 | 0/0 | — | citada por testes |
 | ST-1294 | Atualizar à mão, rodando o instalador de novo, apaga a configuração do gate: a rota protegida volta para monitor e aceita pedido sem prova, e o usu… | — | 0 | — | 1 | 0/0 | — | citada por testes |
+| ST-1300 | Um túnel WebSocket leva tráfego por fora do WAF e do gate: upgrade numa aplicação que não usa WebSocket, corpo contrabandeado num pedido com `Upgra… | — | 4 | — | 2 | 4/4 | — | citada por testes |
+| ST-1301 | Conexões WebSocket longas esgotam a concorrência do backend da aplicação ou as conexões da borda | — | 1 | — | 2 | 1/1 | — | citada por testes |
+| ST-1302 | Um prazo de inatividade maior deixa cliente lento segurar streams até a aplicação por mais tempo (slowloris do lado da resposta) | — | 1 | — | 1 | 1/1 | — | citada por testes |
+| ST-1350 | A chave se perde num reinício ou é gerada de novo: nenhum hash aprendido casa, então o modelo nunca pode bloquear e precisa ser aprendido de novo | — | 2 | — | 2 | 2/2 | — | citada por testes |
+| ST-1351 | Uma pessoa promove à mão um modelo que não está pronto, ou ninguém sabe quem fez e por quê: usuários reais são recusados | — | 3 | — | — | 3/3 | — | testes das regras dela |
+| ST-1352 | Ligar o modelo quebra o WAF (arquivo da chave ausente, montagem errada, opção que o WAF recusa) e a borda perde o WAF | — | 1 | — | 1 | 1/1 | — | citada por testes |

@@ -63,7 +63,7 @@ tetragon_on() { # $1 = monitor|enforce; políticas standalone da suíte com o ma
     -v /sys/kernel/btf/vmlinux:/var/lib/tetragon/btf:ro -v /var/run/tetragon:/var/run/tetragon \
     -v /etc/tetragon/tetragon.tp.d:/etc/tetragon/tetragon.tp.d:ro "$TETRAGON_IMAGE" \
     /usr/bin/tetragon --tracing-policy-dir /etc/tetragon/tetragon.tp.d --export-filename /var/run/tetragon/tetragon.log >/dev/null
-  for _ in $(seq 1 60); do dk logs tetragon 2>&1 | grep -q 'Listening for events' && break; sleep 2; done
+  for _ in $(seq 1 60); do grep -q 'Listening for events' <<<"$(dk logs tetragon 2>&1)" && break; sleep 2; done
   sleep 3
   dk exec tetragon tetra tracingpolicy list 2>&1 | tee -a "$res/run.log"
   echo "atacante escuta em $ip:4444 (fora das redes permitidas)" | tee -a "$res/run.log"

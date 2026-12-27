@@ -67,6 +67,23 @@ printf '#!/bin/sh\necho "apps $* $POSSESSIO_EDGE_RESTART" >>"$STUB_LOG"\n[ -z "$
 [ ! -e "$UP_CONF/envoy-recreate.pending" ] && h_pass "igual: o Envoy fica" || h_failed "pendência sem mudança"
 NOVA=1 up_edge; [ -e "$UP_CONF/envoy-recreate.pending" ] && h_pass "mudou: o Envoy é trocado na subida" || h_failed "mudança sem pendência"
 
+echo "== volta com a borda de antes"
+# start.sh de mentira que anota a borda que encontrou e consome a marca de recriar o Envoy, como o de verdade: a
+# versão de antes tem de subir com a borda dela, e com o Envoy marcado de novo para ser recriado.
+vb() { mkdir -p "$UP_INST/$1/deploy/hardening/compose"; printf '#!/bin/sh\necho "start %s borda=$(cat "%s") marca=$([ -e "%s" ] && echo sim || echo nao)" >>"$STUB_LOG"\nrm -f "%s"\nexit %s\n' "$1" "$UP_CONF/envoy.yaml" "$UP_CONF/envoy-recreate.pending" "$UP_CONF/envoy-recreate.pending" "$2" >"$UP_INST/$1/deploy/hardening/compose/start.sh"; chmod +x "$UP_INST/$1/deploy/hardening/compose/start.sh"; }
+antes() { echo antes >"$UP_CONF/envoy.yaml"; rm -f "$UP_CONF/envoy-recreate.pending" "$UP_CONF/envoy.yaml.antes-da-troca"; ln -sfn 0.2.0 "$UP_INST/current"; NOVA=1 up_edge; }
+vb 0.1.0 0; vb 0.2.0 1; antes; go_up 0.2.0 0.1.0
+is "a nova não sobe: a de antes sobe com a borda de antes e o Envoy marcado" "1 0.1.0 start 0.2.0 borda=nova marca=sim;start 0.1.0 borda=antes marca=sim;"
+[ "$(cat "$UP_CONF/envoy.yaml")" = antes ] && h_pass "envoy.yaml de volta ao original" || h_failed "envoy.yaml ficou com a borda nova"
+[ ! -e "$UP_CONF/envoy.yaml.antes-da-troca" ] && h_pass "cópia da borda de antes some depois da volta" || h_failed "cópia ficou depois da volta"
+vb 0.2.0 0; antes; go_up 0.2.0 0.1.0
+is "a nova sobe: fica a borda nova" "0 0.2.0 start 0.2.0 borda=nova marca=sim;"
+[ ! -e "$UP_CONF/envoy.yaml.antes-da-troca" ] && h_pass "cópia some quando a nova sobe" || h_failed "cópia ficou depois da subida"
+vb 0.2.0 1; vb 0.1.0 1; antes; go_up 0.2.0 0.1.0
+is "nem a de antes: tentou com a borda de antes" "2 0.1.0 start 0.2.0 borda=nova marca=sim;start 0.1.0 borda=antes marca=sim;"
+vb 0.2.0 1; vb 0.1.0 0; echo antes >"$UP_CONF/envoy.yaml"; rm -f "$UP_CONF/envoy-recreate.pending"; NOVA='' up_edge; go_up 0.2.0 0.1.0  # NOVA vazio à vista: no sh o NOVA=1 de antes fica
+is "borda igual: a volta não marca o Envoy" "1 0.1.0 start 0.2.0 borda=antes marca=nao;start 0.1.0 borda=antes marca=nao;"
+
 echo "== ordem no assistente"
 W="$C/wizard.sh"; n() { grep -nF "$1" "$W" | head -1 | cut -d: -f1; }
 before() { local a b; a=$(n "$2") b=$(n "$3"); [ -n "$a" ] && [ -n "$b" ] && [ "$a" -lt "$b" ] && h_pass "$1" || h_failed "$1" "${a:-ausente} ${b:-ausente}"; }

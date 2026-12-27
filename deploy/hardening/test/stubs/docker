@@ -3,6 +3,8 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 # Stub de docker: `compose ... config --images` lê $STUB_DOCKER_IMAGES; o resto só registra.
 echo "docker $*" >>"${STUB_LOG:-/dev/null}"
+# Modelo positivo (start.test.sh, BK-PM34): o valor que o compose.positive.yaml interpola em -positive-shapes.
+case " $* " in *"compose.positive.yaml"*" up -d "*) echo "POSITIVE shapes=[${POSSESSIO_POSITIVE_SHAPES-ausente}]" >>"${STUB_LOG:-/dev/null}" ;; esac
 # Telemetria (start.test.sh): registra o que o compose veria no up e responde ao gen-audit-key da imagem.
 if [ -n "${STUB_TELEMETRY:-}" ]; then
   case " $* " in *" up -d "*) echo "GUARD dir=[${POSSESSIO_GUARD_DIR-ausente}]" >>"${STUB_LOG:-/dev/null}" ;; esac

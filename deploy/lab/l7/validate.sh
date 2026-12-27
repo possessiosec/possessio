@@ -16,7 +16,7 @@ for f in "${files[@]}"; do
     mkdir -p /etc/envoy/runtime /etc/envoy/sds
     for s in edge-cert device-ca hop-cert internal-ca; do : > /etc/envoy/sds/$s.yaml; done
     cat > /tmp/c.yaml && envoy --mode validate -c /tmp/c.yaml --log-level warn 2>&1' < "$ROOT/$f") || true
-  if printf '%s' "$out" | grep -q "configuration '/tmp/c.yaml' OK"; then
+  if grep -q "configuration '/tmp/c.yaml' OK" <<<"$out"; then
     echo "ok   $f"
   else
     echo "FAIL $f"; printf '%s\n' "$out" | tail -5; fail=1

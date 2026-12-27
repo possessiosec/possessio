@@ -196,5 +196,32 @@ cmp -s "$T/etc/sync-trust/trust.json" "$H_TMP/trust.antes" && h_pass "a confian�
 STUB_SYNC_TRUST_PRIV=1 POSSESSIO_GATE_IMAGE=$GATE h_run sh "$E" ensure sync; h_expect "confiança com membro d é recusada" 1 "sync-trust falhou"
 cmp -s "$T/etc/sync-trust/trust.json" "$H_TMP/trust.antes" && ! grep -q '"d"' "$T/etc/sync-trust/trust.json" && h_pass "JWK com d não chega à pasta da console" || h_failed "JWK com d chegou" "$(cat "$T/etc/sync-trust/trust.json")"
 [ -z "$(find "$T/etc" -maxdepth 1 -name '.sync-trust*')" ] && h_pass "sem pasta temporária depois da falha" || h_failed "sobrou temporário" "$(ls -A "$T/etc")"
+
+# BK-PM29, ST-1350: chave do modelo positivo. Nasce uma vez (0400, 32 bytes aleatórios em hex) e uma nova subida não a
+# troca; com os segredos em /run, que somem no reinício, vai para a pasta persistente $CONF/secrets; a que o operador
+# entregou nos segredos vale; a que existe e é curta não é trocada.
+fresh p
+h_run sh "$E" ensure positive; h_expect "ensure positive cria a chave" 0 "$T/sec/positive-key"
+[ "$(wc -c <"$T/sec/positive-key" | tr -d ' ')" = 64 ] && [ "$(mode "$T/sec/positive-key")" = 400 ] && h_pass "chave 0400 de 64 hex" || h_failed "chave" "$(ls -l "$T/sec")"
+[ "$(mode "$T/data/positive")" = 750 ] && h_pass "pasta do modelo 0750 (o WAF lê pelo grupo)" || h_failed "pasta do modelo" "$(ls -ld "$T/data/positive")"
+[ -z "$(find "$T/sec" -name '.positive-key*')" ] && h_pass "sem temporário da chave para trás" || h_failed "sobrou temporário"
+pk=$(openssl dgst -sha256 -r "$T/sec/positive-key")
+h_run sh "$E" ensure positive; h_expect "de novo" 0
+[ "$(openssl dgst -sha256 -r "$T/sec/positive-key")" = "$pk" ] && h_pass "reinício não regenera a chave" || h_failed "chave regenerada"
+h_run env -u POSSESSIO_HOST_ROOT sh "$E" key positive; h_expect "key positive diz o caminho sem root" 0 "$T/sec/positive-key"
+chmod 0600 "$T/sec/positive-key"; printf 'curta' >"$T/sec/positive-key"
+h_run sh "$E" ensure positive; h_expect "chave curta é recusada" 1 "não é trocada"
+[ "$(cat "$T/sec/positive-key")" = curta ] && h_pass "chave que existe não é trocada" || h_failed "chave curta trocada"
+fresh q
+POSSESSIO_SECRETS_DIR=/run/possessio-test-volatil h_run sh "$E" ensure positive
+h_expect "segredos em /run: a chave vai para a pasta persistente" 0 "$T/etc/secrets/positive-key"
+[ -s "$T/etc/secrets/positive-key" ] && [ "$(mode "$T/etc/secrets")" = 700 ] && [ ! -e /run/possessio-test-volatil ] \
+  && h_pass "chave em \$CONF/secrets (0700), nada em /run" || h_failed "chave com segredos voláteis" "$(ls -la "$T/etc" 2>&1)"
+pk=$(openssl dgst -sha256 -r "$T/etc/secrets/positive-key")
+POSSESSIO_SECRETS_DIR=/run/possessio-test-volatil h_run sh "$E" ensure positive; h_expect "de novo com /run" 0 "$T/etc/secrets/positive-key"
+[ "$(openssl dgst -sha256 -r "$T/etc/secrets/positive-key")" = "$pk" ] && h_pass "a persistente sobrevive ao reinício" || h_failed "persistente regenerada"
+fresh r; printf '%064d' 5 >"$T/sec/positive-key"
+POSSESSIO_SECRETS_DIR="$T/sec" h_run sh "$E" ensure positive; h_expect "chave do operador nos segredos vale" 0 "$T/sec/positive-key"
+[ "$(cat "$T/sec/positive-key")" = "$(printf '%064d' 5)" ] && h_pass "chave do operador intocada" || h_failed "chave do operador trocada"
 unset POSSESSIO_CONFIG_DIR POSSESSIO_SECRETS_DIR POSSESSIO_DATA_DIR
 h_done

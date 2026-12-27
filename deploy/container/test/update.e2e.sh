@@ -137,7 +137,7 @@ is_stable() { [ "$(cur)" = "$1" ] && [ "$(phase)" = idle ] && grep -q '"stable"'
 
 echo "== 1. N -> N+1 sozinho (0.9.0 -> 0.9.1)"
 echo v0.9.1 >"$W/latest"
-out=$("$U" fetch 2>&1) && echo "$out" | grep -q 'assinatura de 0.9.1 conferida' && ok "busca achou v0.9.1 e conferiu a assinatura" || bad "busca: $out"
+out=$("$U" fetch 2>&1) && grep -q 'assinatura de 0.9.1 conferida' <<<"$out" && ok "busca achou v0.9.1 e conferiu a assinatura" || bad "busca: $out"
 wait_for 30 is_stable 0.9.1 && ok "guarda trocou, observou e declarou 0.9.1 estável" || bad "estado: $(cat "$UPD/state.json")"
 [ "$(app)" = 0.9.1 ] && ok "a pilha em pé responde 0.9.1" || bad "app responde $(app)"
 [ "$(readlink "$INST/current")" = 0.9.1 ] && ok "link current -> 0.9.1" || bad "current -> $(readlink "$INST/current")"
@@ -152,12 +152,12 @@ U="$INST/current/deploy/container/update.sh"
 
 echo "== 2. assinatura de outra chave (v0.9.3)"
 echo v0.9.3 >"$W/latest"
-out=$("$U" fetch 2>&1) && bad "aceitou: $out" || { echo "$out" | grep -q 'ASSINATURA INVÁLIDA' && ok "recusada: ASSINATURA INVÁLIDA" || bad "erro inesperado: $out"; }
+out=$("$U" fetch 2>&1) && bad "aceitou: $out" || { grep -q 'ASSINATURA INVÁLIDA' <<<"$out" && ok "recusada: ASSINATURA INVÁLIDA" || bad "erro inesperado: $out"; }
 [ ! -e "$INST/0.9.3" ] && [ ! -e "$UPD/offer.json" ] && ok "nada guardado e nenhuma oferta à guarda" || bad "sobrou 0.9.3 ou oferta"
 
 echo "== 3. pacote adulterado depois de assinado (v0.9.4)"
 echo v0.9.4 >"$W/latest"
-out=$("$U" fetch 2>&1) && bad "aceitou: $out" || { echo "$out" | grep -q 'ASSINATURA INVÁLIDA' && ok "recusado: ASSINATURA INVÁLIDA" || bad "erro inesperado: $out"; }
+out=$("$U" fetch 2>&1) && bad "aceitou: $out" || { grep -q 'ASSINATURA INVÁLIDA' <<<"$out" && ok "recusado: ASSINATURA INVÁLIDA" || bad "erro inesperado: $out"; }
 [ ! -e "$INST/0.9.4" ] && ok "nada guardado" || bad "sobrou 0.9.4"
 
 echo "== 4. versão que quebra a saúde volta sozinha (v0.9.2)"
@@ -192,7 +192,7 @@ python3 -I -c 'import json,sys;b=[x for x in json.load(open(sys.argv[1])) if x["
 
 echo "== 6. versão mais velha no canal (v0.9.0)"
 echo v0.9.0 >"$W/latest"
-out=$("$U" fetch 2>&1) && echo "$out" | grep -q 'nada novo' && ok "nada oferecido (antidowngrade na busca)" || bad "busca: $out"
+out=$("$U" fetch 2>&1) && grep -q 'nada novo' <<<"$out" && ok "nada oferecido (antidowngrade na busca)" || bad "busca: $out"
 
 echo "== 7. o ops.json que o instalador gera, no possessio-ops de verdade (BK-OP55..OP57)"
 kill "$OPS" 2>/dev/null; wait "$OPS" 2>/dev/null || true

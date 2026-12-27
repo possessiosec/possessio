@@ -19,6 +19,8 @@ go build -o possessio-enroll ./cmd/possessio-enroll
 | `POST /v1/enroll/rebind` | empty; the proof is signed by the new DPoP key | yes |
 | `POST /v1/devices/{id}/revoke` | empty; needs step-up, own devices only | no |
 
+For `android-key` the attested key must be the mTLS key itself. Android fixes the attestation challenge when the key is created, before its SPKI exists, so the app asks for two challenges up front: the first goes into `createMtlsKey` (hash with `spki` = `-`, BK-B8) and later into `/v1/enroll/attestation`; the second goes into `/v1/enroll`. Both expire in at most five minutes. A chain for any other key, including the one the SDK's `attest()` creates, is refused.
+
 Refusals answer `{"error","reason"}` with the reason of `spec/suite/enroll.md` §4. A dependency that is down answers 503, never success.
 
 **Operator** (`POSSESSIO_ENROLL_OPERATOR_LISTEN`, loopback only): `POST /v1/operator/devices/{id}/suspend|resume|revoke` with `{"actor","request_id"}`. It has no authentication of its own; reach it through an authenticated tunnel or sidecar.

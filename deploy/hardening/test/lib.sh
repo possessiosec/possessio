@@ -4,6 +4,14 @@
 #
 # Asserções mínimas para os testes shell do hardening (bash 3.2, sem bats).
 
+# Estes testes são bash. Rodados com sh (no macOS, bash em modo POSIX; no Linux, dash), `VAR=x funcao` deixa VAR posta
+# depois da função e outras regras mudam, e o resultado passaria a depender do shell de quem rodou: recomeça em bash.
+if [ -z "${BASH_VERSION:-}" ] || case ":${SHELLOPTS:-}:" in *:posix:*) true ;; *) false ;; esac; then
+  if [ -n "${H_REEXEC:-}" ]; then echo "lib.sh: o bash continua em modo POSIX (POSIXLY_CORRECT?); rode com bash" >&2; exit 2; fi
+  H_REEXEC=1 exec bash "$0" "$@"
+fi
+unset H_REEXEC
+
 H_ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)
 H_DIR="$H_ROOT/deploy/hardening"
 H_TEST="$H_DIR/test"
@@ -25,6 +33,15 @@ h_cleanup() { [ -n "${H_TMP:-}" ] && rm -rf "$H_TMP"; }
 h_run() {
   H_OUT=$("$@" 2>&1)
   H_RC=$?
+}
+
+# h_env VAR=valor... comando...: as variáveis valem só durante o comando, também quando ele é uma função do teste
+# (local -x: vistas pela função e exportadas aos processos dela, desfeitas na volta). Use no lugar de `VAR=x funcao`.
+h_env() {
+  while [ $# -gt 0 ]; do
+    case $1 in [A-Za-z_]*=*) local -x "$1"; shift ;; *) break ;; esac
+  done
+  "$@"
 }
 
 h_pass() { H_COUNT=$((H_COUNT + 1)); printf '  ok    %s\n' "$1"; }

@@ -338,7 +338,10 @@ func readEnv(path string) (ban.Settings, error) {
 	return ban.ParseEnv(string(raw))
 }
 
-// readSmall reads a settings file through os.Root on its directory, at most 64 KiB.
+// smallFileMax caps a settings file: apps.env with 128 applications and every optional key fits (BK-CD92).
+const smallFileMax = 256 << 10
+
+// readSmall reads a settings file through os.Root on its directory, at most smallFileMax bytes.
 func readSmall(path string) ([]byte, error) {
 	path = filepath.Clean(path)
 	root, err := os.OpenRoot(filepath.Dir(path))
@@ -351,11 +354,11 @@ func readSmall(path string) ([]byte, error) {
 		return nil, fmt.Errorf("%s: missing", path)
 	}
 	defer func() { _ = f.Close() }()
-	raw, err := io.ReadAll(io.LimitReader(f, 64<<10+1))
+	raw, err := io.ReadAll(io.LimitReader(f, smallFileMax+1))
 	if err != nil {
 		return nil, fmt.Errorf("%s: unreadable", path)
 	}
-	if len(raw) > 64<<10 {
+	if len(raw) > smallFileMax {
 		return nil, fmt.Errorf("%s: too large", path)
 	}
 	return raw, nil

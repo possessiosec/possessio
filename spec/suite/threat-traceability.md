@@ -6,12 +6,12 @@
 
 The table is a search for identifiers. **Attacked by the battery**: a battery case cites the threat. **Cited by tests**: some test cites the threat. **Tests of its rules**: some test cites at least one of the rules that mitigate it. **Formal model only**: only the Lean development cites it. **No automated test**: nothing cites it; a coverage gap, not a known flaw. A test that cites a threat shows that someone wrote a test with it in mind, not that the test is sufficient. Some threats were written after the battery case that cites them.
 
-**888 threats** defined in a table, 406 of them rated for risk before mitigation.
+**894 threats** defined in a table, 407 of them rated for risk before mitigation.
 
 | | attacked by the battery | cited by tests | tests of its rules | formal model only | no automated test |
 |---|---|---|---|---|---|
-| All | 69 | 417 | 250 | 4 | 148 |
-| Rated | 61 | 158 | 143 | 4 | 40 |
+| All | 69 | 422 | 251 | 4 | 148 |
+| Rated | 61 | 159 | 143 | 4 | 40 |
 
 | ST | Threat | Risk | Rules | Battery | Tests citing it | Rules with tests | Lean | Status |
 |---|---|---|---|---|---|---|---|---|
@@ -872,7 +872,7 @@ The table is a search for identifiers. **Attacked by the battery**: a battery ca
 | ST-1227 | Replacing Redis empties the memory of used proofs, and a proof captured seconds before is accepted once more | — | 0 | — | — | 0/0 | — | no automated test |
 | ST-1253 | A ban decided on the evidence of one application blocks the address on other names of the same zone that Possessio does not protect (another site, … | — | 4 | — | 1 | 4/4 | — | cited by tests |
 | ST-1254 | A host name written into the rule expression changes what the rule matches (a quote or brace that closes the set and adds `or true`), so a ban bloc… | — | 4 | — | 2 | 4/4 | — | cited by tests |
-| ST-1255 | Reconciliation and a fail2ban action change the same custom rule at once and one ban is lost, or a full plan stops bans | — | 3 | — | 4 | 3/3 | — | cited by tests |
+| ST-1255 | A list of host names too long for one Cloudflare rule turns a scoped ban into a zone ban, or a ban is silently dropped | Low | 3 | — | 4 | 3/3 | — | cited by tests |
 | ST-1260 | Someone who can write the contracts folder, or a copy restored from elsewhere, loosens a contract or puts one in `enforce` to refuse legitimate users | — | 2 | — | 5 | 2/2 | — | cited by tests |
 | ST-1261 | The file is deleted or damaged to turn the contracts off | — | 2 | — | 3 | 2/2 | — | cited by tests |
 | ST-1262 | An altered file is made valid by the operator's next command, which signs what is there | — | 1 | — | 1 | 1/1 | — | cited by tests |
@@ -903,3 +903,9 @@ The table is a search for identifiers. **Attacked by the battery**: a battery ca
 | ST-1287 | `promote` right after `apply`, before the gate loads the new contract, counts requests from before it (the whole log, or since an older contract), … | — | 1 | — | 1 | 1/1 | — | cited by tests |
 | ST-1292 | Restarting or updating the Docker of the server, by the system or by hand, stops the stack unit and removes every container: the applications go do… | — | 0 | — | 1 | 0/0 | — | cited by tests |
 | ST-1294 | Updating by hand, by running the installer again, erases the configuration of the gate: the protected route goes back to monitor and accepts a requ… | — | 0 | — | 1 | 0/0 | — | cited by tests |
+| ST-1300 | A WebSocket tunnel carries traffic past the WAF and the gate: an upgrade on an application that does not use WebSocket, a body smuggled in an `Upgr… | — | 4 | — | 2 | 4/4 | — | cited by tests |
+| ST-1301 | Long-lived WebSocket connections exhaust the application's backend concurrency or the edge's connections | — | 1 | — | 2 | 1/1 | — | cited by tests |
+| ST-1302 | A longer idle timeout lets slow clients hold streams to the application longer (slowloris on the response side) | — | 1 | — | 1 | 1/1 | — | cited by tests |
+| ST-1350 | The key is lost at a reboot or regenerated: every learned hash misses, so the model can never block and has to be learned again | — | 2 | — | 2 | 2/2 | — | cited by tests |
+| ST-1351 | A person promotes by hand a model that is not ready, or nobody can tell who did it and why: real users are refused | — | 3 | — | — | 3/3 | — | tests of its rules |
+| ST-1352 | Turning the model on breaks the WAF (key file missing, wrong mount, options the WAF refuses) and the edge loses its WAF | — | 1 | — | 1 | 1/1 | — | cited by tests |

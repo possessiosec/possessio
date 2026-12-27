@@ -236,9 +236,10 @@ zd_redirect_on() {
     && zd_ipt -t nat -I PREROUTING 1 -p tcp --dport 8443 -m addrtype --dst-type LOCAL "${m[@]}" -j DNAT --to-destination "$1:8443"
 }
 
+# zd_edge_ready ID [SEGUNDOS]: espera o Envoy ID ficar pronto, até SEGUNDOS (padrão POSSESSIO_EDGE_WAIT ou 60).
 zd_edge_ready() {
   local i
-  for ((i = 0; i < ${POSSESSIO_EDGE_WAIT:-60}; i++)); do
+  for ((i = 0; i < ${2:-${POSSESSIO_EDGE_WAIT:-60}}; i++)); do
     [ "$(zd_get "$1" '{{.State.Running}}')" = true ] || return 1
     [ "$(zd_admin "$1" /ready)" = LIVE ] && zd_admin "$1" /clusters | grep -q '^possessio_gate::.*::health_flags::healthy$' && return 0
     sleep 1
@@ -270,7 +271,7 @@ zd_edge_settle() {
   zd_edge_able || return 0
   if [ "$(zd_get "$zd_next" '{{.State.Running}}')" = true ]; then
     port=$(zd_ids envoy | head -1)
-    if [ -z "$port" ] || ! POSSESSIO_EDGE_WAIT=$1 zd_edge_ready "$port"; then
+    if [ -z "$port" ] || ! zd_edge_ready "$port" "$1"; then
       zd_say "ALARME, o Envoy da porta não está pronto: as conexões seguem no segundo ($zd_next) até o próximo start.sh"
       return 1
     fi

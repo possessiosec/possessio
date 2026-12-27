@@ -30,7 +30,7 @@ for f in envoy/envoy.yaml envoy-http/envoy.yaml envoy-l2/envoy.yaml f5xc/envoy-b
   if command -v envoy >/dev/null 2>&1; then
     echo "envoy local: $f (os caminhos /etc/possessio e /run/secrets precisam existir)"; envoy --mode validate -c "$G/$f" || status=1
   elif have_image "$ENVOY_IMAGE"; then
-    if docker run --rm "${mounts[@]}" -v "$G/$f:/etc/envoy/envoy.yaml:ro" "$ENVOY_IMAGE" envoy --mode validate -c /etc/envoy/envoy.yaml 2>&1 | grep -q "OK$"; then
+    if out=$(docker run --rm "${mounts[@]}" -v "$G/$f:/etc/envoy/envoy.yaml:ro" "$ENVOY_IMAGE" envoy --mode validate -c /etc/envoy/envoy.yaml 2>&1) && grep -q "OK$" <<<"$out"; then
       echo "ok   envoy $f"; else echo "FALHA envoy $f"; status=1; fi
   else echo "pendente: sem envoy local nem imagem $ENVOY_IMAGE ($f)"; fi
 done
@@ -39,8 +39,8 @@ if have_image "$NGINX_IMAGE"; then
   printf 'events {}\nhttp { include /etc/nginx/possessio.conf; }\n' > "$T/nginx.conf"
   hosts=()
   for h in $(grep -ho '[a-z0-9.-]*\.internal\.example\.com' "$G/nginx/possessio.conf" | sort -u); do hosts+=(--add-host "$h:127.0.0.1"); done
-  if docker run --rm "${hosts[@]}" "${mounts[@]}" -v "$T/nginx.conf:/etc/nginx/nginx.conf:ro" -v "$G/nginx/possessio.conf:/etc/nginx/possessio.conf:ro" \
-      "$NGINX_IMAGE" nginx -t 2>&1 | grep -q "test is successful"; then echo "ok   nginx nginx/possessio.conf"; else echo "FALHA nginx"; status=1; fi
+  if out=$(docker run --rm "${hosts[@]}" "${mounts[@]}" -v "$T/nginx.conf:/etc/nginx/nginx.conf:ro" -v "$G/nginx/possessio.conf:/etc/nginx/possessio.conf:ro" \
+      "$NGINX_IMAGE" nginx -t 2>&1) && grep -q "test is successful" <<<"$out"; then echo "ok   nginx nginx/possessio.conf"; else echo "FALHA nginx"; status=1; fi
 else echo "pendente: sem imagem $NGINX_IMAGE (nginx -t)"; fi
 echo "pendente: kong (sem kong local; plugin testado com luajit em deploy/adapters/kong/spec) e f5xc (validar no tenant)"
 exit $status

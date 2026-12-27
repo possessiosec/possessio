@@ -23,6 +23,9 @@ profile possessio-waf flags=(attach_disconnected,mediate_deleted) {
   deny network unix,
 
   /possessio-waf mr,
+  # O diretório em si: --positive-key e os outros arquivos do operador são lidos por os.OpenRoot(dir), que abre o
+  # diretório (O_DIRECTORY). Sem esta linha o WAF reinicia em laço com "open /etc/possessio: permission denied".
+  /etc/possessio/ r,
   /etc/possessio/** r,
   # Nenhum arquivo de log: o WAF grava na saída padrão e o log chega à console pelo journal (BK-CO22).
   /etc/{hosts,resolv.conf,nsswitch.conf} r,

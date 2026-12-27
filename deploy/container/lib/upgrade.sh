@@ -38,7 +38,10 @@ up_edge_stays() {
 }
 
 # up_edge: a borda refeita do apps.env, com o filtro da política do navegador que ela já tem. Mudou: o Envoy é trocado.
+# A borda de antes fica em envoy.yaml.antes-da-troca até a subida decidir: se a versão nova não sobe, o up_start a põe
+# de volta antes de subir a de antes (a versão de antes não conhece a borda nova).
 up_edge() {
+  cp -p "$UP_CONF/envoy.yaml" "$UP_CONF/envoy.yaml.antes-da-troca" || return 1
   was=$(cksum <"$UP_CONF/envoy.yaml")
   POSSESSIO_EDGE_RESTART=true sh "$UP_INST/current/deploy/container/apps.sh" refresh "$UP_CONF/apps.env" || return 1
   [ "$was" = "$(cksum <"$UP_CONF/envoy.yaml")" ] || : >"$UP_CONF/envoy-recreate.pending"
@@ -47,10 +50,14 @@ up_edge() {
 # up_start <versão de antes>: sobe a pilha inteira, na ordem da troca sem queda. 1 = a nova não subiu e a de antes voltou
 # (ou é a mesma versão); 2 = nem a de antes subiu.
 up_start() {
-  s=deploy/hardening/compose/start.sh
-  "$UP_INST/current/$s" && return 0
+  s=deploy/hardening/compose/start.sh a="$UP_CONF/envoy.yaml.antes-da-troca"
+  if "$UP_INST/current/$s"; then rm -f "$a"; return 0; fi
   { [ -n "$1" ] && [ "$1" != "$(up_version)" ] && [ -x "$UP_INST/$1/$s" ]; } || return 1
   ln -sfn "$1" "$UP_INST/current"
+  # Volta: a borda de antes, e o Envoy recriado com ela na subida da versão de antes.
+  if [ -s "$a" ] && ! cmp -s "$a" "$UP_CONF/envoy.yaml"; then
+    cp -p "$a" "$UP_CONF/envoy.yaml" && : >"$UP_CONF/envoy-recreate.pending" && rm -f "$a"
+  fi
   "$UP_INST/current/$s" && return 1
   return 2
 }

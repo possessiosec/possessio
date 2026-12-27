@@ -31,7 +31,7 @@ done
 cp "$root/deploy/remote-support/possessio-support-bridge.service" "$work/$top/"
 (cd "$work/$top" && sha256sum possessio-support-bridge-linux-* possessio-support-bridge.service > SHA256SUMS)
 # tar reprodutível: dono, data e ordem fixos.
-if tar --version 2>/dev/null | grep -q GNU; then
+if grep -q GNU <<<"$(tar --version 2>/dev/null)"; then
   tar --sort=name --owner=0 --group=0 --numeric-owner --mtime=@0 -C "$work" -czf "$out/$top.tar.gz" "$top"
 else # bsdtar (estação de trabalho): mesmo conteúdo, sem a garantia de bytes idênticos
   # sem ._* (AppleDouble) nem xattrs do macOS: o instalador recusa entradas fora do diretório do pacote.

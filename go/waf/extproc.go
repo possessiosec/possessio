@@ -48,9 +48,17 @@ func (s *ExtProc) Inspector() *Inspector { return s.inspector.Load() }
 // Mode is the mode of the inspector in force.
 func (s *ExtProc) Mode() Mode { return s.inspector.Load().cfg.Mode }
 
+// UpgradeMetadataKey is the gRPC metadata key the edge sets, with the value websocket, on the WebSocket route of an
+// application with POSSESSIO_APP_n_WEBSOCKET=on (BK-WS03). That route asks for no body, so the handshake is decided on
+// its headers; a body message on such a stream is refused.
+const UpgradeMetadataKey = "x-possessio-upgrade"
+
 func (s *ExtProc) Process(stream extprocv3.ExternalProcessor_ProcessServer) error {
 	in := s.inspector.Load()
 	req := Request{Platform: streamPlatform(stream.Context()), BodyLimit: streamValue(stream.Context(), bodylimit.MetadataKey)}
+	// BK-WS03: the edge's WebSocket route asks for no body and says so in metadata the client cannot reach; the
+	// handshake is decided on its headers. The client's own Upgrade header never skips the body.
+	upgrade := streamValue(stream.Context(), UpgradeMetadataKey) == "websocket"
 	for {
 		msg, err := stream.Recv()
 		if errors.Is(err, io.EOF) {
@@ -62,7 +70,7 @@ func (s *ExtProc) Process(stream extprocv3.ExternalProcessor_ProcessServer) erro
 		switch r := msg.Request.(type) {
 		case *extprocv3.ProcessingRequest_RequestHeaders:
 			req.Headers = headers(r.RequestHeaders.GetHeaders())
-			if r.RequestHeaders.GetEndOfStream() {
+			if r.RequestHeaders.GetEndOfStream() || upgrade {
 				if err := respond(stream, in.Inspect(req), false); err != nil {
 					return err
 				}
@@ -74,7 +82,8 @@ func (s *ExtProc) Process(stream extprocv3.ExternalProcessor_ProcessServer) erro
 				return err
 			}
 		case *extprocv3.ProcessingRequest_RequestBody:
-			if !r.RequestBody.GetEndOfStream() {
+			if upgrade || !r.RequestBody.GetEndOfStream() {
+				// An upgrade stream gets no body (request_body_mode NONE): one here is a configuration error.
 				// BUFFERED sends one message; anything else is a configuration error: refuse (BK-WAF12).
 				return respond(stream, Verdict{Block: true, WouldBlock: true, Status: 503}, true)
 			}

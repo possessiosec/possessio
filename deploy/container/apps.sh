@@ -13,6 +13,12 @@
 # Opcional: POSSESSIO_APP_n_BODY_LIMIT, o maior corpo da aplicação em bytes, inclusive (BK-UL01): de 1024 a 1048576,
 # padrão 65536. O mesmo número vai à borda (413 pelo content-length e pelo buffer do host virtual, corpo inteiro ao
 # gate), ao WAF (metadado do stream), ao relay e à rota do gate; o ouvinte segura o maior deles.
+# Opcional: POSSESSIO_APP_n_WEBSOCKET=on | off (padrão), WebSocket da aplicação (l7-dos.md §11, BK-WS01..WS04): o
+# upgrade só numa rota dela (GET sem corpo com upgrade: websocket), destino próprio com teto de 256 conexões, 60 s de
+# inatividade, 1 h por conexão, handshake passando pelo WAF (só cabeçalhos) e pelo gate. Os quadros depois do 101 não
+# passam pelo WAF nem pelo gate.
+# Opcional: POSSESSIO_APP_n_IDLE_TIMEOUT, segundos de 5 a 60 (padrão 15), prazo de inatividade e de resposta da rota
+# da aplicação, para long polling (BK-WS05).
 # Dele saem a configuração do gate (uma rota por aplicação) e a da borda (um host virtual e um destino por aplicação).
 # O assistente de instalação escreve o primeiro apps.env; a console prepara os seguintes; quem aplica é um admin
 # no servidor da proteção, com este comando. A console nunca escreve aqui.
@@ -81,26 +87,40 @@ PKI=${POSSESSIO_PKI_DIR:-$CONF/pki}
 TEMPLATE_DEFAULT="$BUNDLE/deploy/hardening/mtls/envoy-production.yaml"
 
 die() { echo "apps: $1" >&2; exit "${2:-1}"; }
-usage() { sed -n '20,44p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2; }
+usage() { sed -n '26,53p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2; }
 
+# Teto de aplicações (BK-CD92): POSSESSIO_APPS_MAX, o mesmo número de go/applimit.
+# shellcheck disable=SC1091  # lib/apps-max.sh: POSSESSIO_APPS_MAX, apps_index_ok
+. "$HERE/lib/apps-max.sh"
 # Só chaves conhecidas, nunca executa o arquivo (mesma regra das respostas do assistente, BK-CD67).
-KEYS='POSSESSIO_(APPS|EDGE_(CLIENT_IP|PROXY_CIDRS|PROXY_HOPS|ORIGIN_PROOF|TRAP_HOST|TRAP_MODE|SECRET_FILES)|CHALLENGE_(PROVIDER|WHEN|SITE_KEY|HOSTNAME|ACTION)|APP_[1-9]_(NAME|HOST|BACKEND_HOST|UPSTREAM|PREFIX|MODE|OWNER|SET_AT|EXPIRES|PLATFORM|RELAY|BODY_LIMIT))'
+KEYS='POSSESSIO_(APPS|EDGE_(CLIENT_IP|PROXY_CIDRS|PROXY_HOPS|ORIGIN_PROOF|TRAP_HOST|TRAP_MODE|SECRET_FILES)|CHALLENGE_(PROVIDER|WHEN|SITE_KEY|HOSTNAME|ACTION)|APP_[1-9][0-9]{0,2}_(NAME|HOST|BACKEND_HOST|UPSTREAM|PREFIX|MODE|OWNER|SET_AT|EXPIRES|PLATFORM|RELAY|BODY_LIMIT|WEBSOCKET|IDLE_TIMEOUT))'
 load() {
   [ -r "$1" ] || die "arquivo $1 não encontrado" 2
-  while IFS= read -r l || [ -n "$l" ]; do
-    case "$l" in ''|'#'*) continue ;; esac
-    k=${l%%=*}; v=${l#*=}
-    printf '%s\n' "$k" | grep -Eqx "$KEYS" || die "chave desconhecida: $k" 2
-    printf '%s' "$v" | grep -q '[^A-Za-z0-9.:/@_+,-]' && die "valor com caractere não permitido em $k" 2
+  # Confere todas as chaves e valores de uma vez (um grep e um awk, não dois por linha: com 128 aplicações são mais
+  # de mil linhas); depois só atribui.
+  body=$(grep -Ev '^(#|$)' "$1")
+  bk=$(printf '%s\n' "$body" | sed 's/=.*//' | grep -nEvx "$KEYS" | head -1)
+  [ -z "$bk" ] || die "chave desconhecida: ${bk#*:}" 2
+  bv=$(printf '%s\n' "$body" | awk '{ k = $0; sub(/=.*/, "", k); v = substr($0, length(k) + 2); if (v ~ /[^A-Za-z0-9.:\/@_+,-]/) { print k; exit } }')
+  [ -z "$bv" ] || die "valor com caractere não permitido em $bv" 2
+  while IFS= read -r l; do
+    [ -n "$l" ] || continue
+    k=${l%%=*}
+    # shellcheck disable=SC2034  # v é lido pelo eval abaixo
+    v=${l#*=}
+    case "$k" in ''|*[!A-Z0-9_]*) die "chave desconhecida: $k" 2 ;; esac  # já conferida acima; de novo, sem custo
+    case "$k" in POSSESSIO_APP_[1-9]*) ki=${k#POSSESSIO_APP_}; ki=${ki%%_*}; [ "$ki" -le "$POSSESSIO_APPS_MAX" ] || die "chave $k: índice acima do teto de $POSSESSIO_APPS_MAX aplicações" 2 ;; esac
     eval "$k=\$v"  # k casou com KEYS: nome válido; v não é avaliado
-  done <"$1"
+  done <<EOF
+$body
+EOF
 }
 
 ok() { printf '%s' "$1" | grep -Eqx "$2"; }
 ISO='[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z'
 # validate: o mesmo que o assistente pergunta, mais nomes e caminhos únicos e prazo de no máximo 30 dias.
 validate() {
-  ok "${POSSESSIO_APPS:-}" '[1-9]' || die "POSSESSIO_APPS deve ser de 1 a 9" 2
+  ok "${POSSESSIO_APPS:-}" "$APPS_COUNT_RE" || die "POSSESSIO_APPS deve ser de 1 a $POSSESSIO_APPS_MAX (veio ${POSSESSIO_APPS:-vazio})" 2
   names=" " prefixes=" " n=1
   while [ "$n" -le "$POSSESSIO_APPS" ]; do
     eval "name=\${POSSESSIO_APP_${n}_NAME:-} host=\${POSSESSIO_APP_${n}_HOST:-} up=\${POSSESSIO_APP_${n}_UPSTREAM:-} pre=\${POSSESSIO_APP_${n}_PREFIX:-}"
@@ -147,6 +167,12 @@ validate() {
     eval "lim=\${POSSESSIO_APP_${n}_BODY_LIMIT:-65536}"
     ok "$lim" '[1-9][0-9]{3,6}' || die "aplicação $name: limite de corpo $lim inválido (bytes, de 1024 a 1048576)" 2
     if [ "$lim" -lt 1024 ] || [ "$lim" -gt 1048576 ]; then die "aplicação $name: limite de corpo $lim fora de 1024..1048576 bytes" 2; fi
+    # WebSocket (BK-WS01) e prazo de inatividade (BK-WS05): só on/off; segundos inteiros de 5 a 60, sem zero à esquerda.
+    eval "ws=\${POSSESSIO_APP_${n}_WEBSOCKET:-off} idle=\${POSSESSIO_APP_${n}_IDLE_TIMEOUT:-15}"
+    case "$ws" in on|off) ;; *) die "aplicação $name: WEBSOCKET $ws inválido (on ou off)" 2 ;; esac
+    if ! ok "$idle" '[1-9][0-9]?' || [ "$idle" -lt 5 ] || [ "$idle" -gt 60 ]; then
+      die "aplicação $name: IDLE_TIMEOUT $idle inválido (segundos, de 5 a 60)" 2
+    fi
     n=$((n + 1))
   done
   validate_clientip
@@ -547,6 +573,46 @@ render() {
     fi
     [ "$mode" = enforce ] || extra=",\"mode\":\"$mode\",\"owner\":\"$owner\",\"setAt\":\"$set\",\"expiresAt\":\"$exp\""
     [ "$lim" = 65536 ] || extra="$extra,\"bodyLimit\":$lim"
+    # Prazo de inatividade (BK-WS05): fora do padrão (15 s, o do gerenciador e o da rota do Envoy), vira prazo de resposta
+    # e de inatividade da rota da aplicação; as outras rotas e o gerenciador ficam como estão.
+    eval "ws=\${POSSESSIO_APP_${n}_WEBSOCKET:-off} idle=\${POSSESSIO_APP_${n}_IDLE_TIMEOUT:-15}"
+    rto=""
+    [ "$idle" = 15 ] || rto=", timeout: ${idle}s, idle_timeout: ${idle}s"
+    # WebSocket (BK-WS01..WS04): o upgrade só nesta rota, nunca no gerenciador de conexões. Só GET sem corpo com
+    # upgrade: websocket; o WAF vê os cabeçalhos do handshake (sem corpo, com o metadado que diz isso) e o gate também;
+    # destino próprio, sem prazo de resposta, 60 s de inatividade, 1 h por conexão e balde de handshake por endereço.
+    wsrt=""
+    if [ "$ws" = on ]; then
+      wsrt="                        # possessio:websocket-route (BK-WS01..WS04)
+                        - match: { prefix: \"/\", headers: [ { name: \":method\", string_match: { exact: GET } }, { name: upgrade, string_match: { exact: websocket, ignore_case: true } }, { name: content-length, present_match: true, invert_match: true }, { name: transfer-encoding, present_match: true, invert_match: true } ] }
+                          route:
+                            cluster: app_${name}_ws
+                            host_rewrite_literal: \"$bh\"
+                            timeout: 0s
+                            idle_timeout: 60s
+                            max_stream_duration: { max_stream_duration: 3600s }
+                            upgrade_configs: [ { upgrade_type: websocket, enabled: true } ]
+                          typed_per_filter_config:
+                            envoy.filters.http.ext_proc:
+                              \"@type\": type.googleapis.com/envoy.extensions.filters.http.ext_proc.v3.ExtProcPerRoute
+                              overrides:
+                                processing_mode: { request_header_mode: SEND, request_body_mode: NONE, request_trailer_mode: SKIP, response_header_mode: SKIP, response_body_mode: NONE, response_trailer_mode: SKIP }
+                                grpc_initial_metadata: [ $meta${meta:+, }{ key: x-possessio-upgrade, value: websocket } ]
+                            possessio.l7.limit:
+                              \"@type\": type.googleapis.com/envoy.extensions.filters.http.local_ratelimit.v3.LocalRateLimit
+                              stat_prefix: possessio_ws_handshake
+                              stage: 0
+                              vh_rate_limits: INCLUDE
+                              filter_enabled: { default_value: { numerator: 100, denominator: HUNDRED } }
+                              filter_enforced: { default_value: { numerator: 100, denominator: HUNDRED } }
+                              always_consume_default_token_bucket: false
+                              max_dynamic_descriptors: 20000
+                              token_bucket: { max_tokens: 200, tokens_per_fill: 100, fill_interval: 1s }
+                              descriptors:
+                              - entries: [ { key: remote_address } ]
+                                token_bucket: { max_tokens: 10, tokens_per_fill: 1, fill_interval: 1s }
+"
+    fi
     routes="$routes${routes:+,}
     {\"id\":\"$name\",\"match\":\"$m\",\"origin\":\"https://$host\",\"backend\":\"$name\",\"require\":\"dpop\"$extra}"
     vhosts="$vhosts                    - name: $name
@@ -554,8 +620,8 @@ render() {
 $vh7
 $perfil                      routes:
 $early7
-$SECRET_RT                        - match: { prefix: \"/\" }
-                          route: { cluster: app_$name, host_rewrite_literal: \"$bh\" }
+$SECRET_RT$wsrt                        - match: { prefix: \"/\" }
+                          route: { cluster: app_$name, host_rewrite_literal: \"$bh\"$rto }
 "
     eval "relay=\${POSSESSIO_APP_${n}_RELAY:-observe}"
     tls=""
@@ -579,6 +645,26 @@ $SECRET_RT                        - match: { prefix: \"/\" }
 $breakers
       load_assignment:
         cluster_name: app_$name
+        endpoints:
+          - lb_endpoints:
+              - endpoint: { address: { socket_address: { address: $uh, port_value: $up_port } } }
+$tls"
+    # BK-WS04: destino só dos WebSockets da aplicação, no mesmo endereço; conexões longas não tomam o teto HTTP dela, e
+    # o excesso é 503 só para WebSocket novo.
+    [ "$ws" = on ] && clusters="$clusters    - name: app_${name}_ws
+      type: STRICT_DNS
+      connect_timeout: 1s
+      circuit_breakers:
+        thresholds:
+        - priority: DEFAULT
+          max_connections: 256
+          max_pending_requests: 64
+          max_requests: 256
+          max_retries: 0
+          track_remaining: true
+      per_connection_buffer_limit_bytes: 32768
+      load_assignment:
+        cluster_name: app_${name}_ws
         endpoints:
           - lb_endpoints:
               - endpoint: { address: { socket_address: { address: $uh, port_value: $up_port } } }
@@ -619,7 +705,16 @@ JSON
   if [ "$maxlim" -gt 65536 ]; then
     streams=$((8388608 / maxlim)); [ "$streams" -gt 100 ] && streams=100; [ "$streams" -lt 8 ] && streams=8
   fi
-  VH=$vhosts CL=$clusters MAXLIM=$maxlim STREAMS=$streams MATCH=$MATCH HOPS=$HOPS CFIP=$CFIP REQ=$REQ CLIENTCA=$CLIENTCA PEER=$PEER OLOG=$OLOG TLOG=$TLOG awk '
+  # Hosts virtuais e destinos vão por arquivo, não pelo ambiente: com muitas aplicações passam de 128 KiB, o teto de uma
+  # variável de ambiente no Linux (MAX_ARG_STRLEN), e o awk nem começaria (E2BIG).
+  # Sem a quebra final (o destino da jaula vem de $(...)), a linha seguinte do modelo continua colada, como sempre foi.
+  { printf '%s' "$vhosts" >"$envoy.vh" && printf '%s' "$clusters" >"$envoy.cl"; } || die "não consegui escrever ao lado de $envoy"
+  vhnl=0 clnl=0
+  case "$vhosts" in *"
+") vhnl=1 ;; esac
+  case "$clusters" in *"
+") clnl=1 ;; esac
+  VHF=$envoy.vh CLF=$envoy.cl VHNL=$vhnl CLNL=$clnl MAXLIM=$maxlim STREAMS=$streams MATCH=$MATCH HOPS=$HOPS CFIP=$CFIP REQ=$REQ CLIENTCA=$CLIENTCA PEER=$PEER OLOG=$OLOG TLOG=$TLOG awk '
     # BK-UL01: o ouvinte segura o maior corpo entre as aplicações; cada host virtual corta no próprio limite.
     /per_connection_buffer_limit_bytes: 65536$/ { sub(/65536$/, ENVIRON["MAXLIM"]) }
     /^ *initial_stream_window_size: 65536$/ { sub(/65536$/, ENVIRON["MAXLIM"]) }
@@ -643,11 +738,20 @@ JSON
     /# possessio:peer-cert/ { sub(/include_peer_certificate: .*/, "include_peer_certificate: " ENVIRON["PEER"] "  # possessio:peer-cert") }
     /# possessio:origin-log/ { sub(/expression: .*/, "expression: " ENVIRON["OLOG"] "  # possessio:origin-log") }
     /# possessio:trap-log/ { sub(/expression: .*/, "expression: " ENVIRON["TLOG"] "  # possessio:trap-log") }
-    /# possessio:routes-begin/ { print; printf "                  virtual_hosts:\n%s", ENVIRON["VH"]; skip = 1; next }
+    # cat_file ARQ NL: o arquivo como está; sem quebra final (NL 0), a última linha fica sem ela.
+    function cat_file(f, nl,   l, prev, have) {
+      while ((getline l < f) > 0) { if (have) print prev; prev = l; have = 1 }
+      close(f)
+      if (have) printf "%s%s", prev, (nl ? "\n" : "")
+    }
+    /# possessio:routes-begin/ { print; printf "                  virtual_hosts:\n"; cat_file(ENVIRON["VHF"], ENVIRON["VHNL"]); skip = 1; next }
     /# possessio:routes-end/ { skip = 0 }
-    /# possessio:backends-begin/ { print; printf "%s", ENVIRON["CL"]; skip = 1; next }
+    /# possessio:backends-begin/ { print; cat_file(ENVIRON["CLF"], ENVIRON["CLNL"]); skip = 1; next }
     /# possessio:backends-end/ { skip = 0 }
     !skip { print }' "$tpl" >"$envoy"
+  rc=$?
+  rm -f "$envoy.vh" "$envoy.cl"
+  [ "$rc" = 0 ] || die "não consegui gerar $envoy"
 }
 
 # JSON lido caractere a caractere: o host não tem jq. Texto que não é JSON termina o awk com 1.
@@ -731,8 +835,9 @@ keep_gate() {
     }
     BEGIN {
       a = obj(file(ARGV[1]), G, GK); b = obj(file(ARGV[2]), O, OK); own["\"routes\""] = own["\"defaultOrigin\""] = own["\"challenge\""] = 1
-      # As aplicações do apps.env em uso dizem quais rotas foram geradas e quais são do operador.
-      while ((getline l < ARGV[3]) > 0) if (match(l, /^POSSESSIO_APP_[1-9]_NAME=/)) was["\"" substr(l, RLENGTH + 1) "\""] = 1
+      # As aplicações do apps.env em uso dizem quais rotas foram geradas e quais são do operador. Índice de 1 a 3
+      # dígitos (BK-CD92), sem intervalo na expressão: o mawk antigo não tem.
+      while ((getline l < ARGV[3]) > 0) if (match(l, /^POSSESSIO_APP_[1-9][0-9]*_NAME=/)) was["\"" substr(l, RLENGTH + 1) "\""] = 1
       if ("\"routes\"" in O) G["\"routes\""] = routes(G["\"routes\""], O["\"routes\""])
       out = "{"
       for (i = 1; i <= a; i++) { k = GK[i]; out = out (i > 1 ? "," : "") "\n  " k ": " (!(k in own) && k in O ? O[k] : G[k]) }
@@ -842,6 +947,9 @@ egress_edge() {
   APPS=${2:-} awk '
     function put(ind, s,   n, L, i) { n = split(s, L, "\n"); for (i = 1; i <= n; i++) print ind L[i] }
     function vh(md, p) { return p (md == "open" ? "possessio.egress_observe" : "possessio.egress") ":\n" p "  \"@type\": " q "filters.http.ext_proc.v3.ExtProcPerRoute\n" p "  overrides: { failure_mode_allow: " (md == "open" ? "true" : "false") " }" }
+    # BK-WS07: na rota de WebSocket da aplicação a guarda de saída fica desligada (os quadros depois do 101 não são
+    # inspecionados, ST-1300); a rota é mais específica que o host virtual, então vence o que ele liga.
+    function wsoff(p) { return p "possessio.egress: { \"@type\": " q "filters.http.ext_proc.v3.ExtProcPerRoute, disabled: true }\n" p "possessio.egress_observe: { \"@type\": " q "filters.http.ext_proc.v3.ExtProcPerRoute, disabled: true }" }
     BEGIN {
       q = "type.googleapis.com/envoy.extensions."
       n = split(ENVIRON["APPS"], A, " "); for (i = 1; i <= n; i++) { split(A[i], kv, "="); want[kv[1]] = kv[2] }
@@ -883,7 +991,9 @@ egress_edge() {
     on && /# possessio-l7:end post-auth$/ { put(ind, filter); f++ }
     on && /^ *domains: / && (cur in want) && !own[cur] { put(ind, "# possessio-egress:begin vhost " cur " " want[cur] "\ntyped_per_filter_config:\n" vh(want[cur], "  ") "\n# possessio-egress:end vhost"); v++ }
     on && /^ *typed_per_filter_config:/ && length(ind) == vind && (cur in want) && own[cur] { put(ind "  ", "# possessio-egress:begin vhost " cur " " want[cur] "\n" vh(want[cur], "") "\n# possessio-egress:end vhost"); v++ }
-    END { if (skip || (on && (f != 1 || c != 1 || v != n))) exit 1 }' "$1" "$1"
+    on && /# possessio:websocket-route/ && (cur in want) { ws = cur }
+    on && ws != "" && /^ *typed_per_filter_config:/ && length(ind) > vind { put(ind "  ", "# possessio-egress:begin wsroute " ws "\n" wsoff("") "\n# possessio-egress:end wsroute"); print "apps: AVISO, aplicação " ws ": a guarda de saída fica desligada na rota de WebSocket; os quadros depois do 101 não passam por ela (BK-WS07)" >"/dev/stderr"; ws = "" }
+    END { if (skip || ws != "" || (on && (f != 1 || c != 1 || v != n))) exit 1 }' "$1" "$1"
 }
 
 # egress_apps ARQ: as aplicações com guarda de saída nessa borda, "APP=MODO ..."
@@ -1111,6 +1221,16 @@ edge_cert_split() {
   echo "apps: certificado público da borda separado em $d/edge.crt"
 }
 
+# BK-WS07: aplicação com WebSocket e guarda de saída: a rota de WebSocket fica sem a guarda (egress_edge), e o check diz.
+ws_notice() {
+  n=1
+  while [ "$n" -le "$POSSESSIO_APPS" ]; do
+    eval "w=\${POSSESSIO_APP_${n}_WEBSOCKET:-off} a=\$POSSESSIO_APP_${n}_NAME"
+    [ "$w" != on ] || echo "apps: AVISO, aplicação $a: WebSocket ligado; com a guarda de saída (S-0038), a rota de WebSocket fica sem ela e os quadros depois do 101 não são inspecionados (BK-WS07)" >&2
+    n=$((n + 1))
+  done
+}
+
 list() {
   n=1
   while [ "$n" -le "$POSSESSIO_APPS" ]; do
@@ -1267,7 +1387,7 @@ esac
 [ $# -ge 2 ] || [ "$cmd" = egress-edge ] || usage  # egress-edge sem aplicação tira o filtro
 file=${2:-}
 case "$cmd" in
-  check) load "$file"; validate; echo "apps: $POSSESSIO_APPS aplicação(ões) válidas"; list ;;
+  check) load "$file"; validate; echo "apps: $POSSESSIO_APPS aplicação(ões) válidas"; list; ws_notice ;;
   render) [ $# -ge 4 ] || usage; load "$file"; validate; render "$3" "$4" "${5:-}" "${6:-}" ;;
   csp-edge)
     shift; check=""; [ "${1:-}" = --check ] && { check=1; shift; }

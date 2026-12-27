@@ -95,11 +95,12 @@ Com `POSSESSIO_ENROLL_DEVICES=on`, roda também o `devices.sh check` nas respost
 |---|---|---|
 | `POSSESSIO_SSH_PORT` | porta em que o `sshd` vai ouvir; o firewall fecha todas as outras | a porta em que o `sshd` ouve agora (`sshd -T`), senão 22 |
 | `POSSESSIO_AUTO_REBOOT` | `yes` deixa o assistente reiniciar sozinho quando a atualização pede (igual a `--reboot`) | vazio: para com saída 3 e espera você |
-| `POSSESSIO_APPS` | quantas aplicações passam por esta borda, `1` a `9` | `1` |
+| `POSSESSIO_APPS` | quantas aplicações passam por esta borda, `1` a `128` | `1` |
 | `POSSESSIO_APP_<n>_NAME` | nome curto, `[a-z][a-z0-9-]{0,30}` | `app<n>` |
 | `POSSESSIO_APP_<n>_HOST` | nome DNS público que os clientes usam | `app<n>.example.com` |
 | `POSSESSIO_APP_<n>_UPSTREAM` | destino interno, `http[s]://host[:porta]` | `http://10.0.0.10:80` |
 | `POSSESSIO_APP_<n>_PREFIX` | caminho que o gate protege, começando por `/` | `/` |
+| `POSSESSIO_APP_<n>_WEBSOCKET` | `on` se a aplicação usa WebSocket (socket.io, SignalR); o handshake passa pelo WAF e pelo gate, as mensagens depois dele não | `off` |
 | `POSSESSIO_EDGE_CLIENT_IP` | `direct` (clientes conectam nesta borda), `cloudflare` (só as faixas da Cloudflare conectam; cliente vem do `X-Forwarded-For`), `proxies` (outro proxy ou balanceador) | `direct` |
 | `POSSESSIO_EDGE_PROXY_CIDRS` | com `proxies`: faixas IPv4 do proxy, separadas por vírgula | vazio |
 | `POSSESSIO_EDGE_PROXY_HOPS` | com `proxies`: saltos do `X-Forwarded-For` contados da direita, `1` a `3` | `1` |
@@ -182,6 +183,8 @@ Tudo nasce em **observação**, exceto o que é sempre recusado (pedidos malform
 
 **Engano ativo.** Com um nome isca definido em "Bloqueio de atacantes", a procura por `.env`, `.git`, backups e cópias do banco nas suas aplicações também vai para um serviço isolado, que responde devagar com arquivos falsos, inclusive em observação. Só vão nomes que nenhuma página real usa: um `/static/.env.js` ou um `/datasets/data.zip` continuam com a sua aplicação. Ele usa até 512 MiB de memória. A tela "Engano ativo" mostra o que vai para lá e prepara a mudança; `POSSESSIO_EDGE_SECRET_FILES=off` no `apps.env` desliga e `notfound` responde 404 sem o serviço. Uma instalação que já tem nome isca passa a ter isso no próximo `apps.sh apply`. Injeção de SQL e login forçado não são desviados: o WAF e os limites cuidam deles. Detalhes no [edge-secret-files.pt-BR.md](../../spec/suite/edge-secret-files.pt-BR.md).
 
+**Modelo positivo do WAF (desligado por padrão).** Além de recusar o que parece ataque, o WAF pode aprender o que cada rota de cada site aceita e recusar o que nunca viu ([positive-model.pt-BR.md](../../spec/suite/positive-model.pt-BR.md)). Para ligar, acrescente `POSSESSIO_POSITIVE=learn` ao `/etc/possessio/host.env` e rode `sudo /opt/possessio/current/deploy/hardening/compose/start.sh`: uma chave é criada uma vez (ela nunca muda, e chave nova é aprender de novo), o WAF registra a forma de cada pedido, também depois do primeiro modelo, e o timer `possessio-positive-promote` monta um modelo de hora em hora assim que houver 10.000 pedidos permitidos de 50 origens, trocando-o quando o tráfego traz algo novo. Nada é recusado enquanto aprende. Quando o modelo parecer certo, troque para `POSSESSIO_POSITIVE=observe` e rode o `start.sh` de novo: o WAF deixa de registrar as formas, o modelo para de mudar e registra o que recusaria, e passa a bloquear sozinho depois de 72 h desse mesmo modelo com no máximo 0,1 % de recusas hipotéticas entre 10.000 pedidos de 50 origens. Para promover sem esperar o timer: `sudo /opt/possessio/current/deploy/container/positive-promote.sh now --reason "por quê"` mostra os números e pergunta; recusa abaixo desses pisos, `--force` só passa por cima do teto de recusas indevidas, e quem e por quê vão para `/var/lib/possessio-positive-eval/history.log`. Para voltar a observar: `sudo /opt/possessio/current/deploy/container/positive-promote.sh demote --reason "por quê"`, que reinicia o relógio e segura a promoção automática por 7 dias; `positive-promote.sh undo` desfaz o último `now` ou `demote`, se ninguém mudou o estado depois. `POSSESSIO_POSITIVE=off` e o `start.sh` tiram o modelo do WAF.
+
 **Suporte remoto.** A tela "Suporte remoto" da console vem pronta, e nada fica aberto: a ponte roda como root, então só é instalada quando um administrador gera o link na tela e roda o comando ([como fazer](remote-support.md)). `POSSESSIO_REMOTE_SUPPORT=off` no `host.env` tira a tela.
 
 **Em incidente**, antes de ligar o bloqueio da assinatura do navegador, invalide todas as sessões da aplicação e troque os segredos dela (no IIS/ASP.NET, a `machineKey`). Em bloqueio, o primeiro navegador que apresenta um cookie fica dono dele.
@@ -193,6 +196,7 @@ Tudo nasce em **observação**, exceto o que é sempre recusado (pedidos malform
 - **Voltar uma aplicação para observação:** `sudo /opt/possessio/current/deploy/container/apps.sh demote <aplicação>` (14 dias; `--days N`, no máximo 30). Ele mostra a diferença e guarda a versão anterior.
 - **Voltar o WAF para observação:** `sudo /opt/possessio/current/deploy/container/waf-promote.sh demote`; a promoção automática espera 7 dias.
 - **Desfazer exatamente o último promote ou demote:** `sudo /opt/possessio/current/deploy/container/apps.sh undo` devolve o `apps.env` byte a byte (modo, dono e prazo de cada aplicação), e `sudo /opt/possessio/current/deploy/container/waf-promote.sh undo` faz o mesmo com o modo do WAF e o relógio da observação.
+- **Voltar o modelo positivo para observação:** `sudo /opt/possessio/current/deploy/container/positive-promote.sh demote --reason "por quê"`; a promoção automática espera 7 dias. `sudo /opt/possessio/current/deploy/container/positive-promote.sh undo` devolve o estado exato de antes do último `now` ou `demote`, e recusa se o estado mudou depois.
 - Guarde os logs da VM antes de reinstalar.
 
 Não existe comando de desinstalação. Para recomeçar do zero, crie uma VM nova.

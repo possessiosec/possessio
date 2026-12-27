@@ -150,10 +150,10 @@ h_expect "monitor à mão segura a promoção" 0 '"Reason":"held_after_demotion"
 [ "$(mode)" = '{"mode":"monitor"}' ] && h_pass "monitor à mão respeitado" || h_failed "repromoveu" "$(mode)"
 
 # 8. Falhas não mudam nada.
-reset monitor 80; traffic 12000 60 0; STUB_RUN_FAIL=1 run run
+reset monitor 80; traffic 12000 60 0; h_env STUB_RUN_FAIL=1 run run
 h_expect "evaluate que falha é erro" 1 "nothing changed"
 [ "$(mode)" = '{"mode":"monitor"}' ] && h_pass "falha não promove" || h_failed "promoveu na falha"
-reset monitor 80; STUB_NO_WAF=1 run run; h_expect "sem contêiner do WAF é erro" 1 "nothing changed"
+reset monitor 80; h_env STUB_NO_WAF=1 run run; h_expect "sem contêiner do WAF é erro" 1 "nothing changed"
 reset monitor 80; printf '{"mode":"off"}' >"$R/etc/possessio/possessio-waf.json"; run run
 h_expect "arquivo de modo inválido é erro" 1 "nothing changed"
 [ "$(tr -d '\n' <"$R/etc/possessio/possessio-waf.json")" = '{"mode":"off"}' ] && h_pass "arquivo inválido intocado" || h_failed "arquivo inválido mexido"
@@ -177,7 +177,7 @@ h_expect "now --yes recusa acima do teto de falsos positivos" 1 "nada mudou"
 [ "$(mode)" = '{"mode":"monitor"}' ] && [ ! -e "$R/etc/possessio/possessio-waf.json.prev" ] && h_pass "recusa não toca no modo" || h_failed "recusa mexeu" "$(mode)"
 run now --force; h_expect "now --force promove assim mesmo" 0 "by hand --force"
 [ "$(mode)" = '{"mode":"enforce"}' ] && h_pass "--force em enforce" || h_failed "--force" "$(mode)"
-reset monitor 2; STUB_NO_WAF=1 run now --yes
+reset monitor 2; h_env STUB_NO_WAF=1 run now --yes
 h_expect "sem medida, --yes não promove" 1 "não consegui medir"
 [ "$(mode)" = '{"mode":"monitor"}' ] && h_pass "sem medida fica em monitor" || h_failed "promoveu sem medida"
 # Sem opção, pergunta no terminal; sem terminal (setsid), a resposta é não.

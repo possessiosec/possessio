@@ -28,6 +28,7 @@ import (
 
 	"golang.org/x/net/html"
 
+	"possessiosec.com/possessio/go/applimit"
 	"possessiosec.com/possessio/go/ban"
 	"possessiosec.com/possessio/go/deceive/schema"
 	deceivezone "possessiosec.com/possessio/go/deceive/zone"
@@ -41,7 +42,7 @@ const (
 	suggestPageWait = 5 * time.Second
 )
 
-var appLineRe = regexp.MustCompile(`^POSSESSIO_APP_([1-9])_(NAME|HOST|BACKEND_HOST|UPSTREAM|PREFIX)=(.*)$`)
+var appLineRe = regexp.MustCompile(`^POSSESSIO_APP_([1-9][0-9]{0,2})_(NAME|HOST|BACKEND_HOST|UPSTREAM|PREFIX)=(.*)$`)
 
 type suggestApp struct{ name, host, backendHost, upstream, prefix string }
 
@@ -148,17 +149,21 @@ func readApps(path string) ([]suggestApp, error) {
 	if err != nil {
 		return nil, err
 	}
-	by := map[string]*suggestApp{}
+	by := map[int]*suggestApp{}
 	sc := bufio.NewScanner(strings.NewReader(string(raw)))
 	for sc.Scan() {
 		m := appLineRe.FindStringSubmatch(strings.TrimRight(sc.Text(), "\r"))
 		if m == nil {
 			continue
 		}
-		a := by[m[1]]
+		i, ok := applimit.Index(m[1])
+		if !ok {
+			continue
+		}
+		a := by[i]
 		if a == nil {
 			a = &suggestApp{}
-			by[m[1]] = a
+			by[i] = a
 		}
 		switch m[2] {
 		case "NAME":
@@ -173,11 +178,11 @@ func readApps(path string) ([]suggestApp, error) {
 			a.prefix = m[3]
 		}
 	}
-	keys := make([]string, 0, len(by))
+	keys := make([]int, 0, len(by))
 	for k := range by {
 		keys = append(keys, k)
 	}
-	sort.Strings(keys)
+	sort.Ints(keys) // apps.env order: APP_2 before APP_10
 	var out []suggestApp
 	for _, k := range keys {
 		if a := by[k]; a.host != "" && len(out) < suggestApps {

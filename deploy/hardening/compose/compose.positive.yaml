@@ -1,0 +1,41 @@
+# Copyright 2026 Under Protection
+# SPDX-License-Identifier: AGPL-3.0-only
+#
+# Modelo positivo do possessio-waf (spec/suite/positive-model.md, BK-PM29..PM33). Não faz parte do padrão: o start.sh só
+# soma este arquivo ao compose.production.yaml quando o host.env tem POSSESSIO_POSITIVE=learn ou observe, e só depois de
+# o service-setup.sh ensure positive deixar a chave e a pasta prontas. Sem ele o WAF sobe como antes, sem nenhuma opção
+# -positive-*, e o modelo não existe.
+#
+# - As opções entram pelo entrypoint inteiro: o Compose troca a lista toda. É o entrypoint do compose.production.yaml
+#   mais as quatro opções do modelo; go/cmd/possessio-waf/positive_install_test.go confere que o resto é igual.
+# - -positive-shapes=${POSSESSIO_POSITIVE_SHAPES} (BK-PM34): o start.sh exporta true com POSSESSIO_POSITIVE=learn e
+#   false com observe. Em learn o WAF continua registrando a forma de cada pedido depois do primeiro model.json, senão o
+#   positive-promote.sh reaprenderia sempre as mesmas formas e o modelo congelaria no primeiro; em observe não, para não
+#   encher o journal. Sem o start.sh (Compose direto) vale false.
+# - A chave HMAC (BK-PM3, BK-PM13) é um segredo de arquivo montado em /etc/possessio, que o perfil AppArmor do WAF lê
+#   (o /run/secrets ele não lê). O arquivo vem de ${POSSESSIO_POSITIVE_KEY_FILE}, que o start.sh exporta com o caminho
+#   que o service-setup.sh devolveu (os segredos, ou /etc/possessio/secrets quando os segredos estão em /run).
+# - Modelo e estado ficam em ${POSSESSIO_DATA_DIR}/positive, do root, montada só leitura: o WAF relê os dois a cada 10 s
+#   e nunca escreve. Quem escreve é o positive-promote.sh do host (timer possessio-positive-promote). Sem arquivo de
+#   modelo o WAF aprende (registra formas); com modelo observa (e, em learn, continua registrando formas); só recusa com o estado em enforce de uma observação de
+#   72 h deste mesmo modelo (BK-PM8), o que só a promoção escreve.
+
+x-hardening: &hardening
+  read_only: true
+  cap_drop: [ALL]
+  restart: unless-stopped
+
+services:
+  waf:
+    <<: *hardening
+    user: "65532:65532"
+    # O mesmo do compose.production.yaml (seccomp e AppArmor do WAF), somado ou trocado pelo Compose dá o mesmo resultado.
+    security_opt: ["no-new-privileges:true", "seccomp=${POSSESSIO_SECCOMP_DIR:-/etc/possessio/seccomp}/possessio-waf.json", "${POSSESSIO_SECOPT_WAF:-apparmor=possessio-waf}"]
+    entrypoint: ["/possessio-waf", "serve", "-listen", "0.0.0.0:9192", "-health", "0.0.0.0:9004", "-mode-file", "/etc/possessio/possessio-waf.json", "-tls-cert", "/etc/possessio/tls/waf.crt", "-tls-key", "/etc/possessio/tls/waf.key", "-tls-client-ca", "/etc/possessio/tls/ca.crt", "-tls-callers", "spiffe://example.org/possessio/envoy", "-positive-key", "/etc/possessio/positive-key", "-positive-model", "/etc/possessio/positive/model.json", "-positive-state", "/etc/possessio/positive/state.json", "-positive-shapes=${POSSESSIO_POSITIVE_SHAPES:-false}"]
+    secrets:
+      - { source: positive-key, target: /etc/possessio/positive-key }
+    volumes:
+      - ${POSSESSIO_DATA_DIR:-/srv/possessio}/positive:/etc/possessio/positive:ro
+
+secrets:
+  positive-key: { file: "${POSSESSIO_POSITIVE_KEY_FILE:-/etc/possessio/secrets/positive-key}" }

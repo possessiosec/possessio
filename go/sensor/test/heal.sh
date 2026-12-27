@@ -153,12 +153,12 @@ sleep 7
 check nt97-with-notice-kept "hx grep -q v2 /var/www/html/index.php"
 
 echo "== NT-98: forged, expired and replayed commands"
-setmark; KEY=mallory cmd --action thaw --reason x
+setmark; KEY=mallory; cmd --action thaw --reason x; unset KEY
 check nt98-forged "wait_line 'bad_signature' >/dev/null"
 setmark; cmd --action thaw --reason x --ttl 1s; sleep 1
 check nt98-expired "wait_line '\"reason\":\"expired\"|validity|expired' >/dev/null"
 seq=$((seq+1)); cp "$W/heal-dir/web-01/$(printf %04d $((seq-2))).json" "$W/heal-dir/web-01/$(printf %04d $seq).json"
-setmark; TWO=1 cmd --action thaw --reason "incident closed"
+setmark; TWO=1; cmd --action thaw --reason "incident closed"; unset TWO
 cp "$W/c.json" "$W/heal-dir/web-01/9999.json"
 check nt98-thaw-two "wait_line '\"action\":\"thaw\".*\"heal_result\":\"ok\"|\"heal_result\":\"ok\".*\"action\":\"thaw\"' >/dev/null"
 check thawed "hx grep -q '\"frozen\":false' /var/lib/possessio-heal/state.json"

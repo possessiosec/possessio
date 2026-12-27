@@ -140,6 +140,7 @@ func parseBanInput(text string) (ban.Settings, EdgeClient, trapInput, error) {
 		"trap_target": &t.Target, "cf_scope": &s.Scope}
 	ints := map[string]*int{"maxretry": &s.MaxRetry, "findtime": &s.FindTime, "bantime": &s.BanTime, "edge_hops": &e.Hops, "trap_bantime": &s.TrapBanTime}
 	lists := map[string]int{"jails": 64, "ignore": 64, "nginx_proxies": 64, "edge_proxies": 64, "cf_hosts": 253} // longest item
+	items := map[string]int{"cf_hosts": ban.MaxCFHosts}                                                          // most items; the other lists keep 32
 	got := map[string][]string{}
 	for k, v := range root {
 		switch {
@@ -163,7 +164,11 @@ func parseBanInput(text string) (ban.Settings, EdgeClient, trapInput, error) {
 			*ints[k] = int(n)
 		case lists[k] > 0:
 			arr, ok := v.([]any)
-			if !ok || len(arr) > 32 {
+			most := 32
+			if n := items[k]; n > 0 {
+				most = n
+			}
+			if !ok || len(arr) > most {
 				return s, e, t, errors.New("ban: " + k)
 			}
 			for _, it := range arr {

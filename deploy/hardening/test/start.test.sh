@@ -418,4 +418,40 @@ h_called "sobe com o sync mesmo assim" "compose.sync.yaml up -d"
 : >"$STUB_LOG"; POSSESSIO_HOST_ENV=$HE h_run "$S" --down; h_expect "--down com o sync ligado" 0
 h_called "--down inclui o compose.sync.yaml" "compose.sync.yaml down"
 h_not_called "--down não roda o sync-trust" "sync-trust"
+
+# BK-PM29, BK-PM30: modelo positivo. Desligado (o padrão), o WAF sobe sem compose.positive.yaml (sem opção -positive-*) e
+# nada é criado; learn e observe somam o arquivo com a chave criada uma vez, que uma nova subida não troca. enforce não é
+# valor do interruptor; sem como preparar a chave, a pilha sobe sem o modelo e avisa.
+PK="$H_TMP/sec/positive-key"
+printf '%s\n' "POSSESSIO_POSITIVE=enforce" >"$HE"; : >"$STUB_LOG"
+POSSESSIO_GATE_IMAGE=$SUITE POSSESSIO_HOST_ENV=$HE h_run "$S"; h_expect "enforce não é valor do interruptor" 1 "enforce só pela promoção"
+h_not_called "nada sobe com o interruptor desconhecido" " up "
+: >"$HE"; : >"$STUB_LOG"
+POSSESSIO_GATE_IMAGE=$SUITE POSSESSIO_HOST_ENV=$HE h_run "$S"; h_expect "modelo positivo desligado sobe como antes" 0
+h_not_called "desligado não soma o compose.positive.yaml" "compose.positive.yaml"
+[ ! -e "$H_TMP/data/positive" ] && [ ! -e "$PK" ] && h_pass "desligado não cria chave nem pasta" || h_failed "desligado criou" "$(ls "$H_TMP/data" "$H_TMP/sec")"
+printf '%s\n' "POSSESSIO_POSITIVE=observe" >"$HE"; : >"$STUB_LOG"
+POSSESSIO_GATE_IMAGE=$SUITE POSSESSIO_HOST_ENV=$HE h_run "$S"; h_expect "observe sobe" 0
+h_called "observe soma o compose.positive.yaml" "compose.positive.yaml up -d"
+h_called "observe não liga -positive-shapes (BK-PM34)" "POSITIVE shapes=[false]"
+[ "$(wc -c <"$PK" | tr -d ' ')" = 64 ] && [ -d "$H_TMP/data/positive" ] && h_pass "chave de 64 hex e pasta do modelo criadas" || h_failed "chave do modelo" "$(ls -l "$H_TMP/sec" "$H_TMP/data")"
+pk1=$(openssl dgst -sha256 -r "$PK")
+printf '%s\n' "POSSESSIO_POSITIVE=learn" >"$HE"; : >"$STUB_LOG"
+POSSESSIO_GATE_IMAGE=$SUITE POSSESSIO_HOST_ENV=$HE h_run "$S"; h_expect "learn sobe" 0
+h_called "learn soma o compose.positive.yaml" "compose.positive.yaml up -d"
+h_called "learn liga -positive-shapes (BK-PM34)" "POSITIVE shapes=[true]"
+: >"$STUB_LOG"; POSSESSIO_POSITIVE_SHAPES=false POSSESSIO_GATE_IMAGE=$SUITE POSSESSIO_HOST_ENV=$HE h_run "$S"; h_expect "learn com POSSESSIO_POSITIVE_SHAPES=false no ambiente" 0
+h_called "learn liga -positive-shapes mesmo com o ambiente dizendo false" "POSITIVE shapes=[true]"
+printf '%s\n' "POSSESSIO_POSITIVE=observe" >"$HE"; : >"$STUB_LOG"
+POSSESSIO_POSITIVE_SHAPES=true POSSESSIO_GATE_IMAGE=$SUITE POSSESSIO_HOST_ENV=$HE h_run "$S"; h_expect "observe com POSSESSIO_POSITIVE_SHAPES=true no ambiente" 0
+h_called "observe desliga -positive-shapes mesmo com o ambiente dizendo true" "POSITIVE shapes=[false]"
+printf '%s\n' "POSSESSIO_POSITIVE=learn" >"$HE"
+[ "$(openssl dgst -sha256 -r "$PK")" = "$pk1" ] && h_pass "nova subida não troca a chave" || h_failed "chave trocada na subida"
+: >"$STUB_LOG"; POSSESSIO_HOST_ENV=$HE h_run "$S" --down; h_expect "--down com o modelo ligado" 0
+h_called "--down inclui o compose.positive.yaml" "compose.positive.yaml down"
+chmod 0600 "$PK"; printf 'curta' >"$PK"; : >"$STUB_LOG"
+POSSESSIO_GATE_IMAGE=$SUITE POSSESSIO_HOST_ENV=$HE h_run "$S"; h_expect "chave curta: sobe sem o modelo" 0 "AVISO, POSSESSIO_POSITIVE=learn"
+h_not_called "sem chave válida não soma o compose.positive.yaml" "compose.positive.yaml"
+[ "$(cat "$PK")" = curta ] && h_pass "chave que existe não é trocada" || h_failed "chave curta trocada"
+: >"$HE"
 h_done

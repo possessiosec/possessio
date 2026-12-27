@@ -46,6 +46,9 @@ const (
 	maxTokenFailure = 5
 	loginPerMinute  = 30
 	maxBody         = 16 << 10
+	// maxAppsBody is the body of the application lists (apps and setup previews): 128 applications with long names
+	// and every field take about 80 KiB.
+	maxAppsBody = 128 << 10
 )
 
 //go:embed static
@@ -443,6 +446,9 @@ func (s *Server) guard(next http.Handler) http.Handler {
 			limit := int64(maxBody)
 			if r.URL.Path == guardPreviewPath { // a contract to check; read only after the session is known
 				limit = maxContractBody
+			}
+			if r.URL.Path == "/api/apps/preview" || r.URL.Path == "/api/setup/preview" { // up to maxApps applications
+				limit = maxAppsBody
 			}
 			r.Body = http.MaxBytesReader(w, r.Body, limit)
 		default:

@@ -22,6 +22,7 @@ HARD="$BUNDLE/deploy/hardening"
 RISK_TEXT_FILE="$HERE/software-kms-risk.txt"
 . "$HERE/lib/software-risk.sh"
 . "$HERE/lib/upgrade.sh"
+. "$HERE/lib/apps-max.sh"
 
 answers="" yes=0 allow_reboot=0
 while [ $# -gt 0 ]; do
@@ -52,7 +53,7 @@ die() { [ -z "$back" ] || ln -sfn "$back" /opt/possessio/current; ui_err "$1"; u
 TOTAL=9
 
 # Respostas: só chaves conhecidas, sem executar o arquivo (BK-CD67). Valem também as salvas de uma rodada anterior.
-ANS_KEYS='POSSESSIO_(APPS|APP_[1-9]_(NAME|HOST|UPSTREAM|PREFIX)|TLS|TLS_CERT|TLS_KEY|MODE_OWNER|MODE_DAYS|KMS|KMS_REF|ACCEPT_SOFTWARE_KEY|RISK_BY|IDP|SSH_PORT|AUTO_REBOOT|SIGNER_ISSUER|SIGNER_IDENTITY|TRUST_POLICY|ACCEPT_NO_LSM|DECEIVE_LANGS|COLLECTOR_URL|EDGE_CLIENT_IP|EDGE_PROXY_CIDRS|EDGE_PROXY_HOPS|OPENAI_KEY_FILE|ENROLL_DEVICES|ENROLL_DEVICES_HOST|ENROLL_TOKEN_ISSUER|ENROLL_TOKEN_AUDIENCE|ENROLL_JWKS_URI|ENROLL_APPATTEST_TEAM_ID|ENROLL_APPATTEST_BUNDLE_ID|ENROLL_ANDROID_KEY|ENROLL_STEP_UP_VALUES)'
+ANS_KEYS='POSSESSIO_(APPS|APP_[1-9][0-9]{0,2}_(NAME|HOST|UPSTREAM|PREFIX|WEBSOCKET)|TLS|TLS_CERT|TLS_KEY|MODE_OWNER|MODE_DAYS|KMS|KMS_REF|ACCEPT_SOFTWARE_KEY|RISK_BY|IDP|SSH_PORT|AUTO_REBOOT|SIGNER_ISSUER|SIGNER_IDENTITY|TRUST_POLICY|ACCEPT_NO_LSM|DECEIVE_LANGS|COLLECTOR_URL|EDGE_CLIENT_IP|EDGE_PROXY_CIDRS|EDGE_PROXY_HOPS|OPENAI_KEY_FILE|ENROLL_DEVICES|ENROLL_DEVICES_HOST|ENROLL_TOKEN_ISSUER|ENROLL_TOKEN_AUDIENCE|ENROLL_JWKS_URI|ENROLL_APPATTEST_TEAM_ID|ENROLL_APPATTEST_BUNDLE_ID|ENROLL_ANDROID_KEY|ENROLL_STEP_UP_VALUES)'
 load_answers() {
   [ -f "$1" ] || return 0
   while IFS= read -r l || [ -n "$l" ]; do
@@ -264,7 +265,9 @@ mark hardened
 
 # ------------------------------------------------------------------ 5. perguntas
 ui_step 5 $TOTAL "O que proteger"
-ui_ask POSSESSIO_APPS "quantas aplicações passam por esta borda" 1 '[1-9]'
+ui_ask POSSESSIO_APPS "quantas aplicações passam por esta borda (1 a $POSSESSIO_APPS_MAX)" 1 "$APPS_COUNT_RE"
+# Do arquivo de respostas o número chega sem a pergunta: confere antes de perguntar por cada aplicação (BK-CD92).
+printf '%s' "$POSSESSIO_APPS" | grep -Eqx "$APPS_COUNT_RE" || die "POSSESSIO_APPS deve ser de 1 a $POSSESSIO_APPS_MAX (veio $POSSESSIO_APPS)" 2
 n=1
 while [ "$n" -le "$POSSESSIO_APPS" ]; do
   ui_info "aplicação $n"
@@ -272,6 +275,8 @@ while [ "$n" -le "$POSSESSIO_APPS" ]; do
   ui_ask "POSSESSIO_APP_${n}_HOST" "  endereço público (nome DNS que os clientes usam)" "app$n.example.com" '[A-Za-z0-9.-]+'
   ui_ask "POSSESSIO_APP_${n}_UPSTREAM" "  destino interno (http[s]://host:porta do servidor legado)" "http://10.0.0.10:80" 'https?://[A-Za-z0-9.-]+(:[0-9]{1,5})?'
   ui_ask "POSSESSIO_APP_${n}_PREFIX" "  caminho que o gate protege (o gate escolhe a rota pelo caminho)" "/" '/[A-Za-z0-9._/-]*'
+  # WebSocket (BK-WS06): desligado por padrão; os quadros depois do handshake não passam pelo WAF nem pelo gate.
+  ui_ask "POSSESSIO_APP_${n}_WEBSOCKET" "  a aplicação usa WebSocket, como socket.io ou SignalR (on/off)" off 'on|off'
   n=$((n + 1))
 done
 # IP real do cliente (S-0052, BK-BAN14): quem conecta na borda. Atrás de um proxy, só as faixas dele conectam e o
@@ -473,6 +478,9 @@ else
       "$n" "$n" "$POSSESSIO_MODE_OWNER" "$n" "$now" "$n" "$exp"
     # Segundo salto (relay.md, BK-RY30): relay em observação na frente de cada aplicação desde a instalação.
     printf 'POSSESSIO_APP_%s_RELAY=observe\n' "$n"
+    # WebSocket (BK-WS06): só a resposta on é escrita; sem ela a borda é a de sempre.
+    eval "w=\${POSSESSIO_APP_${n}_WEBSOCKET:-off}"
+    if [ "$w" = on ]; then printf 'POSSESSIO_APP_%s_WEBSOCKET=on\n' "$n"; fi
     n=$((n + 1))
   done
   # IP real do cliente (BK-BAN14): apps.sh valida as faixas e os saltos no render logo abaixo.
@@ -549,7 +557,7 @@ while [ $i -lt 60 ]; do
 done
 ui_bar_done
 # Relays (BK-RY33): com o gate de pé, o JWKS público dele; depois um relay por aplicação, em observação.
-relays=$(sed -n 's/^POSSESSIO_APP_[1-9]_NAME=/relay-/p' /etc/possessio/apps.env | tr '\n' ' ')
+relays=$(sed -n 's/^POSSESSIO_APP_[1-9][0-9]\{0,2\}_NAME=/relay-/p' /etc/possessio/apps.env | tr '\n' ' ')
 if [ "$over" = 1 ] && [ -s /etc/possessio/relay/gate-jwks.json ]; then :  # subiram com a pilha
 elif [ -f /etc/possessio/compose.relay.yaml ]; then
   if ! "$CUR/deploy/hardening/compose/start.sh" --gate-jwks >/etc/possessio/relay/gate-jwks.json 2>>"$UI_LOG" \

@@ -17,6 +17,9 @@
 #   sudo service-setup.sh ensure sync            # sync do plano de controle ligado (BK-CO39): pastas, cópia do pacote
 #                                                # aplicado e confiança pública da console; sai 0 só com tudo refeito
 #   service-setup.sh copy sync                   # só a cópia do pacote (unidade possessio-sync-bundle, usuário 65532)
+#   sudo service-setup.sh ensure positive        # modelo positivo ligado (BK-PM29): pasta do modelo e chave HMAC; na
+#                                                # saída, o caminho da chave
+#   service-setup.sh key positive                # só o caminho da chave em uso, sem criar nada (positive-promote.sh)
 #
 # history (S-0043, BK-DH21, BK-DH22): $SECRETS/history-keyring (chave dos pseudônimos) e $SECRETS/history-signing.key
 # (ML-DSA-65 + Ed25519), gerados pela imagem verificada, sem rede; a pública fica em $CONF/history/signing.pub.pem, com o
@@ -25,7 +28,11 @@
 # versão só de observação para cada aplicação do apps.env que a política em $DATA/csp-policy ainda não cobre.
 # sync (BK-CO39): $DATA/sync-state é o stateDir do gate (só dele); $DATA/sync-bundle só tem a cópia do bundle.json, que
 # a console monta só leitura; $CONF/sync-trust/trust.json sai de possessio-gate sync-trust, pela imagem do gate.
-# Com os segredos em /run (somem no reinício) não gera nada: diz o que falta, e quem opera entrega os arquivos.
+# positive (spec/suite/positive-model.md BK-PM29): $DATA/positive (modelo e estado, que o WAF lê) e a chave HMAC da
+# instalação (BK-PM3, BK-PM13). A chave nasce uma vez e nunca é trocada, porque trocar zera o aprendizado.
+# Com os segredos em /run (somem no reinício) não gera nada: diz o que falta, e quem opera entrega os arquivos. A única
+# exceção é a chave do modelo positivo, que não tem para onde ir no Vault: vai para $CONF/secrets, a pasta persistente
+# dos segredos do instalador (vault-local.sh), em vez de sumir no reinício e zerar o aprendizado.
 set -eu
 CONF=${POSSESSIO_CONFIG_DIR:-/etc/possessio}
 HERE=$(cd "$(dirname "$0")" && pwd)
@@ -251,6 +258,36 @@ sync_ensure() {
   sync_trust || fail "confiança pública da console não refeita"
 }
 
+# ---------------------------------------------------------------- modelo positivo
+# A pasta é do root e o WAF (65532) só lê, pelo grupo: só o positive-promote.sh escreve modelo e estado.
+positive_placeholders() {
+  [ -d "$DATA/positive" ] && return 0
+  mkdir -p "$DATA/positive" && chmod 0750 "$DATA/positive" && chgrp "${OWNER#*:}" "$DATA/positive"
+}
+
+# positive_key: o caminho da chave em uso. A que o operador entregou nos segredos vale, mesmo em /run (o Vault Agent a
+# entrega de novo a cada subida); sem ela, a dos segredos persistentes, que é onde positive_ensure gera.
+positive_key() {
+  if [ -s "$SEC/positive-key" ]; then echo "$SEC/positive-key"; return; fi
+  case "$SEC" in /run/*|/var/run/*) echo "$CONF/secrets/positive-key" ;; *) echo "$SEC/positive-key" ;; esac
+}
+
+positive_ensure() {
+  positive_placeholders || fail "não consegui criar $DATA/positive"
+  k=$(positive_key) kd=$(dirname "$(positive_key)")
+  if [ ! -s "$k" ]; then
+    [ -d "$kd" ] || { mkdir -p "$kd" && chmod 0700 "$kd"; } || fail "não consegui criar $kd"
+    t=$(mktemp "$kd/.positive-key.XXXXXX") || fail "não consegui criar a chave do modelo positivo em $kd"
+    # 32 bytes do gerador do sistema em hex: 256 bits, um arquivo de texto de 64 bytes (o mínimo do WAF é 32).
+    if openssl rand -hex 32 | tr -d '\n' >"$t" && [ "$(wc -c <"$t")" -eq 64 ] && chmod 0400 "$t" && chown "$OWNER" "$t" && mv -f "$t" "$k"; then
+      say "chave do modelo positivo criada em $k"
+    else rm -f "$t"; fail "chave do modelo positivo não gerada em $k"; fi
+  fi
+  n=$(wc -c <"$k" | tr -d ' ')
+  [ "$n" -ge 32 ] || fail "chave do modelo positivo em $k com $n bytes (o WAF exige 32): uma chave que existe não é trocada; entregue outra só junto com um aprendizado novo"
+  echo "$k"
+}
+
 # ---------------------------------------------------------------- csp
 csp_placeholders() { own_dir csp-policy && own_dir csp-log && own_dir csp-state && mkdir -p "$PKI/csp"; }
 
@@ -339,12 +376,14 @@ egress_ensure() {
 cmd=${1:-} svc=${2:-}
 case "$cmd:$svc" in
   ensure:history|placeholders:history|placeholders:support|placeholders:ops|ensure:csp|placeholders:csp|ensure:sync|placeholders:sync|copy:sync|ensure:egress|placeholders:egress) ;;
-  *) sed -n '5,17p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;
+  ensure:positive|placeholders:positive|key:positive) ;;
+  *) sed -n '5,22p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;
 esac
 umask 077
 # A cópia do pacote roda como o usuário do contêiner (unidade possessio-sync-bundle): não precisa de root, e sem ele
 # um link plantado no stateDir não alcança nada que o 65532 não leia.
 if [ "$cmd" = copy ]; then sync_copy; exit; fi
+if [ "$cmd" = key ]; then positive_key; exit; fi
 [ "$(id -u)" = 0 ] || [ -n "${POSSESSIO_HOST_ROOT:-}" ] || fail "rode como root (sudo)"
 case "$cmd" in
   ensure) "${svc}_ensure" ;;

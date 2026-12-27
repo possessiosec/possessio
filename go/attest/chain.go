@@ -62,12 +62,24 @@ func parseChain(ders [][]byte) ([]*x509.Certificate, error) {
 	return out, nil
 }
 
+// reissued diz se c é outra emissão autoassinada de uma raiz configurada: mesmo nome e mesma chave pública. O Google
+// reemitiu a raiz RSA da Key Attestation com novas validades, e o aparelho guarda a emissão da fábrica (moto g22, 2021).
+// Serve só para tirar a cópia do fim da evidência: a âncora, com o prazo dela, continua a configurada (BK-B18).
+func (a *anchors) reissued(c *x509.Certificate) bool {
+	for _, r := range a.roots {
+		if bytes.Equal(r.RawSubject, c.RawSubject) && bytes.Equal(c.RawIssuer, c.RawSubject) && bytes.Equal(r.RawSubjectPublicKeyInfo, c.RawSubjectPublicKeyInfo) {
+			return true
+		}
+	}
+	return false
+}
+
 // verify valida a cadeia na ordem em que veio: folha → ... → um certificado emitido por uma raiz configurada, com
-// validade conferida em now. Cópias de uma raiz configurada no fim da evidência saem do caminho; uma ordem
+// validade conferida em now. Cópias de uma raiz configurada, ou outras emissões dela, no fim da evidência saem do caminho; uma ordem
 // diferente da enviada, ou um caminho que só fecha por outro arranjo dos certificados, é recusado.
 func (a *anchors) verify(chain []*x509.Certificate, now time.Time) error {
 	path := chain
-	for len(path) > 1 && a.isRoot(path[len(path)-1]) {
+	for len(path) > 1 && (a.isRoot(path[len(path)-1]) || a.reissued(path[len(path)-1])) {
 		path = path[:len(path)-1]
 	}
 	inter := x509.NewCertPool()

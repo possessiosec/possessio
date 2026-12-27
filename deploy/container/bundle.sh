@@ -60,7 +60,7 @@ PATHS+=(deploy/hardening/capacity.conf deploy/container/software-kms-risk.txt)
 # support-spool.sh run, que falhavam a cada disparo) e o que a console e o guia mandam o admin rodar (advisor.sh).
 # backup.sh (S-0072) é a unidade do backup e o comando que a console mostra.
 # Achado do simulador de operador; test/installer.test.sh confere todo caminho desses contra o pacote.
-PATHS+=(deploy/container/waf-promote.sh deploy/container/support-spool.sh deploy/container/advisor.sh deploy/container/advisor-openai.json)
+PATHS+=(deploy/container/waf-promote.sh deploy/container/positive-promote.sh deploy/container/support-spool.sh deploy/container/advisor.sh deploy/container/advisor-openai.json)
 # Chamado pelo start.sh a cada subida e pelo assistente (BK-T84).
 PATHS+=(deploy/container/telemetry-setup.sh deploy/container/service-setup.sh deploy/container/csp.sh deploy/container/guard.sh deploy/container/egress.sh deploy/container/tetragon-log.sh deploy/container/certs.sh deploy/container/units.sh)
 # O start.sh prepara o cadastro a cada subida (BK-CD74): sem isto o banco nascia vazio e o gate sem o papel dele.

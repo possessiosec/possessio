@@ -6,6 +6,8 @@
 (function () {
   var $ = function (id) { return document.getElementById(id); };
   var lang = localStorage.getItem('possessio.lang') || (/^pt/i.test(navigator.language) ? 'pt-BR' : 'en');
+  // Teto de aplicações por borda (BK-CD92): o servidor manda max_apps na tela de aplicações; 128 até lá.
+  var maxAppsSeen = 128;
   var state = { op: null, role: null, screens: [], timer: null, sel: null, enrollToken: null, posture: null, view: null, ptimer: null };
 
   function t(k, vars) {
@@ -2514,7 +2516,7 @@
           next.disabled = false;
           if (x.status !== 200) {
             var e = (x.body && x.body.error) || '', parts = e.split(' '), f = parts.pop(), who = parts[1] || '';
-            var em = e === 'body' ? t('setup.err.body') : who === 'challenge' ? t('setup.err.' + f) : e.indexOf('front:') === 0 ? t('setup.err.front') : t('apps.err.' + f, { name: who });
+            var em = e === 'body' ? t('setup.err.body') : who === 'challenge' ? t('setup.err.' + f) : e.indexOf('front:') === 0 ? t('setup.err.front') : t('apps.err.' + f, { name: who, n: maxAppsSeen });
             msg.className = 'msg err'; msg.textContent = /^(apps|setup)\.err\./.test(em) ? t('apps.invalid') : em; return;
           }
           clear(s5);
@@ -2564,9 +2566,9 @@
       if (r.status === 401) { state.op = null; return route(); }
       clear(body);
       if (!r.body.configured || r.body.error) { body.appendChild(el('div', { 'class': 'box unavail' }, el('p', { text: r.body.error ? t('apps.unreadable') : t('apps.noconfig') }))); return; }
-      var cur = r.body.apps || [];
+      var cur = r.body.apps || [], maxApps = r.body.max_apps || maxAppsSeen; maxAppsSeen = maxApps;
       var known = {}; cur.forEach(function (a) { known[a.name] = a; });
-      var list = cur.map(function (a) { return { name: a.name, host: a.host, scheme: a.scheme, internal: a.internal, port: a.port, prefix: a.prefix, platform: a.platform || '', body_limit: a.body_limit || 65536 }; });
+      var list = cur.map(function (a) { return { name: a.name, host: a.host, scheme: a.scheme, internal: a.internal, port: a.port, prefix: a.prefix, platform: a.platform || '', body_limit: a.body_limit || 65536, websocket: !!a.websocket, idle_timeout: a.idle_timeout || 15 }; });
       function kib(b) { var k = b / 1024; return k === Math.floor(k) ? String(k) : k.toFixed(2); }
       var bundle = r.body.policy_source === 'bundle';
       var tbl = el('div');
@@ -2596,18 +2598,19 @@
           return el('tr', null, el('td', null, el('b', { text: a.name })), el('td', null, el('code', { text: 'https://' + a.host })),
             el('td', null, el('code', { text: a.scheme + '://' + a.internal })), el('td', { text: String(a.port) }), el('td', null, el('code', { text: a.prefix })), el('td', { text: a.platform ? t('apps.platform.' + a.platform) : '—' }),
             el('td', { text: kib(a.body_limit || 65536) + ' KiB' }),
+            el('td', { text: (a.websocket ? t('apps.websocket.on') + ', ' : '') + (a.idle_timeout || 15) + ' s' }),
             el('td', null, modeBadge(a.name), k && k.mode !== 'enforce' && k.expires ? el('span', { 'class': 'note', text: ' ' + t('apps.until', { d: when(k.expires), o: k.owner || '' }) }) : null),
             el('td', null, ed, ' ', rm, k && k.in_force && !bundle ? [' ', promoteBtn(out, 'app', a.name, k.in_force)] : null));
         });
         tbl.appendChild(el('div', { 'class': 'tbl' }, el('table', null, el('thead', null, el('tr', null,
-          [t('apps.name'), t('apps.host'), t('apps.internal'), t('apps.port'), t('apps.prefix'), t('apps.platform'), t('apps.bodylimit.col'), t('apps.mode'), ''].map(function (x) { return el('th', { text: x }); }))),
+          [t('apps.name'), t('apps.host'), t('apps.internal'), t('apps.port'), t('apps.prefix'), t('apps.platform'), t('apps.bodylimit.col'), t('apps.longconn.col'), t('apps.mode'), ''].map(function (x) { return el('th', { text: x }); }))),
           el('tbody', null, rows))));
         tbl.appendChild(el('p', { 'class': 'note', text: t('apps.modenote') }));
       }
       function field(label, input) { return el('label', { 'class': 'fl' }, label, input); }
       function edit(i) {
         clear(form); clear(out);
-        var isNew = i < 0, a = isNew ? { name: '', host: '', scheme: 'http', internal: '', port: 80, prefix: '/', platform: '', body_limit: 65536 } : list[i];
+        var isNew = i < 0, a = isNew ? { name: '', host: '', scheme: 'http', internal: '', port: 80, prefix: '/', platform: '', body_limit: 65536, websocket: false, idle_timeout: 15 } : list[i];
         var name = el('input', { type: 'text', value: a.name, maxlength: '31', spellcheck: 'false' });
         if (!isNew) name.disabled = true;
         var host = el('input', { type: 'text', value: a.host, maxlength: '253', spellcheck: 'false', placeholder: 'app.example.com' });
@@ -2619,6 +2622,9 @@
         // BK-UL01: the limit in KiB on the screen, in bytes in the file; a value left as it was keeps its exact bytes.
         var limitShown = kib(a.body_limit || 65536);
         var limit = el('input', { type: 'number', value: limitShown, min: '1', max: '1024', step: 'any' });
+        // BK-WS06: WebSocket off by default; idle timeout in seconds, 5 to 60, default 15.
+        var ws = el('input', { type: 'checkbox' }); ws.checked = !!a.websocket;
+        var idle = el('input', { type: 'number', value: String(a.idle_timeout || 15), min: '5', max: '60', step: '1' });
         var owner = el('input', { type: 'email', value: '', spellcheck: 'false', placeholder: 'seguranca@example.com' });
         var days = el('input', { type: 'number', value: '14', min: '1', max: '30' });
         scheme.addEventListener('change', function () { if (port.value === '80' || port.value === '443') port.value = scheme.value === 'https' ? '443' : '80'; });
@@ -2631,6 +2637,9 @@
           var lk = limit.value.trim();
           n.body_limit = lk === limitShown ? (a.body_limit || 65536) : Math.round(parseFloat(lk) * 1024);
           if (!/^[0-9]+(\.[0-9]+)?$/.test(lk) || !(n.body_limit >= 1024 && n.body_limit <= 1048576)) { msg.className = 'msg err'; msg.textContent = t('apps.err.body_limit', { name: n.name }); return; }
+          n.websocket = ws.checked;
+          n.idle_timeout = /^[0-9]{1,2}$/.test(idle.value.trim()) ? parseInt(idle.value.trim(), 10) : 0;
+          if (!(n.idle_timeout >= 5 && n.idle_timeout <= 60)) { msg.className = 'msg err'; msg.textContent = t('apps.err.idle_timeout', { name: n.name }); return; }
           if (isNew && list.some(function (x) { return x.name === n.name; })) { msg.className = 'msg err'; msg.textContent = t('apps.err.name_repeated'); return; }
           if (isNew) { n.owner = owner.value.trim(); n.days = parseInt(days.value, 10) || 14; list.push(n); } else { list[i] = n; }
           msg.className = 'msg'; msg.textContent = ''; clear(form); draw();
@@ -2638,15 +2647,16 @@
         var box = el('div', { 'class': 'box' }, el('h3', { text: isNew ? t('apps.newapp') : t('apps.editapp', { name: a.name }) }),
           el('div', { 'class': 'grid2' }, field(t('apps.name'), name), field(t('apps.host'), host), field(t('apps.scheme'), scheme),
             field(t('apps.internal'), internal), field(t('apps.port'), port), field(t('apps.prefix'), prefix), field(t('apps.platform'), platform),
-            field(t('apps.bodylimit'), limit),
+            field(t('apps.bodylimit'), limit), field(t('apps.websocket'), ws), field(t('apps.idle'), idle),
             isNew ? field(t('apps.owner'), owner) : null, isNew ? field(t('apps.days'), days) : null),
           el('p', { 'class': 'note', text: t('apps.bodylimit.note') }),
+          el('p', { 'class': 'note', text: t('apps.websocket.note') }),
           el('p', { 'class': 'note', text: isNew ? t('apps.newnote') : t('apps.editnote') }), el('div', { 'class': 'row' }, save, cancel));
         form.appendChild(box);
         (isNew ? name : host).focus();
       }
       addBtn.addEventListener('click', function () {
-        if (list.length >= 9) { msg.className = 'msg err'; msg.textContent = t('apps.max'); return; }
+        if (list.length >= maxApps) { msg.className = 'msg err'; msg.textContent = t('apps.max', { n: maxApps }); return; }
         edit(-1);
       });
       prev.addEventListener('click', function () {
@@ -2654,7 +2664,7 @@
           clear(out);
           if (x.status !== 200) {
             var e = (x.body && x.body.error) || '', f = e.split(' ').pop();
-            var em = t('apps.err.' + f, { name: e.split(' ')[1] || '' }); msg.className = 'msg err'; msg.textContent = em.indexOf('apps.err.') === 0 ? t('apps.invalid') : em; return;
+            var em = t('apps.err.' + f, { name: e.split(' ')[1] || '', n: maxAppsSeen }); msg.className = 'msg err'; msg.textContent = em.indexOf('apps.err.') === 0 ? t('apps.invalid') : em; return;
           }
           if (!(x.body.changes || []).length) { msg.className = 'msg info'; msg.textContent = t('apps.nochange'); return; }
           msg.className = 'msg ok'; msg.textContent = t('apps.ready');

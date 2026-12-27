@@ -24,7 +24,7 @@ if [ "$(uname -s)" = Linux ] || [ -x "$H_TMP/gnu/mv" ]; then
   [ "$(readlink "$R/maintenance")" = maintenance-off ] && [ ! -e "$R/maintenance/envoy/possessio" ] && ! ls -d "$R"/maintenance-on-* >/dev/null 2>&1 \
     && h_pass "página desligada por troca de link, sem sobra" || h_failed "página desligada" "$(ls -la "$R")"
   sleep 0.1; kill -0 "$w" 2>/dev/null && h_failed "vigia da página continua rodando" || h_pass "vigia da página encerrado"
-  POSSESSIO_MAINTENANCE_MAX=1 page_on 2>/dev/null; sleep 5
+  h_env POSSESSIO_MAINTENANCE_MAX=1 page_on 2>/dev/null; sleep 5
   [ "$(readlink "$R/maintenance")" = maintenance-off ] && h_pass "script morto no meio: a página sai sozinha no teto" || h_failed "teto da página"
 fi
 
@@ -32,9 +32,9 @@ fi
 zd_get() { case "$2" in *Running*RestartCount*) echo "${RUN:-true 0}" ;; *Health*) echo "${HEALTH:-healthy}" ;; *IPAddress*) echo 172.18.0.5 ;; esac; }
 curl() { [ "${*: -1}" = "http://172.18.0.5:${RPORT:-9004}/readyz" ] && return "${READYZ:-0}"; return 7; }
 zd_ready gate id && h_pass "gate saudável: pronto" || h_failed "gate saudável"
-HEALTH=starting zd_ready gate id && h_failed "gate ainda não saudável é pronto" || h_pass "gate ainda não saudável: não está pronto"
-RUN="true 1" zd_ready gate id && h_failed "gate que reiniciou é pronto" || h_pass "gate que reiniciou: não está pronto"
-RUN="false 0" zd_ready waf id && h_failed "waf parado é pronto" || h_pass "waf parado: não está pronto"
+h_env HEALTH=starting zd_ready gate id && h_failed "gate ainda não saudável é pronto" || h_pass "gate ainda não saudável: não está pronto"
+h_env RUN="true 1" zd_ready gate id && h_failed "gate que reiniciou é pronto" || h_pass "gate que reiniciou: não está pronto"
+h_env RUN="false 0" zd_ready waf id && h_failed "waf parado é pronto" || h_pass "waf parado: não está pronto"
 zd_ready waf id && READYZ=22 RPORT=9004 && ! zd_ready waf id && RPORT=9005 READYZ=0 zd_ready csp id && ! zd_ready envoy id \
   && h_pass "waf e csp pelo /readyz da porta de cada um; outro serviço nunca" || h_failed "zd_ready de waf e csp"
 unset READYZ RPORT
@@ -48,7 +48,7 @@ CLUSTERS="possessio_gate::172.18.0.5:9191::health_flags::/failed_active_hc/pendi
 CLUSTERS="possessio_gate::172.18.0.6:9191::health_flags::healthy
 possessio_waf::172.18.0.5:9192::health_flags::healthy
 possessio_gate::172.18.005:9191::health_flags::healthy" zd_edge_sees gate id && h_failed "outro host ou outro cluster conta" || h_pass "só o IP do novo, no cluster dele"
-NOADMIN=1 zd_edge_sees gate id && h_pass "sem administração do Envoy: fica o que o Docker diz" || h_failed "zd_edge_sees sem admin"
+h_env NOADMIN=1 zd_edge_sees gate id && h_pass "sem administração do Envoy: fica o que o Docker diz" || h_failed "zd_edge_sees sem admin"
 unset -f curl zd_admin
 
 # zd_loaded (BK-OP67): a borda que o Envoy no ar leu, também logo depois de o apps.sh apply a trocar.
@@ -79,7 +79,7 @@ chmod +x "$H_TMP/ipt.sh"; export IPT
 printf '%s\n' "nat -A PREROUTING -p tcp -m tcp --dport 8443 -m addrtype --dst-type LOCAL -m comment --comment $zd_mark -j DNAT --to-destination 10.0.0.9:8443" \
   "nat -A PREROUTING -m addrtype --dst-type LOCAL -j DOCKER" "nat -A OUTPUT -d 10.0.0.8/32 -p tcp -m comment --comment $zd_mark -j DNAT --to-destination 10.0.0.9:8443" \
   "filter -A FORWARD -j DOCKER-USER" "filter -A FORWARD -d 10.0.0.9/32 -p tcp -m comment --comment $zd_mark -j ACCEPT" >"$IPT"
-POSSESSIO_IPTABLES="$H_TMP/ipt.sh" zd_redirect_off && [ "$(tr '\n' ';' <"$IPT")" = "nat -A PREROUTING -m addrtype --dst-type LOCAL -j DOCKER;filter -A FORWARD -j DOCKER-USER;" ] \
+h_env POSSESSIO_IPTABLES="$H_TMP/ipt.sh" zd_redirect_off && [ "$(tr '\n' ';' <"$IPT")" = "nat -A PREROUTING -m addrtype --dst-type LOCAL -j DOCKER;filter -A FORWARD -j DOCKER-USER;" ] \
   && h_pass "desvio desfeito: só as regras marcadas saem" || h_failed "zd_redirect_off" "$(cat "$IPT")"
 
 # zd_edge_settle (BK-OP66, ST-1225): desvio e segundo Envoy saem juntos, menos quando o da porta não está pronto.
@@ -88,7 +88,7 @@ zd_ids() { case "$1" in gate) cat "$H_TMP/ids" ;; envoy) [ -n "${GONE:-}" ] || e
 zd_get() { case "$1:$2" in "$zd_next":*) echo "${S_NEXT:-true}" ;; *RestartCount*) echo 0 ;; *) echo true ;; esac; }
 zd_edge_ready() { if [ "$1" = "$zd_next" ]; then return "${NEXT_RC:-0}"; fi; return "${PORT_RC:-1}"; }
 zd_edge_cleanup() { echo limpou; }
-settle() { S_NEXT=$1 PORT_RC=$2 zd_edge_settle 1 2>/dev/null; echo "rc=$?"; }
+settle() { h_env S_NEXT=$1 PORT_RC=$2 zd_edge_settle 1 2>/dev/null; echo "rc=$?"; }
 [ "$(settle true 0 | tr '\n' ';')" = "limpou;rc=0;" ] && h_pass "porta pronta: desvio e segundo saem" || h_failed "settle porta pronta"
 [ "$(settle false 1 | tr '\n' ';')" = "limpou;rc=0;" ] && h_pass "segundo fora do ar: o desvio sai" || h_failed "settle sem segundo"
 [ "$(settle true 1 | tr '\n' ';')" = "rc=1;" ] && h_pass "porta fora e segundo no ar: o desvio fica, com alarme" || h_failed "settle porta fora"
@@ -126,15 +126,15 @@ sleep() { :; }
 roll() ( # roll: rollover gate num subshell que sai como o start.sh, com o rastro em $RT
   : >"$RT"; printf 'old\n' >"$H_TMP/ids"; echo 0 >"$H_TMP/n"; echo "$BASHPID" >"$H_TMP/pid"
   trap 'zd_exit 2>/dev/null' EXIT
-  POSSESSIO_ROLLOVER_WATCH=3 rollover gate 2>/dev/null; echo "rc=$?" >>"$RT"
+  h_env POSSESSIO_ROLLOVER_WATCH=3 rollover gate 2>/dev/null; echo "rc=$?" >>"$RT"
 )
 rwant() { local got; got=$(tr '\n' ';' <"$RT"); [ "$got" = "$2" ] && [ "$(tr '\n' ' ' <"$H_TMP/ids")" = "$3" ] && h_pass "$1" || h_failed "$1" "foi: $got | no ar: $(tr '\n' ' ' <"$H_TMP/ids")"; }
 roll; rwant "pronto para o Docker e para o Envoy: o antigo sai" "up --no-recreate --scale gate=2 gate;envoy vê new;stop old;rm old;rc=0;" "new "
-READY_AFTER=999 roll; rwant "nunca fica pronto: o novo sai, o antigo fica" "up --no-recreate --scale gate=2 gate;stop new;rm new;rc=1;" "old "
-DROP_AT=3 roll; rwant "pronto e depois não: o novo sai antes do antigo" "up --no-recreate --scale gate=2 gate;stop new;rm new;rc=1;" "old "
-FLAP_AT=3 roll; rwant "oscila uma vez na observação: o novo sai" "up --no-recreate --scale gate=2 gate;stop new;rm new;rc=1;" "old "
-UNSEEN=1 roll; rwant "o Docker diz pronto e o Envoy não o escolhe: o novo sai" "up --no-recreate --scale gate=2 gate;envoy vê new;stop new;rm new;rc=1;" "old "
-NONEW=1 roll; rwant "o Compose não cria o segundo: nada muda" "up --no-recreate --scale gate=2 gate;rc=1;" "old "
+h_env READY_AFTER=999 roll; rwant "nunca fica pronto: o novo sai, o antigo fica" "up --no-recreate --scale gate=2 gate;stop new;rm new;rc=1;" "old "
+h_env DROP_AT=3 roll; rwant "pronto e depois não: o novo sai antes do antigo" "up --no-recreate --scale gate=2 gate;stop new;rm new;rc=1;" "old "
+h_env FLAP_AT=3 roll; rwant "oscila uma vez na observação: o novo sai" "up --no-recreate --scale gate=2 gate;stop new;rm new;rc=1;" "old "
+h_env UNSEEN=1 roll; rwant "o Docker diz pronto e o Envoy não o escolhe: o novo sai" "up --no-recreate --scale gate=2 gate;envoy vê new;stop new;rm new;rc=1;" "old "
+h_env NONEW=1 roll; rwant "o Compose não cria o segundo: nada muda" "up --no-recreate --scale gate=2 gate;rc=1;" "old "
 { : >"$RT"; BLOCK=1 roll & bp=$!
   for _ in $(seq 50); do grep -q '^up ' "$RT" 2>/dev/null && break; command sleep 0.1; done
   command sleep 0.3; kill -TERM "$(cat "$H_TMP/pid")"; wait "$bp"; } 2>/dev/null
@@ -168,18 +168,18 @@ run ""; want "nada mudou: nada é trocado" 0 ""
 run "console"; want "console fora do caminho: fica para o up" 0 ""
 run "waf gate"; want "gate e waf: lado a lado, sem página" 0 "lado a lado: waf;lado a lado: gate;"
 run "gate envoy"; want "o Envoy é o último" 0 "lado a lado: gate;envoy;"
-HELD=2 run "redis gate"; want "banco mudou: página, e tudo de uma vez" 0 "página;no lugar: redis gate;"
-NOPAGE=1 run "redis"; want "Envoy sem a página: troca no lugar" 0 "no lugar: redis;"
-TWO=gate run "gate"; want "dois gates no ar: no lugar, com a página" 0 "página;no lugar: gate;"
-LABEL="" run "gate"; want "gate que não sabe sair: no lugar, com a página" 0 "página;no lugar: gate;"
-ACL=1 run ""; want "ACL migrada: o Redis é recriado sob a página" 0 "página;no lugar: redis;"
+h_env HELD=2 run "redis gate"; want "banco mudou: página, e tudo de uma vez" 0 "página;no lugar: redis gate;"
+h_env NOPAGE=1 run "redis"; want "Envoy sem a página: troca no lugar" 0 "no lugar: redis;"
+h_env TWO=gate run "gate"; want "dois gates no ar: no lugar, com a página" 0 "página;no lugar: gate;"
+h_env LABEL="" run "gate"; want "gate que não sabe sair: no lugar, com a página" 0 "página;no lugar: gate;"
+h_env ACL=1 run ""; want "ACL migrada: o Redis é recriado sob a página" 0 "página;no lugar: redis;"
 [ -z "$acl_migrated" ] && h_pass "e não de novo no fim" || h_failed "acl_migrated"
-ROLLFAIL=1 run "waf envoy"; want "o novo não sobe: para antes de mexer no resto" 1 "lado a lado: waf;"
-UPFAIL=1 run "postgres envoy"; want "o banco não volta: falha" 1 "página;no lugar: postgres;"
-SWAP=1 run "envoy"; want "Envoy novo não sobe: falha, com o antigo no ar" 1 "envoy;"
-: >"$edge_pending"; EDGE=1 run ""; want "borda nova sem imagem nova também troca o Envoy" 0 "envoy;"
+h_env ROLLFAIL=1 run "waf envoy"; want "o novo não sobe: para antes de mexer no resto" 1 "lado a lado: waf;"
+h_env UPFAIL=1 run "postgres envoy"; want "o banco não volta: falha" 1 "página;no lugar: postgres;"
+h_env SWAP=1 run "envoy"; want "Envoy novo não sobe: falha, com o antigo no ar" 1 "envoy;"
+: >"$edge_pending"; h_env EDGE=1 run ""; want "borda nova sem imagem nova também troca o Envoy" 0 "envoy;"
 [ -z "$edge_changed" ] && [ ! -e "$edge_pending" ] && h_pass "borda trocada: a marca de pendência sai" || h_failed "marca de pendência"
-: >"$edge_pending"; SWAP=2 EDGE=1 run ""; want "servidor sem troca lado a lado: o up recria" 0 "envoy;"
+: >"$edge_pending"; h_env SWAP=2 EDGE=1 run ""; want "servidor sem troca lado a lado: o up recria" 0 "envoy;"
 [ -n "$edge_changed" ] && [ -e "$edge_pending" ] && h_pass "e a pendência continua para o up" || h_failed "pendência"
 run "" --force-recreate envoy gate console; want "apps.sh apply: gate e Envoy sem queda" 0 "lado a lado: gate;envoy;"
 [ "${up_args[*]}" = "--force-recreate console" ] && [ -z "$up_skip" ] && h_pass "só a console fica para o up" || h_failed "sobra" "${up_args[*]}"
@@ -188,16 +188,16 @@ run "" --force-recreate enroll trap gate console; want "matrícula e jaula ficam
 run "" --no-deps --force-recreate gate; [ "$up_skip" = 1 ] && h_pass "nada sobra: o up não troca outra vez" || h_failed "up_skip" "${up_args[*]}"
 # BK-OP125: gate.json gravado depois da partida do gate no ar: ele ainda lê o antigo, então nunca ao lado de um novo.
 DATES="$(date -d 2026-12-23T10:00:00Z +%s) 0"; stat() { echo "$DATES"; }
-HELD=2 STARTED=2026-12-23T09:59:59Z run "waf gate"; want "gate.json mais novo que o gate no ar: gate no lugar, com a página" 0 "página;no lugar: gate waf;"
-STARTED=2026-12-23T10:00:00Z run "gate"; want "gravado no mesmo segundo da partida: também no lugar" 0 "página;no lugar: gate;"
-STARTED=lixo run "gate"; want "partida ilegível: no lugar" 0 "página;no lugar: gate;"
-STARTED=2026-12-23T10:00:01Z run "gate"; want "gate subiu depois da última gravação: lado a lado" 0 "lado a lado: gate;"
-DATES="0 $(date -d 2026-12-23T10:00:00Z +%s)"; STARTED=2026-12-23T09:59:59Z run "gate"; want "arquivo devolvido com a data velha: no lugar" 0 "página;no lugar: gate;"
-DATES="" STARTED=2026-12-23T10:00:01Z run "gate"; want "gate.json sem data legível: no lugar" 0 "página;no lugar: gate;"; unset -f stat
-STARTED=2026-12-23T09:00:00Z run "waf"; want "o WAF não depende do gate.json" 0 "lado a lado: waf;"
+h_env HELD=2 STARTED=2026-12-23T09:59:59Z run "waf gate"; want "gate.json mais novo que o gate no ar: gate no lugar, com a página" 0 "página;no lugar: gate waf;"
+h_env STARTED=2026-12-23T10:00:00Z run "gate"; want "gravado no mesmo segundo da partida: também no lugar" 0 "página;no lugar: gate;"
+h_env STARTED=lixo run "gate"; want "partida ilegível: no lugar" 0 "página;no lugar: gate;"
+h_env STARTED=2026-12-23T10:00:01Z run "gate"; want "gate subiu depois da última gravação: lado a lado" 0 "lado a lado: gate;"
+DATES="0 $(date -d 2026-12-23T10:00:00Z +%s)"; h_env STARTED=2026-12-23T09:59:59Z run "gate"; want "arquivo devolvido com a data velha: no lugar" 0 "página;no lugar: gate;"
+h_env DATES="" STARTED=2026-12-23T10:00:01Z run "gate"; want "gate.json sem data legível: no lugar" 0 "página;no lugar: gate;"; unset -f stat
+h_env STARTED=2026-12-23T09:00:00Z run "waf"; want "o WAF não depende do gate.json" 0 "lado a lado: waf;"
 echo '{"reonboard":{"store":{"file":"/x"}}}' >"$H_TMP/conf/possessio-gate.json"
 run "gate"; want "cadastro de passkeys em arquivo: nunca dois gates" 0 "página;no lugar: gate;"
-DOWN="envoy" run "gate redis"; want "pilha parada: tudo com o up" 0 ""
+h_env DOWN="envoy" run "gate redis"; want "pilha parada: tudo com o up" 0 ""
 POSSESSIO_ROLLOVER=off run "gate redis"; want "POSSESSIO_ROLLOVER=off: como antes" 0 ""
 
 grep -qF "trap 'rm -f \"\$refs\"; zd_exit' EXIT" "$H_DIR/compose/start.sh" \

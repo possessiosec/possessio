@@ -348,7 +348,7 @@ junit_strict() { # $1 = raiz, $2 = marca do início (só relatórios desta execu
   # cada módulo com testes precisa ter relatório desta execução (um módulo que rodou não cobre o outro)
   local d
   while IFS= read -r d; do
-    find "$d/build/test-results" -name 'TEST-*.xml' -newer "$2" 2>/dev/null | grep -q . \
+    [ -n "$(find "$d/build/test-results" -name 'TEST-*.xml' -newer "$2" -print -quit 2>/dev/null)" ] \
       || { say "JUnit: ${d#"$1"/} tem src/test e nenhum relatório desta execução"; return 1; }
   done < <(find "$1/java" "$1/kotlin" -type d -path '*/src/test' -prune 2>/dev/null | sed 's#/src/test$##' | sort -u)
   [ "$skipped" -eq 0 ] || { say "JUnit: $skipped teste(s) pulado(s) de $tests"; return 1; }

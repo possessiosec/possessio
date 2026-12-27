@@ -418,6 +418,17 @@ else
   h_failed "sem a promoção agendada do WAF" "$(cat "$PS" "$PT" 2>&1)"
 fi
 grep -q 'systemctl enable --now possessio-waf-promote.timer' "$STUB_LOG" && h_pass "timer da promoção habilitado" || h_failed "timer da promoção não habilitado" "$(cat "$STUB_LOG")"
+# Modelo positivo (BK-PM31): mesmo molde, só depois de o modelo ser ligado uma vez (a pasta dele existe).
+QS="$R/etc/systemd/system/possessio-positive-promote.service"; QT="$R/etc/systemd/system/possessio-positive-promote.timer"
+if [ -f "$QS" ] && grep -q '^Type=oneshot' "$QS" && grep -q '^ExecStart=/opt/possessio/current/deploy/container/positive-promote.sh run$' "$QS" \
+  && grep -q '^ConditionPathIsDirectory=/srv/possessio/positive$' "$QS" && grep -q '^StateDirectory=possessio-positive-eval$' "$QS" \
+  && grep -q '^ReadWritePaths=/srv/possessio/positive$' "$QS" && grep -q '^PrivateNetwork=yes' "$QS" && grep -q '^ProtectSystem=strict' "$QS" \
+  && ! grep -q '^PrivateTmp=yes' "$QS" && grep -q '^OnUnitActiveSec=1h' "$QT" && grep -q '^Persistent=true' "$QT"; then
+  h_pass "unidade e timer do modelo positivo"
+else
+  h_failed "sem a unidade do modelo positivo" "$(cat "$QS" "$QT" 2>&1)"
+fi
+grep -q 'systemctl enable --now possessio-positive-promote.timer' "$STUB_LOG" && h_pass "timer do modelo positivo habilitado" || h_failed "timer do modelo positivo não habilitado" "$(cat "$STUB_LOG")"
 # Unidades de units.sh (BK-T86, BK-CR05): cópia filtrada do Tetragon e renovação diária dos certificados.
 TU="$R/etc/systemd/system/possessio-tetragon-log.service"; RT="$R/etc/systemd/system/possessio-certs"
 grep -q '^ExecStart=/opt/possessio/current/deploy/container/tetragon-log.sh$' "$TU" && grep -q '^Before=possessio-stack.service' "$TU" && grep -q '^ReadWritePaths=/srv/possessio/tetragon-log$' "$TU" \

@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"net/netip"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -210,8 +211,10 @@ func TestScopedExpressionAndRuleCap(t *testing.T) {
 	if placed != rep.Added || rep.Added+rep.Zone != len(banned) || rep.Zone == 0 || len(f.rules) != rep.Zone {
 		t.Fatalf("placed %d, report %+v, IP Access rules %d", placed, rep, len(f.rules))
 	}
-	if len(hosts) == 32 || CheckHosts(append(hosts, "one-more-name-that-does-not-fit-in-the-host-clause.example.com")) == nil {
-		t.Fatal("a host set that leaves less than half of the expression must be refused")
+	// BK-BAN39: one more name no longer fits one host clause; the set is split into two groups instead of refused.
+	more := append(slices.Clone(hosts), "one-more-name-that-does-not-fit-in-the-host-clause.example.com")
+	if len(hosts) == 32 || CheckHosts(more) != nil || len(hostGroups(more)) != 2 {
+		t.Fatalf("a host set past one clause must split into two groups: %v", CheckHosts(more))
 	}
 }
 

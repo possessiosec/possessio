@@ -95,11 +95,12 @@ sudo sh possessio-install.sh --version <版本> --release-url https://<release> 
 |---|---|---|
 | `POSSESSIO_SSH_PORT` | `sshd` 将监听的端口；防火墙会关闭其他所有端口 | `sshd` 当前监听的端口（`sshd -T`），否则 22 |
 | `POSSESSIO_AUTO_REBOOT` | `yes` 允许向导在更新需要时自行重启（等同于 `--reboot`） | 空：以退出码 3 停止并等待你 |
-| `POSSESSIO_APPS` | 经过此边缘的应用数量，`1` 到 `9` | `1` |
+| `POSSESSIO_APPS` | 经过此边缘的应用数量，`1` 到 `128` | `1` |
 | `POSSESSIO_APP_<n>_NAME` | 短名称，`[a-z][a-z0-9-]{0,30}` | `app<n>` |
 | `POSSESSIO_APP_<n>_HOST` | 客户端使用的公共 DNS 名称 | `app<n>.example.com` |
 | `POSSESSIO_APP_<n>_UPSTREAM` | 内部目标，`http[s]://host[:port]` | `http://10.0.0.10:80` |
 | `POSSESSIO_APP_<n>_PREFIX` | 网关保护的路径，以 `/` 开头 | `/` |
+| `POSSESSIO_APP_<n>_WEBSOCKET` | 应用使用 WebSocket（socket.io、SignalR）时填 `on`；握手经过 WAF 和网关，握手之后的消息不经过 | `off` |
 | `POSSESSIO_EDGE_CLIENT_IP` | `direct`（客户端直连此边缘）、`cloudflare`（只有 Cloudflare 的地址段连接；客户端地址取自 `X-Forwarded-For`）、`proxies`（其他代理或负载均衡器） | `direct` |
 | `POSSESSIO_EDGE_PROXY_CIDRS` | 使用 `proxies` 时：代理的 IPv4 地址段，逗号分隔 | 空 |
 | `POSSESSIO_EDGE_PROXY_HOPS` | 使用 `proxies` 时：从右数 `X-Forwarded-For` 的跳数，`1` 到 `3` | `1` |
@@ -182,6 +183,8 @@ sudo sh possessio-install.sh --version <version> --release-url https://<release>
 
 **主动欺骗。** 在 "Attacker blocking" 中设置诱饵域名后，对您应用中 `.env`、`.git`、备份和数据库转储的探测也会被送往一个隔离的服务，该服务以虚假文件缓慢应答，在观察模式下同样生效。只有真实页面不会使用的文件名才会被转移：`/static/.env.js` 或 `/datasets/data.zip` 仍由您的应用处理。它最多使用 512 MiB 内存。"Active deception" 页面显示哪些请求会被送往该服务，并准备相应的更改；在 `apps.env` 中设置 `POSSESSIO_EDGE_SECRET_FILES=off` 可将其关闭，设为 `notfound` 则不启动该服务而直接返回 404。已设置诱饵域名的安装会在下次运行 `apps.sh apply` 时获得此功能。SQL 注入和强行登录不会被转移：由 WAF 和流量限制处理。详见 [edge-secret-files.md](../../spec/suite/edge-secret-files.md)。
 
+**WAF 正向模型（默认关闭）。** 除了拒绝看起来像攻击的请求，WAF 还可以学习每个站点的每条路由接受什么，并拒绝从未见过的请求（[positive-model.md](../../spec/suite/positive-model.md)）。要开启它，在 `/etc/possessio/host.env` 中加入 `POSSESSIO_POSITIVE=learn`，然后运行 `sudo /opt/possessio/current/deploy/hardening/compose/start.sh`：密钥只创建一次（永不更换，换新密钥就意味着重新学习），WAF 记录每个请求的形态，在第一个模型之后也会继续记录；当有来自 50 个来源的 10,000 个放行请求时，`possessio-positive-promote` 定时器每小时生成一次模型，流量带来新内容时就替换它。学习期间不会拒绝任何请求。模型看起来正确后，改为 `POSSESSIO_POSITIVE=observe` 并再次运行 `start.sh`：WAF 停止记录形态，模型不再变化，并记录它本会拒绝的请求；同一个模型持续 72 小时、在来自 50 个来源的 10,000 个请求中假设拒绝不超过 0.1% 后，它会自动开始拦截。不等定时器直接切换：`sudo /opt/possessio/current/deploy/container/positive-promote.sh now --reason "原因"` 会显示数字并询问；低于这些下限时拒绝执行，`--force` 只能越过误拒上限，操作人和原因写入 `/var/lib/possessio-positive-eval/history.log`。要切回观察：`sudo /opt/possessio/current/deploy/container/positive-promote.sh demote --reason "原因"`，它会重新开始计时，并把自动升级推迟 7 天；`positive-promote.sh undo` 撤销最近一次 `now` 或 `demote`（前提是之后没有人改动过状态）。`POSSESSIO_POSITIVE=off` 加上 `start.sh` 会把模型从 WAF 中移除。
+
 **远程支持。** 控制台的 "Remote support" 页面已就绪，且没有任何入口处于打开状态：桥接程序以 root 运行，因此只有在管理员于该页面生成链接并运行命令后才会安装（[操作方法](../remote-support.md)）。在 `host.env` 中设置 `POSSESSIO_REMOTE_SUPPORT=off` 可将其移除。
 
 **发生安全事件时**，在启用浏览器签名拦截之前，请让应用的所有会话失效并轮换其密钥（IIS/ASP.NET 中为 `machineKey`）。在拦截模式下，第一个出示某个 cookie 的浏览器将拥有它。
@@ -193,6 +196,7 @@ sudo sh possessio-install.sh --version <version> --release-url https://<release>
 - **把某个应用切回观察模式：** `sudo /opt/possessio/current/deploy/container/apps.sh demote <应用>`（14 天；`--days N`，最多 30 天）。它会显示差异并保存旧版本。
 - **把 WAF 切回观察模式：** `sudo /opt/possessio/current/deploy/container/waf-promote.sh demote`；自动切换会推迟 7 天。
 - **原样撤销上一次 promote 或 demote：** `sudo /opt/possessio/current/deploy/container/apps.sh undo` 逐字节恢复 `apps.env`（每个应用的模式、负责人和期限），`sudo /opt/possessio/current/deploy/container/waf-promote.sh undo` 对 WAF 的模式和观察计时做同样的恢复。
+- **把正向模型切回观察模式：** `sudo /opt/possessio/current/deploy/container/positive-promote.sh demote --reason "原因"`；自动切换会推迟 7 天。`sudo /opt/possessio/current/deploy/container/positive-promote.sh undo` 恢复上一次 `now` 或 `demote` 之前的确切状态，如果此后状态有变化则拒绝执行。
 - 重装之前先保存虚拟机日志。
 
 没有卸载命令。要从头开始，请新建一台虚拟机。

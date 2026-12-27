@@ -24,6 +24,11 @@
 # compose.sync.yaml; a cada subida o service-setup.sh refaz a confiança pública da console e copia o pacote aplicado.
 # Matrícula de aparelhos (compose-enroll fase A, BK-CD75): só com POSSESSIO_ENROLL_DEVICES=on entra o compose.devices.yaml,
 # com o papel possessio_enroll no banco e o deploy/container/devices.sh preparando CA de aparelhos, certificado e senha.
+# Modelo positivo do WAF (spec/suite/positive-model.md, BK-PM29): desligado por padrão. POSSESSIO_POSITIVE=learn ou observe
+# soma o compose.positive.yaml (opções -positive-* do WAF, chave e pasta do modelo), com a chave criada uma vez pelo
+# service-setup.sh. enforce não é valor daqui: só a promoção (deploy/container/positive-promote.sh) o escreve no estado.
+# Só learn liga -positive-shapes (POSSESSIO_POSITIVE_SHAPES=true, BK-PM34): o WAF segue registrando formas com modelo em
+# vigor, para o modelo acompanhar o tráfego; observe não registra (o modelo não muda e o journal não cresce).
 #
 # Host preparado por deploy/container/install.sh (S-0040, BK-CD25): lê ${POSSESSIO_HOST_ENV:-/etc/possessio/host.env}
 # (LSM, comando do Compose, socket do Podman) e o release.env do pacote (digests das imagens). Só chaves conhecidas,
@@ -48,7 +53,7 @@ load_env() {
   done <"$1"
 }
 load_env "${POSSESSIO_HOST_ENV:-/etc/possessio/host.env}" \
-  'POSSESSIO_(HOST_ENV_VERSION|ARCH|RUNTIME|COMPOSE|LSM|APPARMOR_MODE|SECOPT_(DEFAULT|ENVOY|WAF|RELAY)|ROLLOVER|SECCOMP_DIR|ACCEPT_NO_LSM|TETRAGON|BASE|BASE_MODE|IDP|TRAP|SIGNER_ISSUER|SIGNER_IDENTITY|TRUST_POLICY|ENVOY_CONFIG|SECRETS_DIR|PKI_DIR|CONFIG_DIR|DATA_DIR|LOCAL_VAULT|GATE_ASSERTION_KEY|ENROLL|COLLECTOR_URL|DECEIVE|DECEIVE_LANGS|TELEMETRY|HISTORY|REMOTE_SUPPORT|CSP|CSP_PROMOTE|OPS|GUARD|EGRESS|ENROLL_DEVICES|ENROLL_DEVICES_HOST|ENROLL_TOKEN_(ISSUER|AUDIENCE)|ENROLL_JWKS_URI|ENROLL_STEP_UP_(CLAIM|VALUES)|ENROLL_APPATTEST_(TEAM|BUNDLE)_ID|ENROLL_ANDROID_KEY|SYNC_CONFIG)|DOCKER_HOST'
+  'POSSESSIO_(HOST_ENV_VERSION|ARCH|RUNTIME|COMPOSE|LSM|APPARMOR_MODE|SECOPT_(DEFAULT|ENVOY|WAF|RELAY)|ROLLOVER|SECCOMP_DIR|ACCEPT_NO_LSM|TETRAGON|BASE|BASE_MODE|IDP|TRAP|SIGNER_ISSUER|SIGNER_IDENTITY|TRUST_POLICY|ENVOY_CONFIG|SECRETS_DIR|PKI_DIR|CONFIG_DIR|DATA_DIR|LOCAL_VAULT|GATE_ASSERTION_KEY|ENROLL|COLLECTOR_URL|DECEIVE|DECEIVE_LANGS|TELEMETRY|HISTORY|REMOTE_SUPPORT|CSP|CSP_PROMOTE|OPS|GUARD|EGRESS|ENROLL_DEVICES|ENROLL_DEVICES_HOST|ENROLL_TOKEN_(ISSUER|AUDIENCE)|ENROLL_JWKS_URI|ENROLL_STEP_UP_(CLAIM|VALUES)|ENROLL_APPATTEST_(TEAM|BUNDLE)_ID|ENROLL_ANDROID_KEY|SYNC_CONFIG|POSITIVE)|DOCKER_HOST'
 load_env "${POSSESSIO_RELEASE_ENV:-$bundle/release.env}" 'POSSESSIO_(VERSION|[A-Z]+_IMAGE)'
 # LSM por zona: só os valores que install.sh escreve; nada de unconfined nem label=disable.
 for k in POSSESSIO_SECOPT_DEFAULT POSSESSIO_SECOPT_ENVOY POSSESSIO_SECOPT_WAF POSSESSIO_SECOPT_RELAY; do
@@ -127,6 +132,19 @@ esac
 if [ -n "$sync_on" ] && [ "${1:-}" != --down ] && [ ! -f "$sync_conf" ]; then
   echo "start: recusado, POSSESSIO_SYNC_CONFIG ligado e $sync_conf ausente" >&2; exit 1
 fi
+# Modelo positivo (BK-PM29): só acrescenta recusas, e só depois de 72 h observando o mesmo modelo, então a pilha nunca
+# espera por ele. Pedido e não preparado (sem como criar a chave ou a pasta), o WAF sobe sem as opções e avisa. Parar
+# não cria nada: só soma o arquivo, para o Compose achar o mesmo projeto.
+case "${POSSESSIO_POSITIVE:-off}" in
+  off) ;;
+  learn|observe)
+    if [ "$POSSESSIO_POSITIVE" = learn ]; then export POSSESSIO_POSITIVE_SHAPES=true; else export POSSESSIO_POSITIVE_SHAPES=false; fi
+    if [ "${1:-}" = --down ]; then files+=(-f "$here/compose.positive.yaml")
+    elif pkey=$(sh "$bundle/deploy/container/service-setup.sh" ensure positive); then
+      export POSSESSIO_POSITIVE_KEY_FILE="$pkey"; files+=(-f "$here/compose.positive.yaml")
+    else echo "start: AVISO, POSSESSIO_POSITIVE=$POSSESSIO_POSITIVE e o modelo positivo não foi preparado: o WAF sobe sem ele até o motivo acima ser resolvido (rode start.sh de novo)" >&2; fi ;;
+  *) echo "start: POSSESSIO_POSITIVE desconhecido: $POSSESSIO_POSITIVE (use off, learn ou observe; enforce só pela promoção, positive-promote.sh)" >&2; exit 1 ;;
+esac
 case "${DOCKER_HOST:-unix://}" in unix://*) ;; *) echo "start: recusado, DOCKER_HOST só por socket unix local" >&2; exit 1 ;; esac
 
 # Comando do Compose: "docker compose" (padrão) ou "docker-compose" (Podman via podman.socket).
