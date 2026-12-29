@@ -87,3 +87,9 @@ The Go battery attacks the public API of the production code; each of the 19 fla
 <img src="visual/en/chart-ai-threats.svg" width="900" alt="Stacked bars for 20 AI threats. Lowers the odds: 5 strong, 11 partial, 4 no. Holds during the attack: 7 strong, 11 partial, 2 no. Limits the damage: 2 strong, 9 partial, 9 no.">
 
 A qualitative grade of each threat on three questions, made over the threat model, the specs and the code. It is not a production measurement.
+
+## Deception counterintelligence
+
+<img src="visual/en/deception-counterintelligence.svg" width="1008" alt="Deception zone, isolated. Exists: synthetic data and decoy credentials. Planned, dashed: a coherent world for each attacker, state that stays, answers that look like the application, a notice to the team and the SIEM when the zone is being tested, and an independent detector that measures from outside.">
+
+A careful attacker, or an AI agent, checks whether it is talking to the application or to an imitation. The plan is for the zone to pass that check and to report it. The dashed boxes have no code yet; [Status and roadmap](roadmap.md#planned-not-specified-yet) says what they depend on.

@@ -15,7 +15,7 @@ Proteção para aplicações web legadas e apps móveis, sem mexer no código de
 - **Escudo:** contratos positivos por rota, WAF e patches virtuais que só restringem. O que é ambíguo é recusado.
 - **Escudo adaptativo:** o que o sensor do servidor e o engano observam vira proposta de patch virtual; uma pessoa aprova antes de valer.
 - **Posse do aparelho:** a sessão só vale no aparelho que a criou, com DPoP ([RFC 9449](https://www.rfc-editor.org/rfc/rfc9449)), mTLS com tokens vinculados ao certificado ([RFC 8705](https://www.rfc-editor.org/rfc/rfc8705)), passkey e DBSC. Um token roubado não funciona em outro aparelho, nem com `curl`.
-- **Engano ativo:** quem chega com sinal forte de ataque é desviado para uma zona isolada com dados sintéticos. Desligado por padrão.
+- **Engano ativo:** quem chega com sinal forte de ataque é desviado para uma zona isolada com dados sintéticos. Desligado por padrão. Planejado: [contrainteligência](docs/pt-BR/visual-tour.md#contrainteligência-do-engano), para a zona perceber e avisar quando alguém testa se ela é uma imitação.
 
 > **Estado: 0.1.x, pré-lançamento.** Ainda sem auditoria de segurança externa. Leia [SECURITY.pt-BR.md](SECURITY.pt-BR.md) antes de usar em produção.
 >

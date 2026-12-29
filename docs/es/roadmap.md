@@ -78,6 +78,7 @@ Estos elementos dependen de piezas que todavía no existen. Cada uno recibe spec
 | Elemento | Depende de |
 |---|---|
 | Inventario de componentes (SBOM) de la aplicación protegida, es decir, del backend y de la app del propio cliente, en CycloneDX o SPDX, cruzado con vulnerabilidades conocidas para que el guard proponga parches virtuales en las rutas afectadas | Servidor central del plano de control y consola gestionada, que forman parte del servicio comercial ([S-0008](../../spec/suite/adr/S-0008-open-core-boundary.md)). Todo parche que salga de ahí sigue siendo una propuesta del guard en el código abierto, con las mismas reglas de firma humana |
+| Contrainteligencia del engaño: la zona mantiene un mundo coherente para cada atacante, conserva lo que este cambia dentro de ella, responde con el formato y el idioma aprendidos de la aplicación y avisa al equipo y al SIEM cuando alguien prueba si es una imitación. Un detector independiente mide desde fuera si la imitación se puede distinguir ([diagrama](visual-tour.md#contrainteligencia-del-engaño)) | Que la instalación cargue el desvío en el gate. Los límites de la zona se mantienen: sin contraataque, sin contenido que haga ejecutar algo al agente del atacante y sin datos reales |
 
 ## Hitos
 

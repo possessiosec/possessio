@@ -90,6 +90,7 @@ These items depend on parts that do not exist yet. Each one gets a spec, its thr
 | Item | Depends on |
 |---|---|
 | Component inventory (SBOM) of the protected application, that is, the customer's own backend and app, in CycloneDX or SPDX, matched against known vulnerabilities so the guard can propose virtual patches for the affected routes | The central control plane server and the managed console, which are part of the commercial service ([S-0008](../spec/suite/adr/S-0008-open-core-boundary.md)). Any patch that comes out of it is still a guard proposal in the open code, under the same human signature rules |
+| Deception counterintelligence: the zone keeps one coherent world for each attacker, keeps what they change inside the zone, answers in the shape and language learned from the application, and tells the team and the SIEM when someone is testing whether it is an imitation. An independent detector measures from outside whether the imitation can be told apart ([diagram](visual-tour.md#deception-counterintelligence)) | The diversion at the gate being loaded by the installation. The limits of the zone stay: no counterattack, no content that makes the attacker's agent run anything, no real data |
 
 ## Milestones
 

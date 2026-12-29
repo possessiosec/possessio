@@ -17,7 +17,7 @@ Protección para aplicaciones web heredadas y apps móviles, sin tocar su códig
 - **Escudo:** contratos positivos por ruta, WAF y parches virtuales que solo restringen. Lo ambiguo se rechaza.
 - **Escudo adaptativo:** lo que observan el sensor del servidor y el engaño se convierte en una propuesta de parche virtual; una persona la aprueba antes de que se aplique.
 - **Posesión del dispositivo:** la sesión solo vale en el dispositivo que la creó, con DPoP ([RFC 9449](https://www.rfc-editor.org/rfc/rfc9449)), mTLS con tokens vinculados al certificado ([RFC 8705](https://www.rfc-editor.org/rfc/rfc8705)), passkeys y DBSC. Un token robado no funciona en otro dispositivo, ni con `curl`.
-- **Engaño activo:** el tráfico con una señal fuerte de ataque se desvía a una zona aislada con datos sintéticos. Desactivado por defecto.
+- **Engaño activo:** el tráfico con una señal fuerte de ataque se desvía a una zona aislada con datos sintéticos. Desactivado por defecto. Planificado: [contrainteligencia](docs/es/visual-tour.md#contrainteligencia-del-engaño), para que la zona note y avise cuando alguien prueba si es una imitación.
 
 > **Estado: 0.1.x, prelanzamiento.** Todavía sin auditoría de seguridad externa. Lea [SECURITY.es.md](SECURITY.es.md) antes de usarlo en producción.
 >

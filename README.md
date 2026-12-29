@@ -15,7 +15,7 @@ Protection for legacy web applications and mobile apps, without touching their c
 - **Shield:** positive contracts per route, a WAF and virtual patches that only restrict. Anything ambiguous is refused.
 - **Adaptive Shield:** what the server sensor and the deception zone observe becomes a proposed virtual patch; a person approves it before it applies.
 - **Device Possession:** a session only works on the device that created it, through DPoP ([RFC 9449](https://www.rfc-editor.org/rfc/rfc9449)), mTLS with certificate-bound tokens ([RFC 8705](https://www.rfc-editor.org/rfc/rfc8705)), passkeys and DBSC. A stolen token does not work on another device, nor with `curl`.
-- **Active Deception:** traffic with a strong attack signal is diverted to an isolated zone with synthetic data. Off by default.
+- **Active Deception:** traffic with a strong attack signal is diverted to an isolated zone with synthetic data. Off by default. Planned: [counterintelligence](docs/visual-tour.md#deception-counterintelligence), so the zone notices and reports when someone tests whether it is an imitation.
 
 > **Status: 0.1.x, pre-release.** No external security audit yet. Read [SECURITY.md](SECURITY.md) before using it in production.
 >

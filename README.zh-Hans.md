@@ -17,7 +17,7 @@
 - **护盾（Shield）：** 按路由的正向契约、WAF，以及只收紧、不放宽的虚拟补丁。有歧义的请求一律拒绝。
 - **自适应护盾（Adaptive Shield）：** 服务器传感器和欺骗区观察到的情况会变成虚拟补丁提案，经人工批准后才生效。
 - **设备持有（Device Possession）：** 会话只在创建它的设备上有效，依靠 DPoP（[RFC 9449](https://www.rfc-editor.org/rfc/rfc9449)）、基于 mTLS 的证书绑定令牌（[RFC 8705](https://www.rfc-editor.org/rfc/rfc8705)）、通行密钥（passkey）和 DBSC。被盗的令牌在另一台设备上无法使用，用 `curl` 也不行。
-- **主动欺骗（Active Deception）：** 带有强攻击信号的流量会被引导到一个使用合成数据的隔离区。默认关闭。
+- **主动欺骗（Active Deception）：** 带有强攻击信号的流量会被引导到一个使用合成数据的隔离区。默认关闭。计划中：[反情报](docs/zh-Hans/visual-tour.md#欺骗反情报)，使隔离区能察觉并报告有人在试探它是否为仿制品。
 
 > **状态：0.1.x，预发布。** 尚未经过外部安全审计。在生产环境使用前，请阅读 [SECURITY.zh-Hans.md](SECURITY.zh-Hans.md)。
 >

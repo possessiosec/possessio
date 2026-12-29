@@ -87,3 +87,9 @@ A bateria em Go ataca a API pública do código de produção; cada uma das 19 f
 <img src="../visual/en/chart-ai-threats.svg" width="900" alt="Barras empilhadas para 20 ameaças de IA. Diminui a chance: 5 forte, 11 parcial, 4 não. Segura durante o ataque: 7 forte, 11 parcial, 2 não. Diminui o estrago: 2 forte, 9 parcial, 9 não.">
 
 Nota qualitativa de cada ameaça em três perguntas, feita sobre o modelo de ameaças, as specs e o código. Não é medição em produção.
+
+## Contrainteligência do engano
+
+<img src="../visual/en/deception-counterintelligence.svg" width="1008" alt="Zona de engano isolada. Existe: dados sintéticos e credenciais-isca. Planejado, tracejado: mundo coerente por atacante, estado que fica, respostas com a cara da aplicação, aviso à equipe e ao SIEM quando a zona é testada e um detector independente que mede de fora.">
+
+Um atacante cuidadoso, ou um agente de IA, confere se está falando com a aplicação ou com uma imitação. O plano é a zona passar nessa conferência e avisar a equipe. As caixas tracejadas ainda não têm código; [Estado e roadmap](roadmap.md) diz do que elas dependem.

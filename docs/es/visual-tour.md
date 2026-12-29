@@ -65,3 +65,9 @@ Los detalles de cada medición (máquina, número de corridas y límites) están
 <img src="../visual/en/chart-ai-threats.svg" width="900" alt="20 amenazas de IA: calificación cualitativa en tres preguntas.">
 
 La calificación de las 20 amenazas de IA es cualitativa, hecha sobre el modelo de amenazas, las specs y el código. No es una medición en producción.
+
+## Contrainteligencia del engaño
+
+<img src="../visual/en/deception-counterintelligence.svg" width="1008" alt="Zona de engaño aislada. Existe: datos sintéticos y credenciales señuelo. Planificado, en línea discontinua: mundo coherente por atacante, estado que permanece, respuestas con el aspecto de la aplicación, aviso al equipo y al SIEM cuando se prueba la zona y un detector independiente que mide desde fuera.">
+
+Un atacante cuidadoso, o un agente de IA, comprueba si habla con la aplicación o con una imitación. El plan es que la zona supere esa comprobación y avise al equipo. Las cajas de línea discontinua todavía no tienen código; [Estado y hoja de ruta](roadmap.md) indica de qué dependen.
