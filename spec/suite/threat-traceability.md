@@ -6,12 +6,12 @@
 
 The table is a search for identifiers. **Attacked by the battery**: a battery case cites the threat. **Cited by tests**: some test cites the threat. **Tests of its rules**: some test cites at least one of the rules that mitigate it. **Formal model only**: only the Lean development cites it. **No automated test**: nothing cites it; a coverage gap, not a known flaw. A test that cites a threat shows that someone wrote a test with it in mind, not that the test is sufficient. Some threats were written after the battery case that cites them.
 
-**894 threats** defined in a table, 407 of them rated for risk before mitigation.
+**904 threats** defined in a table, 409 of them rated for risk before mitigation.
 
 | | attacked by the battery | cited by tests | tests of its rules | formal model only | no automated test |
 |---|---|---|---|---|---|
-| All | 69 | 422 | 251 | 4 | 148 |
-| Rated | 61 | 159 | 143 | 4 | 40 |
+| All | 69 | 430 | 252 | 4 | 149 |
+| Rated | 61 | 159 | 144 | 4 | 41 |
 
 | ST | Threat | Risk | Rules | Battery | Tests citing it | Rules with tests | Lean | Status |
 |---|---|---|---|---|---|---|---|---|
@@ -909,3 +909,13 @@ The table is a search for identifiers. **Attacked by the battery**: a battery ca
 | ST-1350 | The key is lost at a reboot or regenerated: every learned hash misses, so the model can never block and has to be learned again | — | 2 | — | 2 | 2/2 | — | cited by tests |
 | ST-1351 | A person promotes by hand a model that is not ready, or nobody can tell who did it and why: real users are refused | — | 3 | — | — | 3/3 | — | tests of its rules |
 | ST-1352 | Turning the model on breaks the WAF (key file missing, wrong mount, options the WAF refuses) and the edge loses its WAF | — | 1 | — | 1 | 1/1 | — | cited by tests |
+| ST-1360 | An attack rides in a socket.io polling message, whose `text/plain` body no rule reads, or in a packet or encoding the WAF decodes differently from … | Medium | 0 | — | — | 0/0 | — | no automated test |
+| ST-1361 | A socket.io client is refused in `enforce` because its session id or cache buster has a character, a length or a value the learning window did not … | — | 1 | — | 1 | 1/1 | — | cited by tests |
+| ST-1362 | A file that should not be there (backup, dump, state file, source) sits in a static directory and is served, because its route is known | — | 2 | — | 1 | 2/2 | — | cited by tests |
+| ST-1363 | After an update, a model without file types refuses every static file, or silently protects less than the version says | — | 1 | — | 2 | 1/1 | — | cited by tests |
+| ST-1364 | A method opened for one application (`DELETE` on a REST API) opens on another behind the same WAF, or a client declares one for itself | Low | 2 | — | — | 2/2 | — | tests of its rules |
+| ST-1366 | A model learned before Cloudflare was put in front refuses every request for the headers it adds; or a client forges those headers to pass as the p… | — | 1 | — | 2 | 1/1 | — | cited by tests |
+| ST-1367 | The fake hashes give the cage away: 59 characters, letters bcrypt does not use, the same ending in every row | — | 1 | — | 1 | 1/1 | — | cited by tests |
+| ST-1368 | The edge cuts a dripped answer at the route timeout, and half a JSON tells the attacker something is wrong | — | 1 | — | 1 | 1/1 | — | cited by tests |
+| ST-1369 | The path of a declared route is written in another way the application reads the same, and the request leaves the contract and the virtual patches … | — | 1 | — | 1 | 1/1 | — | cited by tests |
+| ST-1370 | A client chooses the request id: its refusals are not counted for a ban, or two requests share an id and the readiness of the WAF joins the wrong l… | — | 1 | — | 1 | 1/1 | — | cited by tests |

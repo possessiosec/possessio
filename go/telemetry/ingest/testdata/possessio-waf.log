@@ -9,3 +9,4 @@
 2026/11/29 00:44:20 possessio-waf: ALARM cannot compile mode=monitor, keeping mode=enforce: bad rule
 2026/11/29 00:44:21 possessio-waf: health listen tcp 127.0.0.1:9004: bind: address already in use
 2026/11/29 00:44:30 possessio-waf: ALARM positive key mismatch: model 0123456789abcdef key=none in use key=fedcba9876543210, observing
+2026/11/29 00:44:40 possessio-waf: ALARM positive model 0123456789abcdef does not judge files yet, the rest is judged: file types from 1234 of 10000 requests and 12 of 50 sources, none above 5%; keep learning

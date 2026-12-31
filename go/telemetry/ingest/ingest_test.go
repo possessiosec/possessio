@@ -331,7 +331,7 @@ func TestPossessioWAFLog(t *testing.T) {
 	}
 	want := "waf.match/waf.RULE_MATCH/notice,waf.match/waf.RULE_MATCH/notice,waf.match/waf.WOULD_BLOCK/warning," +
 		"waf.mode_change/waf.MONITOR_TO_ENFORCE/warning,waf.match/waf.INTERRUPTED/error,waf.match/waf.INTERRUPTED/error," +
-		"waf.alarm/waf.MODE_FILE_UNREADABLE/alert,waf.alarm/waf.MODE_COMPILE_FAILED/alert,waf.alarm/waf.POSITIVE_KEY_MISMATCH/alert"
+		"waf.alarm/waf.MODE_FILE_UNREADABLE/alert,waf.alarm/waf.MODE_COMPILE_FAILED/alert,waf.alarm/waf.POSITIVE_KEY_MISMATCH/alert,waf.alarm/waf.POSITIVE_NO_FILE_TYPES/alert"
 	if strings.Join(got, ",") != want {
 		t.Fatalf("eventos:\n got %s\nwant %s", strings.Join(got, ","), want)
 	}

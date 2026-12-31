@@ -102,9 +102,11 @@ With `POSSESSIO_ENROLL_DEVICES=on` it also runs `devices.sh check` on the device
 | `POSSESSIO_APP_<n>_UPSTREAM` | internal destination, `http[s]://host[:port]` | `http://10.0.0.10:80` |
 | `POSSESSIO_APP_<n>_PREFIX` | path the gate protects, starting with `/` | `/` |
 | `POSSESSIO_APP_<n>_WEBSOCKET` | `on` if the application uses WebSocket (socket.io, SignalR); the handshake goes through the WAF and the gate, the messages after it do not | `off` |
+| `POSSESSIO_APP_<n>_EXTRA_METHODS` | methods besides `GET`, `HEAD`, `POST` and `OPTIONS` that the application uses: `PUT`, `PATCH`, `DELETE`, separated by commas | empty |
 | `POSSESSIO_EDGE_CLIENT_IP` | `direct` (clients connect to this edge), `cloudflare` (only Cloudflare ranges connect; client from `X-Forwarded-For`), `proxies` (another proxy or load balancer) | `direct` |
 | `POSSESSIO_EDGE_PROXY_CIDRS` | with `proxies`: IPv4 ranges of the proxy, comma separated | empty |
 | `POSSESSIO_EDGE_PROXY_HOPS` | with `proxies`: `X-Forwarded-For` hops counted from the right, `1` to `3` | `1` |
+| `POSSESSIO_EDGE_PROVIDER` | with `proxies`: `cloudflare` if Cloudflare is behind those proxies (tunnel, load balancer) | empty |
 | `POSSESSIO_TLS` | `files` (your PEM chain and key) or `selfsigned` (test only, clients will warn) | `selfsigned` |
 | `POSSESSIO_TLS_CERT`, `POSSESSIO_TLS_KEY` | with `files`: absolute paths to the PEM chain and key | `/root/edge.crt`, `/root/edge.key` |
 | `POSSESSIO_MODE_OWNER` | e-mail of the owner of the monitor period | `seguranca@example.com` |

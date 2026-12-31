@@ -51,7 +51,7 @@ func (in *Inspector) judgePositive(r Request) (Verdict, bool) {
 			hs = append(hs, h)
 		}
 	}
-	s := p.Extractor.Extract(positive.Request{Site: positive.SiteOf(authority), Method: method, Path: path, Headers: hs, Body: r.Body})
+	s := p.Extractor.Extract(positive.Request{Site: positive.SiteOf(authority), Method: method, Path: path, Headers: hs, Body: r.Body, Provider: r.Provider})
 	if p.Model == nil || p.LogShapes {
 		if line, ok := positive.ShapeLine(rid, s); ok {
 			in.log.Printf("%s", line)

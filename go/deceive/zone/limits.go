@@ -164,6 +164,26 @@ func (st *SessionStore) expired(s *SessionState, now time.Time) bool {
 	return now.Sub(s.Start()) > st.maxSession || now.Sub(s.LastSeen()) > st.idle
 }
 
+// EdgeRouteTimeout é o tempo que a borda dá à resposta inteira da zona (rotas possessio_trap do apps.sh). Passado ele,
+// o Envoy corta o corpo onde estiver, e um JSON pela metade denuncia a zona (BK-TRAP28).
+const EdgeRouteTimeout = 120 * time.Second
+
+const (
+	dripMargin = 10 * time.Second // folga para a rede e para a imprecisão das esperas
+	dripFloor  = 10 * time.Second // tempo mínimo de gotejamento, com qualquer espera inicial
+)
+
+// fitDrip devolve a taxa em que um corpo de size bytes termina dentro do tempo da rota, depois da espera inicial: a
+// pedida, se já cabe, ou a menor que cabe. Sem gotejamento (rate <= 0) nada muda.
+func fitDrip(rate, size int, latency time.Duration) int {
+	if rate <= 0 {
+		return rate
+	}
+	left := max(dripFloor, EdgeRouteTimeout-dripMargin-latency)
+	secs := int(left / time.Second)
+	return max(rate, (size+secs-1)/secs)
+}
+
 type flusher interface{ Flush() }
 
 // Drip goteja o corpo (fase Slow): bytes por segundo, em pedaços pequenos, quase sem custo nosso. Com bps <= 0

@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/netip"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -58,6 +59,9 @@ type App struct {
 	// IdleTimeout is the idle and response timeout of the application's route, in seconds (BK-WS05): 0 means the
 	// default (idleDefault, 15 s), else idleMin..idleMax.
 	IdleTimeout int `json:"idle_timeout,omitempty"`
+	// ExtraMethods are the methods the application uses beyond GET, HEAD, POST and OPTIONS (BK-WAF72): PUT, PATCH and
+	// DELETE, separated by commas. The screen never sets it: an admin writes it in apps.env and the console keeps it.
+	ExtraMethods string `json:"extra_methods,omitempty"`
 }
 
 // Idle timeout of an application's route (BK-WS05): the edge's default and the range apps.sh accepts. 60 s is the
@@ -69,6 +73,21 @@ const (
 )
 
 var appIdleRe = regexp.MustCompile(`^[1-9][0-9]?$`)
+
+// extraMethodsOK: the same lists apps.sh accepts, each method at most once.
+func extraMethodsOK(v string) bool {
+	if v == "" {
+		return true
+	}
+	seen := map[string]bool{}
+	for _, m := range strings.Split(v, ",") {
+		if seen[m] || m != "PUT" && m != "PATCH" && m != "DELETE" {
+			return false
+		}
+		seen[m] = true
+	}
+	return true
+}
 
 func idleOK(n int) bool { return n == 0 || n >= idleMin && n <= idleMax }
 
@@ -97,7 +116,7 @@ const maxApps = applimit.Max
 const appsFileMax = 256 << 10
 
 var (
-	appKeyRe   = regexp.MustCompile(`^POSSESSIO_(APPS|EDGE_(CLIENT_IP|PROXY_CIDRS|PROXY_HOPS|ORIGIN_PROOF|TRAP_HOST|TRAP_MODE|SECRET_FILES)|CHALLENGE_(PROVIDER|WHEN|SITE_KEY|HOSTNAME|ACTION)|APP_([1-9][0-9]{0,2})_(NAME|HOST|BACKEND_HOST|UPSTREAM|PREFIX|MODE|OWNER|SET_AT|EXPIRES|PLATFORM|RELAY|BODY_LIMIT|WEBSOCKET|IDLE_TIMEOUT))$`)
+	appKeyRe   = regexp.MustCompile(`^POSSESSIO_(APPS|EDGE_(CLIENT_IP|PROXY_CIDRS|PROXY_HOPS|PROVIDER|ORIGIN_PROOF|TRAP_HOST|TRAP_MODE|SECRET_FILES)|CHALLENGE_(PROVIDER|WHEN|SITE_KEY|HOSTNAME|ACTION)|APP_([1-9][0-9]{0,2})_(NAME|HOST|BACKEND_HOST|UPSTREAM|PREFIX|MODE|OWNER|SET_AT|EXPIRES|PLATFORM|RELAY|BODY_LIMIT|WEBSOCKET|IDLE_TIMEOUT|EXTRA_METHODS))$`)
 	appValueRe = regexp.MustCompile(`^[A-Za-z0-9.:/@_+,-]*$`)
 	appNameRe  = regexp.MustCompile(`^[a-z][a-z0-9-]{0,30}$`)
 	appHostRe  = regexp.MustCompile(`^[A-Za-z0-9]([A-Za-z0-9-]{0,62}\.)*[A-Za-z0-9-]{1,63}$`)
@@ -171,6 +190,9 @@ func parseApps(text string) ([]App, error) {
 		default:
 			return nil, bad(a.Name, "websocket")
 		}
+		if a.ExtraMethods = g("EXTRA_METHODS"); !extraMethodsOK(a.ExtraMethods) {
+			return nil, bad(a.Name, "extra_methods")
+		}
 		if v := g("IDLE_TIMEOUT"); v != "" {
 			n, err := strconv.Atoi(v)
 			if !appIdleRe.MatchString(v) || err != nil || n < idleMin || n > idleMax {
@@ -212,6 +234,9 @@ type EdgeClient struct {
 	CIDRs []string `json:"cidrs,omitempty"`
 	Hops  int      `json:"hops,omitempty"`
 	Proof string   `json:"origin_proof,omitempty"`
+	// Provider is who is behind the proxies (BK-PM39): "" or cloudflare. An admin writes it in apps.env; the screens
+	// keep it while the edge stays behind proxies.
+	Provider string `json:"provider,omitempty"`
 	// Decoy subdomain (S-0066, BK-TRAP05): the name the edge sends straight to the deception zone, and how (jail or
 	// static). Kept by every screen that writes apps.env again.
 	TrapHost string `json:"trap_host,omitempty"`
@@ -225,11 +250,14 @@ type EdgeClient struct {
 // not touch them never drops them.
 func (e *EdgeClient) keepTrap(cur EdgeClient) {
 	e.TrapHost, e.TrapMode, e.SecretFiles = cur.TrapHost, cur.TrapMode, cur.SecretFiles
+	if e.Mode == "proxies" && cur.Mode == "proxies" && slices.Equal(e.CIDRs, cur.CIDRs) {
+		e.Provider = cur.Provider // it was said of these proxies, not of others
+	}
 }
 
 func edgeFromKV(kv map[string]string) (EdgeClient, error) {
 	e := EdgeClient{Mode: kv["POSSESSIO_EDGE_CLIENT_IP"], Proof: kv["POSSESSIO_EDGE_ORIGIN_PROOF"], TrapHost: kv["POSSESSIO_EDGE_TRAP_HOST"],
-		TrapMode: kv["POSSESSIO_EDGE_TRAP_MODE"], SecretFiles: kv["POSSESSIO_EDGE_SECRET_FILES"]}
+		TrapMode: kv["POSSESSIO_EDGE_TRAP_MODE"], SecretFiles: kv["POSSESSIO_EDGE_SECRET_FILES"], Provider: kv["POSSESSIO_EDGE_PROVIDER"]}
 	if e.Mode == "" {
 		e.Mode = "direct"
 	}
@@ -268,6 +296,9 @@ func (e EdgeClient) validate() error {
 	default:
 		return bad("edge", "secret files")
 	}
+	if e.Provider != "" && (e.Provider != "cloudflare" || e.Mode == "direct") {
+		return bad("edge", "provider")
+	}
 	switch e.Proof {
 	case "", "off":
 	case "log", "require":
@@ -305,6 +336,9 @@ func (e EdgeClient) validate() error {
 // lines are the apps.env keys of the edge client setting and of the decoy; nothing for the default.
 func (e EdgeClient) lines() string {
 	out := e.clientLines()
+	if e.Provider != "" {
+		out += "POSSESSIO_EDGE_PROVIDER=" + e.Provider + "\n"
+	}
 	if e.TrapHost != "" {
 		out += "POSSESSIO_EDGE_TRAP_HOST=" + e.TrapHost + "\n"
 		if e.TrapMode == "static" {
@@ -467,6 +501,9 @@ func renderApps(apps []App) string {
 		}
 		if a.IdleTimeout != 0 && a.IdleTimeout != idleDefault {
 			fmt.Fprintf(&b, "POSSESSIO_APP_%d_IDLE_TIMEOUT=%d\n", n, a.IdleTimeout)
+		}
+		if a.ExtraMethods != "" {
+			fmt.Fprintf(&b, "POSSESSIO_APP_%d_EXTRA_METHODS=%s\n", n, a.ExtraMethods)
 		}
 	}
 	return b.String()
@@ -704,7 +741,7 @@ func (s *Server) planApps(list []appInput) ([]App, []string, error) {
 		a := App{Name: x.Name, Host: x.Host, Scheme: x.Scheme, Internal: x.Internal, Port: x.Port, Prefix: x.Prefix}
 		if o, ok := old[x.Name]; ok {
 			a.Mode, a.Owner, a.SetAt, a.Expires, a.Platform, a.BackendHost, a.Relay, a.BodyLimit = o.Mode, o.Owner, o.SetAt, o.Expires, o.Platform, o.BackendHost, o.Relay, o.BodyLimit
-			a.WebSocket, a.IdleTimeout = o.WebSocket, o.IdleTimeout
+			a.WebSocket, a.IdleTimeout, a.ExtraMethods = o.WebSocket, o.IdleTimeout, o.ExtraMethods
 		} else {
 			days := x.Days
 			if days == 0 {

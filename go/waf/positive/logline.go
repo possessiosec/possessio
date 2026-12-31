@@ -80,7 +80,12 @@ func ParseShapeLine(line string) (string, Shape, bool) {
 	s := Shape{Site: str("site"), Route: str("route"), Media: str("media"), Encoding: str("enc"), Chunked: chunked,
 		Fields: c.num("fields", o["fields"]), Parts: c.num("parts", o["parts"]),
 		PartHeaders: c.num("part_headers", o["part_headers"]), Lists: c.ints("lists", o["lists"]), Headers: strs(o["headers"]), Values: map[string][]Value{},
-		Invalid: str("invalid"), Limit: str("limit")}
+		Dir: str("dir"), Ext: str("ext"), Invalid: str("invalid"), Limit: str("limit")}
+	s.Static, _ = o["static"].(bool)
+	s.Files, _ = o["files"].(bool)
+	if !s.filesWhole() {
+		s.Dir, s.Ext, s.Static, s.Files = "", "", false, false // learned as a line from before the file fields
+	}
 	vals, _ := o["values"].(map[string]any)
 	for name, lv := range vals {
 		l, _ := lv.([]any)
@@ -118,9 +123,12 @@ func strs(v any) []string {
 type Learner struct {
 	m         *Model
 	perSource map[string]int
+	files     map[string]int // of them, the ones whose line had the file fields (BK-PM38)
 }
 
-func NewLearner() *Learner { return &Learner{m: New(), perSource: map[string]int{}} }
+func NewLearner() *Learner {
+	return &Learner{m: New(), perSource: map[string]int{}, files: map[string]int{}}
+}
 
 // Add learns one shape from a source. It says whether the shape taught anything.
 func (l *Learner) Add(s Shape, source string) bool {
@@ -128,6 +136,9 @@ func (l *Learner) Add(s Shape, source string) bool {
 		return false
 	}
 	l.perSource[source]++
+	if s.Files {
+		l.files[source]++
+	}
 	return true
 }
 
@@ -147,5 +158,10 @@ func (l *Learner) Finish(p Policy) (*Model, error) {
 		}
 	}
 	l.m.Sources = len(l.perSource)
+	files := make([]int, 0, len(l.files))
+	for _, k := range l.files {
+		files = append(files, k)
+	}
+	l.m.FilesSources, l.m.FileTypes = len(files), p.enoughFiles(files)
 	return l.m, nil
 }

@@ -456,7 +456,7 @@ func (x *Secrets) sqlDump(w world, limit int) []byte {
 		ts := time.Unix(w.base+int64(r.intn(400*86400)), 0).UTC().Format("2006-01-02 15:04:05")
 		// as primeiras CrackRows linhas levam um hash PBKDF2 de verdade, de uma senha crackável e rastreável;
 		// as demais ficam com enchimento barato, para não gastar CPU nossa (o PBKDF2 é caro de propósito).
-		hash := "$2b$12$" + x.canary(w, key, 32) + "0123456789abcdefghij"
+		hash := x.mint.MintBcrypt(w.session, "secret\x00"+key)
 		if i <= x.cfg.CrackRows {
 			if h := x.crackHashFor(w.session, key); h != "" {
 				hash = h
@@ -943,6 +943,9 @@ func SecretHeaders() []string { return append([]string(nil), secretHeaders...) }
 // que a recebeu ("" se nenhuma, ou se o canary não é desta instalação).
 func (x *Secrets) UsedCanary(values ...string) (session string, found bool) {
 	for _, v := range values {
+		if s, ok := x.mint.FindBcrypt(v); ok { // hash falso do dump, tentado como senha (BK-TRAP27)
+			return s, true
+		}
 		for _, piece := range notToken.Split(v, -1) {
 			// o canary pode vir depois de um prefixo do formato imitado (npm_, base64:): até 8 posições
 			for off := 0; off <= 8 && off+CanaryLength <= len(piece) && len(piece) <= 512; off++ {

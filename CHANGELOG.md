@@ -4,6 +4,38 @@ Formato [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/), versionamen
 
 ## [Unreleased]
 
+### Corrigido (id do pedido na borda, BK-BAN42, branch `fix/borda-request-id`)
+
+- A borda sempre gera o id do pedido e descarta o recebido, também no modo Cloudflare. A aplicação passa a receber o id da borda. Aplique gerando a borda de novo pelo instalador.
+
+### Corrigido (corpo do socket.io lido pelo WAF, BK-WAF70, BK-WAF71, branch `fix/waf-engineio`)
+
+- O WAF separa os pacotes do Engine.IO 4 e entrega às regras o JSON de cada um. Antes, o enquadramento era tomado por ataque e o polling legítimo era recusado. Um ataque em qualquer pacote ou anexo continua recusado. Conjunto de regras `possessio-7`: quem está em `monitor` recomeça a contagem da observação.
+
+### Corrigido (tipo de arquivo aprendido por pasta, BK-PM36..PM38, branch `fix/positivo-arquivos`)
+
+- O modelo positivo aprende os tipos de arquivo de cada pasta e recusa (`unknown_file`) um tipo que ninguém pediu ali. Antes, um nome de arquivo qualquer numa pasta conhecida passava. A extensão usa o mesmo piso de origens das rotas. Depois da atualização, o julgamento de arquivos só liga quando os pedidos registrados por esta versão, sozinhos, chegam a 10.000, de 50 origens, com o modelo em `learn`. Até lá o resto do modelo segue valendo, e o aviso no log diz quanto falta (no SIEM, `waf.POSITIVE_NO_FILE_TYPES`). O modelo que passa a julgar arquivos observa por 72 horas antes de recusar, como qualquer modelo novo.
+
+### Corrigido (parâmetros do socket.io no modelo positivo, BK-PM35, branch `fix/positivo-socketio`)
+
+- Em `/socket.io/`, `sid`, `t` e `transport` são conferidos pelo formato do protocolo, e não pelos valores vistos. Antes, cada sessão nova podia ser recusada por um caractere que o aprendizado não tinha visto.
+
+### Adicionado (métodos por aplicação, BK-WAF72, BK-WAF73, branch `feat/waf-metodos-por-app`)
+
+- `POSSESSIO_APP_<n>_EXTRA_METHODS` libera `PUT`, `PATCH` e `DELETE` numa aplicação que os usa. As outras seguem com o conjunto padrão.
+
+### Corrigido (cabeçalhos da Cloudflare no modelo positivo, BK-PM39, branch `fix/positivo-cloudflare`)
+
+- Atrás da Cloudflare, os cabeçalhos que ela acrescenta não são julgados nem aprendidos. Com um túnel ou balanceador no meio (`proxies`), o operador declara `POSSESSIO_EDGE_PROVIDER=cloudflare`; sem isso, nada muda.
+
+### Corrigido (rota do contrato com a comparação do gate, BK-G97, ST-1369, branch `fix/guard-caminho`)
+
+- O guard acha a rota do contrato com a mesma comparação do gate, então o contrato e os patches virtuais de uma rota valem também para as grafias equivalentes do caminho dela. Só muda instalações com contratos. Quem trata duas grafias como rotas diferentes deve declarar as duas; cada uma mantém as próprias regras. O caminho enviado à aplicação não muda.
+
+### Corrigido (resposta da zona de engano, BK-TRAP27, BK-TRAP28, branch `fix/engano-corpo`)
+
+- Os hashes bcrypt falsos passam a ter 60 caracteres, só com o alfabeto do bcrypt e sem final repetido, e seguem rastreáveis. Um corpo gotejado termina dentro do tempo da rota da borda, sem JSON cortado.
+
 ### Corrigido (CI da liberação: imagem dos runners e shellcheck fixos, branch `fix/ci-ubuntu2404-release`)
 
 - A liberação da v0.1.29 não saiu: o job build rodava todas as lanes no `ubuntu-latest`, que passou a ser o Ubuntu 26.04 (OpenSSL 3.5), e a lane hardening exige o OpenSSL 3.0 dos servidores (BK-CR01). A lane hardening ganha um job próprio no `ubuntu-24.04` no `release.yml`, como já era no `ci.yml`, e o build espera por ela. Nenhum workflow usa mais `ubuntu-latest`: o resto fica fixo no `ubuntu-26.04`, a imagem que já rodava (`.github/actionlint.yaml` declara o rótulo ao actionlint fixado).
@@ -176,7 +208,6 @@ Formato [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/), versionamen
 - A tela Aparelhos mostra o comando pronto do aparelho escolhido. A console continua sem gravar no cadastro.
 - `POST /v1/operator/devices/{id}/suspend` e `resume` respondem 200 quando o aparelho já está no estado pedido (antes, 409).
 - `devices.sh setup` recusa valor com quebra de linha, que entrava no `host.env` como outra linha.
-
 
 ### Modificado (telas Contratos e Guarda de saída, BK-CO46, branch `feat/telas-guard-saida`)
 

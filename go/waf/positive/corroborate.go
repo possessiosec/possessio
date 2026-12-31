@@ -115,6 +115,11 @@ func (l *SourceLearner) Finish(p Policy, retracted []string) (*Model, error) {
 	}
 	k := max(p.MinItemSources, 1)
 	m := Corroborate(kept, k)
+	files := make([]int, 0, len(kept))
+	for _, s := range kept {
+		files = append(files, s.FilesLearned)
+	}
+	m.FileTypes = p.enoughFiles(files)
 	m.Provenance = &Provenance{Corroboration: k, Retracted: left}
 	if left > 0 {
 		m.Provenance.RetractionID = RetractionID(retracted)
@@ -133,6 +138,10 @@ func Corroborate(per []*Model, k int) *Model {
 	sites := map[string][]*Site{}
 	for _, pm := range per {
 		m.Learned += pm.Learned
+		m.FilesLearned += pm.FilesLearned
+		if pm.FilesLearned > 0 {
+			m.FilesSources++
+		}
 		for name, s := range pm.Sites {
 			sites[name] = append(sites[name], s)
 		}
@@ -158,6 +167,7 @@ func Corroborate(per []*Model, k int) *Model {
 		}
 		m.Sites[name] = site
 	}
+	m.FileTypes = m.FilesLearned > 0 && m.FilesLearned == m.Learned
 	return m
 }
 
@@ -188,6 +198,7 @@ func corroborateRoute(rs []*Route, k int) *Route {
 			r.MaxList[key] = v
 		}
 	}
+	corroborateFiles(r, rs, k)
 	for nn, ns := range names {
 		if len(ns) >= k {
 			r.Names[nn] = corroborateName(ns, k)

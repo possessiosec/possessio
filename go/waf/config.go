@@ -157,8 +157,9 @@ func (c Config) Directives() ([]string, error) {
 		`SecRule REQUEST_FILENAME "@rx ~[0-9]" "id:18021,phase:1,t:none,t:urlDecodeUni,t:urlDecodeUni,t:urlDecodeUni,deny,status:403,log,severity:CRITICAL"`,
 	}
 	if len(c.AllowedMethods) > 0 {
+		// unless the request's application already has its own list (BK-WAF72);
 		// after crs-setup (which only sets the default when the variable is unset) and before the rules read it
-		ds = append(ds, fmt.Sprintf(`SecAction "id:18003,phase:1,pass,nolog,t:none,setvar:'tx.allowed_methods=%s'"`, strings.Join(c.AllowedMethods, " ")))
+		ds = append(ds, fmt.Sprintf(`SecRule &TX:allowed_methods "@eq 0" "id:18003,phase:1,pass,nolog,t:none,setvar:'tx.allowed_methods=%s'"`, strings.Join(c.AllowedMethods, " ")))
 	}
 	ds = append(ds, bodyShapeRules...)
 	ds = append(ds, "Include @owasp_crs/*.conf")

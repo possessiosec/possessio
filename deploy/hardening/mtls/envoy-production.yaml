@@ -210,6 +210,14 @@ static_resources:
                 # XFCC de fora descartado e não reescrito: o gate recebe o certificado pelo ext_authz
                 # (include_peer_certificate). Se passar a SANITIZE_SET, só cert e uri, nunca chain (BK-EX22).
                 forward_client_cert_details: SANITIZE
+                # BK-BAN42: o id do pedido é sempre o gerado aqui. O do cliente sai antes, porque o
+                # preserve_external_request_id sozinho só vale com use_remote_address, que o modo Cloudflare desliga.
+                early_header_mutation_extensions:
+                  - name: envoy.http.early_header_mutation.header_mutation
+                    typed_config:
+                      "@type": type.googleapis.com/envoy.extensions.http.early_header_mutation.header_mutation.v3.HeaderMutation
+                      mutations:
+                        - remove: x-request-id
                 generate_request_id: true
                 preserve_external_request_id: false
                 # Recusas da borda (S-0052, BK-BAN12): uma linha por 403/413, com o endereço que o Envoy decidiu, o par

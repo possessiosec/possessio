@@ -68,6 +68,11 @@ type Route struct {
 	MaxParts       int              `json:"max_parts"`
 	MaxPartHeaders int              `json:"max_part_headers"`
 	MaxList        map[string]int   `json:"max_list"`
+	// Files is what each static directory served (directory hash -> extension hashes), Exts every extension of the
+	// route and Loose the directories that also answered names that are not files (BK-PM36).
+	Files map[string]map[string]bool `json:"files,omitempty"`
+	Exts  map[string]bool            `json:"exts,omitempty"`
+	Loose map[string]bool            `json:"loose,omitempty"`
 }
 
 // Site is what the model learned about one site.
@@ -86,6 +91,12 @@ type Model struct {
 	Sites   map[string]*Site `json:"sites"`
 	// Provenance is set by the corroborated learner (BK-PM20..PM26); a model of the plain learner has none.
 	Provenance *Provenance `json:"provenance,omitempty"`
+	// FileTypes says enough was learned about files to judge them. Without it (a model from before BK-PM36, or one
+	// whose log is still mostly from before it) the files are not judged, and serve raises an alarm (BK-PM38).
+	// FilesLearned and FilesSources are the learned requests whose line had the file fields, and their sources.
+	FileTypes    bool `json:"file_types,omitempty"`
+	FilesLearned int  `json:"files_learned,omitempty"`
+	FilesSources int  `json:"files_sources,omitempty"`
 }
 
 // keyIDLabel is the message keyed to name a key: the id says which key made the hashes, never the key.
@@ -106,6 +117,11 @@ func (m *Model) KeyMatches(key []byte) bool {
 
 func New() *Model { return &Model{Format: Format, Sites: map[string]*Site{}} }
 
+func newRoute() *Route {
+	return &Route{Media: map[string]bool{}, Encodings: map[string]bool{}, Names: map[string]*Name{}, MaxList: map[string]int{},
+		Files: map[string]map[string]bool{}, Exts: map[string]bool{}, Loose: map[string]bool{}}
+}
+
 // Learn adds one shape. A shape that does not decode or is above a limit teaches nothing (BK-PM6).
 func (m *Model) Learn(s Shape) bool {
 	if s.Invalid != "" || s.Limit != "" {
@@ -118,9 +134,14 @@ func (m *Model) Learn(s Shape) bool {
 	}
 	r := site.Routes[s.Route]
 	if r == nil {
-		r = &Route{Media: map[string]bool{}, Encodings: map[string]bool{}, Names: map[string]*Name{}, MaxList: map[string]int{}}
+		r = newRoute()
 		site.Routes[s.Route] = r
 	}
+	if s.Files {
+		m.FilesLearned++
+		r.learnFile(s)
+	}
+	m.FileTypes = m.FilesLearned == m.Learned+1 // every line had them; a learner with a policy decides by volume
 	r.Media[s.Media] = true
 	r.Encodings[s.Encoding] = true
 	r.Chunked = r.Chunked || s.Chunked
@@ -171,6 +192,7 @@ const (
 	ReasonMalformed   = "malformed"      // does not decode
 	ReasonHeader      = "unknown_header" // non-standard header never seen on the site
 	ReasonRoute       = "unknown_route"  // site or route never seen
+	ReasonFile        = "unknown_file"   // a file type its directory never served (BK-PM37)
 	ReasonMedia       = "unknown_media"
 	ReasonEncoding    = "unknown_encoding"
 	ReasonChunked     = "chunked"
@@ -207,6 +229,9 @@ func (m *Model) Judge(s Shape) []Reason {
 	r := site.Routes[s.Route]
 	if r == nil {
 		return append(out, Reason{Code: ReasonRoute})
+	}
+	if m.FileTypes && s.Files && !r.knownFile(s) {
+		out = append(out, Reason{Code: ReasonFile})
 	}
 	if !r.Media[s.Media] {
 		out = append(out, Reason{Code: ReasonMedia})
@@ -245,6 +270,12 @@ func (m *Model) Judge(s Shape) []Reason {
 		}
 		if len(vs) > 1 && !strings.HasSuffix(name, "[]") && !n.Repeated {
 			out = append(out, Reason{ReasonRepeated, name})
+		}
+		if ok, covered := engineIOParam(s, name, vs); covered {
+			if !ok {
+				out = append(out, Reason{ReasonClass, name})
+			}
+			continue
 		}
 		limit := max(2*n.MaxLen, 16)
 		enum, free := n.enumeration(), n.free()
@@ -310,9 +341,20 @@ func Parse(raw []byte) (*Model, error) {
 			return nil, errBad("key_id")
 		}
 	}
+	if v, ok := obj["file_types"]; ok {
+		if m.FileTypes, ok = v.(bool); !ok {
+			return nil, errBad("file_types")
+		}
+	}
 	var c counts
 	m.Learned = c.num("learned", obj["learned"])
 	m.Sources = c.num("sources", obj["sources"])
+	if v, ok := obj["files_learned"]; ok {
+		m.FilesLearned = c.num("files_learned", v)
+	}
+	if v, ok := obj["files_sources"]; ok {
+		m.FilesSources = c.num("files_sources", v)
+	}
 	if v, ok := obj["provenance"]; ok {
 		po, ok := v.(map[string]any)
 		if !ok {
@@ -355,7 +397,17 @@ func Parse(raw []byte) (*Model, error) {
 			r := &Route{Media: bools(ro["media"]), Encodings: bools(ro["encodings"]), Chunked: chunked,
 				Names: map[string]*Name{}, MaxFields: c.num("max_fields", ro["max_fields"]),
 				MaxParts: c.num("max_parts", ro["max_parts"]), MaxPartHeaders: c.num("max_part_headers", ro["max_part_headers"]),
-				MaxList: c.ints("max_list", ro["max_list"])}
+				MaxList: c.ints("max_list", ro["max_list"]), Files: map[string]map[string]bool{},
+				Exts: bools(ro["exts"]), Loose: bools(ro["loose"])}
+			if fv, has := ro["files"]; has {
+				fo, ok := fv.(map[string]any)
+				if !ok {
+					return nil, errBad("files")
+				}
+				for d, es := range fo {
+					r.Files[d] = bools(es)
+				}
+			}
 			names, ok := ro["names"].(map[string]any)
 			if !ok {
 				return nil, errBad("names")

@@ -282,3 +282,30 @@ func TestAppsBackendHostKept(t *testing.T) {
 		t.Fatalf("%v %+v", err, next)
 	}
 }
+
+// BK-WAF72, BK-WAF73: POSSESSIO_APP_n_EXTRA_METHODS is read, written back and kept when the screen edits the application;
+// what apps.sh refuses is refused.
+func TestAppsExtraMethodsKept(t *testing.T) {
+	text := appsEnv + "POSSESSIO_APP_2_EXTRA_METHODS=PUT,DELETE\n"
+	apps, err := parseApps(text)
+	if err != nil || apps[1].ExtraMethods != "PUT,DELETE" || apps[0].ExtraMethods != "" {
+		t.Fatalf("%v %+v", err, apps)
+	}
+	again, err := parseApps(renderApps(apps))
+	if err != nil || again[1] != apps[1] {
+		t.Fatalf("round trip: %v %+v", err, again)
+	}
+	r, ck := newAppsRig(t)
+	if err := os.WriteFile(filepath.Join(r.dir, "apps.env"), []byte(text), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	_, out, body := preview(t, r, ck, limitList())
+	if !strings.Contains(out.File, "POSSESSIO_APP_2_EXTRA_METHODS=PUT,DELETE\n") || strings.Contains(out.File, "POSSESSIO_APP_1_EXTRA_METHODS") {
+		t.Fatalf("an edit on the screen lost the methods: %s", body)
+	}
+	for _, bad := range []string{"put", "PUT,", "PUT,PUT", "TRACE", "GET"} {
+		if _, err := parseApps(appsEnv + "POSSESSIO_APP_2_EXTRA_METHODS=" + bad + "\n"); err == nil || err.Error() != "apps: api extra_methods" {
+			t.Errorf("%s: %v", bad, err)
+		}
+	}
+}

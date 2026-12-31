@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -116,6 +117,29 @@ func TestLoadPositiveOtherKey(t *testing.T) {
 	p, _, warn, err = loadPositive(f, keyA, 65536, now)
 	if err != nil || p.Model == nil || p.Block || !strings.Contains(warn, "model "+positive.Fingerprint(old)+" key=none") {
 		t.Errorf("model without key id: block=%t warn=%q err=%v", p.Block, warn, err)
+	}
+}
+
+// PMT-32: an enforcing model from before the file types keeps enforcing the rest, and serve says that its static
+// directories are not judged (BK-PM38, ST-1363).
+func TestLoadPositiveWithoutFileTypes(t *testing.T) {
+	dir := t.TempDir()
+	key := []byte("0123456789abcdef0123456789abcdef")
+	f := positiveFlags{model: filepath.Join(dir, "model.json"), state: filepath.Join(dir, "state.json")}
+	now := time.Date(2026, 12, 10, 0, 0, 0, 0, time.UTC)
+	raw := []byte(regexp.MustCompile(`,"file(_types|s_learned|s_sources)":[a-z0-9]+`).ReplaceAllString(string(learnedModel(t, key)), ""))
+	if strings.Contains(string(raw), "file_types") || strings.Contains(string(raw), "files_") {
+		t.Fatalf("the model still has the mark: %s", raw)
+	}
+	state := `{"mode":"enforce","model":"` + positive.Fingerprint(raw) + `","observe_since":"2026-12-01T00:00:00Z"}`
+	for path, b := range map[string][]byte{f.model: raw, f.state: []byte(state)} {
+		if err := os.WriteFile(path, b, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	p, _, warn, err := loadPositive(f, key, 65536, now)
+	if err != nil || !p.Block || !strings.Contains(warn, "positive model "+positive.Fingerprint(raw)+" does not judge files yet, the rest is judged: file types from 0 of 10000 requests and 0 of 50 sources") {
+		t.Errorf("block=%t warn=%q err=%v", p.Block, warn, err)
 	}
 }
 

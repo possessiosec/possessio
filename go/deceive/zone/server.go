@@ -125,7 +125,7 @@ func handle(w http.ResponseWriter, r *http.Request, z *Zone, capacity *CapacityL
 	if rec != nil {
 		record(rec, session, r, path, body, cut, h.Response)
 	}
-	drip := h.Plan.DripBytesPerSecond
+	drip := fitDrip(h.Plan.DripBytesPerSecond, len(h.Response.Body), h.Plan.Latency)
 	// bomba de compressão só no transporte (BK-TRAP22): depois de gravar o conteúdo real no cofre, troca o corpo por
 	// um gzip que infla até um teto na memória de quem descomprime. Mandamos o corpo pequeno de uma vez.
 	if sq := z.Squeeze(); sq != nil {

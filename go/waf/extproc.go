@@ -53,9 +53,14 @@ func (s *ExtProc) Mode() Mode { return s.inspector.Load().cfg.Mode }
 // its headers; a body message on such a stream is refused.
 const UpgradeMetadataKey = "x-possessio-upgrade"
 
+// ProviderMetadataKey is the gRPC metadata key the edge sets when only a known provider can connect to it, or to the
+// proxies in front of it (BK-PM39). The positive model then takes the headers that provider adds as the provider's.
+const ProviderMetadataKey = "x-possessio-provider"
+
 func (s *ExtProc) Process(stream extprocv3.ExternalProcessor_ProcessServer) error {
 	in := s.inspector.Load()
-	req := Request{Platform: streamPlatform(stream.Context()), BodyLimit: streamValue(stream.Context(), bodylimit.MetadataKey)}
+	req := Request{Platform: streamPlatform(stream.Context()), BodyLimit: streamValue(stream.Context(), bodylimit.MetadataKey),
+		Methods: streamValue(stream.Context(), MethodsMetadataKey), Provider: streamValue(stream.Context(), ProviderMetadataKey)}
 	// BK-WS03: the edge's WebSocket route asks for no body and says so in metadata the client cannot reach; the
 	// handshake is decided on its headers. The client's own Upgrade header never skips the body.
 	upgrade := streamValue(stream.Context(), UpgradeMetadataKey) == "websocket"

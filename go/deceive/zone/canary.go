@@ -49,9 +49,14 @@ func (c *CanaryMint) Mint(session, context string) string {
 	nonce := mac(c.key, []byte("nonce\x00"+session+"\x00"+context))[:12]
 	tag := mac(c.key, []byte("canary\x00"), nonce)[:12]
 	token := base64.RawURLEncoding.EncodeToString(append(append([]byte(nil), nonce...), tag...))
+	c.remember(token[:16], session)
+	return token
+}
+
+// remember registra a sessão que recebeu o valor, esquecendo o mais antigo quando o registro enche.
+func (c *CanaryMint) remember(k, session string) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	k := token[:16]
 	if _, ok := c.ledger[k]; !ok {
 		c.order = append(c.order, k)
 		if len(c.order) > maxLedger {
@@ -60,7 +65,6 @@ func (c *CanaryMint) Mint(session, context string) string {
 		}
 	}
 	c.ledger[k] = session
-	return token
 }
 
 // IsCanary diz se o valor começa com um canary desta chave (o resto pode ser enchimento).

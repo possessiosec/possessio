@@ -6,12 +6,12 @@
 
 A tabela é uma busca por identificadores. **Atacada pela bateria**: um caso da bateria cita a ameaça. **Citada por testes**: algum teste cita a ameaça. **Testes das regras dela**: algum teste cita ao menos uma das regras que a mitigam. **Só no modelo formal**: só o Lean a cita. **Sem teste automatizado**: nada a cita; é lacuna de cobertura, não falha conhecida. Um teste que cita uma ameaça mostra que alguém escreveu um teste com ela em mente, não que o teste basta. Parte das ameaças foi escrita depois do caso de bateria que as cita.
 
-**894 ameaças** definidas em tabela, 407 delas com nota de risco antes da mitigação.
+**904 ameaças** definidas em tabela, 409 delas com nota de risco antes da mitigação.
 
 | | atacada pela bateria | citada por testes | testes das regras dela | só no modelo formal | sem teste automatizado |
 |---|---|---|---|---|---|
-| Todas | 69 | 422 | 251 | 4 | 148 |
-| Com nota de risco | 61 | 159 | 143 | 4 | 40 |
+| Todas | 69 | 430 | 252 | 4 | 149 |
+| Com nota de risco | 61 | 159 | 144 | 4 | 41 |
 
 | ST | Ameaça | Risco | Regras | Bateria | Testes que citam | Regras com teste | Lean | Estado |
 |---|---|---|---|---|---|---|---|---|
@@ -909,3 +909,13 @@ A tabela é uma busca por identificadores. **Atacada pela bateria**: um caso da 
 | ST-1350 | A chave se perde num reinício ou é gerada de novo: nenhum hash aprendido casa, então o modelo nunca pode bloquear e precisa ser aprendido de novo | — | 2 | — | 2 | 2/2 | — | citada por testes |
 | ST-1351 | Uma pessoa promove à mão um modelo que não está pronto, ou ninguém sabe quem fez e por quê: usuários reais são recusados | — | 3 | — | — | 3/3 | — | testes das regras dela |
 | ST-1352 | Ligar o modelo quebra o WAF (arquivo da chave ausente, montagem errada, opção que o WAF recusa) e a borda perde o WAF | — | 1 | — | 1 | 1/1 | — | citada por testes |
+| ST-1360 | Um ataque vai numa mensagem de polling do socket.io, cujo corpo `text/plain` nenhuma regra lê, ou num pacote ou codificação que o WAF decodifica di… | Medium | 0 | — | — | 0/0 | — | sem teste automatizado |
+| ST-1361 | Um cliente socket.io é recusado em `enforce` porque o id de sessão ou o anticache tem um caractere, um tamanho ou um valor que a janela de aprendiz… | — | 1 | — | 1 | 1/1 | — | citada por testes |
+| ST-1362 | Um arquivo que não devia estar ali (backup, dump, arquivo de estado, fonte) fica num diretório estático e é servido, porque a rota dele é conhecida | — | 2 | — | 1 | 2/2 | — | citada por testes |
+| ST-1363 | Depois de uma atualização, um modelo sem tipos de arquivo recusa todo arquivo estático, ou protege menos do que a versão diz sem avisar | — | 1 | — | 2 | 1/1 | — | citada por testes |
+| ST-1364 | Um método aberto para uma aplicação (`DELETE` numa API REST) abre em outra atrás do mesmo WAF, ou um cliente declara um para si | Low | 2 | — | — | 2/2 | — | testes das regras dela |
+| ST-1366 | Um modelo aprendido antes de a Cloudflare ir para a frente recusa todo pedido pelos cabeçalhos que ela acrescenta; ou um cliente forja esses cabeça… | — | 1 | — | 2 | 1/1 | — | citada por testes |
+| ST-1367 | Os hashes falsos denunciam a jaula: 59 caracteres, letras que o bcrypt não usa, o mesmo final em toda linha | — | 1 | — | 1 | 1/1 | — | citada por testes |
+| ST-1368 | A borda corta uma resposta gotejada no tempo limite da rota, e um JSON pela metade avisa o atacante de que há algo errado | — | 1 | — | 1 | 1/1 | — | citada por testes |
+| ST-1369 | O caminho de uma rota declarada vem escrito de outro jeito que a aplicação lê igual, e o pedido sai do contrato e dos patches virtuais da rota num … | — | 1 | — | 1 | 1/1 | — | citada por testes |
+| ST-1370 | Um cliente escolhe o id do pedido: as recusas dele não contam para o banimento, ou dois pedidos dividem um id e a prontidão do WAF junta as linhas … | — | 1 | — | 1 | 1/1 | — | citada por testes |

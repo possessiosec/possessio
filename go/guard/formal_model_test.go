@@ -98,7 +98,7 @@ func TestGuardFormalModel(t *testing.T) {
 		if probe.headers() != nil {
 			t.Fatalf("%s: cabeçalhos ambíguos", rq.name)
 		}
-		route, _ := c.match(r.method, tg.raw)
+		route, _, _ := c.match(r.method, tg)
 		if route == nil {
 			t.Fatalf("%s: sem rota", rq.name)
 		}

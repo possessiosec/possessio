@@ -160,6 +160,49 @@ func TestRuleSetVersionMatchesGoMod(t *testing.T) {
 	}
 }
 
+// BK-BAN42, ST-1370: the edge drops the x-request-id a client sends, before it generates its own. Without a remote address
+// of its own (the client address read from a header, as behind Cloudflare), Envoy keeps the received value whatever
+// preserve_external_request_id says, and the value goes into the refusal line, the readiness log and the WAF log.
+func TestTheEdgeDropsTheRequestIDOfTheClient(t *testing.T) {
+	for _, f := range []string{"deploy/hardening/mtls/envoy-production.yaml", "deploy/envoy/envoy.yaml"} {
+		raw, err := os.ReadFile(filepath.Clean(filepath.Join("..", "..", f)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		good := string(raw)
+		if err := checkRequestID(good); err != nil {
+			t.Errorf("%s: %v", f, err)
+			continue
+		}
+		for name, bad := range map[string]string{
+			"no removal":   strings.Replace(good, "- remove: x-request-id", "- remove: x-other", 1),
+			"no generated": strings.Replace(good, "generate_request_id: true", "generate_request_id: false", 1),
+			"preserved":    strings.Replace(good, "preserve_external_request_id: false", "preserve_external_request_id: true", 1),
+		} {
+			if bad == good || checkRequestID(bad) == nil {
+				t.Errorf("%s, %s: accepted", f, name)
+			}
+		}
+	}
+}
+
+// checkRequestID checks the first connection manager, the public listener: the removal is an early mutation (before the
+// id is generated), not a filter or a route rule, which run after it.
+func checkRequestID(s string) error {
+	i := strings.Index(s, "early_header_mutation_extensions:")
+	if i < 0 || i > strings.Index(s, "http_filters:") {
+		return errors.New("no early header mutation in the public listener")
+	}
+	e := strings.Index(s[i:], "generate_request_id:")
+	if e < 0 || strings.Count(s[i:i+e], "- remove: x-request-id\n") != 1 {
+		return errors.New("the x-request-id of the client is not removed")
+	}
+	if !strings.HasPrefix(s[i+e:], "generate_request_id: true\n") || !strings.Contains(s[i+e:i+e+200], "preserve_external_request_id: false\n") {
+		return errors.New("the edge does not generate the x-request-id")
+	}
+	return nil
+}
+
 // BK-WAF23, BK-WAF31: the production edge (template of apps.sh) logs every request, allowed or not, in the reference
 // JSON format, so possessio-waf evaluate can count the gate-allowed requests. Before, it only logged 403 and 413, and
 // the readiness stayed at too_early forever. No path, query or header of the request: the path only leaves in the WAF

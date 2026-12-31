@@ -31,7 +31,7 @@ possessio-waf evaluate -state estado.json -waf-log waf.log -access-log access.lo
 # sai 10 = promover: escreva {"mode":"enforce"} em possessio-waf.json; 11 = regras novas, recomeçar a contagem
 ```
 
-`estado.json` é `{"mode":"monitor","monitor_since":"2026-11-29T00:00:00Z","rule_set":"coraza-3.8.1+crs-4.25.0+possessio-6"}`
+`estado.json` é `{"mode":"monitor","monitor_since":"2026-11-29T00:00:00Z","rule_set":"coraza-3.8.1+crs-4.25.0+possessio-7"}`
 (com `hold_until` depois de um rebaixamento manual). O critério está no BK-WAF32: 72 h, 10 000 requisições permitidas
 pelo gate de 50 origens, no máximo 0,1 % que o WAF teria bloqueado. Nunca há rebaixamento automático.
 

@@ -615,6 +615,11 @@ cp "$T/apps.env" "$T/px.env"; printf 'POSSESSIO_EDGE_CLIENT_IP=proxies\nPOSSESSI
 H_OUT=$(sh "$C/apps.sh" render "$T/px.env" "$T/gate.json" "$T/envoy-px.yaml" 2>&1); H_RC=$?; h_expect "proxies: gera a borda" 0 ""
 grep -q '{ address_prefix: "10.20.0.0", prefix_len: 16 }, { address_prefix: "192.0.2.0", prefix_len: 24 }' "$T/envoy-px.yaml" && grep -q 'xff_num_trusted_hops: 2 ' "$T/envoy-px.yaml" \
   && h_pass "proxies: faixas e saltos do arquivo" || h_failed "borda com proxies" "$(grep clientip "$T/envoy-px.yaml")"
+# BK-BAN42: nos três modos a borda apaga o x-request-id recebido antes de gerar o dela.
+for x in envoy envoy-cf envoy-px; do
+  [ "$(grep -c -- '- remove: x-request-id$' "$T/$x.yaml")" = 1 ] && grep -q 'generate_request_id: true$' "$T/$x.yaml" \
+    && h_pass "$x: o id do pedido é sempre o da borda" || h_failed "$x: a borda aceita o x-request-id do cliente"
+done
 for x in 'POSSESSIO_EDGE_CLIENT_IP=proxies' 'POSSESSIO_EDGE_CLIENT_IP=proxies\nPOSSESSIO_EDGE_PROXY_CIDRS=0.0.0.0/0' \
          'POSSESSIO_EDGE_CLIENT_IP=proxies\nPOSSESSIO_EDGE_PROXY_CIDRS=2001:db8::/32' 'POSSESSIO_EDGE_CLIENT_IP=proxies\nPOSSESSIO_EDGE_PROXY_CIDRS=10.0.0.0/8\nPOSSESSIO_EDGE_PROXY_HOPS=4' \
          'POSSESSIO_EDGE_CLIENT_IP=cloudflare\nPOSSESSIO_EDGE_PROXY_HOPS=2' 'POSSESSIO_EDGE_CLIENT_IP=everyone' 'POSSESSIO_EDGE_PROXY_CIDRS=10.0.0.0/8' \

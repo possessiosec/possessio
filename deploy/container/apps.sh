@@ -19,6 +19,9 @@
 # passam pelo WAF nem pelo gate.
 # Opcional: POSSESSIO_APP_n_IDLE_TIMEOUT, segundos de 5 a 60 (padrão 15), prazo de inatividade e de resposta da rota
 # da aplicação, para long polling (BK-WS05).
+# Opcional: POSSESSIO_APP_n_EXTRA_METHODS=PUT,PATCH,DELETE (um, dois ou os três), os métodos que esta aplicação usa além
+# de GET, HEAD, POST e OPTIONS; sem ela, o WAF recusa os três (regra 911100 do CRS, BK-WAF72). O conteúdo segue
+# inspecionado. Vai ao WAF como metadado do stream desta aplicação.
 # Dele saem a configuração do gate (uma rota por aplicação) e a da borda (um host virtual e um destino por aplicação).
 # O assistente de instalação escreve o primeiro apps.env; a console prepara os seguintes; quem aplica é um admin
 # no servidor da proteção, com este comando. A console nunca escreve aqui.
@@ -64,6 +67,11 @@
 # da direita (1 a 3; com cloudflare, sempre 1). Só faixas IPv4: a borda escuta em 0.0.0.0; deixe a origem só com
 # registro A na Cloudflare, para ela conectar por IPv4.
 #
+# Fornecedor atrás dos proxies (BK-PM39), só com proxies: POSSESSIO_EDGE_PROVIDER=cloudflare quando quem conecta nesses
+# proxies é a Cloudflare (um túnel, um balanceador atrás dela). O modelo positivo do WAF passa a tratar os cabeçalhos que
+# a Cloudflare acrescenta como dela, e não do cliente; com POSSESSIO_EDGE_CLIENT_IP=cloudflare já é assim. Sem a
+# declaração eles seguem desconhecidos.
+#
 # Prova de origem (S-0052, BK-BAN19), só com cloudflare: POSSESSIO_EDGE_ORIGIN_PROOF=off (padrão) | log | require.
 # Com log ou require, a borda valida o certificado que a Cloudflare apresenta (Authenticated Origin Pulls, gerado por
 # cloudflare.sh) contra $POSSESSIO_PKI_DIR/envoy/cloudflare-origin-ca.crt; log registra quem chega sem ele, require
@@ -87,13 +95,13 @@ PKI=${POSSESSIO_PKI_DIR:-$CONF/pki}
 TEMPLATE_DEFAULT="$BUNDLE/deploy/hardening/mtls/envoy-production.yaml"
 
 die() { echo "apps: $1" >&2; exit "${2:-1}"; }
-usage() { sed -n '26,53p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2; }
+usage() { sed -n '29,56p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2; }
 
 # Teto de aplicações (BK-CD92): POSSESSIO_APPS_MAX, o mesmo número de go/applimit.
 # shellcheck disable=SC1091  # lib/apps-max.sh: POSSESSIO_APPS_MAX, apps_index_ok
 . "$HERE/lib/apps-max.sh"
 # Só chaves conhecidas, nunca executa o arquivo (mesma regra das respostas do assistente, BK-CD67).
-KEYS='POSSESSIO_(APPS|EDGE_(CLIENT_IP|PROXY_CIDRS|PROXY_HOPS|ORIGIN_PROOF|TRAP_HOST|TRAP_MODE|SECRET_FILES)|CHALLENGE_(PROVIDER|WHEN|SITE_KEY|HOSTNAME|ACTION)|APP_[1-9][0-9]{0,2}_(NAME|HOST|BACKEND_HOST|UPSTREAM|PREFIX|MODE|OWNER|SET_AT|EXPIRES|PLATFORM|RELAY|BODY_LIMIT|WEBSOCKET|IDLE_TIMEOUT))'
+KEYS='POSSESSIO_(APPS|EDGE_(CLIENT_IP|PROXY_CIDRS|PROXY_HOPS|PROVIDER|ORIGIN_PROOF|TRAP_HOST|TRAP_MODE|SECRET_FILES)|CHALLENGE_(PROVIDER|WHEN|SITE_KEY|HOSTNAME|ACTION)|APP_[1-9][0-9]{0,2}_(NAME|HOST|BACKEND_HOST|UPSTREAM|PREFIX|MODE|OWNER|SET_AT|EXPIRES|PLATFORM|RELAY|BODY_LIMIT|WEBSOCKET|IDLE_TIMEOUT|EXTRA_METHODS))'
 load() {
   [ -r "$1" ] || die "arquivo $1 não encontrado" 2
   # Confere todas as chaves e valores de uma vez (um grep e um awk, não dois por linha: com 128 aplicações são mais
@@ -173,6 +181,12 @@ validate() {
     if ! ok "$idle" '[1-9][0-9]?' || [ "$idle" -lt 5 ] || [ "$idle" -gt 60 ]; then
       die "aplicação $name: IDLE_TIMEOUT $idle inválido (segundos, de 5 a 60)" 2
     fi
+    # Métodos além dos quatro de toda aplicação (BK-WAF72, BK-WAF73): só estes três, cada um uma vez.
+    eval "mts=\${POSSESSIO_APP_${n}_EXTRA_METHODS:-}"
+    if [ -n "$mts" ]; then
+      ok "$mts" '(PUT|PATCH|DELETE)(,(PUT|PATCH|DELETE)){0,2}' && [ -z "$(printf '%s\n' "$mts" | tr ',' '\n' | sort | uniq -d)" ] ||
+        die "aplicação $name: EXTRA_METHODS $mts inválido (PUT, PATCH e DELETE, separados por vírgula, sem repetir)" 2
+    fi
     n=$((n + 1))
   done
   validate_clientip
@@ -232,6 +246,11 @@ validate_clientip() {
       done
       [ "$c" -ge 1 ] && [ "$c" -le 32 ] || die "de 1 a 32 faixas de proxy" 2 ;;
     *) die "POSSESSIO_EDGE_CLIENT_IP: direct, cloudflare ou proxies" 2 ;;
+  esac
+  case "${POSSESSIO_EDGE_PROVIDER:-}" in
+    '') ;;
+    cloudflare) [ "$cip" != direct ] || die "POSSESSIO_EDGE_PROVIDER só com proxies (com clientes diretos qualquer um poria os cabeçalhos)" 2 ;;
+    *) die "POSSESSIO_EDGE_PROVIDER: só cloudflare" 2 ;;
   esac
   case "${POSSESSIO_EDGE_ORIGIN_PROOF:-off}" in
     off) ;;
@@ -548,6 +567,14 @@ render() {
     if [ "$lim" != 65536 ]; then
       meta="$meta${meta:+, }{ key: x-possessio-body-limit, value: \"$lim\" }"
       vlim="per_request_buffer_limit_bytes: $lim" elim="start: $((lim + 1)),"
+    fi
+    # Métodos declarados (BK-WAF72): o mesmo caminho.
+    eval "mts=\${POSSESSIO_APP_${n}_EXTRA_METHODS:-}"
+    [ -z "$mts" ] || meta="$meta${meta:+, }{ key: x-possessio-methods, value: \"$mts\" }"
+    # Fornecedor na frente (BK-PM39): só quando a cadeia de filtros só aceita as faixas dele, ou as dos proxies e o
+    # operador declarou quem está atrás deles.
+    if [ "${POSSESSIO_EDGE_CLIENT_IP:-direct}" = cloudflare ] || [ "${POSSESSIO_EDGE_PROVIDER:-}" = cloudflare ]; then
+      meta="$meta${meta:+, }{ key: x-possessio-provider, value: cloudflare }"
     fi
     if [ -n "$meta" ]; then
       perfil="                      typed_per_filter_config:

@@ -33,9 +33,10 @@ var (
 	wafUnreadRe  = regexp.MustCompile(`^` + wafLogTS + `possessio-waf: ALARM mode file unreadable, keeping mode=(monitor|enforce): .*$`)
 	wafCompileRe = regexp.MustCompile(`^` + wafLogTS + `possessio-waf: ALARM cannot compile mode=(monitor|enforce), keeping mode=(monitor|enforce): .*$`)
 	// Modelo positivo julgado com outra chave (BK-PM13): observa em vez de recusar tudo; os ids não são a chave.
-	wafPosKeyRe = regexp.MustCompile(`^` + wafLogTS + `possessio-waf: ALARM positive key mismatch: model [0-9a-f]{16} key=([0-9a-f]{16}|none) in use key=[0-9a-f]{16}, observing$`)
-	goLogTimeRe = regexp.MustCompile(`^([0-9]{4}/[0-9]{2}/[0-9]{2} [0-9]{2}:[0-9]{2}:[0-9]{2}) `)
-	envoyTimeRe = regexp.MustCompile(`^\[([0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}:[0-9]{2}\.[0-9]{3})\]`)
+	wafPosKeyRe   = regexp.MustCompile(`^` + wafLogTS + `possessio-waf: ALARM positive key mismatch: model [0-9a-f]{16} key=([0-9a-f]{16}|none) in use key=[0-9a-f]{16}, observing$`)
+	wafPosFilesRe = regexp.MustCompile(`^` + wafLogTS + `possessio-waf: ALARM positive model [0-9a-f]{16} does not judge files yet, the rest is judged: file types from [0-9]+ of [0-9]+ requests and [0-9]+ of [0-9]+ sources, none above [0-9.]+%; keep learning$`)
+	goLogTimeRe   = regexp.MustCompile(`^([0-9]{4}/[0-9]{2}/[0-9]{2} [0-9]{2}:[0-9]{2}:[0-9]{2}) `)
+	envoyTimeRe   = regexp.MustCompile(`^\[([0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}:[0-9]{2}\.[0-9]{3})\]`)
 )
 
 func wafTime(line string) time.Time {
@@ -107,6 +108,10 @@ func (w *WAF) Parse(line string) ([]telemetry.Raw, error) {
 	if wafPosKeyRe.MatchString(line) {
 		return []telemetry.Raw{{Source: "waf", Type: "waf.alarm", Outcome: "alert", Level: "alert", At: at, Component: "waf",
 			Reason: "waf.POSITIVE_KEY_MISMATCH", Attrs: map[string]any{"alarm": "positive_key_mismatch"}}}, nil
+	}
+	if wafPosFilesRe.MatchString(line) {
+		return []telemetry.Raw{{Source: "waf", Type: "waf.alarm", Outcome: "alert", Level: "alert", At: at, Component: "waf",
+			Reason: "waf.POSITIVE_NO_FILE_TYPES", Attrs: map[string]any{"alarm": "positive_no_file_types"}}}, nil
 	}
 	w.Ignored++
 	return nil, nil

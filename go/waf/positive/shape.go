@@ -50,6 +50,8 @@ type Request struct {
 	Path    string // :path, with the query
 	Headers [][2]string
 	Body    []byte
+	// Provider is the provider in front of the edge, as the edge declared it, never as the request says (BK-PM39).
+	Provider string
 }
 
 // SiteOf turns an :authority into the site key: lowercase, without the port, at most 255 bytes.
@@ -86,6 +88,13 @@ type Shape struct {
 	Lists       map[string]int     `json:"lists"`
 	Headers     []string           `json:"headers"` // names of non-standard headers
 	Values      map[string][]Value `json:"values"`
+	// Dir and Ext are keyed hashes of the directory and of the extension of the path of a read; Static says the
+	// extension is one of a static file. Files says the extractor recorded them: shapes logged by a version before
+	// this one did not (BK-PM36, BK-PM38).
+	Dir    string `json:"dir"`
+	Ext    string `json:"ext"`
+	Static bool   `json:"static"`
+	Files  bool   `json:"files"`
 	// Invalid is set when the request does not decode; Limit when it is above a limit. Either is refused.
 	Invalid string `json:"invalid"`
 	Limit   string `json:"limit"`
@@ -159,12 +168,14 @@ func (e Extractor) Extract(r Request) Shape {
 		segs = segs[:l.MaxSegments]
 	}
 	first := ""
+	names := make([]string, 0, len(segs))
 	for i, seg := range segs {
 		d, err := url.PathUnescape(seg)
 		if err != nil {
 			s.Invalid = "path"
 			d = seg
 		}
+		names = append(names, d)
 		if i == 0 {
 			if looksLikeID(d) {
 				first = "{id}"
@@ -176,6 +187,7 @@ func (e Extractor) Extract(r Request) Shape {
 		}
 		add("@p"+strconv.Itoa(i), e.value("text", d))
 	}
+	e.file(&s, r.Method, names)
 	s.Route = fmt.Sprintf("%s %d %q", r.Method, len(segs), first)
 	if query != "" && form(query, func(k, v string) { add(k, e.value("text", v)) }) != nil {
 		s.Invalid = "query"
@@ -193,7 +205,7 @@ func (e Extractor) Extract(r Request) Shape {
 				s.Chunked = true
 			}
 		}
-		if !isStandard(k) && !edgeHeaders[k] {
+		if !isStandard(k) && !edgeHeaders[k] && !providerHeader(r.Provider, k) {
 			s.Headers = append(s.Headers, k)
 		}
 	}

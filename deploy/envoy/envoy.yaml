@@ -217,6 +217,8 @@ static_resources:
             typed_config:
               "@type": type.googleapis.com/envoy.extensions.http.early_header_mutation.header_mutation.v3.HeaderMutation
               mutations:
+              # BK-BAN42: o id do pedido é sempre o gerado aqui; o do cliente sai antes, em qualquer modo de endereço.
+              - remove: x-request-id
               - append:
                   header: { key: possessio-tls-fingerprint, value: "ja3:%TLS_JA3_FINGERPRINT%" }
                   append_action: OVERWRITE_IF_EXISTS_OR_ADD

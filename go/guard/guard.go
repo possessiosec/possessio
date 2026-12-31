@@ -209,7 +209,7 @@ func (e *eval) run() Decision {
 		if badTarget {
 			return e.ambiguousTarget(d)
 		}
-		route, _ := e.set.match(e.r.method, t.raw)
+		route, _, _ := e.set.match(e.r.method, t)
 		if route == nil {
 			return d
 		}
@@ -217,14 +217,21 @@ func (e *eval) run() Decision {
 		e.pathValuesOnly(t)
 		return e.patches(t, d.WouldDeny)
 	}
-	route, known := e.set.match(e.r.method, t.raw)
+	route, known, exact := e.set.match(e.r.method, t)
 	e.route = route
+	if e.set.Complete && !exact {
+		// a grafia não declarada continua rota desconhecida; se o conjunto só observa, os patches da rota que a
+		// aplicação leria ainda valem (BK-G97)
+		d := e.verdict(e.set.Mode, &Violation{"unknown_route", 404, "unknown_route", ""}, "unmatched")
+		if route == nil || !d.Forwards() {
+			return d
+		}
+		e.pathValuesOnly(t)
+		return e.patches(t, d.WouldDeny)
+	}
 	if route == nil {
 		if known {
 			return e.verdict(e.set.Mode, &Violation{"method_not_allowed", 405, "method", ""}, "unmatched")
-		}
-		if e.set.Complete {
-			return e.verdict(e.set.Mode, &Violation{"unknown_route", 404, "unknown_route", ""}, "unmatched")
 		}
 		if !e.policy.Options.patchesOnly {
 			e.g.emit("unknown_route_seen", e.set, e.r.method, "unknown_route", "")

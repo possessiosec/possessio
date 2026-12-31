@@ -101,9 +101,11 @@ sudo sh possessio-install.sh --version <版本> --release-url https://<release> 
 | `POSSESSIO_APP_<n>_UPSTREAM` | 内部目标，`http[s]://host[:port]` | `http://10.0.0.10:80` |
 | `POSSESSIO_APP_<n>_PREFIX` | 网关保护的路径，以 `/` 开头 | `/` |
 | `POSSESSIO_APP_<n>_WEBSOCKET` | 应用使用 WebSocket（socket.io、SignalR）时填 `on`；握手经过 WAF 和网关，握手之后的消息不经过 | `off` |
+| `POSSESSIO_APP_<n>_EXTRA_METHODS` | 应用在 `GET`、`HEAD`、`POST`、`OPTIONS` 之外使用的方法：`PUT`、`PATCH`、`DELETE`，用逗号分隔 | 空 |
 | `POSSESSIO_EDGE_CLIENT_IP` | `direct`（客户端直连此边缘）、`cloudflare`（只有 Cloudflare 的地址段连接；客户端地址取自 `X-Forwarded-For`）、`proxies`（其他代理或负载均衡器） | `direct` |
 | `POSSESSIO_EDGE_PROXY_CIDRS` | 使用 `proxies` 时：代理的 IPv4 地址段，逗号分隔 | 空 |
 | `POSSESSIO_EDGE_PROXY_HOPS` | 使用 `proxies` 时：从右数 `X-Forwarded-For` 的跳数，`1` 到 `3` | `1` |
+| `POSSESSIO_EDGE_PROVIDER` | 使用 `proxies` 时：若这些代理之前是 Cloudflare（隧道、负载均衡器），填 `cloudflare` | 空 |
 | `POSSESSIO_TLS` | `files`（你的 PEM 证书链和私钥）或 `selfsigned`（仅测试，客户端会告警） | `selfsigned` |
 | `POSSESSIO_TLS_CERT`、`POSSESSIO_TLS_KEY` | 使用 `files` 时：PEM 证书链和私钥的绝对路径 | `/root/edge.crt`、`/root/edge.key` |
 | `POSSESSIO_MODE_OWNER` | 监控期负责人的电子邮件 | `seguranca@example.com` |

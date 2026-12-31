@@ -101,9 +101,11 @@ Com `POSSESSIO_ENROLL_DEVICES=on`, roda também o `devices.sh check` nas respost
 | `POSSESSIO_APP_<n>_UPSTREAM` | destino interno, `http[s]://host[:porta]` | `http://10.0.0.10:80` |
 | `POSSESSIO_APP_<n>_PREFIX` | caminho que o gate protege, começando por `/` | `/` |
 | `POSSESSIO_APP_<n>_WEBSOCKET` | `on` se a aplicação usa WebSocket (socket.io, SignalR); o handshake passa pelo WAF e pelo gate, as mensagens depois dele não | `off` |
+| `POSSESSIO_APP_<n>_EXTRA_METHODS` | métodos além de `GET`, `HEAD`, `POST` e `OPTIONS` que a aplicação usa: `PUT`, `PATCH`, `DELETE`, separados por vírgula | vazio |
 | `POSSESSIO_EDGE_CLIENT_IP` | `direct` (clientes conectam nesta borda), `cloudflare` (só as faixas da Cloudflare conectam; cliente vem do `X-Forwarded-For`), `proxies` (outro proxy ou balanceador) | `direct` |
 | `POSSESSIO_EDGE_PROXY_CIDRS` | com `proxies`: faixas IPv4 do proxy, separadas por vírgula | vazio |
 | `POSSESSIO_EDGE_PROXY_HOPS` | com `proxies`: saltos do `X-Forwarded-For` contados da direita, `1` a `3` | `1` |
+| `POSSESSIO_EDGE_PROVIDER` | com `proxies`: `cloudflare` se a Cloudflare está atrás desses proxies (túnel, balanceador) | vazio |
 | `POSSESSIO_TLS` | `files` (sua cadeia e chave PEM) ou `selfsigned` (só teste, os clientes vão alertar) | `selfsigned` |
 | `POSSESSIO_TLS_CERT`, `POSSESSIO_TLS_KEY` | com `files`: caminhos absolutos da cadeia e da chave PEM | `/root/edge.crt`, `/root/edge.key` |
 | `POSSESSIO_MODE_OWNER` | e-mail do dono do período em monitor | `seguranca@example.com` |

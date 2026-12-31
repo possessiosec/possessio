@@ -8,6 +8,8 @@ import (
 	"encoding/hex"
 	"sort"
 	"strings"
+
+	"possessiosec.com/possessio/go/gate"
 )
 
 // Mode é o modo do guard por rota (BK-G12 reusa BK-X1..X6).
@@ -58,7 +60,8 @@ var (
 type RouteContract struct {
 	Method, Path        string
 	segments            []string
-	ContentType         string // "" sem corpo declarado
+	keySegments         []string // o caminho pela chave de casamento do gate (gate.RouteKey, BK-G97)
+	ContentType         string   // "" sem corpo declarado
 	Opaque              bool
 	Body                *Schema
 	PathParams          map[string]*Schema
@@ -76,16 +79,18 @@ type RouteContract struct {
 // Key é "POST /orders".
 func (r *RouteContract) Key() string { return r.Method + " " + r.Path }
 
-func (r *RouteContract) matchesPath(raw []string) bool {
-	if len(raw) != len(r.segments) {
+func (r *RouteContract) matchesPath(raw []string) bool { return segmentsMatch(r.segments, raw) }
+
+func segmentsMatch(template, got []string) bool {
+	if len(got) != len(template) {
 		return false
 	}
-	for k, t := range r.segments {
+	for k, t := range template {
 		if strings.HasPrefix(t, "{") && strings.HasSuffix(t, "}") {
-			if raw[k] == "" {
+			if got[k] == "" {
 				return false
 			}
-		} else if t != raw[k] {
+		} else if t != got[k] {
 			return false
 		}
 	}
@@ -129,22 +134,28 @@ func (c *ContractSet) Route(key string) *RouteContract {
 	return nil
 }
 
-func (c *ContractSet) match(method string, raw []string) (*RouteContract, bool) {
-	var best *RouteContract
-	known := false
+// match acha a rota do pedido. Vale a grafia exata do caminho e, como no gate (ST-115), a que só muda a caixa, a
+// barra final ou a codificação percentual (BK-G97): a aplicação costuma ler as duas como a mesma rota. Ganha a rota
+// mais específica; no empate, a de grafia exata; depois, a primeira na ordem canônica. known diz se algum caminho
+// declarado casa, e exact se algum casa sem variação. O alvo do pedido nunca é reescrito.
+func (c *ContractSet) match(method string, t *target) (best *RouteContract, known, exact bool) {
+	key := strings.Split(gate.RouteKey("/" + strings.Join(t.segments, "/"))[1:], "/")
+	bestExact := false
 	for _, r := range c.Routes {
-		if !r.matchesPath(raw) {
+		same := r.matchesPath(t.raw)
+		if !same && !segmentsMatch(r.keySegments, key) {
 			continue
 		}
-		known = true
+		known, exact = true, exact || same
 		if r.Method != method {
 			continue
 		}
-		if best == nil || r.staticSegments() > best.staticSegments() {
-			best = r
+		if best == nil || r.staticSegments() > best.staticSegments() ||
+			r.staticSegments() == best.staticSegments() && same && !bestExact {
+			best, bestExact = r, same
 		}
 	}
-	return best, known
+	return best, known, exact
 }
 
 func sha256Hex(b []byte) string { h := sha256.Sum256(b); return hex.EncodeToString(h[:]) }
@@ -339,6 +350,7 @@ func compileRoute(m *Object, appMode Mode, cost int64, errs *[]string) *RouteCon
 		return nil
 	}
 	r.segments = strings.Split(path[1:], "/")
+	r.keySegments = strings.Split(gate.RouteKey(path)[1:], "/")
 	return r
 }
 

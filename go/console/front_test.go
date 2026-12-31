@@ -134,6 +134,38 @@ func TestFrontProxies(t *testing.T) {
 	}
 }
 
+// BK-PM39: the provider an admin declared behind the proxies is read, kept while those proxies stay, and dropped with
+// them; what apps.sh refuses is refused.
+func TestEdgeProviderKept(t *testing.T) {
+	const px = "POSSESSIO_EDGE_CLIENT_IP=proxies\nPOSSESSIO_EDGE_PROXY_CIDRS=198.51.100.0/24\nPOSSESSIO_EDGE_PROXY_HOPS=1\n"
+	const line = "POSSESSIO_EDGE_PROVIDER=cloudflare\n"
+	read := func(text string) (EdgeClient, error) {
+		kv, err := readAppsKV(text)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return edgeFromKV(kv)
+	}
+	cur, err := read(px + line)
+	if err != nil || cur.Provider != "cloudflare" || !strings.Contains(cur.lines(), line) {
+		t.Fatalf("%v %+v", err, cur)
+	}
+	same := EdgeClient{Mode: "proxies", CIDRs: []string{"198.51.100.0/24"}, Hops: 2}
+	other := EdgeClient{Mode: "proxies", CIDRs: []string{"192.0.2.0/24"}, Hops: 1}
+	direct := EdgeClient{Mode: "direct"}
+	same.keepTrap(cur)
+	other.keepTrap(cur)
+	direct.keepTrap(cur)
+	if same.Provider != "cloudflare" || other.Provider != "" || direct.Provider != "" {
+		t.Errorf("kept: %q %q %q", same.Provider, other.Provider, direct.Provider)
+	}
+	for _, bad := range []string{line, px + "POSSESSIO_EDGE_PROVIDER=akamai\n"} {
+		if _, err := read(bad); err == nil {
+			t.Errorf("accepted: %s", bad)
+		}
+	}
+}
+
 // BK-CO30, ST-610: the console refuses a token or any unknown field, an unknown provider, proxies wider than /8,
 // proof of origin without Cloudflare, and ranges with Cloudflare (its list comes only from the server).
 func TestFrontRefuses(t *testing.T) {

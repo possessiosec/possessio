@@ -29,6 +29,11 @@ type Request struct {
 	// BodyLimit is the application's body limit from the same stream metadata (bodylimit.MetadataKey, BK-UL05), as
 	// the edge wrote it; empty is Config.BodyLimit.
 	BodyLimit string
+	// Methods are the extra methods the application declared, from the same stream metadata (MethodsMetadataKey,
+	// BK-WAF72), as the edge wrote them; empty is the list of the rule set.
+	Methods string
+	// Provider is the provider in front of the edge, from the same stream metadata (ProviderMetadataKey, BK-PM39).
+	Provider string
 }
 
 // Verdict is the inspector's answer. In monitor, Block is false and WouldBlock says what enforce would do.
@@ -145,8 +150,11 @@ func (in *Inspector) inspectRules(r Request) Verdict {
 		return unreadable
 	}
 	h := head{method: method, path: path, authority: authority, rid: rid}
+	limit := in.cfg.requestLimit(r.BodyLimit)
+	// The CRS reads an Engine.IO polling body decoded, as JSON (BK-WAF70); any other request reads as it came.
+	view, decoded := engineIOView(r, method, path, limit)
 	var crsWould bool
-	it, res := run(in.waf, r, h, in.cfg.requestLimit(r.BodyLimit), func(tx ctypes.Transaction) {
+	it, res := runMethods(in.waf, view, h, limit, in.cfg.requestMethods(r.Methods), func(tx ctypes.Transaction) {
 		crsWould = in.cfg.Mode == ModeMonitor && wouldBlock(tx)
 	})
 	if !res.ok {
@@ -169,24 +177,33 @@ func (in *Inspector) inspectRules(r Request) Verdict {
 	case crsWould:
 		v = Verdict{WouldBlock: true, Status: 403}
 	}
+	// O pedido como veio e, se for Engine.IO, também decodificado: regra de plataforma e patch só ganham o que ler.
+	reads := []Request{r}
+	if decoded {
+		reads = append(reads, view)
+	}
 	// Regras da plataforma marcada pela borda (BK-WAF47): em enforce em qualquer modo do CRS, só acrescentam recusas.
 	if p := in.platforms[r.Platform]; p != nil {
-		it, res := run(p, r, h, 0, nil)
-		if !res.ok {
-			return unreadable
-		}
-		if it != nil {
-			return Verdict{Block: true, WouldBlock: true, Status: 403, Rule: it.RuleID}
+		for _, q := range reads {
+			it, res := run(p, q, h, 0, nil)
+			if !res.ok {
+				return unreadable
+			}
+			if it != nil {
+				return Verdict{Block: true, WouldBlock: true, Status: 403, Rule: it.RuleID}
+			}
 		}
 	}
 	// Patch virtual depois do CRS, em motores à parte (BK-EX55): só pode acrescentar recusas, nunca tirar uma.
 	for _, p := range in.patches {
-		it, res := run(p.waf, r, h, 0, nil)
-		if !res.ok {
-			return unreadable
-		}
-		if it != nil && p.mode == ModeEnforce {
-			return Verdict{Block: true, WouldBlock: true, Status: 403, Rule: it.RuleID}
+		for _, q := range reads {
+			it, res := run(p.waf, q, h, 0, nil)
+			if !res.ok {
+				return unreadable
+			}
+			if it != nil && p.mode == ModeEnforce {
+				return Verdict{Block: true, WouldBlock: true, Status: 403, Rule: it.RuleID}
+			}
 		}
 	}
 	return v
@@ -206,6 +223,11 @@ type runResult struct {
 // tooLarge depois dos cabeçalhos (o motor do CRS, BK-WAF16); com 0, o motor lê o corpo conforme a própria
 // configuração (os motores de patch leem em parte). after vê a transação antes de fechar.
 func run(w coraza.WAF, r Request, h head, bodyLimit int, after func(ctypes.Transaction)) (*ctypes.Interruption, runResult) {
+	return runMethods(w, r, h, bodyLimit, "", after)
+}
+
+// runMethods é run com a lista de métodos que a regra 911100 lê neste pedido (BK-WAF72); vazia, vale a do conjunto.
+func runMethods(w coraza.WAF, r Request, h head, bodyLimit int, methods string, after func(ctypes.Transaction)) (*ctypes.Interruption, runResult) {
 	var tx ctypes.Transaction
 	if requestID.MatchString(h.rid) {
 		tx = w.NewTransactionWithID(h.rid)
@@ -216,6 +238,9 @@ func run(w coraza.WAF, r Request, h head, bodyLimit int, after func(ctypes.Trans
 		tx.ProcessLogging()
 		_ = tx.Close()
 	}()
+	if methods != "" && !allowMethods(tx, methods) {
+		return nil, runResult{}
+	}
 	tx.ProcessConnection(r.Source, 0, "", 0)
 	tx.ProcessURI(h.path, h.method, "HTTP/2.0")
 	if h.authority != "" {

@@ -109,6 +109,10 @@ func loadPositive(f positiveFlags, key []byte, bodyLimit int, now time.Time) (p 
 		p.Block = false
 		warn = keyMismatch(p.Model, key, fp)
 	}
+	if warn == "" && p.Model != nil && !p.Model.FileTypes {
+		// Modelo de antes do BK-PM36: o resto dele segue valendo, os arquivos não são julgados, e isso não passa calado.
+		warn = "positive model " + fp + " does not judge files yet, the rest is judged: " + p.Model.FilesPending(positive.DefaultPolicy()) + "; keep learning"
+	}
 	return p, fmt.Sprintf("%s|%t|%t", fp, p.Block, p.LogShapes), warn, nil
 }
 
@@ -228,7 +232,8 @@ func positiveLearn(args []string) {
 	if err := writeOperatorFile(*out, raw); err != nil {
 		fail(err)
 	}
-	fmt.Printf("{\"model\":%q,\"learned\":%d,\"sources\":%d,\"item_sources\":%d,\"retracted\":%d}\n", positive.Fingerprint(raw), m.Learned, m.Sources, m.Provenance.Corroboration, m.Provenance.Retracted)
+	fmt.Printf("{\"model\":%q,\"learned\":%d,\"sources\":%d,\"item_sources\":%d,\"retracted\":%d,\"files_learned\":%d,\"files_sources\":%d,\"file_types\":%t}\n", positive.Fingerprint(raw),
+		m.Learned, m.Sources, m.Provenance.Corroboration, m.Provenance.Retracted, m.FilesLearned, m.FilesSources, m.FileTypes)
 }
 
 // positiveAppVersion prints the version of the application under -root: the hash of its files (BK-PM28).

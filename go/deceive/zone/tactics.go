@@ -274,7 +274,7 @@ func (t *Tactics) dump(s *SessionState, p probe, budget int) FakeResponse {
 		o.Set("email", "user"+strconv.Itoa(1000+r.intn(9000))+"@"+t.data.ranges.EmailDomains[r.intn(len(t.data.ranges.EmailDomains))])
 		o.Set("account", t.data.ranges.DigitsPrefix+strconv.Itoa(1_000_000+r.intn(8_999_999)))
 		o.Set("balance", strconv.FormatFloat(float64(r.intn(5_000_000))/100, 'f', 2, 64))
-		o.Set("password_hash", "$2b$12$"+t.mint.Mint(s.ID(), "dump\x00"+p.payload+"\x00"+key)+"0123456789abcdefghij")
+		o.Set("password_hash", t.mint.MintBcrypt(s.ID(), "dump\x00"+p.payload+"\x00"+key))
 		o.Set("api_key", t.mint.Mint(s.ID(), "dump-key\x00"+p.payload+"\x00"+key))
 		line := len(schema.MustJSON(o)) + 1
 		if size+line > limit-64 {
