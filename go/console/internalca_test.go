@@ -45,7 +45,8 @@ func TestInternalCABanner(t *testing.T) {
 			t.Errorf("%q: answered without a certificate", p)
 		}
 	}
-	r := newRig(t, "")
+	// The console reads the days against its own clock, and the CAs above are made against the real one.
+	r := newRigAt(t, "", time.Now())
 	op := r.enroll(softauthn.New("localhost", origin), "operador")
 	r.srv.cfg.InternalCA = ca
 	if s := string(r.do("GET", "/api/session", nil, op, nil).body); strings.Contains(s, "internal_ca_days") {
