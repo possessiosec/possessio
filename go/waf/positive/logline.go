@@ -86,6 +86,9 @@ func ParseShapeLine(line string) (string, Shape, bool) {
 	if !s.filesWhole() {
 		s.Dir, s.Ext, s.Static, s.Files = "", "", false, false // learned as a line from before the file fields
 	}
+	if s.Exact = str("exact"); s.Exact != "" && (!s.Files || s.Dir == "" || !fileHash.MatchString(s.Exact)) {
+		return "", Shape{}, false // as an ordinary line it would teach the characters of the name (BK-PM50)
+	}
 	vals, _ := o["values"].(map[string]any)
 	for name, lv := range vals {
 		l, _ := lv.([]any)
@@ -132,7 +135,8 @@ func NewLearner() *Learner {
 
 // Add learns one shape from a source. It says whether the shape taught anything.
 func (l *Learner) Add(s Shape, source string) bool {
-	if !l.m.Learn(s) {
+	// This learner does not know how many sources showed an item, and an exact file needs three (BK-PM50).
+	if s.Exact != "" || !l.m.Learn(s) {
 		return false
 	}
 	l.perSource[source]++

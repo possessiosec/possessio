@@ -150,8 +150,39 @@ func readPositiveState(path string) (positive.State, error) {
 	return st, nil
 }
 
+// ruleHits is what the WAF rules said of each request of the learning log.
+type ruleHits map[string]ruleHit
+
+type ruleHit struct {
+	flagged bool // a rule would refuse it
+	call    bool // rule 933180 matched
+	other   bool // any other rule matched, whatever its severity
+}
+
+func (h ruleHits) add(m waf.Match) {
+	v := h[m.TxID]
+	v.flagged = v.flagged || m.Blocking()
+	switch {
+	case m.Rule == positive.RuleVariableCall:
+		v.call = true
+	case !m.ScoreOnly():
+		v.other = true
+	}
+	h[m.TxID] = v
+}
+
+// onlyCall says whether rule 933180 matched and no other rule did.
+func (v ruleHit) onlyCall() bool { return v.call && !v.other }
+
+// teaches says whether the shape of a request may teach: no rule would refuse it (BK-PM4), or the only rule that
+// matched is 933180 and the shape is an exact file, which teaches nothing but its own path (BK-PM50).
+func (h ruleHits) teaches(tx string, s positive.Shape) bool {
+	v := h[tx]
+	return !v.flagged || s.Exact != "" && v.onlyCall()
+}
+
 // positiveLearn builds a model from the learning log: only shapes of requests the gate allowed with a status below
-// 400 and that no WAF rule would refuse teach (BK-PM4).
+// 400 and that no WAF rule would refuse teach (BK-PM4), except an exact file that only rule 933180 flags (BK-PM50).
 func positiveLearn(args []string) {
 	fs := flag.NewFlagSet("positive-learn", flag.ExitOnError)
 	wafLog := fs.String("waf-log", "", "possessio-waf log with positive-shape lines")
@@ -198,18 +229,21 @@ func positiveLearn(args []string) {
 	}); err != nil {
 		fail(err)
 	}
-	flagged := map[string]bool{}
+	hits := ruleHits{}
 	if err := eachLine(*wafLog, func(l string) {
-		if m, ok := waf.ParseWAFLine(l); ok && m.Blocking() {
-			flagged[m.TxID] = true
+		if m, ok := waf.ParseWAFLine(l); ok {
+			hits.add(m)
 		}
 	}); err != nil {
 		fail(err)
 	}
 	l := positive.NewSourceLearner()
+	if *sourceKind == "address" {
+		l.ExactOrigin = positive.AddressOrigin
+	}
 	if err := eachLine(*wafLog, func(line string) {
 		tx, s, ok := positive.ParseShapeLine(line)
-		if a := accs[tx]; ok && a.ok && a.source != "" && !flagged[tx] {
+		if a := accs[tx]; ok && a.ok && a.source != "" && hits.teaches(tx, s) {
 			l.Add(s, a.source)
 		}
 	}); err != nil {

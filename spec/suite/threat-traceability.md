@@ -6,11 +6,11 @@
 
 The table is a search for identifiers. **Attacked by the battery**: a battery case cites the threat. **Cited by tests**: some test cites the threat. **Tests of its rules**: some test cites at least one of the rules that mitigate it. **Formal model only**: only the Lean development cites it. **No automated test**: nothing cites it; a coverage gap, not a known flaw. A test that cites a threat shows that someone wrote a test with it in mind, not that the test is sufficient. Some threats were written after the battery case that cites them.
 
-**904 threats** defined in a table, 409 of them rated for risk before mitigation.
+**905 threats** defined in a table, 409 of them rated for risk before mitigation.
 
 | | attacked by the battery | cited by tests | tests of its rules | formal model only | no automated test |
 |---|---|---|---|---|---|
-| All | 69 | 430 | 252 | 4 | 149 |
+| All | 69 | 431 | 252 | 4 | 149 |
 | Rated | 61 | 159 | 144 | 4 | 41 |
 
 | ST | Threat | Risk | Rules | Battery | Tests citing it | Rules with tests | Lean | Status |
@@ -919,3 +919,4 @@ The table is a search for identifiers. **Attacked by the battery**: a battery ca
 | ST-1368 | The edge cuts a dripped answer at the route timeout, and half a JSON tells the attacker something is wrong | — | 1 | — | 1 | 1/1 | — | cited by tests |
 | ST-1369 | The path of a declared route is written in another way the application reads the same, and the request leaves the contract and the virtual patches … | — | 1 | — | 1 | 1/1 | — | cited by tests |
 | ST-1370 | A client chooses the request id: its refusals are not counted for a ban, or two requests share an id and the readiness of the WAF joins the wrong l… | — | 1 | — | 1 | 1/1 | — | cited by tests |
+| ST-1423 | An attacker uses the exception for odd file names to carry an attack past rule 933180, or poisons the learning with a name of their choice | — | 3 | — | 3 | 3/3 | — | cited by tests |

@@ -4,6 +4,12 @@ Formato [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/), versionamen
 
 ## [Unreleased]
 
+### Corrigido (arquivo legítimo com nome incomum, BK-PM50, BK-WAF74, BK-WAF75, ST-1423, branch `fix/positivo-arquivo-exato`)
+
+- Uma imagem, fonte, áudio ou vídeo cujo nome tem `$` seguido de caracteres combinantes e parênteses era recusado pela regra 933180 do CRS e nunca era aprendido pelo modelo positivo. Agora o modelo aprende esse arquivo pelo caminho exato, visto por pelo menos 3 origens (um /64 de IPv6 conta como uma), sem liberar os caracteres em outros nomes. Depois de aprendido, a 933180 deixa de ler o caminho desse arquivo, só em `GET` ou `HEAD` sem query e sem corpo, e ele sai da conta de recusas falsas do WAF e do modelo; cookies, parâmetros, corpo e as outras regras seguem iguais.
+- A avaliação do WAF também deixa de contar as recusas que esse arquivo teve antes de ser aprendido, quando a 933180 foi a única regra e a forma registrada prova que é o mesmo caminho. As 72 horas e os outros pisos não mudam.
+- Conjunto de regras `possessio-8`: quem está em `monitor` recomeça a contagem da observação. Um modelo já aprendido continua válido e continua recusando o arquivo; para aceitá-lo é preciso aprender de novo, com o WAF em `monitor`, e o modelo novo observa por 72 horas.
+
 ### Corrigido (id do pedido na borda, BK-BAN42, branch `fix/borda-request-id`)
 
 - A borda sempre gera o id do pedido e descarta o recebido, também no modo Cloudflare. A aplicação passa a receber o id da borda. Aplique gerando a borda de novo pelo instalador.
@@ -11,6 +17,7 @@ Formato [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/), versionamen
 ### Corrigido (corpo do socket.io lido pelo WAF, BK-WAF70, BK-WAF71, branch `fix/waf-engineio`)
 
 - O WAF separa os pacotes do Engine.IO 4 e entrega às regras o JSON de cada um. Antes, o enquadramento era tomado por ataque e o polling legítimo era recusado. Um ataque em qualquer pacote ou anexo continua recusado. Conjunto de regras `possessio-7`: quem está em `monitor` recomeça a contagem da observação.
+- Atenção a quem já tem modelo positivo: um modelo aprendido antes desta correção não tem a rota `POST /socket.io/`, e o polling segue como `unknown_route` (registrado em `observe`, recusado em `enforce`) até o modelo ser aprendido de novo nesta versão, com `POSSESSIO_POSITIVE=learn`. A rota não é aberta sem aprendizado, e o modelo novo observa por 72 horas.
 
 ### Corrigido (tipo de arquivo aprendido por pasta, BK-PM36..PM38, branch `fix/positivo-arquivos`)
 

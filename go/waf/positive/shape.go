@@ -95,6 +95,8 @@ type Shape struct {
 	Ext    string `json:"ext"`
 	Static bool   `json:"static"`
 	Files  bool   `json:"files"`
+	// Exact is the keyed hash of the whole path of a file learned by its exact name (BK-PM50); empty for any other.
+	Exact string `json:"exact,omitempty"`
 	// Invalid is set when the request does not decode; Limit when it is above a limit. Either is refused.
 	Invalid string `json:"invalid"`
 	Limit   string `json:"limit"`
@@ -188,6 +190,9 @@ func (e Extractor) Extract(r Request) Shape {
 		add("@p"+strconv.Itoa(i), e.value("text", d))
 	}
 	e.file(&s, r.Method, names)
+	if s.Invalid == "" && s.Limit == "" {
+		s.Exact = e.exactFile(r, names)
+	}
 	s.Route = fmt.Sprintf("%s %d %q", r.Method, len(segs), first)
 	if query != "" && form(query, func(k, v string) { add(k, e.value("text", v)) }) != nil {
 		s.Invalid = "query"

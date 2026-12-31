@@ -378,6 +378,7 @@ Threats ST-1100 to ST-1102 are in [positive-model.md §8](positive-model.md#8-co
 Threats ST-1350 to ST-1352 are in [positive-model.md §9](positive-model.md#9-installation-key-switch-learning-and-promotion) (installation of the positive model).
 Threat ST-1360 is in [waf.md §3.4](waf.md#34-engineio-long-polling-bk-waf70-bk-waf71) (Engine.IO long polling).
 Threats ST-1362 and ST-1363 are in [positive-model.md §10](positive-model.md#10-file-types-of-static-directories) (file types of static directories).
+Threat ST-1423 is in [positive-model.md §11](positive-model.md#11-files-known-by-their-exact-path) (files known by their exact path).
 Threats ST-1130 to ST-1144 are in [config-backup.md §5](config-backup.md#5-threats) (S-0072).
 Threats ST-771 to ST-776 are in [relay.md §4](relay.md#4-threats-st-771st-776) (second hop, `possessio-relay`).
 Threats ST-330 to ST-339 are in [host-containment.md §8](host-containment.md#8-threats) (S-0037).

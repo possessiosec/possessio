@@ -6,11 +6,11 @@
 
 A tabela é uma busca por identificadores. **Atacada pela bateria**: um caso da bateria cita a ameaça. **Citada por testes**: algum teste cita a ameaça. **Testes das regras dela**: algum teste cita ao menos uma das regras que a mitigam. **Só no modelo formal**: só o Lean a cita. **Sem teste automatizado**: nada a cita; é lacuna de cobertura, não falha conhecida. Um teste que cita uma ameaça mostra que alguém escreveu um teste com ela em mente, não que o teste basta. Parte das ameaças foi escrita depois do caso de bateria que as cita.
 
-**904 ameaças** definidas em tabela, 409 delas com nota de risco antes da mitigação.
+**905 ameaças** definidas em tabela, 409 delas com nota de risco antes da mitigação.
 
 | | atacada pela bateria | citada por testes | testes das regras dela | só no modelo formal | sem teste automatizado |
 |---|---|---|---|---|---|
-| Todas | 69 | 430 | 252 | 4 | 149 |
+| Todas | 69 | 431 | 252 | 4 | 149 |
 | Com nota de risco | 61 | 159 | 144 | 4 | 41 |
 
 | ST | Ameaça | Risco | Regras | Bateria | Testes que citam | Regras com teste | Lean | Estado |
@@ -919,3 +919,4 @@ A tabela é uma busca por identificadores. **Atacada pela bateria**: um caso da 
 | ST-1368 | A borda corta uma resposta gotejada no tempo limite da rota, e um JSON pela metade avisa o atacante de que há algo errado | — | 1 | — | 1 | 1/1 | — | citada por testes |
 | ST-1369 | O caminho de uma rota declarada vem escrito de outro jeito que a aplicação lê igual, e o pedido sai do contrato e dos patches virtuais da rota num … | — | 1 | — | 1 | 1/1 | — | citada por testes |
 | ST-1370 | Um cliente escolhe o id do pedido: as recusas dele não contam para o banimento, ou dois pedidos dividem um id e a prontidão do WAF junta as linhas … | — | 1 | — | 1 | 1/1 | — | citada por testes |
+| ST-1423 | Um atacante usa a exceção para nomes de arquivo incomuns para passar um ataque pela regra 933180, ou envenena o aprendizado com um nome escolhido p… | — | 3 | — | 3 | 3/3 | — | citada por testes |

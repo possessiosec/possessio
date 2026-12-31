@@ -27,6 +27,10 @@ DIR="$ROOT/var/lib/possessio-waf-eval"
 STATE="$DIR/state.json"
 HIST="$DIR/history.log"
 HOST_ENV=${POSSESSIO_HOST_ENV:-$ROOT/etc/possessio/host.env}
+hv() { [ -f "$HOST_ENV" ] && sed -n "s/^$1=//p" "$HOST_ENV" | tail -1; }
+SWITCH=${POSSESSIO_POSITIVE:-$(hv POSSESSIO_POSITIVE)}
+DATA=${POSSESSIO_DATA_DIR:-$(hv POSSESSIO_DATA_DIR)}
+MODEL="$ROOT${DATA:-/srv/possessio}/positive/model.json"
 RT=docker
 grep -qx 'POSSESSIO_RUNTIME=podman' "$HOST_ENV" 2>/dev/null && RT=podman
 
@@ -125,13 +129,17 @@ evaluate() {
   jsince=$(printf '%s\n' "$since" | sed 's/T/ /; s/Z$/ UTC/')
   journalctl --no-pager -o cat --since "$jsince" CONTAINER_TAG=possessio-waf _UID=0 >"$tmp/waf.log" || { why="cannot read the WAF journal"; return 1; }
   cp "$STATE" "$tmp/state.json" || { why="cannot copy the state"; return 1; }
+  # Modelo positivo em uso (BK-WAF75): o que só a regra 933180 marcou num arquivo que ele conhece pelo caminho exato não
+  # é recusa indevida. Desligado, ausente ou ilegível, tudo conta.
+  set --
+  if [ "${SWITCH:-off}" != off ] && [ -s "$MODEL" ] && cp "$MODEL" "$tmp/model.json"; then set -- -positive-model /eval/model.json; fi
   if [ "$(id -u)" = 0 ]; then chown -R 65532:65532 "$tmp"; fi
   chmod 0700 "$tmp"
   # Linhas da borda em fluxo (até 30 dias): o evaluate lê o log do WAF primeiro e conta o access log sem guardá-lo.
   dec=$(journalctl --no-pager -o cat --since "$jsince" CONTAINER_TAG=possessio-edge _UID=0 PRIORITY=6 \
     | "$RT" run --rm -i --network none --read-only --cap-drop ALL --security-opt no-new-privileges:true --user 65532:65532 \
         --memory 1g --pids-limit 64 -v "$tmp:/eval:ro" --entrypoint /possessio-waf "$img" \
-        evaluate -state /eval/state.json -waf-log /eval/waf.log -access-log /dev/stdin)
+        evaluate -state /eval/state.json -waf-log /eval/waf.log -access-log /dev/stdin "$@")
   rc=$?
   dec=$(printf '%s\n' "$dec" | tail -1)
   printf '%s\n' "$dec" | grep -Eq '^\{"Action":"(stay|promote|restart)"' || { why="evaluate failed (exit $rc)"; return 1; }

@@ -206,5 +206,16 @@ run undo --force; h_expect "undo não tem opção" 2 "use"
 run now --bogus; h_expect "opção desconhecida do now é erro de uso" 2 "use"
 run run --force; h_expect "--force só existe no now" 2 "use"
 
+# 11. Modelo positivo em uso (BK-WAF75): vai para o evaluate; desligado ou ausente, não vai; ilegível, tudo conta.
+P="$R/srv/possessio/positive"
+reset monitor 80; traffic 12000 60 120; run run
+grep -q 'positive-model' "$STUB_LOG" && h_failed "sem modelo, a opção foi passada" || h_pass "sem modelo, o evaluate roda como antes"
+reset monitor 80; mkdir -p "$P"; printf '{' >"$P/model.json"; traffic 12000 60 120; h_env POSSESSIO_POSITIVE=observe run run
+h_expect "modelo ilegível não desculpa nenhuma recusa" 0 '"Reason":"false_positives"'
+grep -q -- '-positive-model /eval/model.json' "$STUB_LOG" && h_pass "modelo em uso passado ao evaluate" || h_failed "modelo não passado" "$(cat "$STUB_LOG")"
+reset monitor 80; mkdir -p "$P"; printf '{' >"$P/model.json"; traffic 12000 60 0; h_env POSSESSIO_POSITIVE=off run run
+h_expect "modelo desligado não atrapalha a promoção" 0 "PROMOTED monitor -> enforce"
+grep -q 'positive-model' "$STUB_LOG" && h_failed "modelo desligado foi passado" || h_pass "modelo desligado não é passado"
+
 echo "waf-promote.test.sh: $((H_COUNT - H_FAILS))/$H_COUNT"
 [ "$H_FAILS" -eq 0 ]

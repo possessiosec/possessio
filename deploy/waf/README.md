@@ -31,7 +31,7 @@ possessio-waf evaluate -state state.json -waf-log waf.log -access-log access.log
 # exit 10 = promote: write {"mode":"enforce"} to possessio-waf.json; 11 = new rules, restart the clock
 ```
 
-`state.json` is `{"mode":"monitor","monitor_since":"2026-11-29T00:00:00Z","rule_set":"coraza-3.8.1+crs-4.25.0+possessio-7"}`
+`state.json` is `{"mode":"monitor","monitor_since":"2026-11-29T00:00:00Z","rule_set":"coraza-3.8.1+crs-4.25.0+possessio-8"}`
 (with `hold_until` after a manual demotion). The criterion is BK-WAF32: 72 h, 10 000 gate-allowed requests from 50
 sources, at most 0.1 % that the WAF would have blocked. There is never an automatic demotion.
 

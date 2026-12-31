@@ -35,6 +35,11 @@ func (m Match) Blocking() bool {
 	return m.Disruptive && (m.Rule < 900000 || m.Rule > 999999)
 }
 
+// ScoreOnly says whether the match is the CRS anomaly evaluation, which adds up the score of the other rules.
+func (m Match) ScoreOnly() bool {
+	return m.Rule == ruleInboundAnomaly || m.Rule == ruleInboundAnomalyPhase
+}
+
 var wafLine = regexp.MustCompile(`possessio-waf rule=([0-9]{1,9}) severity=([a-z]{1,16}) disruptive=(true|false) tx="([A-Za-z0-9._:-]{1,128})" path="([^"]{0,256})"$`)
 
 // ParseWAFLine reads one line of the possessio-waf log. Lines that are not a rule match are ignored (ok false).

@@ -7,7 +7,7 @@
 //	possessio-waf serve    -listen 127.0.0.1:9192 -health 127.0.0.1:9004 -mode-file /etc/possessio/possessio-waf.json \
 //	                       [-vpatch-dir /etc/possessio/vpatch -vpatch-keys vpatch-keys.json -vpatch-mode-file vpatch-modes.json]
 //	                       [-positive-key k -positive-model model.json -positive-state state.json [-positive-shapes]]
-//	possessio-waf evaluate -state state.json -waf-log envoy.log -access-log access.log [-now RFC3339]
+//	possessio-waf evaluate -state state.json -waf-log envoy.log -access-log access.log [-now RFC3339] [-positive-model model.json]
 //	                       (-access-log /dev/stdin streams the edge's journal; the WAF log is read first)
 //	possessio-waf positive-learn -waf-log envoy.log -access-log access.log -model model.json -positive-key k
 //	possessio-waf positive-evaluate -state state.json -model model.json -waf-log envoy.log -access-log access.log \
@@ -96,6 +96,7 @@ func main() {
 		statePath := fs.String("state", "", "state JSON: {\"mode\",\"monitor_since\",\"rule_set\",\"hold_until\"}")
 		envoyLog := fs.String("waf-log", "", "possessio-waf log")
 		accessLog := fs.String("access-log", "", "Envoy access log in the reference JSON format")
+		modelPath := fs.String("positive-model", "", "positive model in place: a match of rule 933180 alone on a file it knows by its exact path is not a false refusal (BK-WAF75)")
 		nowFlag := fs.String("now", "", "evaluation time, RFC 3339 (default: now)")
 		_ = fs.Parse(os.Args[2:])
 		if *statePath == "" || *envoyLog == "" || *accessLog == "" {
@@ -114,11 +115,7 @@ func main() {
 			fail(err)
 		}
 		w := waf.NewWindow()
-		if err := eachLine(*envoyLog, func(l string) {
-			if m, ok := waf.ParseWAFLine(l); ok {
-				w.AddMatch(m)
-			}
-		}); err != nil {
+		if err := addMatches(w, *envoyLog, exactModel(*modelPath)); err != nil {
 			fail(err)
 		}
 		// O access log de até 30 dias passa em fluxo: cada linha vira contagem e é esquecida.

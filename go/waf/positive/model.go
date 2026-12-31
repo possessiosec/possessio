@@ -73,6 +73,8 @@ type Route struct {
 	Files map[string]map[string]bool `json:"files,omitempty"`
 	Exts  map[string]bool            `json:"exts,omitempty"`
 	Loose map[string]bool            `json:"loose,omitempty"`
+	// Exact are the files known by their exact path only (BK-PM50).
+	Exact map[string]bool `json:"exact,omitempty"`
 }
 
 // Site is what the model learned about one site.
@@ -119,13 +121,17 @@ func New() *Model { return &Model{Format: Format, Sites: map[string]*Site{}} }
 
 func newRoute() *Route {
 	return &Route{Media: map[string]bool{}, Encodings: map[string]bool{}, Names: map[string]*Name{}, MaxList: map[string]int{},
-		Files: map[string]map[string]bool{}, Exts: map[string]bool{}, Loose: map[string]bool{}}
+		Files: map[string]map[string]bool{}, Exts: map[string]bool{}, Loose: map[string]bool{}, Exact: map[string]bool{}}
 }
 
-// Learn adds one shape. A shape that does not decode or is above a limit teaches nothing (BK-PM6).
+// Learn adds one shape. A shape that does not decode or is above a limit teaches nothing (BK-PM6). An exact file
+// teaches only itself and does not count as a learned request (BK-PM50).
 func (m *Model) Learn(s Shape) bool {
 	if s.Invalid != "" || s.Limit != "" {
 		return false
+	}
+	if s.Exact != "" {
+		return m.learnExact(s)
 	}
 	site := m.Sites[s.Site]
 	if site == nil {
@@ -261,6 +267,7 @@ func (m *Model) Judge(s Shape) []Reason {
 		names = append(names, k)
 	}
 	sort.Strings(names)
+	exact := r.exactName(s)
 	for _, name := range names {
 		vs := s.Values[name]
 		n := r.Names[name]
@@ -276,6 +283,9 @@ func (m *Model) Judge(s Shape) []Reason {
 				out = append(out, Reason{ReasonClass, name})
 			}
 			continue
+		}
+		if exact != "" && name == exact {
+			continue // the whole path was learned: its characters, length and value are the learned ones
 		}
 		limit := max(2*n.MaxLen, 16)
 		enum, free := n.enumeration(), n.free()
@@ -398,7 +408,7 @@ func Parse(raw []byte) (*Model, error) {
 				Names: map[string]*Name{}, MaxFields: c.num("max_fields", ro["max_fields"]),
 				MaxParts: c.num("max_parts", ro["max_parts"]), MaxPartHeaders: c.num("max_part_headers", ro["max_part_headers"]),
 				MaxList: c.ints("max_list", ro["max_list"]), Files: map[string]map[string]bool{},
-				Exts: bools(ro["exts"]), Loose: bools(ro["loose"])}
+				Exts: bools(ro["exts"]), Loose: bools(ro["loose"]), Exact: bools(ro["exact"])}
 			if fv, has := ro["files"]; has {
 				fo, ok := fv.(map[string]any)
 				if !ok {

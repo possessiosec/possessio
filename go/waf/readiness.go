@@ -12,7 +12,7 @@ import (
 
 // RuleSetVersion names the rule set this build runs: engine, CRS and the local directives of config.go. Change the
 // last part when Directives changes, so a running monitor restarts its clock (BK-WAF36).
-const RuleSetVersion = "coraza-3.8.1+crs-4.25.0+possessio-7"
+const RuleSetVersion = "coraza-3.8.1+crs-4.25.0+possessio-8"
 
 // Policy is the readiness criterion for the automatic promotion from monitor to enforce (S-0021, BK-WAF30..WAF36).
 type Policy struct {

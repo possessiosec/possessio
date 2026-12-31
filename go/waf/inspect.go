@@ -66,6 +66,9 @@ type Inspector struct {
 	platforms map[string]coraza.WAF
 	// positive is the positive model per route (BK-PM7), run after every rule; nil when not configured.
 	positive *Positive
+	// exact is the CRS engine for the files the positive model knows by their exact path (BK-WAF74): the same rules,
+	// except that 933180 does not read the path. nil when there is none.
+	exact coraza.WAF
 }
 
 var requestID = regexp.MustCompile(`^[A-Za-z0-9._:-]{1,128}$`)
@@ -76,19 +79,26 @@ func NewInspector(c Config, log Logger) (*Inspector, error) {
 	if err != nil {
 		return nil, err
 	}
-	cfg := coraza.NewWAFConfig().
-		WithRootFS(coreruleset.FS).
-		WithDirectives(strings.Join(ds, "\n")).
-		WithErrorCallback(func(m ctypes.MatchedRule) { log.Printf("%s", redacted(m)) })
-	w, err := coraza.NewWAF(cfg)
+	w, err := newCRSEngine(ds, log)
 	if err != nil {
-		return nil, fmt.Errorf("waf: compile rules: %w", err)
+		return nil, err
 	}
 	platforms, err := newPlatformEngines(c, log)
 	if err != nil {
 		return nil, err
 	}
 	return &Inspector{cfg: c, waf: w, log: log, platforms: platforms}, nil
+}
+
+func newCRSEngine(directives []string, log Logger) (coraza.WAF, error) {
+	w, err := coraza.NewWAF(coraza.NewWAFConfig().
+		WithRootFS(coreruleset.FS).
+		WithDirectives(strings.Join(directives, "\n")).
+		WithErrorCallback(func(m ctypes.MatchedRule) { log.Printf("%s", redacted(m)) }))
+	if err != nil {
+		return nil, fmt.Errorf("waf: compile rules: %w", err)
+	}
+	return w, nil
 }
 
 // redacted names the match without values: the matched data and the rule message (which can expand MATCHED_VAR)
@@ -121,17 +131,19 @@ func (in *Inspector) Inspect(r Request) Verdict {
 	if v, ok := in.controlRefusal(r); ok {
 		return v
 	}
-	v := in.inspectRules(r)
+	var elsewhere bool
+	v := in.inspectRules(r, &elsewhere)
 	if v.Block || in.positive == nil {
 		return v
 	}
-	if pv, ok := in.judgePositive(r); ok {
+	if pv, ok := in.judgePositive(r, elsewhere); ok {
 		return pv
 	}
 	return v
 }
 
-func (in *Inspector) inspectRules(r Request) Verdict {
+// inspectRules runs the rules. elsewhere is set when rule 933180 matched anything but the path (BK-PM50).
+func (in *Inspector) inspectRules(r Request, elsewhere *bool) Verdict {
 	var method, path, authority, rid string
 	for _, h := range r.Headers {
 		switch strings.ToLower(h[0]) {
@@ -154,8 +166,9 @@ func (in *Inspector) inspectRules(r Request) Verdict {
 	// The CRS reads an Engine.IO polling body decoded, as JSON (BK-WAF70); any other request reads as it came.
 	view, decoded := engineIOView(r, method, path, limit)
 	var crsWould bool
-	it, res := runMethods(in.waf, view, h, limit, in.cfg.requestMethods(r.Methods), func(tx ctypes.Transaction) {
+	it, res := runMethods(in.crsEngine(r), view, h, limit, in.cfg.requestMethods(r.Methods), func(tx ctypes.Transaction) {
 		crsWould = in.cfg.Mode == ModeMonitor && wouldBlock(tx)
+		*elsewhere = callElsewhere(tx)
 	})
 	if !res.ok {
 		return unreadable

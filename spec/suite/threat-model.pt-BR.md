@@ -378,6 +378,7 @@ As ameaças ST-1100 a ST-1102 estão em [positive-model.pt-BR.md §8](positive-m
 As ameaças ST-1350 a ST-1352 estão em [positive-model.pt-BR.md §9](positive-model.pt-BR.md#9-instalação-chave-interruptor-aprendizado-e-promoção) (instalação do modelo positivo).
 A ameaça ST-1360 está em [waf.pt-BR.md §3.4](waf.pt-BR.md#34-long-polling-do-engineio-bk-waf70-bk-waf71) (long polling do Engine.IO).
 As ameaças ST-1362 e ST-1363 estão em [positive-model.pt-BR.md §10](positive-model.pt-BR.md#10-tipos-de-arquivo-dos-diretórios-estáticos) (tipos de arquivo dos diretórios estáticos).
+A ameaça ST-1423 está em [positive-model.pt-BR.md §11](positive-model.pt-BR.md#11-arquivos-conhecidos-pelo-caminho-exato) (arquivos conhecidos pelo caminho exato).
 As ameaças ST-1130 a ST-1144 estão em [config-backup.pt-BR.md §5](config-backup.pt-BR.md#5-ameaças) (S-0072).
 As ameaças ST-771 a ST-776 estão em [relay.pt-BR.md §4](relay.pt-BR.md#4-ameaças-st-771st-776) (segundo salto, `possessio-relay`).
 As ameaças ST-330 a ST-339 estão em [host-containment.pt-BR.md §8](host-containment.pt-BR.md#8-ameaças) (S-0037).

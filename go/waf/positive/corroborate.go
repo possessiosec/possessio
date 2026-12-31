@@ -65,6 +65,10 @@ func AppChanged(s State) Decision {
 
 // SourceLearner keeps one model per source.
 type SourceLearner struct {
+	// ExactOrigin says which origin a source counts as for the exact files (BK-PM50), and only for them; empty is none.
+	// nil counts every source as itself.
+	ExactOrigin func(source string) string
+
 	per map[string]*Model
 }
 
@@ -95,13 +99,21 @@ func (l *SourceLearner) Finish(p Policy, retracted []string) (*Model, error) {
 		out[s] = true
 	}
 	var kept []*Model
+	var origins []string
 	n, left := 0, 0
 	for src, m := range l.per {
 		if out[src] {
 			left++
 			continue
 		}
+		if m.Learned == 0 {
+			continue // it showed only exact files, which do not count towards the floors (BK-PM50)
+		}
 		kept = append(kept, m)
+		if l.ExactOrigin != nil {
+			src = l.ExactOrigin(src)
+		}
+		origins = append(origins, src)
 		n += m.Learned
 	}
 	if n < p.MinLearnedRequests || len(kept) < p.MinLearnedSources {
@@ -115,6 +127,7 @@ func (l *SourceLearner) Finish(p Policy, retracted []string) (*Model, error) {
 	}
 	k := max(p.MinItemSources, 1)
 	m := Corroborate(kept, k)
+	m.keepExact(kept, origins, max(k, minExactSources))
 	files := make([]int, 0, len(kept))
 	for _, s := range kept {
 		files = append(files, s.FilesLearned)
@@ -199,6 +212,11 @@ func corroborateRoute(rs []*Route, k int) *Route {
 		}
 	}
 	corroborateFiles(r, rs, k)
+	exact := make([]map[string]bool, 0, len(rs))
+	for _, x := range rs {
+		exact = append(exact, x.Exact)
+	}
+	r.Exact = atLeast(exact, max(k, minExactSources))
 	for nn, ns := range names {
 		if len(ns) >= k {
 			r.Names[nn] = corroborateName(ns, k)
